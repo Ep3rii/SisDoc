@@ -231,8 +231,10 @@ export class RascunhosService {
           SELECT e.id, 'encaminhamento' AS tipo, u.nome AS coordenador_nome,
             e.recolhido_em, e.motivo_cifrado, 0 AS prioridade
           FROM documentos.encaminhamento_dof e
-          JOIN seguranca.usuario u ON u.id = e.destinatario_id
-          WHERE e.documento_id = $1 AND e.recolhido_por = e.destinatario_id AND e.recolhido_em IS NOT NULL
+          JOIN seguranca.usuario u ON u.id = e.recolhido_por
+          -- Devolução = encerramento por quem não encaminhou (destinatário ou administrador),
+          -- a mesma regra de consultaRetornosDocumentos em interacoes.ts.
+          WHERE e.documento_id = $1 AND e.recolhido_por <> e.encaminhado_por AND e.recolhido_em IS NOT NULL
         ) devolucoes ORDER BY recolhido_em DESC, prioridade DESC, id DESC LIMIT 1
       `, [id]);
       const devolucao = consulta.rows[0];
@@ -754,6 +756,12 @@ export class RascunhosService {
         await auditarConsultaFuncional(cliente, sessao, 'rascunho_conflito', 'documento', id, linha.pessoa_id, ip);
         return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
       }
+      // A edição é compartilhada (decisão 030), mas a confirmação do início é do autor ou do administrador
+      // (decisão 012); a apresentação do rascunho recusa confirmações de outros usuários.
+      if (linha.criado_por !== sessao.usuario.id && sessao.usuario.papel !== 'admin') {
+        await auditarConsultaFuncional(cliente, sessao, 'confirmacao_inicio_negada', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'proibido', mensagem: 'Somente o autor do rascunho ou o administrador confirma o ajuste do início.' } };
+      }
       if (!await tentarBloqueioFonte(cliente)) {
         await auditarConsultaFuncional(cliente, sessao, 'confirmacao_inicio_fonte_ocupada', 'documento', id, linha.pessoa_id, ip);
         return { falha: { tipo: 'conflito', mensagem: 'A fonte está sendo atualizada. Aguarde e tente confirmar novamente.' } };
@@ -921,7 +929,7 @@ export class RascunhosService {
         UPDATE documentos.documento SET atualizado_por = $1, atualizado_em = now(), revisao = revisao + 1 WHERE id = $2
       `, [sessao.usuario.id, id]);
       await auditarConsultaFuncional(cliente, sessao, 'rascunho_devolvido', 'documento', id, linha.pessoa_id, ip,
-        { destinatarioId: sessao.usuario.id });
+        { destinatarioId: encaminhamento.destinatario_id });
       return {
         valor: resultadoDevolucaoDofSchema.parse({
           documentoId: id, revisao: linha.revisao + 1, devolvidoEm: encerrado.rows[0].recolhido_em.toISOString(),

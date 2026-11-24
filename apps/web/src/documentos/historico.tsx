@@ -129,6 +129,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
               {ocupado ? 'Cancelando...' : 'Cancelar emissão'}
             </button>
             <button type="button" className="secundario" disabled={ocupado} onClick={() => {
+              if (!confirmarSaida()) return;
               setCancelando(null); setMotivo(''); setConfirmado(false); onPendente(false);
             }}>Voltar ao Histórico</button>
           </div>

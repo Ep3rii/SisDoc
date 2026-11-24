@@ -60,6 +60,8 @@ export function BlocosDof({
   const ativa = useRef(true);
   const revisaoAtual = useRef({ id: rascunho.id, revisao: rascunho.revisao });
   revisaoAtual.current = { id: rascunho.id, revisao: rascunho.revisao };
+  /** Revisão cuja prévia já foi carregada; recargas da mesma revisão (ex.: foco) não apagam a prova. */
+  const revisaoCarregada = useRef<{ id: string; revisao: number } | null>(null);
   useEffect(() => {
     const atualizarAoRetornar = () => {
       if (!previaBloqueada && !carregandoPrevia) setAtualizacaoPrevia((valor) => valor + 1);
@@ -73,9 +75,15 @@ export function BlocosDof({
   }, []);
   useEffect(() => {
     let corrente = true;
-    setFonte(null);
-    onPrevia(null);
-    onFonte(null);
+    // Só descarta prévia e prova quando o rascunho ou a revisão mudaram. Numa recarga da mesma
+    // revisão a prova antiga continua até a resposta: se a fonte não mudou, a prova é idêntica e a
+    // verificação de conferência em curso é preservada; se mudou, a nova prova a invalida.
+    const carregada = revisaoCarregada.current;
+    if (carregada?.id !== rascunho.id || carregada.revisao !== rascunho.revisao) {
+      setFonte(null);
+      onPrevia(null);
+      onFonte(null);
+    }
     setFalhaPrevia(false);
     setCarregandoPrevia(true);
     api.obterPreviaDof(rascunho.id).then((resposta) => {
@@ -83,6 +91,7 @@ export function BlocosDof({
       if (resposta.documentoId !== revisaoAtual.current.id || resposta.revisao !== revisaoAtual.current.revisao) {
         throw new ErroApi(409, 'O rascunho foi alterado. Reabra-o antes de visualizar a prévia.');
       }
+      revisaoCarregada.current = { id: resposta.documentoId, revisao: resposta.revisao };
       setFonte(resposta);
       onFonte(resposta);
       onPrevia({ documentoId: resposta.documentoId, revisao: resposta.revisao, provaFonte: resposta.provaFonte });

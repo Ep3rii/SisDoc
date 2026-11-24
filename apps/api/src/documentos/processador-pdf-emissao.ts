@@ -24,6 +24,7 @@ export type ResultadoProcessamentoEmissao =
 
 export const MAXIMO_TENTATIVAS_PDF = 5;
 const erroSanitizado = 'Falha ao gerar ou gravar o PDF da emissão; nova tentativa automática com o mesmo número.';
+const erroTentativasEsgotadas = 'O processamento do PDF excedeu o tempo repetidamente; tentativas automáticas encerradas.';
 
 // Processa apenas emissões oficiais (com aprovação formal vinculada); jobs provisórios ficam fora deste worker.
 export class ProcessadorPdfEmissao {
@@ -63,6 +64,18 @@ export class ProcessadorPdfEmissao {
     const tipos = this.tipos();
     if (tipos.length === 0) return null;
     return transacao(this.banco, async (cliente) => {
+      // Posse expirada sem tentativas restantes: encerra como falha em vez de reivindicar sem fim.
+      // O gatilho job_pdf_exclusao_pendente recusa alterar jobs de documento em exclusão: ficam de fora.
+      await cliente.query(`
+        UPDATE documentos.job_pdf j SET status = 'falhou', posse = NULL, posse_expira_em = NULL,
+          erro_sanitizado = $2, atualizado_em = clock_timestamp()
+        FROM documentos.emissao e
+        WHERE e.id = j.emissao_id AND j.status = 'processando'
+          AND j.posse_expira_em <= clock_timestamp() AND j.tentativas >= $1
+          AND NOT EXISTS (
+            SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = e.documento_id AND x.status = 'pendente'
+          )
+      `, [MAXIMO_TENTATIVAS_PDF, erroTentativasEsgotadas]);
       const consulta = await cliente.query<{
         id: string; emissao_id: string; documento_id: string; tipo: TipoEmissao; snapshot_cifrado: Buffer;
         status: 'pendente' | 'processando'; posse: string | null; posse_expira_em: Date | null;
@@ -75,6 +88,10 @@ export class ProcessadorPdfEmissao {
         WHERE e.tipo = ANY($1::text[]) AND d.status IN ('emitido', 'cancelado')
           AND (j.status = 'pendente' OR
             (j.status = 'processando' AND (j.posse IS NULL OR j.posse_expira_em <= clock_timestamp())))
+          -- Documento com exclusão administrativa pendente não é renderizado (o job seria só "posse perdida").
+          AND NOT EXISTS (
+            SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente'
+          )
         ORDER BY j.criado_em, j.id
         FOR UPDATE OF j SKIP LOCKED LIMIT 1
       `, [tipos]);

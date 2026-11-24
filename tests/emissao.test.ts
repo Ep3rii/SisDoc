@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, readdir, realpath, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
-import https from 'node:https';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -24,7 +24,6 @@ import {
 } from '@sisdoc/contratos';
 import { renderizarEmissaoDof } from '@sisdoc/templates';
 import EmbeddedPostgres from 'embedded-postgres';
-import forge from 'node-forge';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarAplicacao } from '../apps/api/dist/aplicacao.js';
@@ -38,13 +37,12 @@ import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { consultarModeloVigente, registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { cpfSintetico } from './dados-sinteticos.js';
-import { sidServicoTeste } from './ambiente-windows';
+import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
 
 const senhaMigrador = 'MigracaoEmissaoFicticia!12345';
 const senhaAplicativo = 'AplicativoEmissaoFicticio!12345';
 const senhaAdmin = 'AdministradorEmissaoFicticio!12345';
 const senhaUsuarios = 'UsuarioEmissaoFicticio!12345';
-const nomeTls = 'sisdoc.local';
 
 type Sessao = { cookie: string; csrf: string };
 type Resposta = { status: number | undefined; corpo: string; bruto: Buffer; headers: IncomingHttpHeaders };
@@ -58,49 +56,11 @@ async function portaLivre(): Promise<number> {
   return endereco.port;
 }
 
-function certificadosFicticios(): { ca: string; certificado: string; chave: string } {
-  const chavesCa = forge.pki.rsa.generateKeyPair(2048);
-  const ca = forge.pki.createCertificate();
-  ca.publicKey = chavesCa.publicKey;
-  ca.serialNumber = '01';
-  ca.validity.notBefore = new Date(Date.now() - 60000);
-  ca.validity.notAfter = new Date(Date.now() + 86400000);
-  const nomeCa = [{ name: 'commonName', value: 'CA temporaria de testes de emissao' }];
-  ca.setSubject(nomeCa);
-  ca.setIssuer(nomeCa);
-  ca.setExtensions([
-    { name: 'basicConstraints', cA: true, critical: true },
-    { name: 'keyUsage', keyCertSign: true, cRLSign: true, critical: true },
-    { name: 'subjectKeyIdentifier' },
-  ]);
-  ca.sign(chavesCa.privateKey, forge.md.sha256.create());
-  const chavesServidor = forge.pki.rsa.generateKeyPair(2048);
-  const certificado = forge.pki.createCertificate();
-  certificado.publicKey = chavesServidor.publicKey;
-  certificado.serialNumber = '02';
-  certificado.validity.notBefore = new Date(Date.now() - 60000);
-  certificado.validity.notAfter = new Date(Date.now() + 86400000);
-  certificado.setSubject([{ name: 'commonName', value: nomeTls }]);
-  certificado.setIssuer(nomeCa);
-  certificado.setExtensions([
-    { name: 'basicConstraints', cA: false },
-    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
-    { name: 'extKeyUsage', serverAuth: true },
-    { name: 'subjectAltName', altNames: [{ type: 2, value: nomeTls }] },
-  ]);
-  certificado.sign(chavesCa.privateKey, forge.md.sha256.create());
-  return {
-    ca: forge.pki.certificateToPem(ca),
-    certificado: forge.pki.certificateToPem(certificado),
-    chave: forge.pki.privateKeyToPem(chavesServidor.privateKey),
-  };
-}
-
 describe('emissão da DOF em recursos descartáveis', () => {
   let temporario = '';
   let raiz = '';
   let postgres: EmbeddedPostgres | undefined;
-  let iniciado = false;
+  let pararPostgres: (() => Promise<void>) | undefined;
   let administradorBanco: Client | undefined;
   let migrador: Client | undefined;
   let poolAplicativo: Pool | undefined;
@@ -109,7 +69,6 @@ describe('emissão da DOF em recursos descartáveis', () => {
   let protetor: ProtetorDados;
   let portaBanco = 0;
   let portaHttps = 0;
-  let caPem = '';
   let opcoes: OpcoesInstalacao;
   let worker: WorkerPdfEmissao;
   let contadorCpf = 0;
@@ -142,18 +101,15 @@ describe('emissão da DOF em recursos descartáveis', () => {
     const conteudo = opcoesPedido.corpo === undefined ? undefined : JSON.stringify(opcoesPedido.corpo);
     const cookie = opcoesPedido.sessao?.cookie ?? opcoesPedido.cookie;
     return new Promise((resolve, reject) => {
-      const pedido = https.request({
+      const pedido = http.request({
         host: '127.0.0.1',
         port: portaHttps,
-        servername: nomeTls,
         path: `/api/v1/${opcoesPedido.rota}`,
         method: opcoesPedido.metodo,
-        ca: caPem,
-        rejectUnauthorized: true,
         agent: false,
         timeout: 20000,
         headers: {
-          Origin: `https://${nomeTls}:${portaHttps}`,
+          Origin: origemTeste,
           ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(cookie ? { Cookie: cookie } : {}),
           ...(opcoesPedido.sessao ? { 'X-CSRF-Token': opcoesPedido.sessao.csrf } : {}),
@@ -294,27 +250,16 @@ describe('emissão da DOF em recursos descartáveis', () => {
   }
 
   beforeAll(async () => {
-    if (process.platform !== 'win32' || !process.env.PUBLIC) {
-      throw new Error('Esta verificação de instalação requer Windows e uma pasta pública local.');
-    }
     const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
     if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
       throw new Error('Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.');
     }
     temporario = await mkdtemp(path.join(temporarios, 'sisdoc-emissao-'));
-    raiz = path.join(await realpath(process.env.PUBLIC), `SisDocVerificacao-${randomUUID()}`);
+    raiz = path.join(await pastaInstalacaoTeste(temporario), `SisDocVerificacao-${randomUUID()}`);
     portaBanco = await portaLivre();
     portaHttps = await portaLivre();
-    const materiais = certificadosFicticios();
-    caPem = materiais.ca;
-    const certificado = path.join(temporario, 'servidor.crt');
-    const chave = path.join(temporario, 'servidor.key');
-    const ca = path.join(temporario, 'ca.crt');
     const listaSenhas = path.join(temporario, 'senhas.txt');
     await Promise.all([
-      writeFile(certificado, materiais.certificado),
-      writeFile(chave, materiais.chave),
-      writeFile(ca, materiais.ca),
       writeFile(listaSenhas, 'SenhaComumFicticia!12345\n'),
     ]);
     postgres = new EmbeddedPostgres({
@@ -329,8 +274,7 @@ describe('emissão da DOF em recursos descartáveis', () => {
       onLog: () => {},
     });
     await postgres.initialise();
-    await postgres.start();
-    iniciado = true;
+    pararPostgres = await iniciarPostgres(postgres, path.join(temporario, 'postgres'), portaBanco);
     administradorBanco = postgres.getPgClient();
     await administradorBanco.connect();
     await administradorBanco.query(`CREATE ROLE sisdoc_migrador LOGIN PASSWORD '${senhaMigrador}'`);
@@ -343,8 +287,8 @@ describe('emissão da DOF em recursos descartáveis', () => {
         porta: portaBanco, nome: 'sisdoc_emissao', migrador: 'sisdoc_migrador', senhaMigrador,
         usuario: 'sisdoc_aplicativo', senha: senhaAplicativo,
       },
-      tls: { certificado, chave, ca, nome: nomeTls },
-      sidServico: sidServicoTeste,
+      origemPublica: origemTeste,
+      contaServico: contaServicoTeste,
       listaSenhas,
       processos: { mascaras: ['####/####'] },
       administrador: { matricula: 'ADMIN-EMISSAO-FICTICIO', nome: 'Operador Fictício', senha: senhaAdmin },
@@ -382,7 +326,7 @@ describe('emissão da DOF em recursos descartáveis', () => {
     if (poolAplicativo && !poolAplicativo.ended) await poolAplicativo.end();
     if (migrador) await migrador.end();
     if (administradorBanco) await administradorBanco.end();
-    if (iniciado && postgres) await postgres.stop();
+    if (pararPostgres) await pararPostgres();
     if (raiz && path.basename(raiz).startsWith('SisDocVerificacao-')) {
       await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
@@ -613,6 +557,33 @@ describe('emissão da DOF em recursos descartáveis', () => {
       `PESSOA_EMISSAO_FICTICIA_DOF_${data}_4.pdf`,
       `PESSOA_EMISSAO_FICTICIA_DOF_${data}_5.pdf`,
     ].sort());
+  });
+
+  it('encerra como falha o job com posse expirada e tentativas esgotadas, sem reivindicá-lo de novo', async () => {
+    const alvo = emissoes[0].emissaoId;
+    const original = (await banco().query<{ status: string; tentativas: number }>(
+      'SELECT status, tentativas FROM documentos.job_pdf WHERE emissao_id = $1', [alvo])).rows[0];
+    await banco().query(`
+      UPDATE documentos.job_pdf SET status = 'processando', tentativas = 5, posse = $2,
+        posse_expira_em = clock_timestamp() - interval '1 second'
+      WHERE emissao_id = $1
+    `, [alvo, randomUUID()]);
+    try {
+      const processador = new ProcessadorPdfEmissao(poolAplicativo as Pool, protetor, new ArmazenamentoPdf(config.pdf?.diretorio ?? ''), {
+        DOF: async () => { throw new Error('Não deveria renderizar um job com tentativas esgotadas.'); },
+      }, 30000);
+      expect((await processador.processarUm()).estado).toBe('sem_trabalho');
+      const job = (await banco().query<{ status: string; tentativas: number; posse: string | null; erro_sanitizado: string }>(
+        'SELECT status, tentativas, posse, erro_sanitizado FROM documentos.job_pdf WHERE emissao_id = $1', [alvo])).rows[0];
+      expect(job).toMatchObject({ status: 'falhou', tentativas: 5, posse: null });
+      expect(job.erro_sanitizado).toContain('tentativas automáticas encerradas');
+      expect(await processador.reagendarFalhos()).toBe(0);
+    } finally {
+      await banco().query(`
+        UPDATE documentos.job_pdf SET status = $2, tentativas = $3, posse = NULL, posse_expira_em = NULL, erro_sanitizado = NULL
+        WHERE emissao_id = $1
+      `, [alvo, original.status, original.tentativas]);
+    }
   });
 
   it('inicia o worker com a aplicação e gera o PDF sem intervenção', async () => {

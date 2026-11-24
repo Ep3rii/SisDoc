@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
+    "@sisdoc/calculo": "0.0.0",
     "@sisdoc/contratos": "0.0.0",
     "@sisdoc/templates": "0.0.0",
     "react": "19.3.1",

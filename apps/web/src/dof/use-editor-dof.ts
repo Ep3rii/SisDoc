@@ -79,51 +79,54 @@ export function useEditorDof({
   const [encaminhamentoPendente, setEncaminhamentoPendente] = useState(false);
   const [operacaoEncaminhamento, setOperacaoEncaminhamento] = useState(false);
   const [operacaoConferencia, setOperacaoConferencia] = useState(false);
-  const pendencias = useRef({ calculo: false, blocos: false, processo: false, encaminhamento: false, conferencia: false });
+  const pendencias = useRef({
+    calculo: false, blocos: false, processo: false, encaminhamento: false, conferencia: false, correcao: false,
+  });
   const ativa = useRef(true);
   useEffect(() => {
     ativa.current = true;
     return () => { ativa.current = false; };
   }, []);
 
-  /** Atualiza pendência de cálculo e comunica a soma de pendências sem apagar as de outras seções. */
+  /** Atualiza uma seção e comunica a soma das pendências, sem apagar as das outras seções. */
+  function marcar(secao: keyof typeof pendencias.current, valor: boolean) {
+    pendencias.current[secao] = valor;
+    onPendente(Object.values(pendencias.current).some(Boolean));
+  }
+
+  /** Pendência do cálculo (tabela e período). */
   function marcarCalculo(valor: boolean) {
-    pendencias.current.calculo = valor;
     setCalculoPendente(valor);
-    onPendente(valor || pendencias.current.blocos || pendencias.current.processo
-      || pendencias.current.encaminhamento || pendencias.current.conferencia);
+    marcar('calculo', valor);
   }
 
-  /** Atualiza pendência de blocos mantendo o bloqueio de saída se outra seção ainda está pendente. */
+  /** Pendência dos blocos de texto. */
   function marcarBlocos(valor: boolean) {
-    pendencias.current.blocos = valor;
     setBlocosPendentes(valor);
-    onPendente(valor || pendencias.current.calculo || pendencias.current.processo
-      || pendencias.current.encaminhamento || pendencias.current.conferencia);
+    marcar('blocos', valor);
   }
 
-  /** Atualiza pendência do processo e preserva as demais pendências do editor. */
+  /** Pendência do número de processo. */
   function marcarProcesso(valor: boolean) {
-    pendencias.current.processo = valor;
     setProcessoPendente(valor);
-    onPendente(valor || pendencias.current.calculo || pendencias.current.blocos
-      || pendencias.current.encaminhamento || pendencias.current.conferencia);
+    marcar('processo', valor);
   }
 
-  /** Registra edição pendente do encaminhamento e mantém a proteção global de saída. */
+  /** Edição pendente do encaminhamento. */
   function marcarEncaminhamento(valor: boolean) {
-    pendencias.current.encaminhamento = valor;
     setEncaminhamentoPendente(valor);
-    onPendente(valor || pendencias.current.calculo || pendencias.current.blocos
-      || pendencias.current.processo || pendencias.current.conferencia);
+    marcar('encaminhamento', valor);
   }
 
-  /** Sinaliza operação de conferência e protege saída/edição enquanto ela estiver ativa. */
+  /** Operação de conferência ativa: protege saída/edição enquanto durar. */
   function marcarConferencia(valor: boolean) {
-    pendencias.current.conferencia = valor;
     setOperacaoConferencia(valor);
-    onPendente(valor || pendencias.current.calculo || pendencias.current.blocos
-      || pendencias.current.processo || pendencias.current.encaminhamento);
+    marcar('conferencia', valor);
+  }
+
+  /** Correção do cadastro local aberta no documento; separada do cálculo para não apagar sua pendência. */
+  function marcarCorrecao(valor: boolean) {
+    marcar('correcao', valor);
   }
 
   /** Invalida resultado e confirmação locais sem apagar a revisão já salva utilizada pela prévia. */
@@ -354,5 +357,5 @@ export function useEditorDof({
     setAdmissaoAtual(novaAdmissao);
     invalidar();
   }
-  return { setReferencia: atualizarReferencia, ajustesCadastro, alterarCadastro, fonteEdicao, fonteReferencia, fonteCompleta, referencia, previaLocal, id, rascunho, nome, matricula, admissaoAtual, somenteLeitura, podeSalvar, onErro, onLimpar, resultado, aba, setAba, csrf, calculoPendente, blocosPendentes, encaminhamentoPendente, operacaoEncaminhamento, operacaoConferencia, ocupado, edicaoIndisponivel, setRascunho, onPendente, marcarProcesso, bloqueioCalculo, inicio, setInicio, setTabela, invalidar, fim, setFim, preparar, calcular, tabela, inicioEfetivo, anteriorTs, setAnteriorTs, anteriorPf, setAnteriorPf, origemAnterior, setOrigemAnterior, pagina, anosPagina, abrangencias, valores, atualizar, setPagina, confirmado, setConfirmado, marcarCalculo, resultadoSalvo, mensagem, pedidoCalculado, salvar, bloqueioSalvar, anosExcluidos, confirmouRemocao, setConfirmouRemocao, motivo, setMotivo, destinoPrevia, setFontePrevia, processoPendente, marcarBlocos, setProvaPrevia, setOcupado, provaPrevia, marcarConferencia, onFechar, marcarEncaminhamento, setOperacaoEncaminhamento, setDestinoPrevia, confirmarSaida, rascunhoInicial };
+  return { setReferencia: atualizarReferencia, ajustesCadastro, alterarCadastro, fonteEdicao, fonteReferencia, fonteCompleta, referencia, previaLocal, id, rascunho, nome, matricula, admissaoAtual, somenteLeitura, podeSalvar, onErro, onLimpar, resultado, aba, setAba, csrf, calculoPendente, blocosPendentes, encaminhamentoPendente, operacaoEncaminhamento, operacaoConferencia, ocupado, edicaoIndisponivel, setRascunho, onPendente, marcarProcesso, bloqueioCalculo, inicio, setInicio, setTabela, invalidar, fim, setFim, preparar, calcular, tabela, inicioEfetivo, anteriorTs, setAnteriorTs, anteriorPf, setAnteriorPf, origemAnterior, setOrigemAnterior, pagina, anosPagina, abrangencias, valores, atualizar, setPagina, confirmado, setConfirmado, marcarCalculo, marcarCorrecao, resultadoSalvo, mensagem, pedidoCalculado, salvar, bloqueioSalvar, anosExcluidos, confirmouRemocao, setConfirmouRemocao, motivo, setMotivo, destinoPrevia, setFontePrevia, processoPendente, marcarBlocos, setProvaPrevia, setOcupado, provaPrevia, marcarConferencia, onFechar, marcarEncaminhamento, setOperacaoEncaminhamento, setDestinoPrevia, confirmarSaida, rascunhoInicial };
 }

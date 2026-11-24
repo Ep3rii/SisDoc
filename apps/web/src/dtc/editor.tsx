@@ -14,7 +14,7 @@ import {
   type PeriodoDtc,
   type TipoDtc
 } from '@sisdoc/contratos';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, requisitar, validar } from '../infraestrutura/api';
 import { calcularDtc } from '@sisdoc/calculo';
 import { renderizarDocumentoDtc } from '@sisdoc/templates';
@@ -57,6 +57,20 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
   const [confirmacao, setConfirmacao] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [fonte, setFonte] = useState<FonteEmissaoDtc | null>(null);
+  /** Pendências locais somadas antes de avisar a aplicação: a correção cadastral não apaga as do conteúdo. */
+  const pendencias = useRef({ conteudo: false, correcao: false });
+  function marcar(secao: keyof typeof pendencias.current, valor: boolean) {
+    pendencias.current[secao] = valor;
+    onPendente(Object.values(pendencias.current).some(Boolean));
+  }
+  /** Descarta as edições só com confirmação quando há algo pendente, sem pedir de novo ao voltar. */
+  function cancelar() {
+    if (Object.values(pendencias.current).some(Boolean)
+        && !window.confirm('Descartar as alterações desta DTC que ainda não foram salvas?')) return;
+    pendencias.current = { conteudo: false, correcao: false };
+    onPendente(false);
+    onCancelar();
+  }
   useEffect(() => {
     let corrente = true;
     requisitar(`servidores/${servidor.pessoaId}/referencias?${new URLSearchParams({ vinculoId: servidor.vinculoId, tipo: 'periodos_ipam', limite: '50' })}`)
@@ -84,7 +98,7 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
     setConteudo(novo);
     const mudou = JSON.stringify(inicial) !== JSON.stringify(novo);
     if (!mudou) setMotivo('');
-    onPendente(mudou);
+    marcar('conteudo', mudou);
   }
   /** Recalcula a grade anual após mudar datas, preservando lançamentos dos anos mantidos. */
   function alterarPeriodo(indice: number, mudanca: Partial<PeriodoDtc>) {
@@ -130,6 +144,7 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
       const salvo = documento
         ? await api.atualizarDtc(csrf, documento.id, { ...conteudo, revisao: documento.revisao, motivo })
         : await api.criarDtc(csrf, { ...conteudo, tipo, pessoaId: servidor.pessoaId, vinculoId: servidor.vinculoId, confirmacaoDados: true });
+      pendencias.current = { conteudo: false, correcao: false };
       onPendente(false);
       onSalvo(salvo);
     } catch (erro) {
@@ -143,10 +158,10 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
   return (
     <section className="area-dof"><div className="editor-dof">
       {fonte && <CorrecaoNoDocumento pessoaId={servidor.pessoaId} vinculoId={servidor.vinculoId} csrf={csrf}
-        bloqueado={ocupado || JSON.stringify(inicial) !== JSON.stringify(conteudo)} onErro={onErro} onPendente={onPendente}
+        bloqueado={ocupado || JSON.stringify(inicial) !== JSON.stringify(conteudo)} onErro={onErro} onPendente={(valor) => marcar('correcao', valor)}
         onAtualizado={(dados) => {
           setFonte(fonteDaReferencia(dados, fonte.periodosIpam));
-          onPendente(true);
+          marcar('conteudo', true);
         }} />}
       <form noValidate className="editor-dof" onSubmit={(evento) => void salvar(evento)} aria-label={`Editor da ${ROTULOS_DTC[tipo]}`}
       onInvalidCapture={(evento) => {
@@ -282,7 +297,7 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
           onChange={(evento) => alterar({ ...conteudo, confirmarInicioAjustado: evento.target.checked })} />
           Confirmo o ajuste do início à data de posse, se o cálculo o indicar</label>
         {documento && alterado && (
-          <label>Motivo da alteração<textarea required maxLength={2000} value={motivo} onChange={(evento) => { setMotivo(evento.target.value); onPendente(true); }} /></label>
+          <label>Motivo da alteração<textarea required maxLength={2000} value={motivo} onChange={(evento) => { setMotivo(evento.target.value); marcar('conteudo', true); }} /></label>
         )}
         {!documento && (
           <label className="marcador"><input type="checkbox" checked={confirmacao} onChange={(evento) => setConfirmacao(evento.target.checked)} />
@@ -297,7 +312,7 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
         <button type="submit" hidden={aba !== 'conferencia'} disabled={ocupado || problemas.length > 0
           || (documento ? !alterado || !motivo.trim() : !confirmacao)}>
           {ocupado ? 'Salvando...' : 'Salvar rascunho'}</button>
-        <button type="button" className="secundario" disabled={ocupado} onClick={onCancelar}>Cancelar</button>
+        <button type="button" className="secundario" disabled={ocupado} onClick={cancelar}>Cancelar</button>
       </div>
     </form></div>
     <aside className="painel-previa previa-documento" aria-label="Prévia do documento">
