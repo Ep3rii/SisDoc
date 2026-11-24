@@ -1,0 +1,53 @@
+# Integração contínua: garante que o SisDoc compila e passa nos testes em Linux e Windows.
+# Usa somente dados sintéticos e PostgreSQL descartável (embedded-postgres); nenhum segredo.
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  testes:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Dependências
+        run: npm ci
+
+      - name: Chromium (Linux, com bibliotecas do sistema)
+        if: runner.os == 'Linux'
+        run: npx playwright install --with-deps chromium
+
+      - name: Chromium (Windows)
+        if: runner.os == 'Windows'
+        run: npx playwright install chromium
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Build
+        run: npm run build
+
+      # A auditoria visual compara capturas com a baseline gerada no Windows de Produção;
+      # fontes e renderização diferem entre sistemas, então ela roda localmente (npm run test:visual).
+      - name: Testes
+        run: node scripts/executar-testes.cjs --exclude "tests/visual/**"
