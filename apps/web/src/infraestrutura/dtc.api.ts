@@ -1,6 +1,5 @@
 import {
   documentoDtcSchema,
-  paginaDtcSchema,
   previaDtcSchema,
   resultadoTransicaoDtcSchema,
   situacaoEmissaoSchema,
@@ -10,21 +9,13 @@ import {
   type DevolverDtc,
   type DocumentoDtc,
   type EmitirDtc,
-  type PaginaDtc,
   type PreviaDtc,
   type ResultadoTransicaoDtc,
-  type SituacaoEmissao,
-  type TipoDtc
+  type SituacaoEmissao
 } from '@sisdoc/contratos';
 import { requisitar, validar } from './http';
 
 export const dtcApi = {
-  /** Carrega DTCs filtradas por situação e tipo no escopo autorizado. */
-  async listarDtc(estado: 'rascunho' | 'conferido', tipo?: TipoDtc): Promise<PaginaDtc> {
-    const consulta = new URLSearchParams({ estado });
-    if (tipo) consulta.set('tipo', tipo);
-    return validar(paginaDtcSchema, await requisitar(`dtc?${consulta.toString()}`));
-  },
   /** Consulta conteúdo e revisão de uma DTC existente. */
   async obterDtc(id: string): Promise<DocumentoDtc> {
     return validar(documentoDtcSchema, await requisitar(`dtc/${id}`));

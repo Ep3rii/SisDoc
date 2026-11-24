@@ -26,7 +26,6 @@ const matriz = {
   administrar_sincronizacao: ['admin'],
   editar_servidor: ['admin'],
   consultar_situacao_sincronizacao: ['analista', 'coordenador', 'admin'],
-  sincronizar_individual: ['analista', 'coordenador', 'admin'],
 } as const satisfies Record<string, readonly Papel[]>;
 
 export type Acao = keyof typeof matriz;
@@ -38,19 +37,4 @@ export function papeisPermitidos(acao: Acao): readonly Papel[] {
 
 export function perfilPermiteAcao(papel: Papel, acao: Acao): boolean {
   return papeisPermitidos(acao).some((perfil) => perfil === papel);
-}
-
-export function permiteAcao(
-  papel: Papel,
-  acao: Acao,
-  contexto?: { usuarioId: string; autorId: string; encaminhado: boolean },
-): boolean {
-  if (!perfilPermiteAcao(papel, acao)) return false;
-  if (!['editar_rascunho', 'conferir', 'emitir', 'cancelar_rascunho'].includes(acao)) return true;
-  if (!contexto) return false;
-  if (papel === 'admin') return true;
-  const proprio = contexto.usuarioId === contexto.autorId;
-  if (acao === 'editar_rascunho') return true;
-  if (acao === 'cancelar_rascunho') return proprio || papel === 'coordenador';
-  return proprio || (papel === 'coordenador' && contexto.encaminhado);
 }

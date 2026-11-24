@@ -108,9 +108,3 @@ export async function carregarConfiguracao(arquivo: string | undefined): Promise
   }
   return { ...resultado.data, pdf: { diretorio: path.resolve(diretorioPdf) } };
 }
-
-/** Obtém o destino validado dos PDFs, recusando uso antes da configuração do armazenamento. */
-export function diretorioPdf(configuracao: Configuracao): string {
-  if (!configuracao.pdf) throw new Error('Diretório de PDF não configurado.');
-  return configuracao.pdf.diretorio;
-}

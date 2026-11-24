@@ -2,64 +2,41 @@ import type { PaginaConferidosDof, PreviaConferidaDof, SituacaoEmissao } from '@
 import { renderizarPreviaDof } from '@sisdoc/templates';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { AvisoAprovacaoModelo } from '../compartilhado/aviso-aprovacao-modelo';
-import { FiltrosLista, useFiltroLista } from '../compartilhado/filtros-lista';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { PainelEmissao } from '../documentos/emissao';
-import { EmissaoEmLote, type DocumentoElegivelLote } from '../documentos/emissao-em-lote';
-import { ExclusaoDocumento } from '../documentos/exclusao-documento';
 import { api, ErroApi } from '../infraestrutura/api';
+
+type Conferido = PaginaConferidosDof['itens'][number];
 
 type Props = {
   csrf: string;
   podeDevolver: boolean;
   podeEmitir: boolean;
-  administrador?: boolean;
   onErro: (erro: unknown) => void;
   onLimpar: () => void;
   onPendente: (valor: boolean) => void;
   confirmarSaida: () => boolean;
-  documentoInicial?: PaginaConferidosDof['itens'][number];
-  onVoltarLista?: (mensagem?: string) => void;
+  documentoInicial: Conferido;
+  onVoltarLista: (mensagem?: string) => void;
 };
 
-type Conferido = PaginaConferidosDof['itens'][number];
-
-export function ConferidosDof({ csrf, podeDevolver, podeEmitir, administrador = false, onErro, onLimpar, onPendente, confirmarSaida, documentoInicial, onVoltarLista }: Props) {
-  const [pagina, setPagina] = useState<PaginaConferidosDof | null>(null);
-  const [cursor, setCursor] = useState<string | undefined>();
-  const [selecionado, setSelecionado] = useState<Conferido | null>(documentoInicial ?? null);
+/** Revisão, emissão e devolução de uma DOF conferida aberta a partir da lista unificada de documentos. */
+export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar, onPendente, confirmarSaida, documentoInicial, onVoltarLista }: Props) {
+  const [selecionado, setSelecionado] = useState<Conferido | null>(documentoInicial);
   const [previa, setPrevia] = useState<PreviaConferidaDof | null>(null);
   const [falhaPrevia, setFalhaPrevia] = useState(false);
   const [versaoPrevia, setVersaoPrevia] = useState(0);
   const [motivo, setMotivo] = useState('');
   const [ocupado, setOcupado] = useState(false);
-  const [falhou, setFalhou] = useState(false);
-  const [mensagem, setMensagem] = useState('');
-  const [versao, setVersao] = useState(0);
   const [revisado, setRevisado] = useState(false);
   const [emissao, setEmissao] = useState<SituacaoEmissao | null>(null);
   const chaveEmissao = useRef<{ documento: string; revisao: number; chave: string } | null>(null);
   const ativa = useRef(true);
-  const filtro = useFiltroLista(pagina?.itens ?? [], (item) =>
-    `${item.nome} ${item.matricula} ${item.autorNome} ${item.conferidoPorNome} ${item.revisao} ${item.fonteSelecionadaAlterada ? 'Fonte alterada' : 'Sem alteração'}`);
 
   useEffect(() => {
     ativa.current = true;
     return () => { ativa.current = false; };
   }, []);
-
-  useEffect(() => {
-    if (documentoInicial) return;
-    let corrente = true;
-    setPagina(null);
-    setFalhou(false);
-    api.listarConferidosDof(cursor).then((resultado) => {
-      if (corrente) setPagina(resultado);
-    }).catch((erro: unknown) => {
-      if (corrente) { setFalhou(true); onErro(erro); }
-    });
-    return () => { corrente = false; };
-  }, [cursor, versao, onErro, documentoInicial]);
 
   useEffect(() => {
     let corrente = true;
@@ -95,13 +72,9 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, administrador = 
         }
         setSelecionado(null);
         setMotivo('');
-        setVersao((atual) => atual + 1);
-        setMensagem('DOF devolvida ao autor como rascunho. A conferência anterior foi preservada no registro.');
         concluido = true;
-        if (onVoltarLista) {
-          onPendente(false);
-          onVoltarLista('DOF devolvida ao autor como rascunho. A conferência anterior foi preservada no registro.');
-        }
+        onPendente(false);
+        onVoltarLista('DOF devolvida ao autor como rascunho. A conferência anterior foi preservada no registro.');
       }
     } catch (erro) {
       if (ativa.current) onErro(erro instanceof ErroApi && erro.status === 0
@@ -129,10 +102,7 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, administrador = 
       if (resultado.documentoId !== selecionado.id) {
         throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte o Histórico antes de tentar novamente.');
       }
-      if (ativa.current) {
-        setEmissao(resultado);
-        setVersao((atual) => atual + 1);
-      }
+      if (ativa.current) setEmissao(resultado);
     } catch (erro) {
       if (ativa.current) onErro(erro instanceof ErroApi && erro.status === 0
         ? new ErroApi(0, 'Não foi possível confirmar a emissão. Tente novamente: a mesma solicitação não gera número duplicado.')
@@ -144,7 +114,7 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, administrador = 
 
   function fechar() {
     setSelecionado(null); setMotivo(''); setRevisado(false); setEmissao(null); onPendente(false);
-    onVoltarLista?.();
+    onVoltarLista();
   }
 
   if (selecionado && emissao) {
@@ -211,70 +181,5 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, administrador = 
     );
   }
 
-  return (
-    <section className="painel" aria-labelledby="conferidos-titulo">
-      <h2 id="conferidos-titulo">DOFs conferidas</h2>
-      <FiltrosLista filtro={filtro} antesAlterar={confirmarSaida} onAtualizar={() => setVersao((atual) => atual + 1)} />
-      <p>{administrador ? 'Todas as DOFs conferidas são exibidas. O administrador pode emitir ou devolver documentos de qualquer autoria.'
-        : 'Somente suas DOFs e as encaminhadas a você são exibidas. A emissão é feita pelo coordenador.'}</p>
-      {mensagem && <p className="aviso sucesso" role="status">{mensagem}</p>}
-      {podeEmitir && <EmissaoEmLote
-        documentos={filtro.itens.filter((item) => !item.fonteSelecionadaAlterada)
-          .map(({ id, nome, matricula, revisao }) => ({ id, nome, matricula, revisao } satisfies DocumentoElegivelLote))}
-        carregar={async (documento) => {
-          const dados = await api.obterPreviaConferidaDof(documento.id);
-          return {
-            documentoId: dados.documentoId,
-            revisao: dados.revisao,
-            provaFonte: dados.fonte.provaFonte,
-            fonteElegivel: !dados.fonteSelecionadaAlterada,
-            html: renderizarPreviaDof(dados),
-          };
-        }}
-        emitir={(documento, chave, provaFonte) => api.emitirDof(csrf, documento.id, chave, {
-          revisao: documento.revisao, provaFonte,
-        })}
-        onConcluido={() => setVersao((atual) => atual + 1)} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />}
-      {falhou ? (
-        <button type="button" className="secundario" onClick={() => { onLimpar(); setVersao((atual) => atual + 1); }}>
-          Tentar carregar DOFs conferidas novamente
-        </button>
-      ) : !pagina ? <p role="status">Carregando DOFs conferidas...</p> : (
-        <>
-          {pagina.itens.length === 0 ? <p>Nenhuma DOF conferida encontrada.</p> : (
-            <div className="tabela"><table>
-              <thead><tr><th scope="col">Nome</th><th scope="col">Matrícula</th><th scope="col">Autor</th>
-                <th scope="col">Revisão</th><th scope="col">Conferida por</th><th scope="col">Fonte</th><th scope="col">Ações</th></tr></thead>
-              <tbody>{filtro.itens.map((item) => (
-                <tr key={item.id}>
-                  <td>{item.nome}</td><td>{item.matricula}</td><td>{item.autorNome}</td><td>{item.revisao}</td>
-                  <td>{item.conferidoPorNome}</td>
-                  <td>{item.fonteSelecionadaAlterada ? 'Pessoa ou vínculo alterado' : 'Sem alteração detectada na pessoa e no vínculo'}</td>
-                  <td><div className="acoes">
-                    <button type="button" className="secundario" onClick={() => {
-                      onLimpar(); setMensagem(''); setRevisado(false); setEmissao(null); setSelecionado(item);
-                    }}>Abrir <span className="sr-only">DOF de {item.nome}, matrícula {item.matricula}</span></button>
-                    {administrador && <ExclusaoDocumento csrf={csrf} documentoId={item.id} revisao={item.revisao}
-                      descricao={`DOF conferida de ${item.nome}`} onErro={onErro} onPendente={onPendente}
-                      onConcluido={(resultado) => {
-                        setMensagem(resultado.estado === 'concluido'
-                          ? 'Documento apagado fisicamente; registros de auditoria foram preservados.'
-                          : 'Solicitação registrada e pendente de remoção segura do PDF ou liberação de dependências.');
-                        setVersao((atual) => atual + 1);
-                      }} />}
-                  </div></td>
-                </tr>
-              ))}</tbody>
-            </table></div>
-          )}
-          <div className="acoes">
-            <button type="button" className="secundario" disabled={!cursor}
-              onClick={() => setCursor(undefined)}>Primeira página de conferidas</button>
-            <button type="button" className="secundario" disabled={!pagina.proximoCursor}
-              onClick={() => setCursor(pagina.proximoCursor ?? undefined)}>Próxima página de conferidas</button>
-          </div>
-        </>
-      )}
-    </section>
-  );
+  return null;
 }

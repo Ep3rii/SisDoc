@@ -188,7 +188,6 @@ export function App() {
     }
     else navegar('busca', busca);
   };
-  const funcional = sessao;
   const podeSalvar = sessao?.usuario.papel === 'analista' || sessao?.usuario.papel === 'coordenador' || sessao?.usuario.papel === 'admin';
   const podeEmitir = sessao?.usuario.papel === 'coordenador' || sessao?.usuario.papel === 'admin';
   const escoposHistorico: ReadonlyArray<'proprio' | 'todos'> = podeEmitir ? ['proprio', 'todos']
@@ -219,10 +218,10 @@ export function App() {
       </aside>}
       <div className="area-principal">
       <header className="cabecalho">
-        {funcional && !sessao.usuario.trocaSenhaObrigatoria
+        {sessao && !sessao.usuario.trocaSenhaObrigatoria
           ? <BuscaGlobal onBuscar={buscarServidor} onErro={tratarErro} />
           : <span>Declarações funcionais e de tempo de contribuição</span>}
-        {funcional && !sessao.usuario.trocaSenhaObrigatoria ? <EstadoSincronizacao key={`estado-${chaveTela}`} /> : (
+        {sessao && !sessao.usuario.trocaSenhaObrigatoria ? <EstadoSincronizacao key={`estado-${chaveTela}`} /> : (
           <span className="estado-fonte" role="status" tabIndex={0} title="Acesse o SisDoc para verificar a situação da sincronização."
             aria-label="Acesse o SisDoc para verificar a situação da sincronização.">
             <span className="ponto-status atencao" aria-hidden="true" />
@@ -254,14 +253,14 @@ export function App() {
                     aria-current={tela === destino ? 'page' : undefined} onClick={() => navegar(destino)}>{rotulo}</button>)}
               </nav>
             </>}
-            {funcional && <AvisoSincronizacao key={`situacao-${chaveTela}`} />}
+            {sessao && <AvisoSincronizacao key={`situacao-${chaveTela}`} />}
             {sessao.usuario.papel === 'admin' && tela === 'sincronizacao' && (
               <SincronizacaoAdmin key={chaveTela} csrf={sessao.csrf} onErro={tratarErro} onMensagem={informar} />
             )}
             {sessao.usuario.papel === 'admin' && tela === 'importacao' && (
               <ImportacaoAdmin key={chaveTela} csrf={sessao.csrf} onErro={tratarErro} onMensagem={informar} />
             )}
-            {funcional && tela === 'busca' && <Servidores key={chaveTela} csrf={sessao.csrf}
+            {sessao && tela === 'busca' && <Servidores key={chaveTela} csrf={sessao.csrf}
               podeSalvar={podeSalvar && sessao.usuario.papel !== 'admin'}
               podeEditarCadastro={sessao.usuario.papel === 'admin'}
               consulta={consulta} onBuscar={buscarServidor} onTrocarServidor={() => navegar('busca')}

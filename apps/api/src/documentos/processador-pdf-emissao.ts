@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import type { Pool } from 'pg';
-import { z } from 'zod';
 import { transacao } from '../banco';
 import { ProtetorDados } from '../seguranca/protecao-dados';
 import { ArmazenamentoPdf } from './armazenamento-pdf';
@@ -57,26 +56,6 @@ export class ProcessadorPdfEmissao {
           AND j.atualizado_em <= clock_timestamp() - (least(j.tentativas, 5) * interval '2 seconds')
       `, [tipos, MAXIMO_TENTATIVAS_PDF]);
       return atualizado.rowCount ?? 0;
-    });
-  }
-
-  async reagendar(jobId: string): Promise<'reagendado' | 'pendente' | 'processando' | 'concluido'> {
-    const identificador = z.uuid().safeParse(jobId);
-    if (!identificador.success) throw new Error('Identificador de job de PDF inválido.');
-    return transacao(this.banco, async (cliente) => {
-      const consulta = await cliente.query<{ status: 'pendente' | 'processando' | 'concluido' | 'falhou' }>(`
-        SELECT j.status FROM documentos.job_pdf j
-        JOIN documentos.emissao_aprovacao a ON a.emissao_id = j.emissao_id
-        WHERE j.id = $1 FOR UPDATE OF j
-      `, [identificador.data]);
-      const linha = consulta.rows[0];
-      if (!linha) throw new Error('Job de PDF não encontrado.');
-      if (linha.status !== 'falhou') return linha.status;
-      await cliente.query(`
-        UPDATE documentos.job_pdf SET status = 'pendente', erro_sanitizado = NULL,
-          atualizado_em = clock_timestamp() WHERE id = $1 AND status = 'falhou'
-      `, [identificador.data]);
-      return 'reagendado';
     });
   }
 

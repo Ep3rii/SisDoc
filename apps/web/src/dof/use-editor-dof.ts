@@ -311,18 +311,6 @@ export function useEditorDof({
     || operacaoEncaminhamento || operacaoConferencia || edicaoIndisponivel || !admissaoAtual;
   const bloqueioSalvar = ocupado || blocosPendentes || processoPendente || encaminhamentoPendente
     || operacaoEncaminhamento || operacaoConferencia || edicaoIndisponivel;
-  const dadosServidor = [
-    ['Nome', fontePrevia?.nome ?? rascunho?.nome ?? nome],
-    ['Matrícula', fontePrevia?.matricula ?? rascunho?.matricula ?? matricula],
-    ['CPF', fontePrevia?.cpf ?? 'Disponível na prévia auditada'],
-    ['Nascimento', fontePrevia ? fontePrevia.nascimento ?? 'Não informado' : 'Não consultado'],
-    ['Nome da mãe', fontePrevia ? fontePrevia.nomeMae ?? 'Não informado' : 'Não consultado'],
-    ['Cargo', fontePrevia ? fontePrevia.cargo ?? 'Não informado' : 'Não consultado'],
-    ['Regime jurídico', fontePrevia ? fontePrevia.regimeJuridico ?? 'Não informado' : 'Não consultado'],
-    ['Nível / referência', fontePrevia ? [fontePrevia.nivel, fontePrevia.referencia].filter(Boolean).join(' / ') || 'Não informado' : 'Não consultado'],
-    ['Admissão na fonte', admissaoAtual ?? 'Não informado'],
-    ['Órgão de origem', fontePrevia ? fontePrevia.orgao ?? 'Não informado' : 'Não consultado'],
-  ];
   const fonteCadastro: Omit<DadosFontePreviaDof, 'documentoId' | 'revisao' | 'provaFonte'> | null = referencia ? {
     ...referencia.cadastro, consultadoEm: rascunho?.atualizadoEm ?? new Date().toISOString(),
     nivel: nivelDof(referencia.cadastro.referencia ?? '').nivel || null,
@@ -366,5 +354,5 @@ export function useEditorDof({
     setAdmissaoAtual(novaAdmissao);
     invalidar();
   }
-  return { setReferencia: atualizarReferencia, ajustesCadastro, alterarCadastro, fonteEdicao, fonteReferencia, fonteCompleta, referencia, previaLocal, id, rascunho, nome, matricula, admissaoAtual, somenteLeitura, podeSalvar, onErro, onLimpar, resultado, aba, setAba, dadosServidor, csrf, calculoPendente, blocosPendentes, encaminhamentoPendente, operacaoEncaminhamento, operacaoConferencia, ocupado, edicaoIndisponivel, setRascunho, onPendente, marcarProcesso, bloqueioCalculo, inicio, setInicio, setTabela, invalidar, fim, setFim, preparar, calcular, tabela, inicioEfetivo, anteriorTs, setAnteriorTs, anteriorPf, setAnteriorPf, origemAnterior, setOrigemAnterior, pagina, anosPagina, abrangencias, valores, atualizar, setPagina, confirmado, setConfirmado, marcarCalculo, resultadoSalvo, mensagem, pedidoCalculado, salvar, bloqueioSalvar, anosExcluidos, confirmouRemocao, setConfirmouRemocao, motivo, setMotivo, destinoPrevia, setFontePrevia, processoPendente, marcarBlocos, setProvaPrevia, setOcupado, provaPrevia, marcarConferencia, onFechar, marcarEncaminhamento, setOperacaoEncaminhamento, setDestinoPrevia, confirmarSaida, rascunhoInicial };
+  return { setReferencia: atualizarReferencia, ajustesCadastro, alterarCadastro, fonteEdicao, fonteReferencia, fonteCompleta, referencia, previaLocal, id, rascunho, nome, matricula, admissaoAtual, somenteLeitura, podeSalvar, onErro, onLimpar, resultado, aba, setAba, csrf, calculoPendente, blocosPendentes, encaminhamentoPendente, operacaoEncaminhamento, operacaoConferencia, ocupado, edicaoIndisponivel, setRascunho, onPendente, marcarProcesso, bloqueioCalculo, inicio, setInicio, setTabela, invalidar, fim, setFim, preparar, calcular, tabela, inicioEfetivo, anteriorTs, setAnteriorTs, anteriorPf, setAnteriorPf, origemAnterior, setOrigemAnterior, pagina, anosPagina, abrangencias, valores, atualizar, setPagina, confirmado, setConfirmado, marcarCalculo, resultadoSalvo, mensagem, pedidoCalculado, salvar, bloqueioSalvar, anosExcluidos, confirmouRemocao, setConfirmouRemocao, motivo, setMotivo, destinoPrevia, setFontePrevia, processoPendente, marcarBlocos, setProvaPrevia, setOcupado, provaPrevia, marcarConferencia, onFechar, marcarEncaminhamento, setOperacaoEncaminhamento, setDestinoPrevia, confirmarSaida, rascunhoInicial };
 }

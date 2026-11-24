@@ -35,11 +35,6 @@ export const DESCRICOES: Record<TipoDtc, string> = {
   DTC_INSS: 'RGPS · até 4 períodos com categoria funcional. Modelo PROVISÓRIO: textos oficiais do INSS pendentes.',
 };
 
-/** Obtém a duração civil do ano sem alterar as regras de contribuição. */
-export function diasNoAno(ano: number): number {
-  return (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0 ? 366 : 365;
-}
-
 /** Inicia período ainda não validado com categoria padrão apenas no formulário INSS. */
 export function periodoVazio(tipo: TipoDtc): PeriodoDtc {
   return { inicio: '', fim: '', anos: [], categoria: tipo === 'DTC_INSS' ? 'efetivo' : null, cargo: tipo === 'DTC_INSS' ? '' : null };

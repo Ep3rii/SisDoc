@@ -26,8 +26,6 @@ export type ModeloVigente = {
   aprovacaoExistente: { id: string; aprovadoPor: string; referenciaDecisao: string; aprovadoEm: string } | null;
 };
 
-export const CONFIRMACAO_APROVACAO = 'APROVAR DOF';
-
 export function confirmacaoAprovacao(tipo: TipoAprovacao): string {
   return `APROVAR ${tipo}`;
 }

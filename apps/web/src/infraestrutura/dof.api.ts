@@ -1,9 +1,6 @@
 import {
   dadosFontePreviaDofSchema,
-  paginaConferidosDofSchema,
   paginaCoordenadoresDofSchema,
-  paginaEncaminhamentosDofSchema,
-  paginaRascunhosDofSchema,
   preconferenciaDofSchema,
   previaConferidaDofSchema,
   rascunhoDofSchema,
@@ -24,10 +21,7 @@ import {
   type DevolverRascunhoDof,
   type EmitirDof,
   type EncaminharRascunhoDof,
-  type PaginaConferidosDof,
   type PaginaCoordenadoresDof,
-  type PaginaEncaminhamentosDof,
-  type PaginaRascunhosDof,
   type PreconferenciaDof,
   type PreviaConferidaDof,
   type RascunhoDof,
@@ -47,21 +41,9 @@ export const dofApi = {
   async calcularDof(csrf: string, dados: SolicitarCalculoDof): Promise<ResultadoCalculoDof> {
     return validar(resultadoCalculoDofSchema, await requisitar('calculos', 'POST', dados, csrf));
   },
-  /** Carrega rascunhos no escopo de autoria permitido pela API. */
-  async listarRascunhosDof(cursor?: string): Promise<PaginaRascunhosDof> {
-    return validar(paginaRascunhosDofSchema, await requisitar(`documentos?${parametros(cursor)}`));
-  },
   /** Carrega somente destinatários operacionais elegíveis para encaminhamento. */
   async listarCoordenadoresDof(cursor?: string): Promise<PaginaCoordenadoresDof> {
     return validar(paginaCoordenadoresDofSchema, await requisitar(`documentos/coordenadores?${parametros(cursor)}`));
-  },
-  /** Consulta encaminhamentos recebidos ou o escopo administrativo autorizado. */
-  async listarEncaminhadosDof(cursor?: string): Promise<PaginaEncaminhamentosDof> {
-    return validar(paginaEncaminhamentosDofSchema, await requisitar(`documentos/encaminhados?${parametros(cursor)}`));
-  },
-  /** Carrega DOFs conferidas disponíveis para revisão e emissão. */
-  async listarConferidosDof(cursor?: string): Promise<PaginaConferidosDof> {
-    return validar(paginaConferidosDofSchema, await requisitar(`documentos/conferidos?${parametros(cursor)}`));
   },
   /** Abre conteúdo completo de um rascunho com validação do contrato. */
   async obterRascunhoDof(id: string): Promise<RascunhoDof> {

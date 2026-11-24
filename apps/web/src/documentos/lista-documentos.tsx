@@ -127,7 +127,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   if (selecionado?.tipo !== 'DOF' && selecionado) return <Documento id={selecionado.id} tipo={selecionado.tipo}
     csrf={csrf} papel={papel} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
   if (selecionado?.conferenciaDof) return <ConferidosDof documentoInicial={selecionado.conferenciaDof}
-    onVoltarLista={voltar} csrf={csrf} administrador={papel === 'admin'} podeDevolver={podeEmitir} podeEmitir={podeEmitir}
+    onVoltarLista={voltar} csrf={csrf} podeDevolver={podeEmitir} podeEmitir={podeEmitir}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
   if (selecionado && rascunho) return <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId}
     nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
