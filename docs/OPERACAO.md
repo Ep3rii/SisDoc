@@ -5,25 +5,22 @@
 - Ligar diariamente: [Como ligar](COMO_LIGAR.md).
 - Alterar e operar a instalação editável única:
   [Ambiente único — Produção](AMBIENTE_PRODUCAO.md).
-- Instalar vazio: [Instalação e requisitos atuais](INSTALACAO_LOCAL.md).
-- Transferir dados/usuários/documentos para outra máquina:
-  [Migração completa Windows Server](MIGRACAO_WINDOWS_SERVER.md).
-- Diagnosticar instalação compilada: defina `SISDOC_CONFIG` e execute
-  `npm run verificar-instalacao` com a conta executora. Somente leitura,
-  sem aprovação automática; não substitui ACLs e aceite da restauração.
+- Instalar vazio, em Linux ou Windows: [Instalação](INSTALACAO_LOCAL.md).
+- Diagnosticar instalação compilada: `npm run verificar-instalacao` com a
+  conta do serviço. Somente leitura, sem aprovação automática; não certifica
+  permissões de pastas nem o certificado do proxy.
 
-Os modelos WinSW e Caddy em `ops/windows` são referência da instalação única.
-API e Caddy estão registrados como serviços Windows. A execução observada usa
-`LocalService`, API em `127.0.0.1:3443` e proxy Caddy em `192.168.70.26:443`,
-com regra de firewall LAN em escopo restrito. Ao atualizar, valide caminhos,
-certificados, ACLs e ordem de dependência (PostgreSQL -> SisDoc -> Caddy).
-O serviço SisDoc e o checkout editável usam `C:\SisDoc`; após alterações,
-faça o build e reinicie o serviço pelo
+A API escuta HTTP somente em `127.0.0.1`; o Caddy termina o HTTPS para os
+usuários ([decisão 036](decisoes/036-portabilidade-tls-proxy-esquema.md)).
+Modelos de serviço: `ops/windows` (WinSW), `ops/linux/sisdoc.service`
+(systemd) e `ops/Caddyfile`. Nesta VM, API e Caddy são serviços Windows sob
+`LocalService`, com a API em `127.0.0.1:3443` e o proxy em
+`192.168.70.26:443`, regra de firewall LAN em escopo restrito. Ao atualizar,
+valide caminhos, certificado do Caddy, ACLs e ordem de dependência
+(PostgreSQL -> SisDoc -> Caddy). O serviço SisDoc e o checkout editável usam
+`C:\SisDoc`; após alterações, faça o build e reinicie o serviço pelo
 [guia da instalação única](AMBIENTE_PRODUCAO.md). Não há release separado,
 Homologação ou promoção entre instalações.
-Em 04/11/2026, publicação autorizada aplicou `025-historico-servidor`,
-após backup local cifrado/verificado. Serviços automáticos Running e HTTPS
-validado; detalhes e limites do backup em [Progresso](PROGRESSO.md).
 
 ## Navegação e listas de documentos
 
@@ -242,92 +239,66 @@ oficial.
 
 ## Pré-requisitos para uma nova instalação
 
-- Windows compatível e com suporte de segurança comprovado; Node 24.20.0 nesta
-  máquina e PostgreSQL 16. O PostgreSQL usado pelos testes é descartável e não
-  substitui uma instalação operacional.
-- Banco PostgreSQL **novo e vazio**, escutando somente em loopback, e dois
-  papéis já provisionados: proprietário para migração e login distinto para a
-  aplicação, sem superusuário, privilégios administrativos ou associações a
-  outros papéis. A autenticação local deve exigir senha.
-- Diretório pai protegido e uma **nova** raiz externa ao checkout e ao perfil
-  pessoal. A inicialização se recusa a sobrescrever raiz existente ou banco
-  não vazio. Verificar previamente a segurança do diretório pai.
-- Certificado, chave e cadeia de CA externos ao checkout, com nome DNS
-  correspondente e permissão de leitura adequada à futura conta de serviço.
-  A inicialização verifica cadeia e nome, mas não constitui aprovação da CA ou
-  verificação completa das ACLs desses arquivos.
-- SID de conta de serviço distinto da conta instaladora e sem privilégios
-  administrativos, e lista local não vazia de senhas comuns, fora do checkout.
-  A pertinência da conta e sua associação a grupos devem ser verificadas pelo
-  responsável; o instalador não cria ou inicia serviços.
+Requisitos, raiz padrão por sistema e passo a passo estão em
+[Instalação](INSTALACAO_LOCAL.md). Em resumo:
+
+- Linux ou Windows x64, Node 24 e PostgreSQL 16 escutando somente em loopback.
+  O PostgreSQL usado pelos testes é descartável e não substitui o operacional.
+- Banco **novo e vazio** e dois papéis já provisionados: proprietário do banco
+  e login distinto para a aplicação, sem superusuário, privilégios
+  administrativos ou associações. A autenticação local deve exigir senha.
+- Uma **nova** raiz externa ao checkout e à pasta pessoal; o instalador recusa
+  raiz existente ou banco não vazio.
+- Conta de serviço sem privilégios: SID no Windows; usuário do sistema no Linux
+  (instalação com `sudo`, ou o próprio usuário para instalação de usuário único).
+- Lista local não vazia de senhas comuns, fora do checkout.
+- Certificado e chave do servidor **somente para o Caddy**, confiáveis nos
+  navegadores; a API não usa certificado.
 
 ## Comandos
 
-Após instalar dependências do lockfile com `npm ci`, `npm run setup` deve ser
-executado por operador autorizado em terminal interativo. O comando solicita os
-parâmetros acima, senhas sem eco, máscaras de processo opcionais e confirmação
-explícita `CRIAR`. Ele aplica a
-estrutura versionada ao banco vazio, cria chaves próprias e um administrador
-com troca de senha obrigatória. Não cria banco ou papéis PostgreSQL e não
-importa dados. Se a transação ficar com estado incerto, preserve a raiz e
-verifique o banco antes de qualquer nova tentativa.
+Após `npm ci` e `npm run build`, `npm run setup` deve ser executado por
+operador autorizado em terminal interativo. O comando solicita os parâmetros
+acima (incluindo o endereço HTTPS público do proxy), senhas sem eco, máscaras
+de processo opcionais e confirmação `CRIAR`. Ele aplica o esquema
+consolidado ao banco vazio numa única transação, cria chaves próprias e um
+administrador com troca de senha obrigatória. Não cria banco ou papéis
+PostgreSQL e não importa dados. Se a transação ficar com estado incerto,
+preserve a raiz e verifique o banco antes de qualquer nova tentativa.
 
-O caminho da configuração externa aparece ao final do comando. Na mesma
-sessão PowerShell, defina `SISDOC_CONFIG` com esse caminho e execute:
+Com a raiz padrão, `npm start` encontra a configuração sozinho; com outra
+raiz, defina `SISDOC_CONFIG` com o caminho exibido ao final do setup. Para a
+instalação já inicializada, use [Como ligar](COMO_LIGAR.md); não repita o setup.
 
-```powershell
-$env:SISDOC_CONFIG = 'C:\caminho\externo\config\aplicacao.json'
-npm start
-```
-
-Para a instalação já inicializada, use o caminho e as instruções de
-[reinicialização local](INSTALACAO_LOCAL.md); não repita o setup.
-
-O backend atende apenas em `127.0.0.1` por HTTPS. O endereço aberto pelo
-navegador deve usar o nome do certificado e a porta configurada, e a CA deve
-ser confiável para o navegador. Não desative a validação TLS. O certificado
-local já é confiável neste Windows e o HTTPS direto dispensa proxy para
-loopback. Serviço automático e eventual publicação por Caddy/IIS exigem
-implementação e aprovação; não expor esta aplicação à rede.
+O backend atende apenas em `127.0.0.1` por HTTP e só aceita requisições cuja
+`Origin` seja `proxy.origemPublica`. Os usuários usam o endereço HTTPS do
+Caddy; não exponha a porta da API nem desative a validação de certificado no
+navegador. Atrás do proxy, o IP do cliente para limites de login e auditoria é
+o último item de `X-Forwarded-For`, aceito somente de conexões em loopback.
 
 O administrador criado pelo setup precisa alterar a senha no primeiro acesso.
 Ele pode criar, editar, desativar e redefinir senhas pela tela; alteração de
 perfil, desativação ou redefinição revoga as sessões afetadas. Não é permitido
 remover o último administrador ativo. Também é possível criar usuários pelo
-comando abaixo, com o serviço iniciado e a mesma configuração externa. O
-comando autentica um administrador, verifica o certificado e solicita senhas
-sem eco; não forneça senhas em argumentos ou variáveis de ambiente.
+comando abaixo, com o serviço iniciado e a mesma configuração. O comando
+fala com a API em loopback, autentica um administrador e solicita senhas sem
+eco; não forneça senhas em argumentos ou variáveis de ambiente.
 
-```powershell
-npm run build
+```sh
 npm run usuario -- criar
 ```
 
-Configurações antigas sem `seguranca.listaSenhas` podem iniciar se o banco
-estiver atualizado, mas a criação ou troca de senha retorna erro até que a
-lista local seja configurada. A conta que executa o serviço precisa conseguir
-lê-la. Depois de uma falha de comunicação no comando, consulte os usuários
-antes de repetir a criação.
+Configurações sem `seguranca.listaSenhas` podem iniciar, mas a criação ou
+troca de senha retorna erro até que a lista local seja configurada. A conta que
+executa o serviço precisa conseguir lê-la. Depois de uma falha de comunicação
+no comando, consulte os usuários antes de repetir a criação.
 
-No código candidato da evolução do Núcleo, o setup aplica a sequência
-compartilhada até `025-historico-servidor` ao banco novo. O bootstrap exige
-essa migração; o diagnóstico confere a sequência completa do release.
-A instalação operacional ainda está em 024: não execute o novo backend
-antes de concluir o procedimento autorizado abaixo.
-Para atualizar uma instalação existente sob autorização, pare a aplicação,
-preserve uma cópia consistente conforme o guia de migração e execute na raiz
-do repositório:
-
-```powershell
-npm run build
-npm run migrar
-```
-
-O comando lê `C:\ProgramData\SisDoc\provisionamento\banco.json` (ou o caminho
-absoluto em `SISDOC_PROVISIONAMENTO`), conecta com o papel de migração e
-aplica, numa transação, somente as migrações ausentes em `seguranca.migracao`.
-Repetir o comando não altera nada. Senhas não são impressas. Bancos sem
-histórico de migrações são recusados. Não aplique migrações manualmente.
+Não há `npm run migrar`: o banco é criado pelo esquema consolidado e
+mudanças de estrutura numa instalação existente são scripts SQL revisados,
+aplicados com o serviço parado, commit e backup verificado (OP-03). Os comandos
+`aprovar-modelo` e a CLI de importação usam o papel proprietário lido do
+provisionamento (`%ProgramData%\SisDoc\provisionamento\banco.json`,
+`/etc/sisdoc/provisionamento/banco.json` ou `SISDOC_PROVISIONAMENTO`).
 
 ## Aprovação formal e emissão da DOF
 
@@ -813,24 +784,21 @@ não gera outro número. Consulte a seção de aprovação formal e emissão.
 
 ## Verificação de software
 
-Após `npm ci`, instale o navegador de testes com `npx playwright install chromium`.
-`npm test` usa PostgreSQL 16.15, contas, banco, certificados e arquivos
-inteiramente descartáveis. Não usa a instalação configurada. O teste Windows
-exige caminhos ASCII ou 8.3 para o checkout e a pasta temporária, mantendo o
-banco em UTF-8. Se necessário, defina `SISDOC_TEST_TEMP` para um diretório
-temporário existente, externo ao checkout e à instalação operacional. Não há
-ambiente permanente de teste. `npm run typecheck` verifica os tipos.
+Após `npm ci`, instale o navegador de testes com `npx playwright install chromium`
+(no Linux, `--with-deps`). `npm test` usa PostgreSQL 16 descartável, contas,
+banco e arquivos inteiramente fictícios; não usa a instalação configurada — o
+executor aponta `SISDOC_CONFIG` e `SISDOC_PROVISIONAMENTO` para arquivos
+inexistentes. Os testes exigem caminhos ASCII para o checkout e a pasta
+temporária (no Windows, caminhos com Unicode são trocados pelo nome 8.3). Se
+necessário, defina `SISDOC_TEST_TEMP` para um diretório temporário externo ao
+checkout e à instalação operacional. `npm run typecheck` verifica os tipos.
 
-Os testes HTTPS verificam CA e nome contra PostgreSQL temporário. Os testes
-Playwright usam Chromium instalado no cache local e uma prévia HTTP em loopback
-com API inteiramente simulada e dados sintéticos; não reduzem os controles da
-API HTTPS. Eles não substituem o teste do navegador integrado ao serviço com a
-CA operacional confiável, nem uma revisão humana de acessibilidade.
+A CI (`.github/workflows/ci.yml`) roda tipos, build e testes em Linux e
+Windows, exceto a auditoria visual, cuja baseline é do Windows de Produção
+(`npm run test:visual` localmente). Os testes Playwright usam API simulada e
+dados sintéticos; não substituem o teste do navegador pelo proxy com a CA
+operacional confiável, nem uma revisão humana de acessibilidade.
 
-Atualização de schema existe via `npm run migrar`, com histórico validado e
-transação; não equivale a transferir a instalação. Backup agendado e
-restauração/recuperação automática de chaves continuam não implementados.
-O [guia Windows Server](MIGRACAO_WINDOWS_SERVER.md) prepara captura/restore
-manual protegido, preservação de chaves/PDF e aceite. Não houve restauração
-operacional nem certificação do destino nesta etapa. A aprovação institucional
-de emissão continua específica por regra/template, separada de infraestrutura.
+Backup agendado e restauração/recuperação automática de chaves não estão
+implementados. A aprovação institucional de emissão continua específica por
+regra/template, separada de infraestrutura.

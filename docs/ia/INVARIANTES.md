@@ -20,10 +20,11 @@ explicitados, não resolvidos por suposição.
   operacional. Não redirecionar testes ao banco de Produção nem executar nele
   seeds fictícios, testes destrutivos ou ensaios de restauração. Fixtures e
   planilhas de teste são inteiramente fictícias.
-- **OP-03 — Manutenção exige salvaguardas.** Antes de migração ou manutenção
-  direta de schema/dados reais, registrar o estado atual do código e das
-  migrações em commit e obter backup verificado fora do Git. Só então executar
-  a operação autorizada, com janela e serviços parados quando necessário.
+- **OP-03 — Manutenção exige salvaguardas.** Não há migrações automáticas: o
+  banco nasce de `esquema.sql`. Antes de manutenção direta de schema/dados
+  reais, registrar o código em commit (com `esquema.sql` atualizado quando a
+  estrutura mudar) e obter backup verificado fora do Git. Só então aplicar o
+  script SQL revisado, com janela e serviços parados quando necessário.
   Isso não substitui as confirmações das operações funcionais da aplicação.
   Não usar `npm run setup` para iniciar ou atualizar uma instalação existente.
 - **OP-04 — Build afeta Produção.** O build atualiza arquivos da instalação
@@ -31,10 +32,15 @@ explicitados, não resolvidos por suposição.
   conferir o comportamento servido conforme o procedimento de operação.
   Não iniciar outra cópia manual enquanto o serviço estiver ativo.
 - **OP-05 — Rede e serviços têm escopo explícito.** Banco e backend escutam
-  apenas em loopback; o acesso operacional é via Caddy com HTTPS confiável.
-  Serviços, firewall e fontes reais não são alterados sem autorização.
-  Não ignorar validação TLS nem reescrever `Origin` para contornar controles
-  de segurança.
+  apenas em loopback; a API serve HTTP somente para o proxy e o acesso
+  operacional é via Caddy com HTTPS confiável. `X-Forwarded-For` só é aceito
+  de conexões em loopback. Serviços, firewall e fontes reais não são alterados
+  sem autorização. Não ignorar validação TLS nem reescrever `Origin` para
+  contornar controles de segurança.
+- **OP-06 — Linux e Windows são suportados.** Código, instalador, diagnóstico,
+  testes e CI funcionam nos dois sistemas; diferenças ficam isoladas
+  (permissões no instalador, `tests/ambiente-servico.ts`, `ops/`). Ferramentas
+  do sistema são chamadas por caminho absoluto, não pelo PATH.
 
 Referências: [Ambiente único — Produção](../AMBIENTE_PRODUCAO.md),
 [decisão 035](../decisoes/035-versoes-e-ambientes.md) e

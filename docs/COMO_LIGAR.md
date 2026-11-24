@@ -1,16 +1,22 @@
 # Como ligar o SisDoc
 
-Manual resumido para a instalação única já configurada. Código e serviço
-usam o checkout editável `C:\SisDoc`; consulte
+Manual resumido para uma instalação já configurada, em Linux ou Windows.
+A aplicação tem duas partes:
+
+- **API** (`npm start`): escuta HTTP somente em `127.0.0.1`, na porta do campo
+  `porta` de `aplicacao.json`;
+- **proxy Caddy**: atende os usuários em HTTPS e encaminha para a API.
+
+Os usuários sempre acessam o endereço do proxy (`proxy.origemPublica`), nunca
+a porta da API. Não execute `npm run setup` para ligar uma instalação existente.
+Para a instalação única desta VM, veja também
 [Ambiente único — Produção](AMBIENTE_PRODUCAO.md).
-Para outra máquina, conclua primeiro a
-[migração Windows Server](MIGRACAO_WINDOWS_SERVER.md). Não execute setup para
-ligar uma instalação existente.
 
-## 1. Inicie o SisDoc
+## 1. Inicie os serviços
 
-Nesta VM, Produção é o serviço `SisDoc` e o proxy é `SisDocCaddy`. Para
-iniciá-los, use PowerShell elevado:
+### Windows (WinSW)
+
+Em PowerShell elevado; o proxy depende da API:
 
 ```powershell
 Get-Service -Name 'SisDoc', 'SisDocCaddy'
@@ -18,80 +24,77 @@ Start-Service -Name 'SisDoc'
 Start-Service -Name 'SisDocCaddy'
 ```
 
-Se já estiverem ativos, não inicie outra cópia. Para uma instalação sem
-serviços Windows, use o checkout único em `C:\SisDoc`:
+### Linux (systemd)
 
-```powershell
-Set-Location 'C:\SisDoc'
-$env:SISDOC_CONFIG = 'C:\ProgramData\SisDoc\instalacao\config\aplicacao.json'
-$env:PLAYWRIGHT_BROWSERS_PATH = 'C:\ProgramData\SisDoc\chromium'
-npm run verificar-instalacao
-if ($LASTEXITCODE -ne 0) { throw 'Corrija a etapa indicada antes de iniciar.' }
-npm start
+```sh
+sudo systemctl start sisdoc caddy
+systemctl status sisdoc caddy
 ```
 
-Esse modo alternativo mantém o processo ligado ao terminal; `Ctrl+C` o
-encerra. Não use simultaneamente com o serviço Windows.
+Se já estiverem ativos, não inicie outra cópia.
+
+### Sem serviço (manual)
+
+No diretório do código já compilado, com a mesma conta do serviço:
+
+```sh
+npm run verificar-instalacao   # diagnóstico somente leitura
+npm start                      # Ctrl+C encerra
+```
+
+A configuração é encontrada automaticamente na raiz padrão:
+
+| Sistema | Arquivo |
+|---|---|
+| Windows | `%ProgramData%\SisDoc\instalacao\config\aplicacao.json` |
+| Linux | `/var/lib/sisdoc/config/aplicacao.json` |
+
+Defina `SISDOC_CONFIG` só se a instalação usar outra raiz. Não use o modo
+manual ao mesmo tempo que o serviço. Se usar cache Chromium compartilhado,
+mantenha `PLAYWRIGHT_BROWSERS_PATH` igual no diagnóstico e no início.
 
 ## 2. Acesse a aplicação
 
-Use o endpoint correspondente ao cenário:
-- acesso local direto à API: **https://localhost:3443/**;
-- acesso pela rede interna (quando o proxy Caddy LAN estiver ativo):
-  **https://192.168.70.26/**.
-
-Se porta/nome TLS mudarem, use os valores efetivos da configuração aceita.
+Abra o endereço HTTPS do proxy configurado em `proxy.origemPublica`
+(nesta VM, **https://192.168.70.26/**). O navegador precisa confiar no
+certificado usado pelo Caddy.
 
 ## 3. Se não abrir
 
 - **Já está ligado:** se o endereço abrir, não execute outra cópia.
-  Erro `EADDRINUSE` indica que a porta já está ocupada; não encerre processos
-  desconhecidos.
-- **Banco indisponível:** o PostgreSQL deve iniciar automaticamente com o
-  Windows. Confira no PowerShell:
-
-  ```powershell
-  Get-Service -Name 'postgresql-x64-16'
-  ```
-
-  Se estiver parado, abra um PowerShell **como administrador** e execute:
-
-  ```powershell
-  Start-Service -Name 'postgresql-x64-16'
-  ```
-
-  Depois, repita o passo 1 no terminal da aplicação.
-- **Erro de configuração ou certificado:** solicite revisão à Informática.
-  Não apague configurações nem ignore avisos de segurança do navegador.
-- **Chromium indisponível:** use a mesma conta/cache da instalação; o worker
-  PDF precisa dele mesmo que a interface abra. Veja o guia de migração.
+  `Não foi possível escutar em 127.0.0.1:<porta>` indica porta ocupada; não
+  encerre processos desconhecidos.
+- **Banco indisponível:** o PostgreSQL 16 deve iniciar com o sistema.
+  - Windows: `Get-Service -Name 'postgresql-x64-16'` (e `Start-Service` elevado);
+  - Linux: `systemctl status postgresql`.
+- **`não contém o esquema do SisDoc`:** a configuração aponta para um banco que
+  não foi criado pelo instalador. Confira o banco configurado; não rode setup
+  sobre um banco existente.
+- **Erro de configuração:** a mensagem indica o caminho procurado. Solicite
+  revisão à Informática; não apague configurações.
+- **Aviso de certificado no navegador:** o certificado é do Caddy
+  (`SISDOC_TLS_CERT`). Não ignore o aviso; corrija a confiança na CA.
+- **Chromium indisponível:** o worker de PDF precisa dele mesmo que a
+  interface abra. Use a mesma conta/cache da instalação.
 - **Emissão bloqueada:** confira processo, conferência e aprovação específica
   da regra/template v2. Ligar a aplicação não concede aprovação.
 
 ## Desligar e reiniciar
 
-Nesta VM, SisDoc e SisDocCaddy estão registrados como serviços Windows.
-Não execute `npm start` enquanto o serviço SisDoc estiver ativo.
-Para reiniciar, use PowerShell elevado; o Caddy depende da API:
+Windows (PowerShell elevado):
 
 ```powershell
 Stop-Service -Name 'SisDocCaddy'
-try {
-  Restart-Service -Name 'SisDoc' -ErrorAction Stop
-} finally {
-  Start-Service -Name 'SisDocCaddy'
-}
+try { Restart-Service -Name 'SisDoc' -ErrorAction Stop } finally { Start-Service -Name 'SisDocCaddy' }
 Get-Service -Name 'SisDoc', 'SisDocCaddy'
 ```
 
-Confira HTTPS/health após reiniciar. O procedimento manual do passo 1 é
-alternativo para instalações sem esses serviços, não para iniciar outra cópia.
-O reinício automático após reboot não foi testado nesta operação.
-O serviço e o desenvolvimento direto usam o mesmo checkout `C:\SisDoc`.
-Após uma alteração de código, faça o build e reinicie o serviço conforme o
-[guia da instalação única](AMBIENTE_PRODUCAO.md). Não execute `npm start`
-enquanto o serviço estiver ativo.
+Linux:
 
-Na operação diária, não execute `npm run setup`, testes ou importações para
-ligar o sistema. Build e migrações só são necessários após atualização do
-código, conforme o [manual de operação](OPERACAO.md).
+```sh
+sudo systemctl restart sisdoc && sudo systemctl reload caddy
+```
+
+Após reiniciar, confira `https://<endereço do proxy>/api/v1/health` (200) e
+uma rota privada sem sessão (401). Depois de alterar o código, faça o build e
+reinicie conforme o [guia da instalação única](AMBIENTE_PRODUCAO.md).

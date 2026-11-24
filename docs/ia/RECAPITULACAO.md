@@ -1,5 +1,26 @@
 # Pontos de memória do projeto
 
+## Portabilidade Linux/Windows, TLS no proxy e esquema único — 24/11/2026
+
+Branch `portabilidade-linux-windows`, **ainda não implantado em Produção**
+([decisão 036](../decisoes/036-portabilidade-tls-proxy-esquema.md)).
+Migrações 001–025 e `npm run migrar` substituídos por `esquema/esquema.sql`
+(equivalência comprovada por pg_dump, catálogo, dados iniciais e privilégios,
+com controle negativo). Guia de migração de máquina removido. API em HTTP
+somente em `127.0.0.1`; Caddy termina o HTTPS (`ops/Caddyfile`);
+`proxy.origemPublica` obrigatório e única origem aceita. IP real pelo último
+item de `X-Forwarded-For` vindo de loopback (corrige o bloqueio de login
+global atrás do proxy). Configuração encontrada na raiz padrão por sistema;
+executor de testes neutraliza o padrão. Instalador portável (icacls/chown),
+ferramentas Windows por caminho absoluto (o `whoami` do Git no PATH fazia o
+setup e as suítes de banco falharem). systemd + WinSW; CI ubuntu/windows.
+Código morto removido. Corrigido 500 ao confirmar início por não autor (agora
+403 auditado). Suítes de banco voltaram a rodar nesta VM (pg_ctl no Windows);
+testes desatualizados pela decisão 030 ajustados. Implantação exige janela:
+remover `tls` de `aplicacao.json`, apontar o Caddy para HTTP e reiniciar;
+nenhuma alteração no banco. Trabalho feito no worktree temporário
+`C:\SisDocTeste` (exceção à OP-01 autorizada só para build/testes).
+
 ## Ajustes de login, editor e Salvar DOF — 08/11/2026
 
 Olho centralizado no input; mensagens de sessão abaixo do cabeçalho, cartão
@@ -430,13 +451,10 @@ Início manual e atualização: [Como ligar](../COMO_LIGAR.md) e
 verificar PID/comando antes de parar somente o processo correto.
 Não executar setup, migração ou operação de dados apenas para recapitular.
 
-Migração completa para Windows Server é preparada em
-[Migração Windows Server](../MIGRACAO_WINDOWS_SERVER.md): preservar dump,
-cifra/HMAC, PDFs e arquivos externos da mesma captura; reaplicar ACLs por
-conta do destino e instalar Chromium no contexto correto. Não executar
-setup sobre restauração. `npm run verificar-instalacao` usa `SISDOC_CONFIG`
-e diagnóstico somente leitura; bootstrap exige 025. Restauração operacional
-e aceite formal no Windows Server ainda não foram executados.
+O guia de migração de máquina foi removido (decisão 036). Para mover uma
+instalação, restaurar banco, configuração (chaves cifra/HMAC) e PDFs da mesma
+captura; não executar setup sobre restauração. `npm run verificar-instalacao`
+é somente leitura e confere as tabelas essenciais do esquema.
 
 No destino, em 03/11/2026, o responsável confirmou VM exclusiva e escolheu
 **instalação limpa**, substituindo a intenção de restaurar a origem.

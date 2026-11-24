@@ -255,12 +255,8 @@ não aplica schema e não inicia API/worker. Informa pendências de máscaras
 e aprovação de templates sem imprimir credenciais ou conteúdo pessoal.
 O bootstrap recusa instalação sem `024-perfil-secretario-adjunto`.
 
-O guia de migração preserva o monólito local e a identidade cifra/HMAC,
-snapshot/numeração/aprovações no dump, mais PDFs/arquivos externos da mesma
-captura. Setup não é restauração. Não foi introduzido serviço Windows,
-backup automático, proxy ou exposição LAN. Aceite no destino e restauração
-operacional permanecem pendentes.
-Procedimento: [Migração Windows Server](MIGRACAO_WINDOWS_SERVER.md).
+O guia de migração de máquina e o sistema de migrações foram removidos pela
+[decisão 036](decisoes/036-portabilidade-tls-proxy-esquema.md); ver abaixo.
 
 ### Modelos de saída versionados
 
@@ -346,3 +342,29 @@ imports intermediados pelo runner podem criar outra identidade de símbolo.
 A instalação única é atualizada no próprio checkout após build e validação,
 com reinício controlado do serviço e verificação HTTPS. Nenhuma migração é
 necessária para a extração dos módulos.
+
+## Portabilidade, TLS no proxy e esquema consolidado — decisão 036
+
+```text
+apps/api/src/
+  esquema/esquema.sql     estado final do banco (estrutura, privilégios, dados iniciais)
+  esquema/esquema.ts      aplicarEsquema(): uma transação do papel proprietário, LF sempre
+  esquema/constantes.ts   identificadores fixos usados pela aplicação (bloqueio da fonte, versões)
+  setup/provisionamento.ts papel proprietário para aprovar-modelo e CLI de importação
+  setup/instalador.ts     permissões por sistema: icacls (Windows) / chown+chmod (POSIX)
+ops/Caddyfile             proxy HTTPS único (Linux e Windows) → HTTP 127.0.0.1
+ops/linux/sisdoc.service  unidade systemd endurecida
+ops/windows/*.xml         serviços WinSW
+tests/ambiente-servico.ts diferenças de SO dos testes (conta de serviço, pg_ctl, pasta base)
+```
+
+- `migracoes/` e `npm run migrar` deixaram de existir. A equivalência entre a
+  sequência 001–025 e `esquema.sql` foi comprovada por `pg_dump`, catálogo,
+  dados iniciais e privilégios efetivos em cluster descartável.
+- A API é HTTP em loopback; `origemValida` aceita só `proxy.origemPublica`
+  e `ipRequisicao` usa o último item de `X-Forwarded-For` vindo de loopback.
+- `carregarConfiguracao()` usa a raiz padrão por sistema quando
+  `SISDOC_CONFIG` não está definida; o executor de testes neutraliza o padrão.
+- Mudanças de schema: script SQL revisado + atualização de `esquema.sql` no
+  mesmo commit; nunca alterar o arquivo sem refazer a verificação de equivalência
+  contra um banco gerado pela versão anterior.

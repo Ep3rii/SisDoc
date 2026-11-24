@@ -1,182 +1,103 @@
-# Instalação e estado atual — 04/11/2026
+# Instalação (Linux e Windows)
 
-## Destino atual: instalação e aceite a confirmar
+Guia para criar uma **instalação nova**. Para ligar uma instalação existente,
+use [Como ligar](COMO_LIGAR.md); nunca execute o setup sobre um banco ou raiz
+existentes. A decisão que definiu este formato é a
+[036](decisoes/036-portabilidade-tls-proxy-esquema.md).
 
-Estado consolidado após publicação autorizada em 04/11/2026:
-- Configuração externa e provisionamento existem.
-- `npm run verificar-instalacao` aprovado com histórico até
-  `025-historico-servidor`.
-- API ativa em `127.0.0.1:3443` e proxy Caddy ativo em `192.168.70.26:443`.
-- Health 200 e rota privada 401 sem sessão, em acesso direto e via proxy.
-- API e Caddy são serviços Windows automáticos sob `NT AUTHORITY\LOCAL SERVICE`,
-  confirmados em Running após reinício em ordem.
-- Regra de firewall LAN HTTPS está ativa em escopo restrito.
-- Um formato de processo está configurado e as quatro aprovações de template
-  v2 seguem pendentes.
+## Arquitetura da instalação
 
-Primeiro login/troca de senha e aceite funcional ainda precisam de validação
-operacional formal. Backup local cifrado/verificado foi capturado antes da
-migração; agendamento, cópia externa e ensaio de recuperação seguem pendentes.
-Evidências e limites em [Progresso](PROGRESSO.md).
-
-**Não repetir setup nem o fluxo de conclusão abaixo.**
-
-Este checkout exige a migração obrigatória `025-historico-servidor`.
-Bases anteriores não iniciam o build novo até aplicar as migrações
-com a aplicação parada, após backup validado. Os modelos WinSW/Caddy estão em
-`ops/windows`; os serviços já estão registrados nesta VM.
-A configuração externa vigente usa Caddy na LAN com escopo de rede
-restrito por firewall.
-
-### Histórico da preparação inicial, anterior a essa verificação
-
-Em 03/11/2026, o responsável confirmou que a VM é exclusiva do SisDoc e
-optou por instalação limpa, sem restaurar dados da origem.
-Código compilado e typecheck aprovados; PostgreSQL 16 ativo somente em
-`127.0.0.1`, TLS local confiável, conta executora não administrativa,
-lista de senhas e Chromium compartilhado preparados.
-Raiz operacional e banco/papéis SisDoc **ainda não inicializados**.
-Os registros de origem nas seções seguintes são históricos, não o estado
-operacional desta VM.
-
-Para concluir nesta máquina, a conta instaladora deve abrir PowerShell
-**como administrador** e executar o fluxo local protegido:
-
-```powershell
-node C:\ProgramData\SisDoc\provisionamento\concluir-instalacao.cjs
+```text
+navegador ──HTTPS──> Caddy (proxy.origemPublica) ──HTTP──> API 127.0.0.1:<porta> ──> PostgreSQL 16 127.0.0.1
 ```
 
-Esse arquivo é específico desta preparação, externo ao Git, e não substitui
-o instalador distribuído pelo projeto. Solicita a senha atual do usuário
-PostgreSQL `postgres` sem eco e depois matrícula/login, nome e senha do
-administrador inicial do SisDoc; exige confirmação `CRIAR`.
-Não enviar senhas ou arquivos de configuração pelo chat.
-Recusa banco/papéis preexistentes e raiz/provisionamento existentes.
-Credenciais técnicas são geradas localmente e guardadas no provisionamento
-restrito; o instalador compartilhado gera a identidade criptográfica nova.
-O fluxo não importa dados, aprova modelos ou inicia a API.
+- O TLS termina no Caddy; a API só escuta em loopback e valida `Origin`
+  contra `proxy.origemPublica`, com cookie `__Host-` seguro e CSRF.
+- O IP do cliente (limites de login e auditoria) vem do último item de
+  `X-Forwarded-For`, aceito somente de conexões em loopback.
+- O banco é criado de uma vez pelo esquema consolidado
+  (`apps/api/src/esquema/esquema.sql`); não há migrações incrementais.
 
-Após sucesso, conferir diagnóstico também sob a conta executora,
-configurar máscaras institucionais de processo e realizar primeiro login
-com troca de senha antes do aceite. Chromium usa
-`C:\ProgramData\SisDoc\chromium` nesta VM; a variável correspondente já foi
-persistida no escopo Machine. Novos terminais recebem esse ambiente.
-Em falha após provisionar, preservar arquivos e conferir banco/papéis antes
-de repetir; não apagar raiz nem contornar a autenticação PostgreSQL.
-O fluxo de conclusão passou por verificação de sintaxe e cancelamento, mas
-**aguarda execução real pelo operador**. Evidências e limite da tentativa
-da suíte fundação em [Progresso](PROGRESSO.md).
+## Requisitos
 
-## Referência da instalação de origem
+| Item | Linux | Windows |
+|---|---|---|
+| Sistema | x64 com systemd | Windows / Windows Server x64, NTFS |
+| Node.js | 24 x64 e npm | 24 x64 e npm |
+| PostgreSQL | 16, escuta somente em loopback, SCRAM-SHA-256 | idem (`postgresql-x64-16`) |
+| Proxy | Caddy 2 (pacote da distribuição) | Caddy 2 + WinSW |
+| Chromium (PDF) | `npx playwright install --with-deps chromium` | `npx playwright install chromium` |
+| Conta do serviço | usuário sem privilégios (ex.: `sisdoc`) | conta sem privilégios (ex.: LocalService, por SID) |
 
-Este documento descreve os requisitos da instalação inicial e da versão atual
-do código. Não é um instalador automático nem substitui a verificação do
-estado operacional. Para a **migração completa para Windows Server x64**, use o
-[procedimento de migração](MIGRACAO_WINDOWS_SERVER.md).
+Também são necessários:
+- dois papéis PostgreSQL: um **proprietário** do banco vazio e um do
+  **aplicativo** sem privilégios administrativos;
+- uma lista local de senhas comuns (arquivo de texto, fora do repositório);
+- certificado e chave do servidor para o **Caddy**, confiáveis nos navegadores.
 
-## O que está implementado
+## Raiz da instalação
 
-- Monólito modular: API NestJS serve React/Vite por HTTPS em loopback e pode
-  ser publicada por Caddy em endpoint LAN restrito;
-  contratos, cálculo e templates compartilhados.
-- Autenticação, usuários, auditoria, busca/cadastro e edição local autorizada.
-- DOF e DTC IPAM/Comissionado/INSS: rascunho, prévia, conferência, emissão,
-  numeração, snapshot cifrado, worker PDF, download, histórico e cancelamento.
-- Importação/exportação CSV/XLSX, seleção Núcleo/Legado e conversão conferida
-  Legado → Núcleo. Exportar planilhas **não equivale a migrar a instalação**.
-- Setup para banco/raiz novos e `npm run migrar` para instalações existentes.
-- Modelos v2 registrados; v1 e aprovações/PDFs históricos preservados.
+| Sistema | Raiz padrão | Configuração |
+|---|---|---|
+| Windows | `%ProgramData%\SisDoc\instalacao` | `…\config\aplicacao.json` |
+| Linux | `/var/lib/sisdoc` | `/var/lib/sisdoc/config/aplicacao.json` |
 
-Fatias 5–7 implementadas; recursos extras não estão automaticamente autorizados.
-A revisão integral de serviços/telas/setup/testes permanece aberta.
+O setup cria `config`, `pdf`, `logs`, `backup` e `chromium` com permissões
+restritas: o administrador controla a raiz, a conta do serviço só lê a
+configuração e só grava em `pdf` e `logs`; `backup` fica fora do alcance do
+serviço. No Windows isso é feito por ACL (`icacls`); no Linux por dono e modo
+(`chown`/`chmod`, exigindo `sudo` — sem root, só é aceita instalação de
+usuário único, com o próprio usuário como conta de serviço).
 
-## Verificação da origem nesta etapa
+Usando a raiz padrão, `npm start` encontra a configuração sozinho; com outra
+raiz, defina `SISDOC_CONFIG` no serviço.
 
-| Item | Estado observado |
+## Passo a passo
+
+1. Prepare PostgreSQL, os dois papéis e o banco vazio do proprietário.
+2. No código: `npm ci`, instale o Chromium e rode `npm run build`.
+3. Execute `npm run setup` em terminal interativo (Linux: `sudo npm run setup`).
+   O instalador pergunta raiz, porta da API, banco e papéis, **endereço HTTPS
+   público do proxy**, conta do serviço (SID no Windows, usuário no Linux),
+   lista de senhas, máscaras de processo e o administrador inicial. Senhas não
+   são aceitas por argumento e não aparecem no terminal. Ao final ele:
+   - cria o banco pelo esquema consolidado, numa única transação;
+   - cria o administrador com troca de senha obrigatória;
+   - gera chaves novas de cifra/HMAC em `config/aplicacao.json`.
+4. Configure o proxy com [`ops/Caddyfile`](../ops/Caddyfile)
+   (`SISDOC_PROXY_HOST`, `SISDOC_PROXY_BIND`, `SISDOC_TLS_CERT`,
+   `SISDOC_TLS_KEY`, `SISDOC_API_PORT`).
+5. Registre os serviços:
+   - Linux: copie [`ops/linux/sisdoc.service`](../ops/linux/sisdoc.service)
+     para `/etc/systemd/system/`, ajuste caminhos se necessário e
+     `systemctl enable --now sisdoc caddy`;
+   - Windows: use [`ops/windows/SisDoc.xml`](../ops/windows/SisDoc.xml) e
+     [`SisDocCaddy.xml`](../ops/windows/SisDocCaddy.xml) com WinSW.
+6. Rode `npm run verificar-instalacao` com a conta do serviço.
+7. Primeiro login do administrador (troca de senha) pelo endereço do proxy.
+
+O setup não instala PostgreSQL, Caddy, certificados ou serviços, e não registra
+aprovação de modelos: a emissão continua bloqueada até a aprovação formal por
+tipo (`npm run aprovar-modelo -- DOF|DTC_IPAM|DTC_COMISSIONADO|DTC_INSS`).
+
+## Arquivos fora do repositório
+
+| Recurso | Onde |
 |---|---|
-| Código de referência antes desta preparação | `c440237`; worktree inicialmente limpa |
-| Runtime | Windows x64; Node 24.20.0 / npm 11.19.0 |
-| Banco | PostgreSQL 16, serviço `postgresql-x64-16` ativo, escuta local e login restrito |
-| Histórico | Completo, de `000-fundacao` até `023-modelos-oficiais` |
-| Configuração/TLS/lista de senhas/PDF | Arquivos externos acessíveis e Chromium iniciado/encerrado pelo diagnóstico |
-| Processo | Um formato configurado; conferir seu conteúdo institucional localmente |
-| Aprovação v2 | Pendente nos quatro tipos; não foi registrada por esta preparação |
-| API | Inicialmente sem listener; na verificação final, HTTPS/página/health 200 e rota privada 401, sem iniciar/parar processos nesta etapa |
+| Configuração e chaves cifra/HMAC | `<raiz>/config/aplicacao.json` |
+| Provisionamento (papel proprietário, usado por `aprovar-modelo` e pela CLI de importação) | Windows `%ProgramData%\SisDoc\provisionamento\banco.json`; Linux `/etc/sisdoc/provisionamento/banco.json`; ou `SISDOC_PROVISIONAMENTO` |
+| PDFs | `pdf.diretorio`; se ausente, `<raiz>/pdf` |
+| Certificado e chave TLS | só na configuração do Caddy |
+| Lista de senhas comuns | `seguranca.listaSenhas` |
+| Credencial opcional de sincronização | `sincronizacao.credencialArquivo` |
 
-Não se inferiu quantidade/ausência de dados operacionais a partir do histórico.
-O diagnóstico não expõe pessoas, senhas ou chaves e não certifica integridade
-dos arquivos/dados, ACLs ou confiança do navegador.
+O provisionamento aceita a chave `proprietario` (ou `migracao`, de arquivos
+anteriores). O banco cifrado **depende das chaves da configuração**: guarde-as
+junto com o backup do banco e dos PDFs, nunca no Git.
 
-## Separação obrigatória de código e instalação
+## Mudanças de schema
 
-| Recurso | Local da instalação de origem |
-|---|---|
-| Configuração, inclusive chaves cifra/HMAC | `C:\ProgramData\SisDoc\instalacao\config\aplicacao.json` |
-| Provisionamento de migração | `C:\ProgramData\SisDoc\provisionamento\banco.json` |
-| PDFs | `pdf.diretorio` da configuração; se ausente, `C:\ProgramData\SisDoc\instalacao\pdf` |
-| Certificado e chave TLS | Caminhos em `tls.certificado`, `tls.chave` e `tls.ca` |
-| Lista de senhas comuns | Caminho em `seguranca.listaSenhas`; preservar licença da lista |
-| Credencial opcional de sincronização | Caminho em `sincronizacao.credencialArquivo`, se configurado |
-
-Não copie esses arquivos para o Git/checkout. Banco cifrado **depende das
-chaves originais**, e os PDFs são arquivos separados. O SID da conta da
-máquina antiga não configura a conta do destino. Reaplique ACLs locais.
-
-## Requisitos para Windows Server
-
-- Windows Server x64 com Desktop Experience e suporte de segurança vigente,
-  NTFS local e espaço para banco, PDFs, cópia protegida e validação.
-- Node.js **24 x64**, npm e PostgreSQL **16 x64** com ferramentas
-  `psql`, `pg_dump`, `pg_restore`. Não trocar o major na mesma migração.
-- PostgreSQL somente em loopback, UTF-8 e autenticação SCRAM-SHA-256.
-- Conta instaladora autorizada e conta executora sem privilégios administrativos,
-  distinta do login proprietário/migrador do banco.
-- TLS local confiável no Windows e arquivos privados com ACLs restritas.
-- Chromium Playwright instalado para a conta executora ou em cache compartilhado
-  protegido. A pasta `chromium` criada pelo setup não o instala automaticamente.
-
-Windows Server/Server Core, execução desassistida e concorrência no destino
-**não estão certificados pela suíte executada na origem**. Server Core exige
-validação específica antes de adotar este guia. Modelos WinSW/Caddy foram
-preparados e os serviços estão ativos na VM atual; outro destino exige
-instalação/aceite próprios. Backup agendado e
-restauração automatizada não estão implementados. O endpoint LAN via Caddy foi
-adotado com escopo de rede restrito; mudanças de firewall/escopo exigem
-aprovação operacional.
-
-## Instalação nova versus migração completa
-
-**Instalação nova:** provisionar banco/papéis/TLS/lista de senhas e uma raiz
-inexistente; depois `npm ci`, instalar Chromium e executar `npm run setup`
-em terminal interativo. O setup aplica até `025-historico-servidor`, gera
-chaves novas e administrador com troca obrigatória. Não cria PostgreSQL,
-banco, papéis, certificado, confiança Windows nem serviço da aplicação.
-A aprovação institucional continua separada.
-Se instalar Chromium em cache dentro da nova raiz, faça isso **após o setup**:
-criar `instalacao\chromium` antes faria a raiz existir e o instalador recusaria.
-
-**Migração completa (opção escolhida):** restaurar banco e arquivos/chaves
-originais. **Não executar setup sobre a restauração.** Ele criaria outra
-identidade criptográfica e foi projetado para banco/raiz vazios.
-Seguir [Migração Windows Server](MIGRACAO_WINDOWS_SERVER.md), sem inicializar
-uma segunda base operacional ou regenerar chaves.
-
-## Diagnóstico e início
-
-Na raiz do checkout já compilado, com a conta que executará a aplicação:
-
-```powershell
-$env:SISDOC_CONFIG = 'C:\ProgramData\SisDoc\instalacao\config\aplicacao.json'
-npm run verificar-instalacao
-```
-
-O comando é somente leitura: verifica arquivos, TLS, Chromium, PostgreSQL,
-papel e sequência completa de migrações; informa máscaras e aprovações de
-template. Não instala, exporta, restaura, aprova ou inicia a API.
-Código de saída diferente de zero exige corrigir a etapa indicada.
-Saída zero **não autoriza emissão nem substitui o aceite da restauração**.
-
-Para ligar, veja [Como ligar](COMO_LIGAR.md). Atualizações autorizadas exigem
-parar a aplicação, preservar cópia consistente, compilar e aplicar apenas
-migrações conhecidas com `npm run migrar`. O bootstrap exige a versão 025.
-Regressão anterior e validações desta preparação: [Progresso](PROGRESSO.md).
+Não há mais `npm run migrar`. Alterações de estrutura em uma instalação
+existente são feitas por script SQL revisado, com o serviço parado, commit do
+código e backup verificado (invariante OP-03). Atualize também `esquema.sql`
+para que instalações novas nasçam iguais.

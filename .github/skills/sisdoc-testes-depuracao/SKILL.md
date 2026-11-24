@@ -16,16 +16,16 @@ description: Reproduzir bugs e validar alteracoes do SisDoc com TypeScript, Vite
 3. Escolha a menor cobertura que verifica o requisito real. Nao substitua
    um teste de comportamento por mera compilacao.
 
-## Executar no Windows
+## Executar (Linux ou Windows)
 
 Confira os scripts atuais em [package.json](../../../package.json). Node
-deve respeitar `engines`; execute na raiz `C:\SisDoc` com PowerShell.
+deve respeitar `engines`; execute na raiz do checkout (`C:\SisDoc` nesta VM).
 Os comandos abaixo nao concedem autorizacao para instalar dependencias,
 alterar servicos ou publicar mudancas.
 
 O executor [executar-testes.cjs](../../../scripts/executar-testes.cjs)
-valida destinos temporarios e remove `SISDOC_CONFIG` e variaveis `PG*` do
-processo de testes. Use esse executor, nao chame Vitest diretamente nem
+valida destinos temporarios, remove variaveis `PG*` e aponta `SISDOC_CONFIG`
+e `SISDOC_PROVISIONAMENTO` para arquivos inexistentes no processo de testes. Use esse executor, nao chame Vitest diretamente nem
 redirecione fixtures para PostgreSQL operacional.
 
 Se o build necessario ja estiver atualizado:
