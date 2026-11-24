@@ -2,9 +2,9 @@ import { DatabaseError, Pool } from 'pg';
 import { criarAplicacao } from './aplicacao';
 import { carregarConfiguracao } from './configuracao';
 
-/** Valida a configuração, confirma o acesso ao banco, cria o pool único e inicia HTTPS somente em loopback. */
+/** Valida a configuração, confirma o acesso ao banco, cria o pool único e atende o proxy em loopback. */
 async function iniciar(): Promise<void> {
-  const configuracao = await carregarConfiguracao(process.env.SISDOC_CONFIG);
+  const configuracao = await carregarConfiguracao();
   const banco = new Pool({
     host: configuracao.banco.host,
     port: configuracao.banco.porta,
@@ -31,15 +31,15 @@ async function iniciar(): Promise<void> {
     app = await criarAplicacao(configuracao, banco);
   } catch {
     await banco.end();
-    throw new Error('Não foi possível preparar o serviço HTTPS; confira a configuração e os arquivos TLS.');
+    throw new Error('Não foi possível preparar o serviço; confira a configuração.');
   }
   try {
     await app.listen(configuracao.porta, '127.0.0.1');
   } catch {
     await app.close();
-    throw new Error('Não foi possível iniciar o serviço HTTPS em loopback.');
+    throw new Error(`Não foi possível escutar em 127.0.0.1:${configuracao.porta}; confira se a porta está livre.`);
   }
-  process.stdout.write(`SisDoc disponível em HTTPS na porta ${configuracao.porta} em loopback.\n`);
+  process.stdout.write(`SisDoc atendendo o proxy em 127.0.0.1:${configuracao.porta}; acesso pelos usuários em ${configuracao.proxy.origemPublica}.\n`);
 }
 
 iniciar().catch((erro: unknown) => {

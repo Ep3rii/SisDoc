@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { pg_ctl } from '@embedded-postgres/windows-x64';
 import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
-import https from 'node:https';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -33,7 +32,6 @@ import {
 } from '@sisdoc/contratos';
 import { CNPJ_SEMAD, TEXTO_SEM_EMENDAS } from '@sisdoc/templates';
 import EmbeddedPostgres from 'embedded-postgres';
-import forge from 'node-forge';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -44,22 +42,15 @@ import { tentarBloqueioPeriodosDtc } from '../apps/api/dist/documentos/revisao-f
 import { WorkerPdfEmissao } from '../apps/api/dist/documentos/worker-pdf-emissao.js';
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
-import { registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
+import { consultarModeloVigente, registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { cpfSintetico } from './dados-sinteticos.js';
-import { sidServicoTeste } from './ambiente-windows';
+import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
 
 const senhaMigrador = 'MigracaoDtcFicticia!12345';
 const senhaAplicativo = 'AplicativoDtcFicticio!12345';
 const senhaAdmin = 'AdministradorDtcFicticio!12345';
 const senhaUsuarios = 'UsuarioDtcFicticio!12345';
-const nomeTls = 'sisdoc.local';
-
-function controlarPostgres(argumentos: string[]): void {
-  const resultado = spawnSync(pg_ctl, argumentos, { stdio: 'ignore', windowsHide: true, timeout: 35000 });
-  if (resultado.error) throw resultado.error;
-  if (resultado.status !== 0) throw new Error(`pg_ctl falhou com código ${resultado.status}.`);
-}
 
 type Sessao = { cookie: string; csrf: string };
 type Resposta = { status: number | undefined; corpo: string; bruto: Buffer; headers: IncomingHttpHeaders };
@@ -73,44 +64,6 @@ async function portaLivre(): Promise<number> {
   if (!endereco || typeof endereco === 'string') throw new Error('Porta temporária indisponível.');
   await new Promise<void>((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
   return endereco.port;
-}
-
-function certificadosFicticios(): { ca: string; certificado: string; chave: string } {
-  const chavesCa = forge.pki.rsa.generateKeyPair(2048);
-  const ca = forge.pki.createCertificate();
-  ca.publicKey = chavesCa.publicKey;
-  ca.serialNumber = '01';
-  ca.validity.notBefore = new Date(Date.now() - 60000);
-  ca.validity.notAfter = new Date(Date.now() + 86400000);
-  const nomeCa = [{ name: 'commonName', value: 'CA temporaria de testes de DTC' }];
-  ca.setSubject(nomeCa);
-  ca.setIssuer(nomeCa);
-  ca.setExtensions([
-    { name: 'basicConstraints', cA: true, critical: true },
-    { name: 'keyUsage', keyCertSign: true, cRLSign: true, critical: true },
-    { name: 'subjectKeyIdentifier' },
-  ]);
-  ca.sign(chavesCa.privateKey, forge.md.sha256.create());
-  const chavesServidor = forge.pki.rsa.generateKeyPair(2048);
-  const certificado = forge.pki.createCertificate();
-  certificado.publicKey = chavesServidor.publicKey;
-  certificado.serialNumber = '02';
-  certificado.validity.notBefore = new Date(Date.now() - 60000);
-  certificado.validity.notAfter = new Date(Date.now() + 86400000);
-  certificado.setSubject([{ name: 'commonName', value: nomeTls }]);
-  certificado.setIssuer(nomeCa);
-  certificado.setExtensions([
-    { name: 'basicConstraints', cA: false },
-    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
-    { name: 'extKeyUsage', serverAuth: true },
-    { name: 'subjectAltName', altNames: [{ type: 2, value: nomeTls }] },
-  ]);
-  certificado.sign(chavesCa.privateKey, forge.md.sha256.create());
-  return {
-    ca: forge.pki.certificateToPem(ca),
-    certificado: forge.pki.certificateToPem(certificado),
-    chave: forge.pki.privateKeyToPem(chavesServidor.privateKey),
-  };
 }
 
 async function lerPaginas(pdf: Buffer): Promise<PaginaPdf[]> {
@@ -216,7 +169,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
   let temporario = '';
   let raiz = '';
   let postgres: EmbeddedPostgres | undefined;
-  let iniciado = false;
+  let pararPostgres: (() => Promise<void>) | undefined;
   let administradorBanco: Client | undefined;
   let migrador: Client | undefined;
   let poolAplicativo: Pool | undefined;
@@ -225,7 +178,6 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
   let protetor: ProtetorDados;
   let portaBanco = 0;
   let portaHttps = 0;
-  let caPem = '';
   let opcoes: OpcoesInstalacao;
   let worker: WorkerPdfEmissao;
   let contadorCpf = 0;
@@ -256,18 +208,15 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
   }): Promise<Resposta> {
     const conteudo = opcoesPedido.arquivo ?? (opcoesPedido.corpo === undefined ? undefined : JSON.stringify(opcoesPedido.corpo));
     return new Promise((resolve, reject) => {
-      const pedido = https.request({
+      const pedido = http.request({
         host: '127.0.0.1',
         port: portaHttps,
-        servername: nomeTls,
         path: `${opcoesPedido.web ? '/' : '/api/v1/'}${opcoesPedido.rota}`,
         method: opcoesPedido.metodo,
-        ca: caPem,
-        rejectUnauthorized: true,
         agent: false,
         timeout: 30000,
         headers: {
-          Origin: `https://${nomeTls}:${portaHttps}`,
+          Origin: origemTeste,
           ...(conteudo === undefined ? {} : { 'Content-Type': opcoesPedido.arquivo ? 'application/octet-stream' : 'application/json' }),
           ...(opcoesPedido.sessao ? { Cookie: opcoesPedido.sessao.cookie, 'X-CSRF-Token': opcoesPedido.sessao.csrf } : {}),
           ...(opcoesPedido.provaFonte === undefined ? {} : { 'X-Sisdoc-Fonte-Dof': opcoesPedido.provaFonte }),
@@ -423,27 +372,16 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
   }
 
   beforeAll(async () => {
-    if (process.platform !== 'win32' || !process.env.PUBLIC) {
-      throw new Error('Esta verificação de instalação requer Windows e uma pasta pública local.');
-    }
     const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
     if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
       throw new Error('Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.');
     }
     temporario = await mkdtemp(path.join(temporarios, 'sisdoc-dtc-'));
-    raiz = path.join(await realpath(process.env.PUBLIC), `SisDocVerificacao-${randomUUID()}`);
+    raiz = path.join(await pastaInstalacaoTeste(temporario), `SisDocVerificacao-${randomUUID()}`);
     portaBanco = await portaLivre();
     portaHttps = await portaLivre();
-    const materiais = certificadosFicticios();
-    caPem = materiais.ca;
-    const certificado = path.join(temporario, 'servidor.crt');
-    const chave = path.join(temporario, 'servidor.key');
-    const ca = path.join(temporario, 'ca.crt');
     const listaSenhas = path.join(temporario, 'senhas.txt');
     await Promise.all([
-      writeFile(certificado, materiais.certificado),
-      writeFile(chave, materiais.chave),
-      writeFile(ca, materiais.ca),
       writeFile(listaSenhas, 'SenhaComumFicticia!12345\n'),
     ]);
     postgres = new EmbeddedPostgres({
@@ -458,10 +396,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       onLog: () => {},
     });
     await postgres.initialise();
-    // pg_ctl reduz o token administrativo no Windows; postgres direto o recusa.
-    controlarPostgres(['-D', path.join(temporario, 'postgres'), '-w', '-t', '30',
-      '-l', path.join(temporario, 'postgres.log'), '-o', `-p ${portaBanco} -c listen_addresses=127.0.0.1`, 'start']);
-    iniciado = true;
+    pararPostgres = await iniciarPostgres(postgres, path.join(temporario, 'postgres'), portaBanco);
     administradorBanco = postgres.getPgClient();
     await administradorBanco.connect();
     await administradorBanco.query(`CREATE ROLE sisdoc_migrador LOGIN PASSWORD '${senhaMigrador}'`);
@@ -474,8 +409,8 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
         porta: portaBanco, nome: 'sisdoc_dtc', migrador: 'sisdoc_migrador', senhaMigrador,
         usuario: 'sisdoc_aplicativo', senha: senhaAplicativo,
       },
-      tls: { certificado, chave, ca, nome: nomeTls },
-      sidServico: sidServicoTeste,
+      origemPublica: origemTeste,
+      contaServico: contaServicoTeste,
       listaSenhas,
       processos: { mascaras: ['####/####'] },
       administrador: { matricula: 'ADMIN-DTC-FICTICIO', nome: 'Operador Fictício', senha: senhaAdmin },
@@ -511,7 +446,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     if (poolAplicativo && !poolAplicativo.ended) await poolAplicativo.end();
     if (migrador) await migrador.end();
     if (administradorBanco) await administradorBanco.end();
-    if (iniciado) controlarPostgres(['-D', path.join(temporario, 'postgres'), '-m', 'fast', '-w', 'stop']);
+    if (pararPostgres) await pararPostgres();
     if (raiz && path.basename(raiz).startsWith('SisDocVerificacao-')) {
       await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
@@ -1156,7 +1091,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     expect(exportado.bruto.subarray(0, 2).toString()).toBe('PK');
     const arquivo = Buffer.from('GRUPO;TIPO;SITUACAO;DESCRICAO;COMPETENCIA;RUBRICA;NATUREZA;VALOR;FOLHA;IDORIGEM\nfinanceiro;lancamento;informado;Sintético;2024-01;FICTICIA;provento;0.10;normal;IMPORT-1\n');
     const importar = async (modo: string, validacao?: string) => requisitar({ metodo: 'POST', rota: `${rota}/importar?${new URLSearchParams({
-      vinculoId: fonte.vinculoId, origem: 'fixture-import', modo, ...(validacao ? { validacao } : {}),
+      vinculoId: fonte.vinculoId, grupo: 'financeiro', origem: 'fixture-import', modo, ...(validacao ? { validacao } : {}),
     })}`, sessao: sessao('admin'), arquivo });
     const validado = await importar('validar');
     expect(validado.status, validado.corpo).toBe(201);
@@ -1295,7 +1230,10 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     await conferir(propria.id); await conferir(terceira.id);
     const emitida = await criar('analista2');
     await conferir(emitida.id);
-    await registrarAprovacaoModelo(banco(), { tipo: 'DTC_IPAM', aprovadoPor: 'Responsável fictício', referenciaDecisao: 'Ficha fictícia' });
+    // A aprovação pode já ter sido registrada por um caso anterior desta suíte.
+    if (!(await consultarModeloVigente(banco(), 'DTC_IPAM')).aprovacaoExistente) {
+      await registrarAprovacaoModelo(banco(), { tipo: 'DTC_IPAM', aprovadoPor: 'Responsável fictício', referenciaDecisao: 'Ficha fictícia' });
+    }
     const emissao = await emitirDtc(emitida.id);
     expect(emissao.status, emissao.corpo).toBe(200);
     const consultar = async (quem: string, query = '') => {

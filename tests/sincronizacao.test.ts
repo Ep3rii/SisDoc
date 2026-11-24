@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
-import https from 'node:https';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -22,8 +22,8 @@ import {
 } from '@sisdoc/contratos';
 import { ModulesContainer } from '@nestjs/core';
 import EmbeddedPostgres from 'embedded-postgres';
-import forge from 'node-forge';
 import { Client, Pool } from 'pg';
+import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarAplicacao } from '../apps/api/dist/aplicacao.js';
 import { carregarConfiguracao } from '../apps/api/dist/configuracao.js';
@@ -44,7 +44,6 @@ const senhaMigrador = 'MigracaoSincFicticia!12345';
 const senhaAplicativo = 'AplicativoSincFicticio!12345';
 const senhaAdmin = 'AdministradorSincFicticio!12345';
 const senhaUsuarios = 'UsuarioSincFicticio!12345';
-const nomeTls = 'sisdoc.local';
 const tokenFicticio = 'TokenFicticioDeTeste-0123456789';
 const raizRepositorio = path.resolve(__dirname, '..');
 
@@ -59,44 +58,6 @@ async function portaLivre(): Promise<number> {
   if (!endereco || typeof endereco === 'string') throw new Error('Porta temporária indisponível.');
   await new Promise<void>((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
   return endereco.port;
-}
-
-function certificadosFicticios(): { ca: string; certificado: string; chave: string } {
-  const chavesCa = forge.pki.rsa.generateKeyPair(2048);
-  const ca = forge.pki.createCertificate();
-  ca.publicKey = chavesCa.publicKey;
-  ca.serialNumber = '01';
-  ca.validity.notBefore = new Date(Date.now() - 60000);
-  ca.validity.notAfter = new Date(Date.now() + 86400000);
-  const nomeCa = [{ name: 'commonName', value: 'CA temporaria de testes de sincronizacao' }];
-  ca.setSubject(nomeCa);
-  ca.setIssuer(nomeCa);
-  ca.setExtensions([
-    { name: 'basicConstraints', cA: true, critical: true },
-    { name: 'keyUsage', keyCertSign: true, cRLSign: true, critical: true },
-    { name: 'subjectKeyIdentifier' },
-  ]);
-  ca.sign(chavesCa.privateKey, forge.md.sha256.create());
-  const chavesServidor = forge.pki.rsa.generateKeyPair(2048);
-  const certificado = forge.pki.createCertificate();
-  certificado.publicKey = chavesServidor.publicKey;
-  certificado.serialNumber = '02';
-  certificado.validity.notBefore = new Date(Date.now() - 60000);
-  certificado.validity.notAfter = new Date(Date.now() + 86400000);
-  certificado.setSubject([{ name: 'commonName', value: nomeTls }]);
-  certificado.setIssuer(nomeCa);
-  certificado.setExtensions([
-    { name: 'basicConstraints', cA: false },
-    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
-    { name: 'extKeyUsage', serverAuth: true },
-    { name: 'subjectAltName', altNames: [{ type: 2, value: nomeTls }] },
-  ]);
-  certificado.sign(chavesCa.privateKey, forge.md.sha256.create());
-  return {
-    ca: forge.pki.certificateToPem(ca),
-    certificado: forge.pki.certificateToPem(certificado),
-    chave: forge.pki.privateKeyToPem(chavesServidor.privateKey),
-  };
 }
 
 // O teste importa o dist por outro carregador de módulos; a classe é localizada pelo nome no contêiner do Nest.
@@ -129,7 +90,7 @@ describe('Sincronização com a API externa (simulada)', () => {
   let temporario = '';
   let raiz = '';
   let postgres: EmbeddedPostgres | undefined;
-  let iniciado = false;
+  let pararPostgres: (() => Promise<void>) | undefined;
   let administradorBanco: Client | undefined;
   let migrador: Client | undefined;
   const pools: Pool[] = [];
@@ -139,7 +100,6 @@ describe('Sincronização com a API externa (simulada)', () => {
   let portaBanco = 0;
   let portaPadrao = 0;
   let portaSinc = 0;
-  let caPem = '';
   let opcoes: OpcoesInstalacao;
   let arquivoToken = '';
   let api: ApiSimulada;
@@ -168,18 +128,15 @@ describe('Sincronização com a API externa (simulada)', () => {
     const porta = opcoesPedido.porta ?? portaSinc;
     const conteudo = opcoesPedido.corpo === undefined ? undefined : JSON.stringify(opcoesPedido.corpo);
     return new Promise((resolve, reject) => {
-      const pedido = https.request({
+      const pedido = http.request({
         host: '127.0.0.1',
         port: porta,
-        servername: nomeTls,
         path: `/api/v1/${opcoesPedido.rota}`,
         method: opcoesPedido.metodo,
-        ca: caPem,
-        rejectUnauthorized: true,
         agent: false,
         timeout: 30000,
         headers: {
-          Origin: `https://${nomeTls}:${porta}`,
+          Origin: origemTeste,
           ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
           ...(opcoesPedido.sessao ? { Cookie: opcoesPedido.sessao.cookie, 'X-CSRF-Token': opcoesPedido.sessao.csrf } : {}),
           ...(opcoesPedido.chave === undefined ? {} : { 'Idempotency-Key': opcoesPedido.chave }),
@@ -297,9 +254,6 @@ describe('Sincronização com a API externa (simulada)', () => {
   }
 
   beforeAll(async () => {
-    if (process.platform !== 'win32' || !process.env.PUBLIC) {
-      throw new Error('Esta verificação de instalação requer Windows e uma pasta pública local.');
-    }
     const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
     if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
       throw new Error('Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.');
@@ -307,21 +261,13 @@ describe('Sincronização com a API externa (simulada)', () => {
     process.env.SISDOC_SINCRONIZACAO_AGENDADA = 'desligado';
     process.env.SISDOC_WORKER_PDF = 'desligado';
     temporario = await mkdtemp(path.join(temporarios, 'sisdoc-sinc-'));
-    raiz = path.join(await realpath(process.env.PUBLIC), `SisDocVerificacao-${randomUUID()}`);
+    raiz = path.join(await pastaInstalacaoTeste(temporario), `SisDocVerificacao-${randomUUID()}`);
     portaBanco = await portaLivre();
     portaPadrao = await portaLivre();
     portaSinc = await portaLivre();
-    const materiais = certificadosFicticios();
-    caPem = materiais.ca;
-    const certificado = path.join(temporario, 'servidor.crt');
-    const chave = path.join(temporario, 'servidor.key');
-    const ca = path.join(temporario, 'ca.crt');
     const listaSenhas = path.join(temporario, 'senhas.txt');
     arquivoToken = path.join(temporario, 'token-api.txt');
     await Promise.all([
-      writeFile(certificado, materiais.certificado),
-      writeFile(chave, materiais.chave),
-      writeFile(ca, materiais.ca),
       writeFile(listaSenhas, 'SenhaComumFicticia!12345\n'),
       writeFile(arquivoToken, `${tokenFicticio}\n`),
     ]);
@@ -337,8 +283,7 @@ describe('Sincronização com a API externa (simulada)', () => {
       onLog: () => {},
     });
     await postgres.initialise();
-    await postgres.start();
-    iniciado = true;
+    pararPostgres = await iniciarPostgres(postgres, path.join(temporario, 'postgres'), portaBanco);
     administradorBanco = postgres.getPgClient();
     await administradorBanco.connect();
     await administradorBanco.query(`CREATE ROLE sisdoc_migrador LOGIN PASSWORD '${senhaMigrador}'`);
@@ -351,8 +296,8 @@ describe('Sincronização com a API externa (simulada)', () => {
         porta: portaBanco, nome: 'sisdoc_sinc', migrador: 'sisdoc_migrador', senhaMigrador,
         usuario: 'sisdoc_aplicativo', senha: senhaAplicativo,
       },
-      tls: { certificado, chave, ca, nome: nomeTls },
-      sidServico: 'S-1-5-19',
+      origemPublica: origemTeste,
+      contaServico: contaServicoTeste,
       listaSenhas,
       processos: { mascaras: ['####/####'] },
       administrador: { matricula: 'ADMIN-SINC-FICTICIO', nome: 'Operador Fictício', senha: senhaAdmin },
@@ -394,7 +339,7 @@ describe('Sincronização com a API externa (simulada)', () => {
     if (api) await api.encerrar();
     if (migrador) await migrador.end();
     if (administradorBanco) await administradorBanco.end();
-    if (iniciado && postgres) await postgres.stop();
+    if (pararPostgres) await pararPostgres();
     if (raiz && path.basename(raiz).startsWith('SisDocVerificacao-')) {
       await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }

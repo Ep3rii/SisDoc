@@ -32,7 +32,7 @@ function simularConfiguracao(chaves: Configuracao['chaves'] = {
   const dados: Configuracao = {
     porta: 3443,
     banco: { host: '127.0.0.1', porta: 5432, nome: 'ficticio', usuario: 'ficticio', senha: 'somente-teste' },
-    tls: { certificado: 'ficticio.crt', chave: 'ficticio.key', ca: 'ficticio-ca.crt', nome: 'ficticio.local' },
+    proxy: { origemPublica: 'https://ficticio.local' },
     chaves,
   };
   vi.spyOn(configuracao, 'carregarConfiguracao').mockResolvedValue(dados);

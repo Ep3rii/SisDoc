@@ -28,10 +28,26 @@ export interface RequisicaoAutenticada extends IncomingMessage {
   sessao?: SessaoAutenticada;
 }
 
+/** Endereços de loopback: só o proxy local alcança a API, que escuta apenas em 127.0.0.1. */
+function loopback(ip: string): boolean {
+  return ip === '::1' || ip.startsWith('127.') || ip.startsWith('::ffff:127.');
+}
+
+/**
+ * Identifica o cliente para limites de login e auditoria. Atrás do proxy toda conexão vem de loopback,
+ * então o endereço real é o último item de X-Forwarded-For, acrescentado pelo próprio proxy; itens
+ * anteriores podem ter sido forjados pelo cliente e são ignorados. Fora de loopback o cabeçalho é ignorado.
+ */
 export function ipRequisicao(req: IncomingMessage): string {
-  const ip = req.socket.remoteAddress;
-  if (!ip || !isIP(ip)) throw new BadRequestException('Não foi possível identificar o endereço do cliente.');
-  return ip;
+  const conexao = req.socket.remoteAddress;
+  if (!conexao || !isIP(conexao)) throw new BadRequestException('Não foi possível identificar o endereço do cliente.');
+  if (!loopback(conexao)) return conexao;
+  const cabecalho = req.headers['x-forwarded-for'];
+  const valor = Array.isArray(cabecalho) ? cabecalho.at(-1) : cabecalho;
+  const encaminhado = valor?.split(',').at(-1)?.trim();
+  if (encaminhado === undefined || encaminhado === '') return conexao;
+  if (!isIP(encaminhado)) throw new BadRequestException('Não foi possível identificar o endereço do cliente.');
+  return encaminhado;
 }
 
 export function exigirSessao(req: RequisicaoAutenticada): SessaoAutenticada {

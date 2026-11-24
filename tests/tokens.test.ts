@@ -48,22 +48,19 @@ describe('tokens de sessão e CSRF', () => {
     expect(csrfValido(token, undefined, chave)).toBe(false);
   });
 
-  it('aceita somente a origem HTTPS explicitamente configurada', () => {
+  it('aceita somente a origem HTTPS pública do proxy', () => {
     const config: Configuracao = {
       porta: 8443,
       banco: { host: '127.0.0.1', porta: 5432, nome: 'teste', usuario: 'teste', senha: 'sintetica' },
-      tls: { certificado: 'cert', chave: 'chave', ca: 'ca', nome: 'sisdoc.local' },
       chaves: { cifra: randomBytes(32).toString('base64'), hmac: randomBytes(32).toString('base64') },
       proxy: { origemPublica: 'https://localhost' },
     };
     const req = new IncomingMessage(new Socket());
-    req.headers.origin = 'https://sisdoc.local:8443';
-    expect(origemValida(req, config)).toBe(true);
     req.headers.origin = 'https://localhost';
     expect(origemValida(req, config)).toBe(true);
     for (const origem of [
-      'http://sisdoc.local:8443', 'https://sisdoc.local', 'https://outro.local:8443',
-      'https://localhost/', 'https://localhost.evil', 'null',
+      'http://localhost', 'http://127.0.0.1:8443', 'https://127.0.0.1:8443', 'https://sisdoc.local:8443',
+      'https://localhost/', 'https://localhost.evil', 'https://localhost:443', 'null',
     ]) {
       req.headers.origin = origem;
       expect(origemValida(req, config)).toBe(false);

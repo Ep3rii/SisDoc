@@ -24,17 +24,31 @@ export async function raizRepositorio(): Promise<string> {
   return caminhoReal(path.resolve(__dirname, '..', '..', '..'));
 }
 
-/** Valida configuração externa e destinos de arquivos sem registrar credenciais ou executar migrações. */
-export async function carregarConfiguracao(arquivo: string | undefined): Promise<Configuracao> {
-  if (!arquivo || !path.isAbsolute(arquivo)) {
-    throw new Error('Defina SISDOC_CONFIG com o caminho absoluto da configuração externa.');
+/** Raiz padrão da instalação por sistema operacional; o instalador sugere e o início procura aqui. */
+export function raizInstalacaoPadrao(plataforma: NodeJS.Platform = process.platform, ambiente: NodeJS.ProcessEnv = process.env): string {
+  if (plataforma === 'win32') return path.win32.join(ambiente.ProgramData ?? 'C:\\ProgramData', 'SisDoc', 'instalacao');
+  return '/var/lib/sisdoc';
+}
+
+/** Arquivo de configuração: SISDOC_CONFIG quando definida; senão <raiz padrão>/config/aplicacao.json. */
+export function arquivoConfiguracao(ambiente: NodeJS.ProcessEnv = process.env, plataforma: NodeJS.Platform = process.platform): string {
+  const definido = ambiente.SISDOC_CONFIG;
+  if (definido !== undefined && definido !== '') return definido;
+  const raiz = raizInstalacaoPadrao(plataforma, ambiente);
+  return plataforma === 'win32' ? path.win32.join(raiz, 'config', 'aplicacao.json') : path.posix.join(raiz, 'config', 'aplicacao.json');
+}
+
+/** Valida configuração externa e destinos de arquivos sem registrar credenciais. */
+export async function carregarConfiguracao(arquivo: string = arquivoConfiguracao()): Promise<Configuracao> {
+  if (!path.isAbsolute(arquivo)) {
+    throw new Error('SISDOC_CONFIG deve indicar o caminho absoluto da configuração externa.');
   }
   const repositorio = await raizRepositorio();
   let arquivoReal: string;
   try {
     arquivoReal = await caminhoReal(arquivo);
   } catch {
-    throw new Error('Não foi possível localizar a configuração externa.');
+    throw new Error(`Não foi possível localizar a configuração externa em ${arquivo}; defina SISDOC_CONFIG ou execute npm run setup.`);
   }
   if (estaDentro(arquivoReal, repositorio)) {
     throw new Error('A configuração deve ficar fora do repositório.');
@@ -56,20 +70,6 @@ export async function carregarConfiguracao(arquivo: string | undefined): Promise
   const resultado = configuracaoSchema.safeParse(dados);
   if (!resultado.success) {
     throw new Error('A configuração externa está incompleta ou inválida.');
-  }
-  for (const arquivoTls of [resultado.data.tls.certificado, resultado.data.tls.chave, resultado.data.tls.ca]) {
-    if (!path.isAbsolute(arquivoTls)) {
-      throw new Error('Os arquivos TLS devem usar caminhos absolutos fora do repositório.');
-    }
-    let arquivoRealTls: string;
-    try {
-      arquivoRealTls = await caminhoReal(arquivoTls);
-    } catch {
-      throw new Error('Não foi possível localizar os arquivos TLS configurados.');
-    }
-    if (estaDentro(arquivoRealTls, repositorio)) {
-      throw new Error('Os arquivos TLS devem usar caminhos absolutos fora do repositório.');
-    }
   }
   if (resultado.data.seguranca) {
     const lista = resultado.data.seguranca.listaSenhas;

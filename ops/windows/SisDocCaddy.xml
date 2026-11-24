@@ -5,11 +5,11 @@
   <executable>C:\Program Files\Caddy\caddy.exe</executable>
   <arguments>run --config C:\ProgramData\SisDoc\proxy\Caddyfile --adapter caddyfile</arguments>
   <workingdirectory>C:\ProgramData\SisDoc\proxy</workingdirectory>
-  <env name="SISDOC_PROXY_HOST" value="localhost" />
+  <env name="SISDOC_PROXY_HOST" value="REPLACE_WITH_nome_do_certificado" />
+  <env name="SISDOC_PROXY_BIND" value="127.0.0.1" />
   <env name="SISDOC_API_PORT" value="3443" />
-  <env name="SISDOC_TLS_NAME" value="REPLACE_WITH_tls.nome" />
-  <env name="SISDOC_TLS_CERT" value="REPLACE_WITH_tls.certificado" />
-  <env name="SISDOC_TLS_KEY" value="REPLACE_WITH_tls.chave" />
+  <env name="SISDOC_TLS_CERT" value="REPLACE_WITH_caminho_do_certificado" />
+  <env name="SISDOC_TLS_KEY" value="REPLACE_WITH_caminho_da_chave" />
   <logpath>C:\ProgramData\SisDoc\logs</logpath>
   <log mode="roll" />
   <depend>SisDoc</depend>

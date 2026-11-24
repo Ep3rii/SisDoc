@@ -1,3 +1,5 @@
+import path from 'node:path';
+import { raizInstalacaoPadrao } from '../configuracao';
 import { EntradaInterativa } from '../entrada-interativa';
 import { instalar, type OpcoesInstalacao } from './instalador';
 
@@ -14,19 +16,19 @@ async function executar(): Promise<void> {
       'Inicialização de uma nova instalação: use um banco PostgreSQL 16 vazio e uma raiz ainda inexistente.\n' +
       'DOF/DTC e PDFs estão implementados; a emissão exige autorização e aprovação formal por tipo da regra/template vigente.\n',
     );
-    const raiz = await perguntar('Caminho absoluto da nova raiz: ');
-    const porta = Number(await perguntar('Porta HTTPS em loopback: '));
+    const raizPadrao = raizInstalacaoPadrao();
+    const raiz = (await perguntar(`Caminho absoluto da nova raiz [${raizPadrao}]: `)).trim() || raizPadrao;
+    const porta = Number(await perguntar('Porta HTTP da API em loopback (o proxy encaminha para ela): '));
     const portaBanco = Number(await perguntar('Porta PostgreSQL em loopback: '));
     const nomeBanco = await perguntar('Nome do banco vazio: ');
     const migrador = await perguntar('Papel proprietário de migração: ');
     const senhaMigrador = await segredo('Senha de migração: ');
     const usuarioBanco = await perguntar('Papel sem privilégios do aplicativo: ');
     const senhaBanco = await segredo('Senha do aplicativo: ');
-    const certificado = await perguntar('Caminho absoluto do certificado TLS: ');
-    const chave = await perguntar('Caminho absoluto da chave privada TLS: ');
-    const ca = await perguntar('Caminho absoluto da cadeia de CA confiável: ');
-    const nomeTls = await perguntar('Nome DNS presente no certificado: ');
-    const sidServico = await perguntar('SID da conta Windows de serviço sem privilégios: ');
+    const origemPublica = await perguntar('Endereço HTTPS público atendido pelo proxy (ex.: https://sisdoc.local): ');
+    const contaServico = await perguntar(process.platform === 'win32'
+      ? 'SID da conta Windows de serviço sem privilégios: '
+      : 'Usuário do sistema que executará o serviço (sem privilégios): ');
     const listaSenhas = await perguntar('Caminho absoluto da lista local de senhas comuns: ');
     const mascarasProcesso = await perguntar('Máscaras de processo separadas por vírgula (vazio para não configurar): ');
     const matricula = await perguntar('Matrícula do administrador inicial: ');
@@ -41,15 +43,18 @@ async function executar(): Promise<void> {
       raiz,
       porta,
       banco: { porta: portaBanco, nome: nomeBanco, migrador, senhaMigrador, usuario: usuarioBanco, senha: senhaBanco },
-      tls: { certificado, chave, ca, nome: nomeTls },
-      sidServico,
+      origemPublica,
+      contaServico,
       listaSenhas,
       ...(mascarasProcesso.trim() ? { processos: { mascaras: mascarasProcesso.split(',').map((item) => item.trim()) } } : {}),
       administrador: { matricula, nome, senha },
     };
     const arquivo = await instalar(opcoes);
     process.stdout.write(`Configuração criada em: ${arquivo}\n`);
-    process.stdout.write('Defina SISDOC_CONFIG com esse caminho antes de executar npm start.\n');
+    process.stdout.write(path.resolve(raiz) === path.resolve(raizPadrao)
+      ? 'npm start encontrará esta configuração automaticamente.\n'
+      : 'Raiz fora do padrão: defina SISDOC_CONFIG com esse caminho antes de executar npm start.\n');
+    process.stdout.write('Configure o proxy HTTPS (ops/Caddyfile) para encaminhar a esta porta.\n');
     process.stdout.write('A instalação ainda não está autorizada para uso operacional.\n');
   } finally {
     entrada.fechar();

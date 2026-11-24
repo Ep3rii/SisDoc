@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { execFile as execFileCallback } from 'node:child_process';
-import { mkdir, open, readFile, rmdir, unlink } from 'node:fs/promises';
-import https from 'node:https';
+import { chmod, chown, mkdir, open, rmdir, unlink } from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
 import { Client } from 'pg';
@@ -26,13 +26,10 @@ const opcoesSchema = z.strictObject({
     usuario: identificador,
     senha: z.string().min(12),
   }),
-  tls: z.strictObject({
-    certificado: caminho,
-    chave: caminho,
-    ca: caminho,
-    nome: z.string().regex(/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?$/),
-  }),
-  sidServico: z.string().regex(/^S-1-(?:\d+-)+\d+$/i),
+  /** Endereço HTTPS atendido pelo proxy (ex.: https://sisdoc.local); a API não termina TLS. */
+  origemPublica: configuracaoSchema.shape.proxy.shape.origemPublica,
+  /** Windows: SID da conta do serviço. Linux: nome do usuário do sistema que executa o serviço. */
+  contaServico: z.string().trim().min(1).max(256),
   listaSenhas: caminho,
   processos: configuracaoProcessosSchema.optional(),
   administrador: z.strictObject({
@@ -63,7 +60,7 @@ async function caminhoExternoExistente(arquivo: string, repositorio: string): Pr
     throw new ErroInstalacao('Não foi possível localizar um dos arquivos externos informados.');
   }
   if (estaDentro(resolvido, repositorio)) {
-    throw new ErroInstalacao('Certificados e lista de senhas devem ficar fora do repositório.');
+    throw new ErroInstalacao('A lista de senhas deve ficar fora do repositório.');
   }
   return resolvido;
 }
@@ -86,11 +83,12 @@ async function validarRaiz(raiz: string, repositorio: string): Promise<string> {
   if (estaDentro(destino, repositorio) || estaDentro(repositorio, destino)) {
     throw new ErroInstalacao('A instalação deve ficar fora do repositório e de seus diretórios ancestrais.');
   }
-  const perfil = process.env.USERPROFILE;
-  if (!perfil) {
-    throw new ErroInstalacao('Não foi possível verificar o perfil Windows do usuário.');
+  let perfilReal: string;
+  try {
+    perfilReal = await caminhoReal(os.homedir());
+  } catch {
+    throw new ErroInstalacao('Não foi possível verificar a pasta pessoal do usuário.');
   }
-  const perfilReal = await caminhoReal(perfil);
   if (estaDentro(destino, perfilReal)) {
     throw new ErroInstalacao('Escolha uma raiz externa ao perfil pessoal do usuário.');
   }
@@ -106,68 +104,23 @@ async function validarRaiz(raiz: string, repositorio: string): Promise<string> {
   return destino;
 }
 
-async function verificarTls(tls: z.infer<typeof opcoesSchema>['tls']): Promise<void> {
-  let certificado: Buffer;
-  let chave: Buffer;
-  let ca: Buffer;
-  try {
-    [certificado, chave, ca] = await Promise.all([
-      readFile(tls.certificado),
-      readFile(tls.chave),
-      readFile(tls.ca),
-    ]);
-  } catch {
-    throw new ErroInstalacao('Não foi possível ler os arquivos de certificado, chave e CA.');
-  }
+/** Permissões da instalação: só o instalador administra; a conta de serviço lê e grava apenas pdf/logs. */
+type Permissoes = {
+  raiz(diretorio: string): Promise<void>;
+  subdiretorio(diretorio: string, nome: string): Promise<void>;
+  arquivoConfiguracao(arquivo: string): Promise<void>;
+};
 
-  let servidor: https.Server;
-  try {
-    servidor = https.createServer({ cert: certificado, key: chave, minVersion: 'TLSv1.2' }, (_req, res) => {
-      res.writeHead(204);
-      res.end();
-    });
-  } catch {
-    throw new ErroInstalacao('O certificado ou a chave TLS é inválido.');
-  }
-  try {
-    await new Promise<void>((resolve, reject) => {
-      servidor.once('error', reject);
-      servidor.listen(0, '127.0.0.1', () => {
-        servidor.removeListener('error', reject);
-        resolve();
-      });
-    });
-    const endereco = servidor.address();
-    if (!endereco || typeof endereco === 'string') throw new Error('Endereço TLS indisponível.');
-    await new Promise<void>((resolve, reject) => {
-      const requisicao = https.get({
-        host: '127.0.0.1',
-        port: endereco.port,
-        servername: tls.nome,
-        ca,
-        rejectUnauthorized: true,
-        agent: false,
-        timeout: 5000,
-      }, (resposta) => {
-        resposta.resume();
-        resposta.once('end', () => resposta.statusCode === 204 ? resolve() : reject(new Error('Resposta TLS inválida.')));
-      });
-      requisicao.once('timeout', () => requisicao.destroy(new Error('Tempo de verificação TLS esgotado.')));
-      requisicao.once('error', reject);
-    });
-  } catch {
-    throw new ErroInstalacao('O certificado não pôde ser validado pela CA e pelo nome informados.');
-  } finally {
-    if (servidor.listening) {
-      await new Promise<void>((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
-    }
-  }
-}
+/** Ferramentas do Windows por caminho absoluto: o PATH pode trazer homônimos (ex.: whoami do Git). */
+const sistemaWindows = (programa: string) => path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', programa);
+
+const SUBDIRETORIOS = ['config', 'pdf', 'logs', 'backup', 'chromium'] as const;
+const GRAVAVEIS_PELO_SERVICO = new Set<string>(['pdf', 'logs']);
 
 async function sidAtual(): Promise<string> {
   let saida: string;
   try {
-    ({ stdout: saida } = await execFile('whoami.exe', ['/user', '/fo', 'csv', '/nh'], { windowsHide: true }));
+    ({ stdout: saida } = await execFile(sistemaWindows('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { windowsHide: true }));
   } catch {
     throw new ErroInstalacao('Não foi possível identificar a conta Windows que executa a instalação.');
   }
@@ -178,30 +131,96 @@ async function sidAtual(): Promise<string> {
 
 async function aplicarAcl(diretorio: string, argumentos: string[]): Promise<void> {
   try {
-    await execFile('icacls.exe', [diretorio, ...argumentos], { windowsHide: true });
+    await execFile(sistemaWindows('icacls.exe'), [diretorio, ...argumentos], { windowsHide: true });
   } catch {
     throw new ErroInstalacao('Não foi possível aplicar as permissões Windows à instalação.');
   }
 }
 
-async function criarDiretorios(raiz: string, sidInstalador: string, sidServico: string, criados: Criado[]): Promise<void> {
+/** Windows: herança removida na raiz; instalador e SYSTEM com controle total; serviço com leitura (e modificação em pdf/logs). */
+async function permissoesWindows(contaServico: string): Promise<Permissoes> {
+  if (!/^S-1-(?:\d+-)+\d+$/i.test(contaServico)) {
+    throw new ErroInstalacao('No Windows, informe o SID da conta de serviço (S-1-...).');
+  }
+  const sidInstalador = await sidAtual();
+  if ([sidInstalador.toUpperCase(), 'S-1-5-18', 'S-1-5-32-544'].includes(contaServico.toUpperCase())) {
+    throw new ErroInstalacao('Informe um SID de serviço distinto da conta instaladora e sem privilégios administrativos.');
+  }
+  return {
+    raiz: (diretorio) => aplicarAcl(diretorio, [
+      '/inheritance:r', '/grant:r', `*${sidInstalador}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F', `*${contaServico}:RX`,
+    ]),
+    subdiretorio: async (diretorio, nome) => {
+      if (nome === 'backup') return;
+      await aplicarAcl(diretorio, ['/grant:r', `*${contaServico}:(OI)(CI)${GRAVAVEIS_PELO_SERVICO.has(nome) ? 'M' : 'RX'}`]);
+    },
+    arquivoConfiguracao: async () => undefined,
+  };
+}
+
+async function idSistema(argumento: '-u' | '-g', conta: string): Promise<number> {
+  try {
+    const { stdout } = await execFile('id', [argumento, conta]);
+    const valor = Number(stdout.trim());
+    if (!Number.isInteger(valor) || valor < 0) throw new Error('id inválido');
+    return valor;
+  } catch {
+    throw new ErroInstalacao('Não foi possível localizar o usuário de serviço informado.');
+  }
+}
+
+/**
+ * Linux/Unix: raiz e config do administrador com leitura pelo grupo do serviço; pdf/logs do serviço;
+ * backup só do administrador. Como root, o administrador é root e o serviço é outra conta; sem root,
+ * só é aceita instalação de usuário único (serviço = próprio usuário), que não exige trocar dono.
+ */
+async function permissoesPosix(contaServico: string): Promise<Permissoes> {
+  if (!/^[a-z_][a-z0-9_-]{0,31}\$?$/.test(contaServico)) {
+    throw new ErroInstalacao('Informe o nome de um usuário do sistema para o serviço.');
+  }
+  const uid = await idSistema('-u', contaServico);
+  const gid = await idSistema('-g', contaServico);
+  if (uid === 0 || gid === 0) {
+    throw new ErroInstalacao('O usuário de serviço não pode ser root nem pertencer ao grupo root como grupo principal.');
+  }
+  const atual = process.getuid?.();
+  if (atual !== 0 && atual !== uid) {
+    throw new ErroInstalacao('Execute a instalação como root (sudo) ou informe o próprio usuário como conta de serviço.');
+  }
+  const administrador = atual === 0 ? 0 : uid;
+  const grupoAdministrador = atual === 0 ? 0 : gid;
+  const aplicar = async (alvo: string, dono: number, grupo: number, modo: number) => {
+    try {
+      await chown(alvo, dono, grupo);
+      await chmod(alvo, modo);
+    } catch {
+      throw new ErroInstalacao('Não foi possível aplicar dono e permissões às pastas da instalação.');
+    }
+  };
+  return {
+    raiz: (diretorio) => aplicar(diretorio, administrador, gid, 0o750),
+    subdiretorio: (diretorio, nome) => {
+      if (nome === 'backup') return aplicar(diretorio, administrador, grupoAdministrador, 0o700);
+      if (GRAVAVEIS_PELO_SERVICO.has(nome)) return aplicar(diretorio, uid, gid, 0o700);
+      return aplicar(diretorio, administrador, gid, 0o750);
+    },
+    arquivoConfiguracao: (arquivo) => aplicar(arquivo, administrador, gid, 0o640),
+  };
+}
+
+function prepararPermissoes(contaServico: string): Promise<Permissoes> {
+  return process.platform === 'win32' ? permissoesWindows(contaServico) : permissoesPosix(contaServico);
+}
+
+async function criarDiretorios(raiz: string, permissoes: Permissoes, criados: Criado[]): Promise<void> {
   await mkdir(raiz);
   criados.push({ caminho: raiz, tipo: 'diretorio' });
-  await aplicarAcl(raiz, [
-    '/inheritance:r',
-    '/grant:r',
-    `*${sidInstalador}:(OI)(CI)F`,
-    '*S-1-5-18:(OI)(CI)F',
-    `*${sidServico}:RX`,
-  ]);
-  for (const nome of ['app', 'releases', 'config', 'pdf', 'logs', 'backup', 'scripts', 'chromium']) {
+  await permissoes.raiz(raiz);
+  for (const nome of SUBDIRETORIOS) {
     const diretorio = path.join(raiz, nome);
     await mkdir(diretorio);
     criados.push({ caminho: diretorio, tipo: 'diretorio' });
-    if (nome !== 'backup') {
-      const permissao = nome === 'pdf' || nome === 'logs' ? 'M' : 'RX';
-      await aplicarAcl(diretorio, ['/grant:r', `*${sidServico}:(OI)(CI)${permissao}`]);
-    }
+    await permissoes.subdiretorio(diretorio, nome);
   }
 }
 
@@ -293,27 +312,15 @@ async function conectarAplicativo(opcoes: z.infer<typeof opcoesSchema>): Promise
 }
 
 export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
-  if (process.platform !== 'win32') {
-    throw new ErroInstalacao('A instalação operacional exige Windows e permissões ACL verificáveis.');
-  }
   const resultado = opcoesSchema.safeParse(entrada);
   if (!resultado.success) throw new ErroInstalacao('Os parâmetros de instalação estão incompletos ou inválidos.');
   const opcoes = resultado.data;
   if (opcoes.banco.migrador === opcoes.banco.usuario) {
     throw new ErroInstalacao('As credenciais de migração e do aplicativo devem usar papéis distintos.');
   }
-  const sidInstalador = await sidAtual();
-  if ([sidInstalador.toUpperCase(), 'S-1-5-18', 'S-1-5-32-544'].includes(opcoes.sidServico.toUpperCase())) {
-    throw new ErroInstalacao('Informe um SID de serviço distinto da conta instaladora e sem privilégios administrativos.');
-  }
+  const permissoes = await prepararPermissoes(opcoes.contaServico);
   const repositorio = await raizRepositorio();
   const raiz = await validarRaiz(opcoes.raiz, repositorio);
-  const tls = {
-    certificado: await caminhoExternoExistente(opcoes.tls.certificado, repositorio),
-    chave: await caminhoExternoExistente(opcoes.tls.chave, repositorio),
-    ca: await caminhoExternoExistente(opcoes.tls.ca, repositorio),
-    nome: opcoes.tls.nome,
-  };
   const listaSenhas = await caminhoExternoExistente(opcoes.listaSenhas, repositorio);
   try {
     await verificarSenha(opcoes.administrador.senha, listaSenhas);
@@ -321,7 +328,6 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
     if (erro instanceof ErroPoliticaSenha) throw new ErroInstalacao(erro.message);
     throw erro;
   }
-  await verificarTls(tls);
   const senhaHash = await gerarHashSenha(opcoes.administrador.senha);
   await conectarAplicativo(opcoes);
 
@@ -352,7 +358,7 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
     );
     if (!bloqueio.rows[0].obtido) throw new ErroInstalacao('Já existe outra instalação em andamento neste banco.');
     await verificarBanco(cliente, opcoes);
-    await criarDiretorios(raiz, sidInstalador, opcoes.sidServico, criados);
+    await criarDiretorios(raiz, permissoes, criados);
     const papel = identificadorSql(opcoes.banco.usuario);
     const banco = identificadorSql(opcoes.banco.nome);
     await cliente.query(`REVOKE ALL ON DATABASE ${banco} FROM PUBLIC`);
@@ -372,7 +378,7 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
         usuario: opcoes.banco.usuario,
         senha: opcoes.banco.senha,
       },
-      tls,
+      proxy: { origemPublica: opcoes.origemPublica },
       chaves: { cifra: randomBytes(32).toString('base64'), hmac: randomBytes(32).toString('base64') },
       seguranca: { listaSenhas },
       ...(opcoes.processos ? { processos: opcoes.processos } : {}),
@@ -386,6 +392,7 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
     } finally {
       await handle.close();
     }
+    await permissoes.arquivoConfiguracao(arquivo);
     commitIniciado = true;
     await cliente.query('COMMIT');
     transacaoAberta = false;

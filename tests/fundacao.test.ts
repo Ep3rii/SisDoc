@@ -1,9 +1,9 @@
 import { execFile as execFileCallback } from 'node:child_process';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { realpathSync } from 'node:fs';
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
-import https from 'node:https';
+import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
@@ -34,7 +34,6 @@ import {
 } from '@sisdoc/contratos';
 import { verify } from 'argon2';
 import EmbeddedPostgres from 'embedded-postgres';
-import forge from 'node-forge';
 import { Client, Pool } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -47,7 +46,7 @@ import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { validarDestinos } from '../scripts/isolar-testes.cjs';
 import { cpfSintetico } from './dados-sinteticos.js';
-import { sidServicoTeste } from './ambiente-windows';
+import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
 import { gerarPessoasSinteticas } from '../tools/anonimizar/fixtures.js';
 
 const senhaMigrador = 'MigracaoFicticia!12345';
@@ -55,10 +54,20 @@ const senhaAplicativo = 'AplicativoFicticio!12345';
 const senhaAdmin = 'AdmFict!10';
 const senhaAdminNova = 'NovaSenhaFicticia!12345';
 const senhaComum = 'SenhaComumFicticia!12345';
-const nomeTls = 'sisdoc.local';
 const execFile = promisify(execFileCallback);
 
+/** POSIX: config legível pelo grupo do serviço, sem acesso de outros; pdf/backup restritos ao dono. */
+async function verificarPermissoesPosix(raiz: string): Promise<void> {
+  const modo = async (alvo: string) => (await stat(alvo)).mode & 0o777;
+  expect(await modo(raiz)).toBe(0o750);
+  expect(await modo(path.join(raiz, 'config'))).toBe(0o750);
+  expect(await modo(path.join(raiz, 'config', 'aplicacao.json'))).toBe(0o640);
+  expect(await modo(path.join(raiz, 'pdf'))).toBe(0o700);
+  expect(await modo(path.join(raiz, 'backup'))).toBe(0o700);
+}
+
 async function verificarAcl(raiz: string): Promise<void> {
+  if (process.platform !== 'win32') return verificarPermissoesPosix(raiz);
   const literal = raiz.replaceAll("'", "''");
   const script = `
     $ErrorActionPreference = 'Stop'
@@ -82,7 +91,7 @@ async function verificarAcl(raiz: string): Promise<void> {
       [System.Security.AccessControl.FileSystemRights]::Delete -bor
       [System.Security.AccessControl.FileSystemRights]::ChangePermissions -bor
       [System.Security.AccessControl.FileSystemRights]::TakeOwnership)
-    $servico = @($config | Where-Object { $_.Tipo -eq 'Allow' -and $_.Sid -eq '${sidServicoTeste}' })
+    $servico = @($config | Where-Object { $_.Tipo -eq 'Allow' -and $_.Sid -eq '${contaServicoTeste}' })
     if ($servico.Count -eq 0 -or @($servico | Where-Object {
       ($_.Direitos -band [System.Security.AccessControl.FileSystemRights]::ReadData) -eq 0 -or
       ($_.Direitos -band $proibidos) -ne 0
@@ -90,12 +99,12 @@ async function verificarAcl(raiz: string): Promise<void> {
       throw 'Permissões da conta de serviço na configuração são inválidas.'
     }
     if (@($pdf | Where-Object {
-      $_.Tipo -eq 'Allow' -and $_.Sid -eq '${sidServicoTeste}' -and
+      $_.Tipo -eq 'Allow' -and $_.Sid -eq '${contaServicoTeste}' -and
       ($_.Direitos -band [System.Security.AccessControl.FileSystemRights]::WriteData) -ne 0
     }).Count -eq 0) {
       throw 'Conta de serviço não pode gravar PDFs.'
     }
-    if (@($backup | Where-Object { $_.Tipo -eq 'Allow' -and $_.Sid -eq '${sidServicoTeste}' }).Count -ne 0) {
+    if (@($backup | Where-Object { $_.Tipo -eq 'Allow' -and $_.Sid -eq '${contaServicoTeste}' }).Count -ne 0) {
       throw 'Conta de serviço possui acesso indevido a backup.'
     }
   `;
@@ -111,45 +120,6 @@ async function portaLivre(): Promise<number> {
   return endereco.port;
 }
 
-function certificadosFicticios(): { ca: string; certificado: string; chave: string } {
-  const chavesCa = forge.pki.rsa.generateKeyPair(2048);
-  const ca = forge.pki.createCertificate();
-  ca.publicKey = chavesCa.publicKey;
-  ca.serialNumber = '01';
-  ca.validity.notBefore = new Date(Date.now() - 60000);
-  ca.validity.notAfter = new Date(Date.now() + 86400000);
-  const nomeCa = [{ name: 'commonName', value: 'CA temporaria de testes' }];
-  ca.setSubject(nomeCa);
-  ca.setIssuer(nomeCa);
-  ca.setExtensions([
-    { name: 'basicConstraints', cA: true, critical: true },
-    { name: 'keyUsage', keyCertSign: true, cRLSign: true, critical: true },
-    { name: 'subjectKeyIdentifier' },
-  ]);
-  ca.sign(chavesCa.privateKey, forge.md.sha256.create());
-
-  const chavesServidor = forge.pki.rsa.generateKeyPair(2048);
-  const certificado = forge.pki.createCertificate();
-  certificado.publicKey = chavesServidor.publicKey;
-  certificado.serialNumber = '02';
-  certificado.validity.notBefore = new Date(Date.now() - 60000);
-  certificado.validity.notAfter = new Date(Date.now() + 86400000);
-  certificado.setSubject([{ name: 'commonName', value: nomeTls }]);
-  certificado.setIssuer(nomeCa);
-  certificado.setExtensions([
-    { name: 'basicConstraints', cA: false },
-    { name: 'keyUsage', digitalSignature: true, keyEncipherment: true },
-    { name: 'extKeyUsage', serverAuth: true },
-    { name: 'subjectAltName', altNames: [{ type: 2, value: nomeTls }] },
-  ]);
-  certificado.sign(chavesCa.privateKey, forge.md.sha256.create());
-  return {
-    ca: forge.pki.certificateToPem(ca),
-    certificado: forge.pki.certificateToPem(certificado),
-    chave: forge.pki.privateKeyToPem(chavesServidor.privateKey),
-  };
-}
-
 function ambiente(): Record<string, string> {
   return Object.fromEntries(
     Object.entries(process.env).filter((entrada): entrada is [string, string] => typeof entrada[1] === 'string'),
@@ -158,13 +128,20 @@ function ambiente(): Record<string, string> {
 
 type Pergunta = { texto: string; resposta: string };
 
+/** Executável e argumentos para rodar um comando no shell do sistema dentro do pty. */
+function shell(comando: string): [string, string[]] {
+  return process.platform === 'win32'
+    ? [process.env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', comando]]
+    : ['/bin/sh', ['-c', comando]];
+}
+
 async function executarInterativo(
   comando: string,
   perguntas: Pergunta[],
   variaveis: Record<string, string> = {},
   segredos: string[] = [senhaMigrador, senhaAplicativo, senhaAdmin],
 ): Promise<string> {
-  const terminal = pty.spawn(process.env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', comando], {
+  const terminal = pty.spawn(...shell(comando), {
     name: 'xterm-color',
     cols: 240,
     rows: 50,
@@ -205,17 +182,15 @@ async function executarInterativo(
   });
 }
 
-async function requisitar(porta: number, ca: string, nome = nomeTls, rota = '/api/v1/health'): Promise<{
+/** GET direto à API em loopback; o TLS é do proxy e não participa destes testes. */
+async function requisitar(porta: number, _ca: string, _nome = '', rota = '/api/v1/health'): Promise<{
   status: number | undefined; corpo: string; headers: IncomingHttpHeaders;
 }> {
   return new Promise((resolve, reject) => {
-    const pedido = https.get({
+    const pedido = http.get({
       host: '127.0.0.1',
       port: porta,
-      servername: nome,
       path: rota,
-      ca,
-      rejectUnauthorized: true,
       agent: false,
       timeout: 3000,
     }, (resposta) => {
@@ -224,7 +199,7 @@ async function requisitar(porta: number, ca: string, nome = nomeTls, rota = '/ap
       resposta.on('data', (parte: string) => { corpo += parte; });
       resposta.once('end', () => resolve({ status: resposta.statusCode, corpo, headers: resposta.headers }));
     });
-    pedido.once('timeout', () => pedido.destroy(new Error('Tempo HTTPS esgotado.')));
+    pedido.once('timeout', () => pedido.destroy(new Error('Tempo de resposta esgotado.')));
     pedido.once('error', reject);
   });
 }
@@ -239,18 +214,15 @@ async function requisitarApi(
 ): Promise<{ status: number | undefined; corpo: string; headers: IncomingHttpHeaders }> {
   const conteudo = opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo);
   return new Promise((resolve, reject) => {
-    const pedido = https.request({
+    const pedido = http.request({
       host: '127.0.0.1',
       port: porta,
-      servername: nomeTls,
       path: opcoes.rota,
       method: opcoes.metodo,
-      ca,
-      rejectUnauthorized: true,
       agent: false,
       timeout: 5000,
       headers: {
-        Origin: opcoes.origem ?? `https://${nomeTls}:${porta}`,
+        Origin: opcoes.origem ?? origemTeste,
         ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
         ...(opcoes.cookie ? { Cookie: opcoes.cookie } : {}),
         ...(opcoes.csrf ? { 'X-CSRF-Token': opcoes.csrf } : {}),
@@ -263,7 +235,7 @@ async function requisitarApi(
       resposta.on('end', () => resolve({ status: resposta.statusCode, corpo, headers: resposta.headers }));
       resposta.on('error', reject);
     });
-    pedido.once('timeout', () => pedido.destroy(new Error(`Tempo HTTPS esgotado em ${opcoes.metodo} ${opcoes.rota.split('?')[0]}.`)));
+    pedido.once('timeout', () => pedido.destroy(new Error(`Tempo de resposta esgotado em ${opcoes.metodo} ${opcoes.rota.split('?')[0]}.`)));
     pedido.once('error', reject);
     pedido.end(conteudo);
   });
@@ -278,11 +250,11 @@ async function aguardarResposta(porta: number, ca: string): Promise<void> {
       await delay(200);
     }
   }
-  throw new Error('O serviço HTTPS não ficou disponível no prazo.');
+  throw new Error('O serviço não ficou disponível no prazo.');
 }
 
 async function iniciarServico(porta: number, ca: string, arquivoConfig: string): Promise<() => Promise<void>> {
-  const terminal = pty.spawn(process.env.ComSpec ?? 'C:\\Windows\\System32\\cmd.exe', ['/d', '/s', '/c', 'npm start'], {
+  const terminal = pty.spawn(...shell('npm start'), {
     name: 'xterm-color', cols: 200, rows: 40, cwd: process.cwd(),
     env: { ...ambiente(), SISDOC_CONFIG: arquivoConfig },
   });
@@ -357,7 +329,7 @@ describe('fundação em recursos descartáveis', () => {
   let raiz = '';
   let raizAlternativa = '';
   let postgres: EmbeddedPostgres | undefined;
-  let iniciado = false;
+  let pararPostgres: (() => Promise<void>) | undefined;
   let administradorBanco: Client | undefined;
   let portaBanco = 0;
   let portaHttps = 0;
@@ -366,29 +338,18 @@ describe('fundação em recursos descartáveis', () => {
   let arquivoConfig = '';
 
   beforeAll(async () => {
-    if (process.platform !== 'win32' || !process.env.PUBLIC) {
-      throw new Error('Esta verificação de ACL e instalação requer Windows e uma pasta pública local.');
-    }
     const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
     if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
       throw new Error('Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.');
     }
     temporario = await mkdtemp(path.join(temporarios, 'sisdoc-verificacao-'));
-    const pastaPublica = await realpath(process.env.PUBLIC);
+    const pastaPublica = await pastaInstalacaoTeste(temporario);
     raiz = path.join(pastaPublica, `SisDocVerificacao-${randomUUID()}`);
     raizAlternativa = path.join(pastaPublica, `SisDocVerificacao-${randomUUID()}`);
     portaBanco = await portaLivre();
     portaHttps = await portaLivre();
-    const materiais = certificadosFicticios();
-    caPem = materiais.ca;
-    const certificado = path.join(temporario, 'servidor.crt');
-    const chave = path.join(temporario, 'servidor.key');
-    const ca = path.join(temporario, 'ca.crt');
     const listaSenhas = path.join(temporario, 'senhas.txt');
     await Promise.all([
-      writeFile(certificado, materiais.certificado),
-      writeFile(chave, materiais.chave),
-      writeFile(ca, materiais.ca),
       writeFile(listaSenhas, `${senhaComum}\n`),
     ]);
 
@@ -405,8 +366,7 @@ describe('fundação em recursos descartáveis', () => {
       onLog: () => {},
     });
     await postgres.initialise();
-    await postgres.start();
-    iniciado = true;
+    pararPostgres = await iniciarPostgres(postgres, diretorioBanco, portaBanco);
     administradorBanco = postgres.getPgClient();
     await administradorBanco.connect();
     const diretorio = await administradorBanco.query<{ data_directory: string }>('SHOW data_directory');
@@ -432,8 +392,8 @@ describe('fundação em recursos descartáveis', () => {
         porta: portaBanco, nome: 'sisdoc_verificacao', migrador: 'sisdoc_migrador', senhaMigrador,
         usuario: 'sisdoc_aplicativo', senha: senhaAplicativo,
       },
-      tls: { certificado, chave, ca, nome: nomeTls },
-      sidServico: sidServicoTeste,
+      origemPublica: origemTeste,
+      contaServico: contaServicoTeste,
       listaSenhas,
       processos: { mascaras: ['####/####'] },
       administrador: { matricula: 'ADMIN-FICTICIO', nome: 'Operador Fictício', senha: senhaAdmin },
@@ -442,7 +402,7 @@ describe('fundação em recursos descartáveis', () => {
 
   afterAll(async () => {
     if (administradorBanco) await administradorBanco.end();
-    if (iniciado && postgres) await postgres.stop();
+    if (pararPostgres) await pararPostgres();
     for (const destino of [raiz, raizAlternativa]) {
       if (destino && path.basename(destino).startsWith('SisDocVerificacao-')) {
         await rm(destino, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
@@ -453,14 +413,15 @@ describe('fundação em recursos descartáveis', () => {
     }
   });
 
-  it('rejeita senhas da lista local e TLS com nome incompatível sem criar a instalação', async () => {
+  it('rejeita senhas da lista local e origem pública não HTTPS sem criar a instalação', async () => {
     await expect(instalar({
       ...opcoes, raiz: raizAlternativa,
       administrador: { ...opcoes.administrador, senha: senhaComum },
     })).rejects.toThrow('lista local de senhas comuns');
-    await expect(instalar({
-      ...opcoes, raiz: raizAlternativa, tls: { ...opcoes.tls, nome: 'outro.local' },
-    })).rejects.toThrow('certificado não pôde ser validado');
+    for (const origemPublica of ['http://sisdoc.local', 'https://sisdoc.local/caminho', 'sisdoc.local']) {
+      await expect(instalar({ ...opcoes, raiz: raizAlternativa, origemPublica }))
+        .rejects.toThrow('parâmetros de instalação estão incompletos ou inválidos');
+    }
     await expect(realpath(raizAlternativa)).rejects.toMatchObject({ code: 'ENOENT' });
   });
 
@@ -475,11 +436,13 @@ describe('fundação em recursos descartáveis', () => {
   it('reconhece caminhos longos e 8.3 como o mesmo repositório e perfil', async () => {
     const arquivoRepositorio = realpathSync.native(path.join(process.cwd(), 'package.json'));
     await expect(carregarConfiguracao(arquivoRepositorio)).rejects.toThrow('fora do repositório');
+    // No Windows o temporário fica no perfil pessoal; nos demais, a pasta pessoal é o próprio HOME.
+    const dentroDoPerfil = process.platform === 'win32' ? temporario : os.homedir();
     await expect(instalar({
-      ...opcoes, raiz: path.join(temporario, 'instalacao-proibida'),
+      ...opcoes, raiz: path.join(dentroDoPerfil, `instalacao-proibida-${randomUUID()}`),
     })).rejects.toThrow('externa ao perfil pessoal');
     await expect(instalar({
-      ...opcoes, raiz: raizAlternativa, tls: { ...opcoes.tls, ca: arquivoRepositorio },
+      ...opcoes, raiz: raizAlternativa, listaSenhas: arquivoRepositorio,
     })).rejects.toThrow('fora do repositório');
   });
 
@@ -498,10 +461,11 @@ describe('fundação em recursos descartáveis', () => {
     expect(resultado.rows[0].total).toBe('1');
   });
 
-  it('reverte a inicialização se não conseguir aplicar a ACL', async () => {
+  it('reverte a inicialização se não conseguir aplicar as permissões', async () => {
     await expect(instalar({
-      ...opcoes, raiz: raizAlternativa, sidServico: 'S-1-5-999999999999999999999999999',
-    })).rejects.toThrow('permissões Windows');
+      ...opcoes, raiz: raizAlternativa,
+      contaServico: process.platform === 'win32' ? 'S-1-5-999999999999999999999999999' : 'usuario_inexistente_sisdoc',
+    })).rejects.toThrow(process.platform === 'win32' ? 'permissões Windows' : 'usuário de serviço informado');
     await expect(realpath(raizAlternativa)).rejects.toMatchObject({ code: 'ENOENT' });
     const cliente = new Client({
       host: '127.0.0.1', port: portaBanco, database: 'sisdoc_verificacao',
@@ -517,19 +481,21 @@ describe('fundação em recursos descartáveis', () => {
 
   it('executa npm run setup de forma interativa, sem exibir senhas', async () => {
     const perguntas: Pergunta[] = [
-      { texto: 'Caminho absoluto da nova raiz: ', resposta: raiz },
-      { texto: 'Porta HTTPS em loopback: ', resposta: String(portaHttps) },
+      { texto: 'Caminho absoluto da nova raiz [', resposta: raiz },
+      { texto: 'Porta HTTP da API em loopback (o proxy encaminha para ela): ', resposta: String(portaHttps) },
       { texto: 'Porta PostgreSQL em loopback: ', resposta: String(portaBanco) },
       { texto: 'Nome do banco vazio: ', resposta: opcoes.banco.nome },
       { texto: 'Papel proprietário de migração: ', resposta: opcoes.banco.migrador },
       { texto: 'Senha de migração: ', resposta: senhaMigrador },
       { texto: 'Papel sem privilégios do aplicativo: ', resposta: opcoes.banco.usuario },
       { texto: 'Senha do aplicativo: ', resposta: senhaAplicativo },
-      { texto: 'Caminho absoluto do certificado TLS: ', resposta: opcoes.tls.certificado },
-      { texto: 'Caminho absoluto da chave privada TLS: ', resposta: opcoes.tls.chave },
-      { texto: 'Caminho absoluto da cadeia de CA confiável: ', resposta: opcoes.tls.ca },
-      { texto: 'Nome DNS presente no certificado: ', resposta: nomeTls },
-      { texto: 'SID da conta Windows de serviço sem privilégios: ', resposta: opcoes.sidServico },
+      { texto: 'Endereço HTTPS público atendido pelo proxy (ex.: https://sisdoc.local): ', resposta: origemTeste },
+      {
+        texto: process.platform === 'win32'
+          ? 'SID da conta Windows de serviço sem privilégios: '
+          : 'Usuário do sistema que executará o serviço (sem privilégios): ',
+        resposta: contaServicoTeste,
+      },
       { texto: 'Caminho absoluto da lista local de senhas comuns: ', resposta: opcoes.listaSenhas },
       { texto: 'Máscaras de processo separadas por vírgula (vazio para não configurar): ', resposta: '####/####' },
       { texto: 'Matrícula do administrador inicial: ', resposta: opcoes.administrador.matricula },
@@ -547,6 +513,7 @@ describe('fundação em recursos descartáveis', () => {
     await verificarAcl(raiz);
     const config = await carregarConfiguracao(arquivoConfig);
     expect(config.banco.host).toBe('127.0.0.1');
+    expect(config.proxy.origemPublica).toBe(origemTeste);
     expect(config.chaves.cifra).not.toBe(config.chaves.hmac);
     expect(Buffer.from(config.chaves.cifra, 'base64')).toHaveLength(32);
     expect(Buffer.from(config.chaves.hmac, 'base64')).toHaveLength(32);
@@ -1068,7 +1035,7 @@ describe('fundação em recursos descartáveis', () => {
     }
   });
 
-  it('inicia npm start em HTTPS verificado, com health e página inicial', async () => {
+  it('inicia npm start em HTTP loopback para o proxy, com health e página inicial', async () => {
     const encerrar = await iniciarServico(portaHttps, caPem, arquivoConfig);
     try {
       const health = await requisitar(portaHttps, caPem);
@@ -1077,11 +1044,10 @@ describe('fundação em recursos descartáveis', () => {
       expect(health.headers['cache-control']).toBe('no-store');
       expect(health.headers['content-security-policy']).toContain("default-src 'self'");
       expect(health.headers['strict-transport-security']).toContain('max-age=');
-      const pagina = await requisitar(portaHttps, caPem, nomeTls, '/');
+      const pagina = await requisitar(portaHttps, caPem, '', '/');
       expect(pagina.status).toBe(200);
       expect(pagina.corpo).toContain('<title>SisDoc</title>');
-      expect((await requisitar(portaHttps, caPem, nomeTls, '/api/v1/servidores')).status).toBe(401);
-      await expect(requisitar(portaHttps, caPem, 'outro.local')).rejects.toThrow();
+      expect((await requisitar(portaHttps, caPem, '', '/api/v1/servidores')).status).toBe(401);
     } finally {
       await encerrar();
     }
@@ -1285,13 +1251,14 @@ describe('fundação em recursos descartáveis', () => {
         }
         cursor = pagina.proximoCursor;
       } while (cursor);
-      expect(ids.size).toBe(4);
+      // Admin inicial, analista e coordenador; o perfil removido (decisão 030) é recusado acima.
+      expect(ids.size).toBe(3);
       expect(ids.has(analista.id)).toBe(true);
 
       const sessaoAnalista = await completarTroca('ANALISTA-SINTETICO');
       const sessaoCoordenador = await completarTroca('COORDENADOR-SINTETICO');
-      const sessaoSecretario = await completarTroca('SECRETARIO-SINTETICO');
-      for (const sessao of [sessaoAnalista, sessaoCoordenador, sessaoSecretario]) {
+      // O perfil secretário adjunto deixou de existir (decisão 030); só os perfis ativos são verificados.
+      for (const sessao of [sessaoAnalista, sessaoCoordenador]) {
         expect((await chamada(sessao, 'GET', '/api/v1/admin/usuarios')).status).toBe(403);
         expect((await chamada(sessao, 'POST', '/api/v1/admin/usuarios', {
           matricula: 'NEGADO-SINTETICO', nome: 'Usuário sintético', papel: 'admin', senha: senhaInicial,
@@ -1300,7 +1267,7 @@ describe('fundação em recursos descartáveis', () => {
       for (const sessao of [sessaoAnalista, sessaoCoordenador]) {
         expect((await chamada(sessao, 'GET', '/api/v1/admin/auditoria')).status).toBe(403);
       }
-      for (const sessao of [admin, sessaoSecretario]) {
+      for (const sessao of [admin]) {
         const resposta = await chamada(sessao, 'GET', '/api/v1/admin/auditoria?limite=2');
         expect(resposta.status, resposta.corpo).toBe(200);
         const pagina = paginaAuditoriaSchema.parse(JSON.parse(resposta.corpo));
@@ -1947,13 +1914,14 @@ describe('fundação em recursos descartáveis', () => {
         expect(rascunhoDofSchema.parse(JSON.parse(abertura.corpo)).entrada.anos).toHaveLength(45);
         const coordenador = sessoes.get('coordenador');
         if (!coordenador) throw new Error('Sessão sintética de coordenador ausente.');
+        // Decisão 030: rascunhos são consultáveis e editáveis por qualquer perfil; a revisão continua protegida.
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: `/api/v1/documentos/${rascunho.id}`, cookie: coordenador.cookie,
-        })).status).toBe(404);
+        })).status).toBe(200);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'PATCH', rota: `/api/v1/documentos/${rascunho.id}`,
-          corpo: { calculo: entrada, motivo, admissaoEsperada, revisao: 1 }, ...coordenador,
-        })).status).toBe(404);
+          corpo: { calculo: entrada, motivo, admissaoEsperada, revisao: 999 }, ...coordenador,
+        })).status).toBe(409);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: `/api/v1/documentos/${rascunho.id}`, cookie: admin.cookie,
         })).status).toBe(200);
@@ -2826,10 +2794,11 @@ describe('fundação em recursos descartáveis', () => {
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'POST', rota: rotaConfirmarInicio, corpo: confirmacaoInicial, cookie: autor.cookie,
         })).status).toBe(403);
+        // Outros perfis podem editar o rascunho (decisão 030), mas só o autor confirma o início (decisão 012).
         for (const chave of ['outro-analista', 'primeiro-coordenador']) {
           expect((await requisitarApi(portaHttps, caPem, {
             metodo: 'POST', rota: rotaConfirmarInicio, corpo: confirmacaoInicial, ...sessao(chave),
-          })).status).toBe(404);
+          })).status).toBe(403);
         }
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'POST', rota: rotaConfirmarInicio, corpo: { revisao: 1, confirmar: false }, ...autor,
@@ -2958,7 +2927,7 @@ describe('fundação em recursos descartáveis', () => {
         })).status).toBe(409);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'POST', rota: rotaConfirmarInicio, corpo: { revisao: 6, confirmar: true }, ...primeiro,
-        })).status).toBe(404);
+        })).status).toBe(403);
         const ajustadoRecolhido = await requisitarApi(portaHttps, caPem, {
           metodo: 'POST', rota: `/api/v1/documentos/${idAjustado}/recolher`,
           corpo: { revisao: 6, motivo: 'Recolhimento fictício' }, ...autor,
@@ -3239,13 +3208,14 @@ describe('fundação em recursos descartáveis', () => {
         expect(dadosFontePreviaDofSchema.parse(JSON.parse(dadosRecebidos.corpo))).toMatchObject({
           documentoId: rascunho.id, revisao: 4, cpf,
         });
+        // Decisão 030: outros perfis consultam o rascunho; a edição segue bloqueada pelo encaminhamento ativo (409).
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: `${rota}/dados-previa`, cookie: segundo.cookie,
-        })).status).toBe(404);
-        expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: segundo.cookie })).status).toBe(404);
+        })).status).toBe(200);
+        expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: segundo.cookie })).status).toBe(200);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota, cookie: sessao('outro-analista').cookie,
-        })).status).toBe(404);
+        })).status).toBe(200);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'POST', rota: `${rota}/recolher`, corpo: { revisao: 4, motivo: 'Tentativa indevida' }, ...primeiro,
         })).status).toBe(404);
@@ -3255,7 +3225,7 @@ describe('fundação em recursos descartáveis', () => {
           { rota: `${rota}/processo`, corpo: { revisao: 4, processo: '4321/8765', motivo: 'Tentativa' } },
         ]) {
           expect((await requisitarApi(portaHttps, caPem, { metodo: 'PATCH', ...alteracao, ...autor })).status).toBe(409);
-          expect((await requisitarApi(portaHttps, caPem, { metodo: 'PATCH', ...alteracao, ...primeiro })).status).toBe(404);
+          expect((await requisitarApi(portaHttps, caPem, { metodo: 'PATCH', ...alteracao, ...primeiro })).status).toBe(409);
         }
         const aplicativo = new Client({
           host: '127.0.0.1', port: portaBanco, database: opcoes.banco.nome,
@@ -3280,13 +3250,13 @@ describe('fundação em recursos descartáveis', () => {
         }
         await cliente.query("UPDATE seguranca.usuario SET papel = 'analista' WHERE id = $1", [destinatarioId]);
         try {
-          expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(404);
+          expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
           expect((await requisitarApi(portaHttps, caPem, {
             metodo: 'GET', rota: rotaPreconferencia, cookie: primeiro.cookie,
           })).status).toBe(404);
           expect((await requisitarApi(portaHttps, caPem, {
             metodo: 'GET', rota: `${rota}/dados-previa`, cookie: primeiro.cookie,
-          })).status).toBe(404);
+          })).status).toBe(200);
           expect((await requisitarApi(portaHttps, caPem, {
             metodo: 'GET', rota: '/api/v1/documentos/encaminhados', cookie: primeiro.cookie,
           })).status).toBe(403);
@@ -3304,7 +3274,7 @@ describe('fundação em recursos descartáveis', () => {
         });
         expect(recolhido.status, recolhido.corpo).toBe(201);
         expect(rascunhoDofSchema.parse(JSON.parse(recolhido.corpo))).toMatchObject({ revisao: 5, encaminhamento: null });
-        expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(404);
+        expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
         const historico = await cliente.query<{ id: string; motivo_cifrado: Buffer }>(`
           SELECT id, motivo_cifrado FROM documentos.encaminhamento_dof WHERE documento_id = $1
         `, [rascunho.id]);
@@ -3379,7 +3349,7 @@ describe('fundação em recursos descartáveis', () => {
           await bloqueador.query('COMMIT');
           confirmado = true;
           const resposta = await leitura;
-          expect(resposta.status, resposta.corpo).toBe(404);
+          expect(resposta.status, resposta.corpo).toBe(200);
         } finally {
           if (!confirmado) await bloqueador.query('ROLLBACK');
           await bloqueador.end();
@@ -3445,10 +3415,10 @@ describe('fundação em recursos descartáveis', () => {
         expect(semDevolucao.headers['cache-control']).toContain('no-store');
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: rotaUltimaDevolucao, cookie: primeiro.cookie,
-        })).status).toBe(404);
+        })).status).toBe(200);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: rotaUltimaDevolucao, cookie: sessao('outro-analista').cookie,
-        })).status).toBe(404);
+        })).status).toBe(200);
         const motivoDevolucao = 'Ajuste fictício: revisar a data e os lançamentos.';
         const pedidoDevolucao = { revisao: antesDeDevolver.revisao, motivo: motivoDevolucao };
         expect((await requisitarApi(portaHttps, caPem, {
@@ -3494,7 +3464,7 @@ describe('fundação em recursos descartáveis', () => {
           documentoId: rascunho.id, revisao: antesDeDevolver.revisao + 1,
         });
         expect(devolvido.corpo).not.toContain(motivoDevolucao);
-        expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(404);
+        expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'POST', rota: `${rota}/devolver`, corpo: pedidoDevolucao, ...primeiro,
         })).status).toBe(404);
@@ -4166,9 +4136,10 @@ describe('fundação em recursos descartáveis', () => {
         });
         expect(ultima.status, ultima.corpo).toBe(200);
         expect(ultimaDevolucaoDofSchema.parse(JSON.parse(ultima.corpo)).devolucao?.motivo).toBe(motivo);
+        // Rascunho devolvido é consultável por outros perfis (decisão 030), inclusive por quem devolveu.
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: `${rota}/ultima-devolucao`, cookie: destinatario.cookie,
-        })).status).toBe(404);
+        })).status).toBe(200);
         const retorno = await cliente.query<{ id: string; motivo_cifrado: Buffer }>(`
           SELECT id, motivo_cifrado FROM documentos.devolucao_conferido_dof WHERE documento_id = $1
         `, [rascunho.id]);

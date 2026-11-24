@@ -1,11 +1,10 @@
 <service>
   <id>SisDoc</id>
   <name>SisDoc API</name>
-  <description>API local do SisDoc</description>
+  <description>API do SisDoc (HTTP em loopback, atendida pelo proxy HTTPS)</description>
   <executable>C:\Program Files\nodejs\node.exe</executable>
   <arguments>apps\api\dist\main.js</arguments>
   <workingdirectory>C:\SisDoc</workingdirectory>
-  <env name="SISDOC_CONFIG" value="C:\ProgramData\SisDoc\instalacao\config\aplicacao.json" />
   <env name="PLAYWRIGHT_BROWSERS_PATH" value="C:\ProgramData\SisDoc\chromium" />
   <logpath>C:\ProgramData\SisDoc\logs</logpath>
   <log mode="roll" />

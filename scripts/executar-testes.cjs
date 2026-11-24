@@ -3,8 +3,15 @@ const os = require('node:os');
 const path = require('node:path');
 const { validarDestinos } = require('./isolar-testes.cjs');
 
-/** Obtém caminho 8.3 via Windows para que PostgreSQL temporário não dependa de Unicode no checkout. */
-function caminhoCurto(diretorio) {
+const ascii = (caminho) => !/[^\x00-\x7f]/.test(caminho);
+
+/**
+ * PostgreSQL temporário exige caminhos ASCII. No Windows, um caminho com Unicode é trocado pelo
+ * nome curto 8.3; nos demais sistemas o caminho é usado como está e precisa já ser ASCII.
+ */
+function caminhoCompativel(diretorio) {
+  const absoluto = path.resolve(diretorio);
+  if (process.platform !== 'win32' || ascii(absoluto)) return absoluto;
   try {
     return execFileSync(
       'powershell.exe',
@@ -17,7 +24,7 @@ function caminhoCurto(diretorio) {
       {
         encoding: 'utf8',
         windowsHide: true,
-        env: { ...process.env, SISDOC_PASTA_CURTA: diretorio },
+        env: { ...process.env, SISDOC_PASTA_CURTA: absoluto },
       },
     ).trim();
   } catch {
@@ -26,15 +33,12 @@ function caminhoCurto(diretorio) {
 }
 
 try {
-  if (process.platform !== 'win32') {
-    throw new Error('As verificações de instalação e ACL desta etapa exigem Windows.');
-  }
-  const repositorio = caminhoCurto(process.cwd());
-  const temporario = caminhoCurto(process.env.SISDOC_TEST_TEMP || os.tmpdir());
-  if ([repositorio, temporario].some((item) => !path.isAbsolute(item) || /[^\x00-\x7f]/.test(item))) {
+  const repositorio = caminhoCompativel(process.cwd());
+  const temporario = caminhoCompativel(process.env.SISDOC_TEST_TEMP || os.tmpdir());
+  if ([repositorio, temporario].some((item) => !path.isAbsolute(item) || !ascii(item))) {
     throw new Error(
-      'Os testes de PostgreSQL exigem caminhos ASCII ou 8.3 para o checkout e a pasta temporária. ' +
-      'Se 8.3 não estiver disponível, escolha explicitamente uma raiz compatível e defina SISDOC_TEST_TEMP.',
+      'Os testes de PostgreSQL exigem caminhos ASCII (ou 8.3 no Windows) para o checkout e a pasta temporária. ' +
+      'Escolha uma raiz compatível ou defina SISDOC_TEST_TEMP.',
     );
   }
   const env = { ...process.env };
@@ -51,6 +55,9 @@ try {
       env: {
         ...env,
         SISDOC_TEST_TEMP: temporario,
+        // Caminhos inexistentes: um teste que dependa do padrão falha em vez de ler a instalação real.
+        SISDOC_CONFIG: path.join(temporario, 'sisdoc-sem-configuracao-operacional.json'),
+        SISDOC_PROVISIONAMENTO: path.join(temporario, 'sisdoc-sem-provisionamento-operacional.json'),
         TEMP: temporario,
         TMP: temporario,
         TMPDIR: temporario,

@@ -41,12 +41,9 @@ export function csrfValido(token: string, recebido: string | undefined, chave: s
   return Boolean(informado && esperado && timingSafeEqual(informado, esperado));
 }
 
+/** Aceita somente a origem HTTPS pública do proxy; o proxy não reescreve Origin. */
 export function origemValida(req: IncomingMessage, config: Configuracao): boolean {
-  const esperadas = [
-    new URL(`https://${config.tls.nome}:${config.porta}`).origin,
-    config.proxy?.origemPublica,
-  ].filter((origem): origem is string => origem !== undefined);
-  return esperadas.includes(req.headers.origin ?? '');
+  return req.headers.origin === config.proxy.origemPublica;
 }
 
 export function cookieSessao(token: string): string {

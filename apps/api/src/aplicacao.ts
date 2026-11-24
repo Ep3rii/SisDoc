@@ -1,8 +1,6 @@
 import 'reflect-metadata';
 import { createHash } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import type { IncomingMessage, ServerResponse } from 'node:http';
-import type { ServerOptions } from 'node:https';
 import path from 'node:path';
 import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
@@ -16,24 +14,12 @@ import { FiltroProblemas } from './problemas';
 export const CSP_APLICACAO = `default-src 'self'; style-src 'self' ${[ESTILO_PREVIA_DOF, ESTILO_DOCUMENTO_DTC]
   .map((estilo) => `'sha256-${createHash('sha256').update(estilo).digest('base64')}'`).join(' ')}; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`;
 
-/** Compõe a API HTTPS e os assets locais sem abrir outro pool ou iniciar migrações. */
+/**
+ * Compõe a API e os assets locais sem abrir outro pool. Serve HTTP somente para o proxy em loopback:
+ * o navegador fala HTTPS com o proxy, então cookies Secure e HSTS continuam válidos.
+ */
 export async function criarAplicacao(configuracao: Configuracao, banco: Pool): Promise<NestExpressApplication> {
-  let key: Buffer;
-  let cert: Buffer;
-  try {
-    [key, cert] = await Promise.all([
-      readFile(configuracao.tls.chave),
-      readFile(configuracao.tls.certificado),
-    ]);
-  } catch {
-    throw new Error('Não foi possível ler o certificado e a chave TLS configurados.');
-  }
-  const httpsOptions = { key, cert, minVersion: 'TLSv1.2' } satisfies Pick<
-    ServerOptions,
-    'key' | 'cert' | 'minVersion'
-  >;
   const app = await NestFactory.create<NestExpressApplication>(AppModule.registrar(banco, configuracao), {
-    httpsOptions,
     abortOnError: false,
     logger: ['error', 'warn'],
   });

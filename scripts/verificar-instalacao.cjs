@@ -2,10 +2,7 @@
 const path = require('node:path');
 const fs = require('node:fs/promises');
 const { constants } = require('node:fs');
-const { X509Certificate } = require('node:crypto');
-const { createSecureContext } = require('node:tls');
-const { isIP } = require('node:net');
-let etapa = 'runtime Windows x64/Node 24';
+let etapa = 'runtime Node.js 24 x64';
 
 class ErroVerificacao extends Error {}
 
@@ -59,26 +56,11 @@ async function verificarBanco(cliente) {
   return verificarEstrutura(tabelas.rows.map((item) => item.tabela));
 }
 
-/** Confere certificado, nome, validade e par de chaves TLS sem abrir servidor ou instalar confiança Windows. */
-async function verificarTls(tls) {
-  const [cert, key, ca] = await Promise.all([
-    fs.readFile(tls.certificado), fs.readFile(tls.chave), fs.readFile(tls.ca),
-  ]);
-  createSecureContext({ cert, key, ca, minVersion: 'TLSv1.2' });
-  const certificado = new X509Certificate(cert);
-  const agora = Date.now();
-  if (agora < Date.parse(certificado.validFrom) || agora >= Date.parse(certificado.validTo)) {
-    throw new ErroVerificacao('Certificado TLS fora da validade.');
-  }
-  const nomeValido = isIP(tls.nome) ? certificado.checkIP(tls.nome) : certificado.checkHost(tls.nome);
-  if (!nomeValido) throw new ErroVerificacao('Nome TLS não corresponde ao certificado.');
-}
-
 /** Diagnostica pré-requisitos sem exportar dados, imprimir segredos, escrever arquivos ou iniciar a API. */
 async function executar() {
   if (process.argv.length !== 2) throw new ErroVerificacao('Use npm run verificar-instalacao sem argumentos; defina SISDOC_CONFIG.');
-  if (process.platform !== 'win32' || process.arch !== 'x64' || Number(process.versions.node.split('.')[0]) !== 24) {
-    throw new ErroVerificacao('Use Windows x64 com Node.js 24.');
+  if (!['win32', 'linux'].includes(process.platform) || process.arch !== 'x64' || Number(process.versions.node.split('.')[0]) !== 24) {
+    throw new ErroVerificacao('Use Linux ou Windows x64 com Node.js 24.');
   }
   const raiz = path.resolve(__dirname, '..');
   etapa = 'build e dependências';
@@ -87,9 +69,7 @@ async function executar() {
   const { Client } = require('pg');
   const { chromium } = require('playwright');
   etapa = 'configuração externa SISDOC_CONFIG';
-  const config = await carregarConfiguracao(process.env.SISDOC_CONFIG);
-  etapa = 'certificado/chave TLS';
-  await verificarTls(config.tls);
+  const config = await carregarConfiguracao();
   etapa = 'lista de senhas comuns';
   if (!config.seguranca) throw new ErroVerificacao('Configure seguranca.listaSenhas antes de usar a instalação.');
   if (!(await fs.readFile(config.seguranca.listaSenhas, 'utf8')).split(/\r?\n/).some((linha) => linha.trim())) {
@@ -134,15 +114,15 @@ async function executar() {
   console.log(config.processos
     ? `CONFIGURADO: ${config.processos.mascaras.length} formato(s) de processo; conferir padrão institucional.`
     : 'PENDENTE: máscaras de processo compartilhadas por DOF/DTC.');
-  console.log('Verificação somente leitura concluída. Não certifica ACLs, integridade dos PDFs/dados, confiança do navegador ou aceite no Windows Server.');
+  console.log('Verificação somente leitura concluída. Não certifica permissões de pastas, o certificado do proxy, integridade dos PDFs/dados ou confiança do navegador.');
 }
 
-module.exports = { TABELAS_ESSENCIAIS, verificarEstrutura, verificarPapel, verificarBanco, verificarTls };
+module.exports = { TABELAS_ESSENCIAIS, verificarEstrutura, verificarPapel, verificarBanco };
 if (require.main === module) {
   executar().catch((erro) => {
     console.error(`Verificação não concluída na etapa: ${etapa}.`);
     if (erro instanceof ErroVerificacao) console.error(erro.message);
-    console.error('Consulte docs\\MIGRACAO_WINDOWS_SERVER.md. Nenhum dado foi exportado ou alterado; detalhes de erros externos omitidos para proteger segredos.');
+    console.error('Consulte docs/OPERACAO.md. Nenhum dado foi exportado ou alterado; detalhes de erros externos omitidos para proteger segredos.');
     process.exitCode = 1;
   });
 }

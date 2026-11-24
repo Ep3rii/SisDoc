@@ -20,7 +20,7 @@ export async function lerArquivo(arquivo: string): Promise<Buffer> {
 
 /** Abre cliente sem privilégios com configuração externa; falhas de conexão/encerramento permanecem explícitas. */
 export async function conectarAplicacao(): Promise<{ cliente: Client; protetor: ProtetorDados }> {
-  const configuracao = await carregarConfiguracao(process.env.SISDOC_CONFIG);
+  const configuracao = await carregarConfiguracao();
   const protetor = new ProtetorDados(configuracao.chaves);
   const cliente = new Client({
     host: configuracao.banco.host,

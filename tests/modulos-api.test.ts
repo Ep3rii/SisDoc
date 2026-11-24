@@ -29,7 +29,7 @@ function configuracaoSintetica() {
   return configuracaoSchema.parse({
     porta: 3443,
     banco: { host: '127.0.0.1', porta: 5432, nome: 'nao_conectar', usuario: 'ficticio', senha: 'ficticia' },
-    tls: { certificado: 'nao_ler.crt', chave: 'nao_ler.key', ca: 'nao_ler_ca.crt', nome: 'localhost' },
+    proxy: { origemPublica: 'https://localhost' },
     chaves: { cifra: randomBytes(32).toString('base64'), hmac: randomBytes(32).toString('base64') },
   });
 }
@@ -52,7 +52,8 @@ describe('Composição modular da API', () => {
         [...modulo.controllers.values()].map((controller) => controller.instance.constructor.name));
       expect(controllers.sort()).toEqual([
         'AdminDocumentosController', 'AutenticacaoController', 'CalculosController', 'DtcController',
-        'EmissoesController', 'HealthController', 'ImportacaoController', 'RascunhosController',
+        'EmissoesController', 'HealthController', 'HistoricoServidorController', 'ImportacaoController',
+        'InteracoesController', 'RascunhosController',
         'ServidoresController', 'SincronizacaoController', 'UsuariosController',
       ]);
       const guardas = [...modulos.values()].flatMap((modulo) =>

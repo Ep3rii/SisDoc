@@ -1,0 +1,38 @@
+# Unidade systemd da API do SisDoc.
+# Instalação: copie para /etc/systemd/system/sisdoc.service, ajuste os caminhos se a
+# raiz não for a padrão e execute: systemctl daemon-reload && systemctl enable --now sisdoc
+# O proxy HTTPS é o serviço "caddy" do próprio pacote, usando ops/Caddyfile.
+
+[Unit]
+Description=SisDoc API (atendida pelo proxy HTTPS em loopback)
+Wants=postgresql.service
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=sisdoc
+Group=sisdoc
+WorkingDirectory=/opt/sisdoc
+ExecStart=/usr/bin/node apps/api/dist/main.js
+# A configuração padrão é /var/lib/sisdoc/config/aplicacao.json; defina SISDOC_CONFIG só se usar outra raiz.
+Environment=NODE_ENV=production
+Environment=PLAYWRIGHT_BROWSERS_PATH=/var/lib/sisdoc/chromium
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+
+# Endurecimento: código somente leitura; escrita apenas em PDFs e logs.
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/sisdoc/pdf /var/lib/sisdoc/logs
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -20,7 +20,14 @@ export * from './lista-documentos';
 
 const porta = z.number().int().min(1).max(65535);
 const chave = z.string().regex(/^[A-Za-z0-9+/]{43}=$/);
-const origemHttps = z.url({ protocol: /^https$/ }).refine((valor) => new URL(valor).origin === valor);
+/** Origem HTTPS sem caminho; URL inválida é rejeitada pela validação, sem lançar exceção. */
+const origemHttps = z.url({ protocol: /^https$/ }).refine((valor) => {
+  try {
+    return new URL(valor).origin === valor;
+  } catch {
+    return false;
+  }
+});
 
 export const configuracaoSchema = z.strictObject({
   porta,
@@ -31,15 +38,10 @@ export const configuracaoSchema = z.strictObject({
     usuario: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(63),
     senha: z.string().min(1),
   }),
-  tls: z.strictObject({
-    certificado: z.string().min(1),
-    chave: z.string().min(1),
-    ca: z.string().min(1),
-    nome: z.string().min(1),
-  }),
+  /** Endereço HTTPS que o navegador usa; o TLS termina no proxy e a API escuta HTTP em loopback. */
   proxy: z.strictObject({
     origemPublica: origemHttps,
-  }).optional(),
+  }),
   chaves: z.strictObject({
     cifra: chave,
     hmac: chave,

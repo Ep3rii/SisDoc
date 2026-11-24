@@ -1,5 +1,4 @@
-import { readFile } from 'node:fs/promises';
-import { request } from 'node:https';
+import { request } from 'node:http';
 import {
   criarUsuarioSchema,
   loginSchema,
@@ -12,25 +11,24 @@ import { EntradaInterativa } from '../entrada-interativa';
 
 type Resposta = { dados: unknown; cookie?: string };
 
-/** Envia POST em loopback validando CA/nome TLS, limitando resposta e carregando cookie/CSRF quando autenticado. */
+/**
+ * Envia POST direto à API em loopback (sem passar pelo proxy), com a origem pública esperada pela
+ * validação de CSRF, limitando a resposta e carregando cookie/CSRF quando autenticado.
+ */
 async function requisitar(
   config: Configuracao,
-  ca: Buffer,
   rota: string,
   corpo?: unknown,
   sessao?: { cookie: string; csrf: string },
 ): Promise<Resposta> {
-  const origem = new URL(`https://${config.tls.nome}:${config.porta}`).origin;
+  const origem = config.proxy.origemPublica;
   const conteudo = corpo === undefined ? undefined : JSON.stringify(corpo);
   return new Promise((resolve, reject) => {
     const pedido = request({
       host: '127.0.0.1',
       port: config.porta,
-      servername: config.tls.nome,
       path: `/api/v1/${rota}`,
       method: 'POST',
-      ca,
-      rejectUnauthorized: true,
       timeout: 10000,
       headers: {
         Origin: origem,
@@ -45,13 +43,13 @@ async function requisitar(
         texto += parte;
         if (texto.length > 65536) pedido.destroy(new Error('Resposta do serviço excedeu o tamanho permitido.'));
       });
-      resposta.on('error', () => reject(new Error('A resposta do serviço HTTPS foi interrompida.')));
+      resposta.on('error', () => reject(new Error('A resposta do serviço foi interrompida.')));
       resposta.on('end', () => {
         let dados: unknown;
         try {
           dados = JSON.parse(texto);
         } catch {
-          reject(new Error('O serviço HTTPS retornou uma resposta inválida.'));
+          reject(new Error('O serviço retornou uma resposta inválida.'));
           return;
         }
         if (!resposta.statusCode || resposta.statusCode < 200 || resposta.statusCode >= 300) {
@@ -63,8 +61,8 @@ async function requisitar(
         resolve({ dados, cookie: resposta.headers['set-cookie']?.[0].split(';')[0] });
       });
     });
-    pedido.once('timeout', () => pedido.destroy(new Error('Tempo de conexão HTTPS esgotado.')));
-    pedido.once('error', () => reject(new Error('Não foi possível concluir a comunicação HTTPS com o serviço.')));
+    pedido.once('timeout', () => pedido.destroy(new Error('Tempo de conexão com o serviço esgotado.')));
+    pedido.once('error', () => reject(new Error('Não foi possível comunicar com o serviço; confira se o SisDoc está em execução.')));
     pedido.end(conteudo);
   });
 }
@@ -76,13 +74,7 @@ async function executar(): Promise<void> {
   }
   const entrada = new EntradaInterativa('O comando exige um terminal interativo; senhas não são aceitas por argumentos.');
   try {
-    const configuracao = await carregarConfiguracao(process.env.SISDOC_CONFIG);
-    let ca: Buffer;
-    try {
-      ca = await readFile(configuracao.tls.ca);
-    } catch {
-      throw new Error('Não foi possível ler a CA TLS configurada.');
-    }
+    const configuracao = await carregarConfiguracao();
     const matriculaAdmin = await entrada.perguntar('Matrícula do administrador: ');
     const senhaAdmin = await entrada.segredo('Senha do administrador: ');
     const matricula = await entrada.perguntar('Matrícula do novo usuário: ');
@@ -98,7 +90,7 @@ async function executar(): Promise<void> {
     const usuario = criarUsuarioSchema.safeParse({ matricula, nome, email: email || null, papel, senha });
     if (!credenciais.success || !usuario.success) throw new Error('Confira os dados informados e a senha mínima de 10 caracteres.');
 
-    const login = await requisitar(configuracao, ca, 'auth/login', credenciais.data);
+    const login = await requisitar(configuracao, 'auth/login', credenciais.data);
     const dadosSessao = respostaSessaoSchema.safeParse(login.dados);
     if (!dadosSessao.success || !login.cookie?.startsWith('__Host-sisdoc=')) {
       throw new Error('O serviço retornou uma sessão inválida; contate o administrador.');
@@ -112,7 +104,7 @@ async function executar(): Promise<void> {
         throw new Error('Use um administrador ativo que já tenha trocado a senha inicial.');
       }
       tentouCriar = true;
-      const resultado = await requisitar(configuracao, ca, 'admin/usuarios', usuario.data, sessao);
+      const resultado = await requisitar(configuracao, 'admin/usuarios', usuario.data, sessao);
       if (!usuarioAdministrativoSchema.safeParse(resultado.dados).success) {
         throw new Error('Resposta de criação inválida; confira a lista de usuários antes de repetir.');
       }
@@ -123,7 +115,7 @@ async function executar(): Promise<void> {
       ) : erro;
     }
     try {
-      const encerramento = await requisitar(configuracao, ca, 'auth/logout', undefined, sessao);
+      const encerramento = await requisitar(configuracao, 'auth/logout', undefined, sessao);
       if (typeof encerramento.dados !== 'object' || encerramento.dados === null
           || !('encerrada' in encerramento.dados) || encerramento.dados.encerrada !== true) {
         throw new Error('O serviço não confirmou o encerramento da sessão.');
