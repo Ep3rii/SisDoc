@@ -1,0 +1,2 @@
+# Esquema do banco: LF em qualquer sistema (corpos de funções entram no catálogo byte a byte).
+*.sql text eol=lf

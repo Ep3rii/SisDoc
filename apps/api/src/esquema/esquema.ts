@@ -15,7 +15,8 @@ const PAPEL_VALIDO = /^[A-Za-z_][A-Za-z0-9_]{0,62}$/;
  */
 export async function aplicarEsquema(cliente: Client, papelAplicativo: string): Promise<void> {
   if (!PAPEL_VALIDO.test(papelAplicativo)) throw new Error('Papel do aplicativo inválido para o esquema.');
-  const modelo = await readFile(ARQUIVO_ESQUEMA, 'utf8');
+  // LF em qualquer sistema: corpos de funções entram no catálogo byte a byte, independentemente do checkout.
+  const modelo = (await readFile(ARQUIVO_ESQUEMA, 'utf8')).replace(/\r\n/g, '\n');
   await cliente.query(modelo.replaceAll('{{PAPEL_APLICATIVO}}', `"${papelAplicativo}"`));
   // O arquivo ajusta search_path, row_security etc. só para a carga; o restante da transação volta ao padrão.
   const configuracoes = new Set(['search_path', ...[...modelo.matchAll(/^SET LOCAL (\w+) = /gm)].map((item) => item[1])]);
