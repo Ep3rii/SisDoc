@@ -41,20 +41,7 @@ import { z } from 'zod';
 import { HealthController } from '../apps/api/dist/infraestrutura/saude.controller.js';
 import { transacao } from '../apps/api/dist/banco.js';
 import { carregarConfiguracao } from '../apps/api/dist/configuracao.js';
-import { aplicarAutenticacao } from '../apps/api/dist/migracoes/autenticacao.js';
-import { aplicarBlocosDof } from '../apps/api/dist/migracoes/blocos-dof.js';
-import { aplicarConfirmacaoInicioDof } from '../apps/api/dist/migracoes/confirmacao-inicio-dof.js';
-import { aplicarDevolucaoDof } from '../apps/api/dist/migracoes/devolucao-dof.js';
-import { aplicarConferenciaDof } from '../apps/api/dist/migracoes/conferencia-dof.js';
-import { aplicarEncaminhamentoDof } from '../apps/api/dist/migracoes/encaminhamento-dof.js';
-import { aplicarPreconferenciaDof, CHAVE_BLOQUEIO_FONTE_DOF } from '../apps/api/dist/migracoes/preconferencia-dof.js';
-import { aplicarRevisaoFonteDof } from '../apps/api/dist/migracoes/revisao-fonte-dof.js';
-import { aplicarRetiradaPerfilSecretarioAdjunto } from '../apps/api/dist/migracoes/perfil-secretario-adjunto.js';
-import { aplicarProcessoDof } from '../apps/api/dist/migracoes/processo-dof.js';
-import { aplicarConsulta } from '../apps/api/dist/migracoes/consulta.js';
-import { aplicarRascunhoDof } from '../apps/api/dist/migracoes/rascunho-dof.js';
-import { aplicarModelo } from '../apps/api/dist/migracoes/modelo.js';
-import { SEQUENCIA_MIGRACOES } from '../apps/api/dist/migracoes/sequencia.js';
+import { CHAVE_BLOQUEIO_FONTE_DOF } from '../apps/api/dist/esquema/constantes.js';
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
@@ -366,11 +353,6 @@ async function conferirSqlSintetico(cliente: Client, documentoId: string, usuari
 }
 
 describe('fundação em recursos descartáveis', () => {
-  it('mantém a sequência de migrações alinhada ao release dos modelos oficiais', () => {
-    expect(SEQUENCIA_MIGRACOES.at(-1)?.versao).toBe('025-historico-servidor');
-    expect(SEQUENCIA_MIGRACOES.at(-9)?.versao).toBe('017-documentos-admin');
-  });
-
   let temporario = '';
   let raiz = '';
   let raizAlternativa = '';
@@ -435,7 +417,6 @@ describe('fundação em recursos descartáveis', () => {
     await administradorBanco.query(`CREATE ROLE sisdoc_aplicativo LOGIN PASSWORD '${senhaAplicativo}'`);
     await administradorBanco.query('CREATE DATABASE sisdoc_verificacao OWNER sisdoc_migrador');
     await administradorBanco.query('CREATE DATABASE sisdoc_ocupado OWNER sisdoc_migrador');
-    await administradorBanco.query('CREATE DATABASE sisdoc_atualizacao OWNER sisdoc_migrador');
     const ocupado = new Client({
       host: '127.0.0.1', port: portaBanco, database: 'sisdoc_ocupado',
       user: 'sisdoc_migrador', password: senhaMigrador,
@@ -623,21 +604,21 @@ describe('fundação em recursos descartáveis', () => {
     }
   });
 
-  it('recusa inicialização quando falta o histórico de migrações', async () => {
+  it('recusa inicialização em banco sem o esquema do SisDoc', async () => {
     const config = await carregarConfiguracao(arquivoConfig);
     config.banco.nome = 'sisdoc_ocupado';
-    const arquivoIncompleto = path.join(temporario, 'configuracao-sem-migracao.json');
+    const arquivoIncompleto = path.join(temporario, 'configuracao-sem-esquema.json');
     await writeFile(arquivoIncompleto, JSON.stringify(config), 'utf8');
     await expect(execFile(process.execPath, [path.join(process.cwd(), 'apps', 'api', 'dist', 'main.js')], {
       env: { ...ambiente(), SISDOC_CONFIG: arquivoIncompleto },
       timeout: 10000,
       windowsHide: true,
     })).rejects.toMatchObject({
-      stderr: expect.stringContaining('não possui o histórico de migrações necessário'),
+      stderr: expect.stringContaining('não contém o esquema do SisDoc; crie-o com npm run setup'),
     });
   });
 
-  it('recusa inicialização sem a migração de histórico mesmo com a versão anterior registrada', async () => {
+  it('recusa inicialização quando o papel do aplicativo não acessa o esquema', async () => {
     const cliente = new Client({
       host: '127.0.0.1', port: portaBanco, database: 'sisdoc_ocupado',
       user: 'sisdoc_migrador', password: senhaMigrador,
@@ -646,211 +627,20 @@ describe('fundação em recursos descartáveis', () => {
     try {
       await cliente.query(`
         CREATE SCHEMA seguranca;
-        CREATE TABLE seguranca.migracao (versao text PRIMARY KEY);
-        INSERT INTO seguranca.migracao VALUES ('024-perfil-secretario-adjunto');
+        CREATE TABLE seguranca.usuario (id uuid PRIMARY KEY);
         GRANT USAGE ON SCHEMA seguranca TO sisdoc_aplicativo;
-        GRANT SELECT ON seguranca.migracao TO sisdoc_aplicativo;
       `);
       const config = await carregarConfiguracao(arquivoConfig);
       config.banco.nome = 'sisdoc_ocupado';
-      const arquivo = path.join(temporario, 'configuracao-sem-perfil-removido.json');
+      const arquivo = path.join(temporario, 'configuracao-sem-privilegio.json');
       await writeFile(arquivo, JSON.stringify(config), 'utf8');
       await expect(execFile(process.execPath, [path.join(process.cwd(), 'apps', 'api', 'dist', 'main.js')], {
         env: { ...ambiente(), SISDOC_CONFIG: arquivo }, timeout: 10000, windowsHide: true,
       })).rejects.toMatchObject({
-        stderr: expect.stringContaining('não possui a migração 025-historico-servidor'),
+        stderr: expect.stringContaining('não tem acesso ao esquema do SisDoc'),
       });
     } finally {
-      await cliente.query('DROP TABLE seguranca.migracao; DROP SCHEMA seguranca');
-      await cliente.end();
-    }
-  });
-
-  it('aplica a migração versão 001 de forma transacional e idempotente sobre a fundação', async () => {
-    const cliente = new Client({
-      host: '127.0.0.1', port: portaBanco, database: 'sisdoc_atualizacao',
-      user: 'sisdoc_migrador', password: senhaMigrador,
-    });
-
-    await cliente.connect();
-    try {
-      await cliente.query(`
-        CREATE SCHEMA seguranca;
-        CREATE TABLE seguranca.usuario (
-          id uuid PRIMARY KEY,
-          matricula text NOT NULL UNIQUE,
-          nome text NOT NULL,
-          email text,
-          senha_hash text NOT NULL,
-          papel text NOT NULL CHECK (papel IN ('analista', 'coordenador', 'admin')),
-          ativo boolean NOT NULL DEFAULT true,
-          tentativas_falhas integer NOT NULL DEFAULT 0 CHECK (tentativas_falhas >= 0),
-          bloqueado_ate timestamptz,
-          troca_senha_obrigatoria boolean NOT NULL DEFAULT true,
-          ultimo_login timestamptz,
-          criado_em timestamptz NOT NULL DEFAULT now()
-        );
-        CREATE TABLE seguranca.migracao (versao text PRIMARY KEY, aplicada_em timestamptz NOT NULL DEFAULT now());
-        INSERT INTO seguranca.migracao (versao) VALUES ('000-fundacao');
-        GRANT USAGE ON SCHEMA seguranca TO sisdoc_aplicativo;
-        GRANT SELECT, INSERT, UPDATE ON seguranca.usuario TO sisdoc_aplicativo;
-        CREATE SCHEMA documentos;
-        CREATE TABLE documentos.sentinela (id integer PRIMARY KEY);
-        INSERT INTO documentos.sentinela VALUES (1);
-      `);
-      const usuario = randomUUID();
-      await cliente.query(
-        "INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel) VALUES ($1, 'TESTE', 'Usuário sintético', 'hash-fictício', 'admin')",
-        [usuario],
-      );
-      await cliente.query('BEGIN');
-      await expect(aplicarModelo(cliente, 'sisdoc_aplicativo')).rejects.toMatchObject({ code: '42P06' });
-      await cliente.query('ROLLBACK');
-      expect((await cliente.query('SELECT id FROM documentos.sentinela')).rows).toEqual([{ id: 1 }]);
-      expect((await cliente.query<{ existe: boolean }>(
-        "SELECT EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'nucleo') AS existe",
-      )).rows[0].existe).toBe(false);
-      expect((await cliente.query('SELECT versao FROM seguranca.migracao')).rows).toEqual([{ versao: '000-fundacao' }]);
-      await cliente.query('DROP TABLE documentos.sentinela');
-      await cliente.query('DROP SCHEMA documentos');
-
-      await cliente.query('BEGIN');
-      expect(await aplicarModelo(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      expect((await cliente.query('SELECT id FROM seguranca.usuario')).rows).toEqual([{ id: usuario }]);
-      expect((await cliente.query('SELECT versao FROM seguranca.migracao ORDER BY versao')).rows).toEqual([
-        { versao: '000-fundacao' }, { versao: '001-modelo' },
-      ]);
-      await expect(aplicarModelo(cliente, 'sisdoc_aplicativo')).rejects.toMatchObject({ code: '25P01' });
-      await expect(aplicarModelo(cliente, 'papel";DROP SCHEMA seguranca')).rejects.toThrow('Papel do aplicativo inválido');
-      const duplicado = randomUUID();
-      await cliente.query(
-        "INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel) VALUES ($1, 'teste', 'Outro sintético', 'hash-fictício', 'analista')",
-        [duplicado],
-      );
-      await cliente.query('BEGIN');
-      await expect(aplicarAutenticacao(cliente, 'sisdoc_aplicativo')).rejects.toMatchObject({ code: '23505' });
-      await cliente.query('ROLLBACK');
-      expect((await cliente.query('SELECT id FROM seguranca.usuario ORDER BY matricula')).rows).toHaveLength(2);
-      expect((await cliente.query('SELECT versao FROM seguranca.migracao ORDER BY versao')).rows).toEqual([
-        { versao: '000-fundacao' }, { versao: '001-modelo' },
-      ]);
-      await cliente.query('DELETE FROM seguranca.usuario WHERE id = $1', [duplicado]);
-      await cliente.query('BEGIN');
-      expect(await aplicarAutenticacao(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarConsulta(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarRascunhoDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarBlocosDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarProcessoDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarEncaminhamentoDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarPreconferenciaDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarConfirmacaoInicioDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarDevolucaoDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarRevisaoFonteDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      expect(await aplicarConferenciaDof(cliente, 'sisdoc_aplicativo')).toBe(true);
-      await cliente.query('COMMIT');
-      await cliente.query('BEGIN');
-      expect(await aplicarModelo(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarAutenticacao(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarConsulta(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarRascunhoDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarBlocosDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarProcessoDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarEncaminhamentoDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarPreconferenciaDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarConfirmacaoInicioDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarDevolucaoDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarRevisaoFonteDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      expect(await aplicarConferenciaDof(cliente, 'sisdoc_aplicativo')).toBe(false);
-      await cliente.query("INSERT INTO seguranca.migracao (versao) VALUES ('999-desconhecida')");
-      await expect(aplicarModelo(cliente, 'sisdoc_aplicativo')).rejects.toThrow('Histórico de migrações');
-      await cliente.query('ROLLBACK');
-      const concorrente = new Client({
-        host: '127.0.0.1', port: portaBanco, database: 'sisdoc_atualizacao',
-        user: 'sisdoc_migrador', password: senhaMigrador,
-      });
-      await concorrente.connect();
-      try {
-        await cliente.query('BEGIN');
-        await cliente.query('SELECT pg_advisory_xact_lock($1, $2)', [1936286820, 1]);
-        await concorrente.query('BEGIN');
-        await expect(aplicarModelo(concorrente, 'sisdoc_aplicativo')).rejects.toThrow('outra migração');
-      } finally {
-        await concorrente.query('ROLLBACK');
-        await concorrente.end();
-        await cliente.query('ROLLBACK');
-      }
-    } finally {
-      await cliente.end();
-    }
-  });
-
-  it('inativa contas do perfil descontinuado, revoga sessões e preserva auditoria na migração 024', async () => {
-    const cliente = new Client({
-      host: '127.0.0.1', port: portaBanco, database: opcoes.banco.nome,
-      user: 'sisdoc_migrador', password: senhaMigrador,
-    });
-    await cliente.connect();
-    let transacaoAberta = false;
-    const usuarioId = randomUUID();
-    try {
-      await cliente.query('BEGIN');
-      transacaoAberta = true;
-      await cliente.query(`
-        ALTER TABLE seguranca.usuario DROP CONSTRAINT usuario_papel_check;
-        ALTER TABLE seguranca.usuario ADD CONSTRAINT usuario_papel_check
-          CHECK (papel IN ('analista', 'coordenador', 'secretario_adjunto', 'admin'));
-      `);
-      await cliente.query(`
-        INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, ativo, troca_senha_obrigatoria)
-        VALUES ($1, $2, 'Conta legada sintética', 'hash-fictício', 'secretario_adjunto', true, false)
-      `, [usuarioId, `LEGADO-${usuarioId}`]);
-      await cliente.query(`
-        INSERT INTO seguranca.sessao (id_hash, usuario_id, expira_em, ultimo_uso)
-        VALUES ($1, $2, now() + interval '1 hour', now())
-      `, [randomBytes(32), usuarioId]);
-      await cliente.query('DELETE FROM seguranca.migracao WHERE versao = ANY($1::text[])', [['024-perfil-secretario-adjunto', '025-historico-servidor']]);
-
-      expect(await aplicarRetiradaPerfilSecretarioAdjunto(cliente, 'sisdoc_aplicativo')).toBe(true);
-      expect((await cliente.query<{ papel: string; ativo: boolean }>(
-        'SELECT papel, ativo FROM seguranca.usuario WHERE id = $1', [usuarioId],
-      )).rows).toEqual([{ papel: 'analista', ativo: false }]);
-      expect((await cliente.query('SELECT 1 FROM seguranca.sessao WHERE usuario_id = $1', [usuarioId])).rowCount).toBe(0);
-      expect((await cliente.query<{ detalhes: { papelAnterior: string; papelNovo: string; usuarioInativado: boolean } }>(`
-        SELECT detalhes FROM seguranca.auditoria WHERE entidade = 'usuario' AND entidade_id = $1
-          AND acao = 'perfil_descontinuado'
-      `, [usuarioId])).rows).toEqual([{
-        detalhes: { papelAnterior: 'secretario_adjunto', papelNovo: 'analista', usuarioInativado: true },
-      }]);
-
-      await cliente.query('SAVEPOINT perfil_removido');
-      await expect(cliente.query(`
-        INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel)
-        VALUES ($1, $2, 'Perfil removido sintético', 'hash-fictício', 'secretario_adjunto')
-      `, [randomUUID(), `NEGADO-${randomUUID()}`])).rejects.toMatchObject({ code: '23514' });
-      await cliente.query('ROLLBACK TO SAVEPOINT perfil_removido');
-      await cliente.query('ROLLBACK');
-      transacaoAberta = false;
-    } finally {
-      if (transacaoAberta) await cliente.query('ROLLBACK');
+      await cliente.query('DROP TABLE seguranca.usuario; DROP SCHEMA seguranca');
       await cliente.end();
     }
   });
@@ -1961,12 +1751,6 @@ describe('fundação em recursos descartáveis', () => {
         expect([...primeiraNatural.vinculos, ...segundaNatural.vinculos].map((item) => item.id))
           .toEqual(esperados.map((linha) => linha.id));
         expect(segundaNatural.proximoCursor).toBeNull();
-        await cliente.query('BEGIN');
-        try {
-          expect(await SEQUENCIA_MIGRACOES.at(-1)?.aplicar(cliente, opcoes.banco.usuario)).toBe(false);
-        } finally {
-          await cliente.query('ROLLBACK');
-        }
         const auditoria = await cliente.query<{ acao: string; pessoa_id: string | null; detalhes: unknown }>(`
           SELECT acao, pessoa_id, detalhes FROM seguranca.auditoria
           WHERE acao IN ('servidores_pesquisados', 'servidor_consultado', 'eventos_consultados')

@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('node:fs').cpSync('src/esquema/esquema.sql', 'dist/esquema/esquema.sql')\"",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {

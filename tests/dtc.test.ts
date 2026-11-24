@@ -42,12 +42,10 @@ import { carregarConfiguracao } from '../apps/api/dist/configuracao.js';
 import { MENSAGEM_SEM_APROVACAO } from '../apps/api/dist/documentos/emissoes.js';
 import { tentarBloqueioPeriodosDtc } from '../apps/api/dist/documentos/revisao-fonte-dtc.js';
 import { WorkerPdfEmissao } from '../apps/api/dist/documentos/worker-pdf-emissao.js';
-import { SEQUENCIA_MIGRACOES } from '../apps/api/dist/migracoes/sequencia.js';
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
-import { migrar } from '../apps/api/dist/setup/migrar.js';
 import { cpfSintetico } from './dados-sinteticos.js';
 import { sidServicoTeste } from './ambiente-windows';
 
@@ -469,7 +467,6 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     await administradorBanco.query(`CREATE ROLE sisdoc_migrador LOGIN PASSWORD '${senhaMigrador}'`);
     await administradorBanco.query(`CREATE ROLE sisdoc_aplicativo LOGIN PASSWORD '${senhaAplicativo}'`);
     await administradorBanco.query('CREATE DATABASE sisdoc_dtc OWNER sisdoc_migrador');
-    await administradorBanco.query('CREATE DATABASE sisdoc_dtc_migrar OWNER sisdoc_migrador');
     opcoes = {
       raiz,
       porta: portaHttps,
@@ -864,82 +861,6 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       "SELECT ultimo_numero::text FROM documentos.numeracao WHERE tipo = 'DTC_IPAM'",
     );
     expect(ipamNumeracao.rows).toEqual([{ ultimo_numero: '4' }]);
-  });
-
-  it('migra um banco na versão 013 para 014-dtc com npm run migrar', async () => {
-    const provisionamento = {
-      host: '127.0.0.1', porta: portaBanco, nome: 'sisdoc_dtc_migrar',
-      migracao: { usuario: 'sisdoc_migrador', senha: senhaMigrador },
-      aplicativo: { usuario: 'sisdoc_aplicativo', senha: senhaAplicativo },
-    };
-    const anterior = new Client({
-      host: '127.0.0.1', port: portaBanco, database: 'sisdoc_dtc_migrar', user: 'sisdoc_migrador', password: senhaMigrador,
-    });
-    await anterior.connect();
-    try {
-      await anterior.query(`
-        CREATE SCHEMA seguranca;
-        CREATE TABLE seguranca.usuario (
-          id uuid PRIMARY KEY,
-          matricula text NOT NULL UNIQUE,
-          nome text NOT NULL,
-          email text,
-          senha_hash text NOT NULL,
-          papel text NOT NULL CHECK (papel IN ('analista', 'coordenador', 'admin')),
-          ativo boolean NOT NULL DEFAULT true,
-          tentativas_falhas integer NOT NULL DEFAULT 0 CHECK (tentativas_falhas >= 0),
-          bloqueado_ate timestamptz,
-          troca_senha_obrigatoria boolean NOT NULL DEFAULT true,
-          ultimo_login timestamptz,
-          criado_em timestamptz NOT NULL DEFAULT now()
-        );
-        CREATE TABLE seguranca.migracao (versao text PRIMARY KEY, aplicada_em timestamptz NOT NULL DEFAULT now());
-        INSERT INTO seguranca.migracao (versao) VALUES ('000-fundacao');
-        GRANT USAGE ON SCHEMA seguranca TO sisdoc_aplicativo;
-        GRANT SELECT, INSERT, UPDATE ON seguranca.usuario TO sisdoc_aplicativo;
-      `);
-      await anterior.query('BEGIN');
-      const ate013 = SEQUENCIA_MIGRACOES.slice(0, 13);
-      expect(ate013.at(-1)?.versao).toBe('013-emissao');
-      for (const migracao of ate013) {
-        expect(await migracao.aplicar(anterior, 'sisdoc_aplicativo')).toBe(true);
-      }
-      await anterior.query('COMMIT');
-      const semDtc = await anterior.query("SELECT to_regclass('documentos.conferencia_dtc') IS NULL AS ausente");
-      expect(semDtc.rows[0].ausente).toBe(true);
-      expect(await migrar(provisionamento)).toEqual({
-        aplicadas: [
-          '014-dtc', '015-importacao', '016-acesso-admin', '017-documentos-admin',
-          '018-edicao-cadastro', '019-planilhas-legado', '020-listagem-servidores', '021-revisao-periodos-ipam',
-          '022-destinatario-coordenador',
-          '023-modelos-oficiais',
-          '024-perfil-secretario-adjunto',
-          '025-historico-servidor',
-        ],
-        versaoAtual: '025-historico-servidor',
-      });
-      expect(await migrar(provisionamento)).toEqual({ aplicadas: [], versaoAtual: '025-historico-servidor' });
-      const privilegios = await anterior.query<{ conferencia: boolean; tabela: boolean; categoria: boolean; apagar: boolean }>(`
-        SELECT has_column_privilege('sisdoc_aplicativo', 'documentos.conferencia_dtc', 'conferido_por', 'INSERT') AS conferencia,
-          has_table_privilege('sisdoc_aplicativo', 'documentos.conferencia_dtc', 'INSERT') AS tabela,
-          has_column_privilege('sisdoc_aplicativo', 'documentos.documento_periodo', 'categoria', 'INSERT') AS categoria,
-          has_table_privilege('sisdoc_aplicativo', 'documentos.conferencia_dtc', 'DELETE') AS apagar
-      `);
-      expect(privilegios.rows[0]).toEqual({ conferencia: true, tabela: false, categoria: true, apagar: false });
-      const templates = await anterior.query<{ tipo: string; versao: string }>(`
-        SELECT tipo, versao FROM documentos.template_versao WHERE tipo LIKE 'DTC_%' AND versao LIKE 'emissao-%' ORDER BY tipo, versao
-      `);
-      expect(templates.rows).toEqual([
-        { tipo: 'DTC_COMISSIONADO', versao: 'emissao-dtc-comissionado-1' },
-        { tipo: 'DTC_COMISSIONADO', versao: 'emissao-dtc-comissionado-2' },
-        { tipo: 'DTC_INSS', versao: 'emissao-dtc-inss-2' },
-        { tipo: 'DTC_INSS', versao: 'emissao-dtc-inss-provisorio-1' },
-        { tipo: 'DTC_IPAM', versao: 'emissao-dtc-ipam-1' },
-        { tipo: 'DTC_IPAM', versao: 'emissao-dtc-ipam-2' },
-      ]);
-    } finally {
-      await anterior.end();
-    }
   });
 
   it('admin acessa, edita, confere, devolve e emite DTC de outro autor, com revisão e auditoria', async () => {

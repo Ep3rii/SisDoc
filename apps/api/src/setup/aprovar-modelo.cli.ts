@@ -2,7 +2,7 @@ import { EntradaInterativa } from '../entrada-interativa';
 import {
   aprovacaoModeloSchema, confirmacaoAprovacao, consultarModeloVigente, registrarAprovacaoModelo, tipoAprovacaoSchema,
 } from './aprovacao-modelo';
-import { arquivoProvisionamento, conectarMigracao, lerProvisionamento } from './migrar';
+import { arquivoProvisionamento, conectarProprietario, lerProvisionamento } from './provisionamento';
 
 /** Consulta versão por tipo e exige referência e confirmação formal antes da aprovação permanente de emissão. */
 async function executar(): Promise<void> {
@@ -13,7 +13,7 @@ async function executar(): Promise<void> {
     const tipoValido = tipoAprovacaoSchema.safeParse(informado.trim().toUpperCase());
     if (!tipoValido.success) throw new Error('Tipo inválido; use DOF, DTC_IPAM, DTC_COMISSIONADO ou DTC_INSS.');
     const tipo = tipoValido.data;
-    const cliente = await conectarMigracao(provisionamento);
+    const cliente = await conectarProprietario(provisionamento);
     try {
       const modelo = await consultarModeloVigente(cliente, tipo);
       process.stdout.write(

@@ -3,7 +3,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Client } from 'pg';
 import { z } from 'zod';
-import { arquivoProvisionamento, conectarMigracao, lerProvisionamento } from '../setup/migrar';
+import { arquivoProvisionamento, conectarProprietario, lerProvisionamento } from '../setup/provisionamento';
 import { lerArgumentos, texto } from './argumentos-cli';
 import { ErroImportacao, hashArquivo } from './estado-importacao';
 import { ErroFormato } from './formatos';
@@ -77,7 +77,7 @@ async function executar(): Promise<void> {
   if (rollback) {
     const lote = z.uuid().safeParse(rollback);
     if (!lote.success) throw new Error('Informe o identificador (UUID) do lote em --rollback.');
-    const cliente = await conectarMigracao(await lerProvisionamento(arquivoProvisionamento()));
+    const cliente = await conectarProprietario(await lerProvisionamento(arquivoProvisionamento()));
     try {
       const resultado = await desfazerLote(cliente, lote.data);
       process.stdout.write(`Lote ${resultado.loteId} desfeito: ${resultado.removidos} registro(s) removido(s) e ${resultado.restaurados} restaurado(s).\n`);

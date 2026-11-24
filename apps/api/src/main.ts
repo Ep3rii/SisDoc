@@ -1,9 +1,8 @@
 import { DatabaseError, Pool } from 'pg';
 import { criarAplicacao } from './aplicacao';
 import { carregarConfiguracao } from './configuracao';
-import { VERSAO_HISTORICO_SERVIDOR } from './migracoes/historico-servidor';
 
-/** Valida instalação e migrações existentes, cria o pool único e inicia HTTPS somente em loopback. */
+/** Valida a configuração, confirma o acesso ao banco, cria o pool único e inicia HTTPS somente em loopback. */
 async function iniciar(): Promise<void> {
   const configuracao = await carregarConfiguracao(process.env.SISDOC_CONFIG);
   const banco = new Pool({
@@ -15,26 +14,17 @@ async function iniciar(): Promise<void> {
     connectionTimeoutMillis: 5000,
   });
   banco.on('error', () => process.stderr.write('Conexão de banco indisponível.\n'));
-  let migracaoAtual: boolean;
   try {
-    const resultado = await banco.query<{ atual: boolean }>(
-      'SELECT EXISTS (SELECT 1 FROM seguranca.migracao WHERE versao = $1) AS atual',
-      [VERSAO_HISTORICO_SERVIDOR],
-    );
-    migracaoAtual = resultado.rows[0].atual;
+    await banco.query('SELECT 1 FROM seguranca.usuario LIMIT 1');
   } catch (erro) {
     await banco.end();
     if (erro instanceof DatabaseError && (erro.code === '3F000' || erro.code === '42P01')) {
-      throw new Error('O banco não possui o histórico de migrações necessário; atualizações existentes exigem procedimento seguro.');
+      throw new Error('O banco configurado não contém o esquema do SisDoc; crie-o com npm run setup.');
     }
     if (erro instanceof DatabaseError && erro.code === '42501') {
-      throw new Error('O papel do aplicativo não pode consultar o histórico de migrações; confira os privilégios.');
+      throw new Error('O papel do aplicativo não tem acesso ao esquema do SisDoc; confira os privilégios.');
     }
-    throw new Error('Não foi possível consultar o histórico de migrações; confira a conexão e o banco configurado.');
-  }
-  if (!migracaoAtual) {
-    await banco.end();
-    throw new Error(`O banco não possui a migração ${VERSAO_HISTORICO_SERVIDOR}; execute npm run migrar com o serviço parado e inicie novamente.`);
+    throw new Error('Não foi possível acessar o banco; confira a conexão e o banco configurado.');
   }
   let app;
   try {

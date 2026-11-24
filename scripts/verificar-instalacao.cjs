@@ -9,13 +9,21 @@ let etapa = 'runtime Windows x64/Node 24';
 
 class ErroVerificacao extends Error {}
 
-/** Recusa histórico desconhecido ou incompleto, sem aplicar migrações. */
-function verificarHistorico(versoes, sequencia) {
-  const esperado = ['000-fundacao', ...sequencia.map((item) => item.versao)];
-  if (versoes.length !== esperado.length || esperado.some((versao, indice) => versoes[indice] !== versao)) {
-    throw new ErroVerificacao('Histórico de migrações incompleto ou diferente deste release; não iniciar nem migrar sem conferir.');
+/** Tabelas que o esquema consolidado sempre cria; ausência indica banco não instalado pelo SisDoc. */
+const TABELAS_ESSENCIAIS = Object.freeze([
+  'seguranca.usuario', 'seguranca.sessao', 'seguranca.auditoria',
+  'nucleo.pessoa', 'nucleo.vinculo', 'nucleo.historico_servidor',
+  'documentos.documento', 'documentos.emissao', 'documentos.job_pdf',
+  'documentos.template_versao', 'documentos.aprovacao_modelo',
+]);
+
+/** Recusa banco sem alguma tabela essencial, sem criar ou alterar estruturas. */
+function verificarEstrutura(existentes) {
+  const ausentes = TABELAS_ESSENCIAIS.filter((tabela) => !existentes.includes(tabela));
+  if (ausentes.length) {
+    throw new ErroVerificacao(`Esquema do SisDoc incompleto (${ausentes.length} tabela(s) essenciais ausentes); confira o banco configurado.`);
   }
-  return esperado.at(-1);
+  return TABELAS_ESSENCIAIS.length;
 }
 
 /** Confere os limites do login da aplicação, sem alterar papéis ou privilégios. */
@@ -26,8 +34,8 @@ function verificarPapel(papel) {
   }
 }
 
-/** Verifica versão, escuta local, login e sequência utilizando somente consultas. */
-async function verificarBanco(cliente, sequencia) {
+/** Verifica versão, escuta local, login e estrutura utilizando somente consultas. */
+async function verificarBanco(cliente) {
   const versao = await cliente.query('SHOW server_version_num');
   if (Math.floor(Number(versao.rows[0].server_version_num) / 10000) !== 16) {
     throw new ErroVerificacao('Esta instalação exige PostgreSQL 16.');
@@ -44,8 +52,11 @@ async function verificarBanco(cliente, sequencia) {
     FROM pg_roles r WHERE r.rolname = current_user
   `);
   verificarPapel(papeis.rows[0]);
-  const historico = await cliente.query('SELECT versao FROM seguranca.migracao ORDER BY versao');
-  return verificarHistorico(historico.rows.map((item) => item.versao), sequencia);
+  const tabelas = await cliente.query(`
+    SELECT n.nspname || '.' || c.relname AS tabela FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind = 'r' AND n.nspname IN ('seguranca', 'nucleo', 'documentos')
+  `);
+  return verificarEstrutura(tabelas.rows.map((item) => item.tabela));
 }
 
 /** Confere certificado, nome, validade e par de chaves TLS sem abrir servidor ou instalar confiança Windows. */
@@ -72,7 +83,6 @@ async function executar() {
   const raiz = path.resolve(__dirname, '..');
   etapa = 'build e dependências';
   const { carregarConfiguracao } = require(path.join(raiz, 'apps', 'api', 'dist', 'configuracao.js'));
-  const { SEQUENCIA_MIGRACOES } = require(path.join(raiz, 'apps', 'api', 'dist', 'migracoes', 'sequencia.js'));
   const { TEMPLATES_OFICIAIS } = require('@sisdoc/templates');
   const { Client } = require('pg');
   const { chromium } = require('playwright');
@@ -98,12 +108,12 @@ async function executar() {
     host: config.banco.host, port: config.banco.porta, database: config.banco.nome,
     user: config.banco.usuario, password: config.banco.senha, connectionTimeoutMillis: 5000,
   });
-  etapa = 'conexão PostgreSQL, privilégios e histórico';
+  etapa = 'conexão PostgreSQL, privilégios e estrutura';
   try {
     await cliente.connect();
     await cliente.query('BEGIN READ ONLY');
     await cliente.query("SET LOCAL statement_timeout = '10s'");
-    const versao = await verificarBanco(cliente, SEQUENCIA_MIGRACOES);
+    const tabelas = await verificarBanco(cliente);
     etapa = 'templates vigentes e aprovações';
     const modelos = await cliente.query(`
       SELECT t.tipo, t.versao, count(a.id)::integer AS aprovacoes
@@ -113,11 +123,11 @@ async function executar() {
     `, [Object.values(TEMPLATES_OFICIAIS)]);
     for (const [tipo, versaoModelo] of Object.entries(TEMPLATES_OFICIAIS)) {
       const modelo = modelos.rows.find((item) => item.tipo === tipo && item.versao === versaoModelo);
-      if (!modelo) throw new ErroVerificacao('Templates vigentes ausentes apesar do histórico; conferir restauração.');
+      if (!modelo) throw new ErroVerificacao('Templates vigentes ausentes no banco; conferir a instalação.');
       console.log(`${modelo.aprovacoes > 0 ? 'REGISTRADA' : 'PENDENTE'}: aprovação de template ${tipo} v2 (não substitui conferir a regra vigente).`);
     }
     await cliente.query('ROLLBACK');
-    console.log(`OK: PostgreSQL 16 local, login restrito e histórico completo até ${versao}.`);
+    console.log(`OK: PostgreSQL 16 local, login restrito e ${tabelas} tabelas essenciais do esquema.`);
   } finally {
     await cliente.end();
   }
@@ -127,12 +137,12 @@ async function executar() {
   console.log('Verificação somente leitura concluída. Não certifica ACLs, integridade dos PDFs/dados, confiança do navegador ou aceite no Windows Server.');
 }
 
-module.exports = { verificarHistorico, verificarPapel, verificarBanco, verificarTls };
+module.exports = { TABELAS_ESSENCIAIS, verificarEstrutura, verificarPapel, verificarBanco, verificarTls };
 if (require.main === module) {
   executar().catch((erro) => {
     console.error(`Verificação não concluída na etapa: ${etapa}.`);
     if (erro instanceof ErroVerificacao) console.error(erro.message);
-    console.error('Consulte docs\\MIGRACAO_WINDOWS_SERVER.md. Nenhum dado foi exportado ou migrado; detalhes de erros externos omitidos para proteger segredos.');
+    console.error('Consulte docs\\MIGRACAO_WINDOWS_SERVER.md. Nenhum dado foi exportado ou alterado; detalhes de erros externos omitidos para proteger segredos.');
     process.exitCode = 1;
   });
 }

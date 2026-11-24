@@ -8,7 +8,7 @@ import { Client } from 'pg';
 import { z } from 'zod';
 import { configuracaoProcessosSchema, configuracaoSchema, type Configuracao } from '@sisdoc/contratos';
 import { caminhoReal, estaDentro, raizRepositorio } from '../configuracao';
-import { aplicarMigracoesPendentes } from '../migracoes/sequencia';
+import { aplicarEsquema } from '../esquema/esquema';
 import { ErroPoliticaSenha, gerarHashSenha, verificarSenha } from '../seguranca/senhas';
 
 const execFile = promisify(execFileCallback);
@@ -357,39 +357,11 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
     const banco = identificadorSql(opcoes.banco.nome);
     await cliente.query(`REVOKE ALL ON DATABASE ${banco} FROM PUBLIC`);
     await cliente.query(`GRANT CONNECT ON DATABASE ${banco} TO ${papel}`);
-    await cliente.query('REVOKE ALL ON SCHEMA public FROM PUBLIC');
-    await cliente.query('CREATE SCHEMA seguranca');
-    await cliente.query('REVOKE ALL ON SCHEMA seguranca FROM PUBLIC');
-    await cliente.query(`
-      CREATE TABLE seguranca.usuario (
-        id uuid PRIMARY KEY,
-        matricula text NOT NULL UNIQUE,
-        nome text NOT NULL,
-        email text,
-        senha_hash text NOT NULL,
-        papel text NOT NULL CHECK (papel IN ('analista', 'coordenador', 'admin')),
-        ativo boolean NOT NULL DEFAULT true,
-        tentativas_falhas integer NOT NULL DEFAULT 0 CHECK (tentativas_falhas >= 0),
-        bloqueado_ate timestamptz,
-        troca_senha_obrigatoria boolean NOT NULL DEFAULT true,
-        ultimo_login timestamptz,
-        criado_em timestamptz NOT NULL DEFAULT now()
-      )
-    `);
-    await cliente.query(`
-      CREATE TABLE seguranca.migracao (
-        versao text PRIMARY KEY,
-        aplicada_em timestamptz NOT NULL DEFAULT now()
-      )
-    `);
-    await cliente.query("INSERT INTO seguranca.migracao (versao) VALUES ('000-fundacao')");
+    await aplicarEsquema(cliente, opcoes.banco.usuario);
     await cliente.query(
       'INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel) VALUES ($1, $2, $3, $4, $5)',
       [randomUUID(), opcoes.administrador.matricula, opcoes.administrador.nome, senhaHash, 'admin'],
     );
-    await cliente.query(`GRANT USAGE ON SCHEMA seguranca TO ${papel}`);
-    await cliente.query(`GRANT SELECT, INSERT, UPDATE ON seguranca.usuario TO ${papel}`);
-    await aplicarMigracoesPendentes(cliente, opcoes.banco.usuario);
 
     const configuracao: Configuracao = configuracaoSchema.parse({
       porta: opcoes.porta,

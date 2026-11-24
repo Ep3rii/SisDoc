@@ -33,12 +33,10 @@ import { ArmazenamentoPdf } from '../apps/api/dist/documentos/armazenamento-pdf.
 import { ProcessadorPdfEmissao } from '../apps/api/dist/documentos/processador-pdf-emissao.js';
 import { MENSAGEM_SEM_APROVACAO } from '../apps/api/dist/documentos/emissoes.js';
 import { WorkerPdfEmissao } from '../apps/api/dist/documentos/worker-pdf-emissao.js';
-import { SEQUENCIA_MIGRACOES } from '../apps/api/dist/migracoes/sequencia.js';
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { consultarModeloVigente, registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
-import { migrar } from '../apps/api/dist/setup/migrar.js';
 import { cpfSintetico } from './dados-sinteticos.js';
 import { sidServicoTeste } from './ambiente-windows';
 
@@ -338,7 +336,6 @@ describe('emissão da DOF em recursos descartáveis', () => {
     await administradorBanco.query(`CREATE ROLE sisdoc_migrador LOGIN PASSWORD '${senhaMigrador}'`);
     await administradorBanco.query(`CREATE ROLE sisdoc_aplicativo LOGIN PASSWORD '${senhaAplicativo}'`);
     await administradorBanco.query('CREATE DATABASE sisdoc_emissao OWNER sisdoc_migrador');
-    await administradorBanco.query('CREATE DATABASE sisdoc_migrar OWNER sisdoc_migrador');
     opcoes = {
       raiz,
       porta: portaHttps,
@@ -763,75 +760,6 @@ describe('emissão da DOF em recursos descartáveis', () => {
       "SELECT ultimo_numero::text FROM documentos.numeracao WHERE tipo = 'DOF'",
     );
     expect(numeracao.rows).toEqual([{ ultimo_numero: '7' }]);
-  });
-
-  it('aplica somente migrações pendentes com npm run migrar, sem reaplicar sobre banco atualizado', async () => {
-    const provisionamento = {
-      host: '127.0.0.1', porta: portaBanco, nome: 'sisdoc_emissao',
-      migracao: { usuario: 'sisdoc_migrador', senha: senhaMigrador },
-      aplicativo: { usuario: 'sisdoc_aplicativo', senha: senhaAplicativo },
-    };
-    const atualizado = await migrar(provisionamento);
-    expect(atualizado).toEqual({ aplicadas: [], versaoAtual: '025-historico-servidor' });
-    expect((await banco().query('SELECT count(*)::int AS total FROM seguranca.migracao')).rows[0].total)
-      .toBe(SEQUENCIA_MIGRACOES.length + 1);
-
-    const anterior = new Client({
-      host: '127.0.0.1', port: portaBanco, database: 'sisdoc_migrar', user: 'sisdoc_migrador', password: senhaMigrador,
-    });
-    await anterior.connect();
-    try {
-      await anterior.query(`
-        CREATE SCHEMA seguranca;
-        CREATE TABLE seguranca.usuario (
-          id uuid PRIMARY KEY,
-          matricula text NOT NULL UNIQUE,
-          nome text NOT NULL,
-          email text,
-          senha_hash text NOT NULL,
-          papel text NOT NULL CHECK (papel IN ('analista', 'coordenador', 'admin')),
-          ativo boolean NOT NULL DEFAULT true,
-          tentativas_falhas integer NOT NULL DEFAULT 0 CHECK (tentativas_falhas >= 0),
-          bloqueado_ate timestamptz,
-          troca_senha_obrigatoria boolean NOT NULL DEFAULT true,
-          ultimo_login timestamptz,
-          criado_em timestamptz NOT NULL DEFAULT now()
-        );
-        CREATE TABLE seguranca.migracao (versao text PRIMARY KEY, aplicada_em timestamptz NOT NULL DEFAULT now());
-        INSERT INTO seguranca.migracao (versao) VALUES ('000-fundacao');
-        GRANT USAGE ON SCHEMA seguranca TO sisdoc_aplicativo;
-        GRANT SELECT, INSERT, UPDATE ON seguranca.usuario TO sisdoc_aplicativo;
-      `);
-      await anterior.query('BEGIN');
-      for (const migracao of SEQUENCIA_MIGRACOES.slice(0, 12)) {
-        expect(await migracao.aplicar(anterior, 'sisdoc_aplicativo')).toBe(true);
-      }
-      await anterior.query('COMMIT');
-      const semEmissao = await anterior.query("SELECT to_regclass('documentos.aprovacao_modelo') IS NULL AS ausente");
-      expect(semEmissao.rows[0].ausente).toBe(true);
-      const primeiraExecucao = await migrar({ ...provisionamento, nome: 'sisdoc_migrar' });
-      expect(primeiraExecucao).toEqual({
-        aplicadas: [
-          '013-emissao', '014-dtc', '015-importacao', '016-acesso-admin', '017-documentos-admin',
-          '018-edicao-cadastro', '019-planilhas-legado', '020-listagem-servidores', '021-revisao-periodos-ipam',
-          '022-destinatario-coordenador',
-          '023-modelos-oficiais',
-          '024-perfil-secretario-adjunto',
-          '025-historico-servidor',
-        ],
-        versaoAtual: '025-historico-servidor',
-      });
-      const segundaExecucao = await migrar({ ...provisionamento, nome: 'sisdoc_migrar' });
-      expect(segundaExecucao).toEqual({ aplicadas: [], versaoAtual: '025-historico-servidor' });
-      const privilegios = await anterior.query<{ inserir: boolean; aprovar: boolean }>(`
-        SELECT has_column_privilege('sisdoc_aplicativo', 'documentos.emissao', 'snapshot_cifrado', 'INSERT') AS inserir,
-          has_table_privilege('sisdoc_aplicativo', 'documentos.aprovacao_modelo', 'INSERT') AS aprovar
-      `);
-      expect(privilegios.rows[0]).toEqual({ inserir: true, aprovar: false });
-      await expect(migrar({ ...provisionamento, nome: 'postgres' })).rejects.toThrow('histórico de migrações');
-    } finally {
-      await anterior.end();
-    }
   });
 
   it('admin edita, confere e emite DOF de outro autor sem encaminhamento, preservando controles', async () => {

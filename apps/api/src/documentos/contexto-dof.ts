@@ -6,7 +6,7 @@ import {
 } from '@sisdoc/contratos';
 import { type PoolClient } from 'pg';
 import { z } from 'zod';
-import { CHAVE_BLOQUEIO_FONTE_DOF } from '../migracoes/preconferencia-dof';
+import { CHAVE_BLOQUEIO_FONTE_DOF } from '../esquema/constantes';
 
 export type LinhaRascunho = {
   id: string;

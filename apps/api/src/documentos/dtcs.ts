@@ -29,7 +29,7 @@ import { transacao } from '../banco';
 import { calcularDtc } from '../calculos/calculo-dtc';
 import { dataEmSaoPaulo } from '../data';
 import { TEMPLATES_OFICIAIS } from '@sisdoc/templates';
-import { CHAVE_BLOQUEIO_FONTE_DOF } from '../migracoes/preconferencia-dof';
+import { CHAVE_BLOQUEIO_FONTE_DOF } from '../esquema/constantes';
 import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos } from '../seguranca/permissoes';

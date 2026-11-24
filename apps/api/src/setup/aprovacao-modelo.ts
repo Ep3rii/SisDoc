@@ -47,7 +47,7 @@ export async function consultarModeloVigente(cliente: Client, tipo: TipoAprovaca
   `, [REGRAS_PLANILHA.codigo, REGRAS_PLANILHA.versao, JSON.stringify(REGRAS_PLANILHA), TEMPLATES_EMISSAO[tipo], tipo]);
   const linha = consulta.rows[0];
   if (!linha) {
-    throw new Error('A regra vigente ou o template de emissão não estão registrados; execute npm run migrar antes de aprovar.');
+    throw new Error('A regra vigente ou o template de emissão não estão registrados; confira se o banco foi criado pelo instalador do SisDoc.');
   }
   return {
     regra: { id: linha.regra_id, codigo: linha.regra_codigo, versao: linha.regra_versao },
