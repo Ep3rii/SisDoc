@@ -37,6 +37,13 @@ afterAll(async () => {
   if (servidor) await new Promise<void>((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
 });
 
+/** As seções administrativas ficam dentro de "Administração", não mais no menu lateral. */
+async function abrirAdministracao(page: Page, secao: string) {
+  await page.getByRole('navigation', { name: 'Navegação' }).getByRole('button', { name: 'Administração', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Seções da Administração' })
+    .getByRole('button', { name: new RegExp(`^${secao}`) }).click();
+}
+
 it.each(['Usuários', 'Auditoria', 'Histórico'] as const)('padroniza filtro e atualização em %s sem gravar dados', async (menu) => {
   const page = await browser.newPage();
   let leituras = 0;
@@ -67,7 +74,8 @@ it.each(['Usuários', 'Auditoria', 'Histórico'] as const)('padroniza filtro e a
         : { itens, proximoCursor: null }) });
     });
     await page.goto(origem);
-    await page.getByRole('button', { name: new RegExp(`^${menu}`) }).click();
+    if (menu === 'Histórico') await page.getByRole('button', { name: /^Histórico/ }).click();
+    else await abrirAdministracao(page, menu);
     await page.locator('tbody tr').first().waitFor();
     expect(await page.locator('tbody tr').count()).toBe(2);
     await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).fill('alvo');
@@ -143,7 +151,7 @@ it('mantém as abas de transferência utilizáveis em 375 px sem overflow da pá
     await simular(page, 'admin');
     await page.goto(origem);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await page.getByRole('button', { name: /^Importação/ }).click();
+    await abrirAdministracao(page, 'Importação');
     for (const titulo of ['Importar', 'Disponibilizar Legado', 'Exportar', 'Histórico']) {
       await page.getByRole('tab', { name: titulo, exact: true }).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -190,7 +198,7 @@ it('confere prévia completa, invalida mapeamento alterado e confirma conversão
       }) });
     });
     await page.goto(origem);
-    await page.getByRole('button', { name: /^Importação/ }).click();
+    await abrirAdministracao(page, 'Importação');
     await page.getByRole('tab', { name: 'Disponibilizar Legado', exact: true }).click();
     await page.getByLabel('Lote para disponibilizar').selectOption(loteId);
     await page.getByRole('heading', { name: /Prévia completa/ }).waitFor();
@@ -218,16 +226,16 @@ it('separa sincronização de importação/exportação e baixa dados mediante c
   try {
     await simular(page, 'admin');
     await page.goto(origem);
-    await page.locator('aside .grupo-menu').first().waitFor();
-    const categorias = await page.locator('aside .grupo-menu').allTextContents();
-    expect(categorias).toEqual(['Administração', 'Cadastro de pessoas', 'DOFs', 'DTCs', 'Documentos emitidos']);
-    const menu = await page.locator('aside nav button').allTextContents();
-    expect(menu.findIndex((texto) => texto === 'Usuários')).toBeLessThan(menu.findIndex((texto) => texto.includes('Início')));
-    expect(menu.filter((texto) => texto === 'Importação e exportação')).toHaveLength(1);
-    await page.getByRole('button', { name: /^Sincronização/ }).click();
+    await page.locator('aside nav button').first().waitFor();
+    expect(await page.locator('aside nav button').allTextContents()).toEqual(['Início', 'DOFs', 'DTCs', 'Histórico', 'Administração']);
+    await page.getByRole('button', { name: 'Administração', exact: true }).click();
+    const secoes = page.getByRole('navigation', { name: 'Seções da Administração' }).getByRole('button');
+    await secoes.first().waitFor();
+    expect(await secoes.allTextContents()).toEqual(['Usuários', 'Importação e exportação', 'Sincronização', 'Auditoria']);
+    await abrirAdministracao(page, 'Sincronização');
     await page.getByRole('heading', { name: 'Sincronização', exact: true }).waitFor();
     expect(await page.getByRole('heading', { name: 'Exportação de dados' }).count()).toBe(0);
-    await page.getByRole('button', { name: /^Importação/ }).click();
+    await abrirAdministracao(page, 'Importação');
     await page.getByRole('tab', { name: 'Exportar', exact: true }).click();
     await page.getByRole('heading', { name: 'Exportação de dados', exact: true }).waitFor();
     expect(await page.getByRole('button', { name: 'Validar arquivo' }).count()).toBe(0);
@@ -272,12 +280,17 @@ it('seleciona legado na interface e valida/grava XLSX com cabeçalhos originais'
             loteId: modo === 'gravar' ? randomUUID() : null, loteExistente: null,
           }) });
         });
+        await page.route('**/api/v1/admin/importacoes/abas', async (rota) => {
+          await rota.fulfill({ contentType: 'application/json', body: JSON.stringify(['Dados fictícios']) });
+        });
         await page.goto(origem);
-        await page.getByRole('button', { name: /^Importação/ }).click();
-        await page.getByLabel('Schema de destino').selectOption('legado');
+        await abrirAdministracao(page, 'Importação');
+        await page.locator('label', { hasText: /^Destino/ }).locator('select').selectOption('legado');
         expect(await page.getByLabel('Tipo de dado', { exact: true }).count()).toBe(0);
-        await page.getByLabel('Arquivo', { exact: true }).setInputFiles({ name: 'dados-ficticios.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
-        expect(await page.getByRole('button', { name: 'Gravar importação' }).isDisabled()).toBe(true);
+        await page.getByLabel('Arquivo CSV, XLSX ou XML', { exact: true }).setInputFiles({ name: 'dados-ficticios.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
+        expect(await page.getByRole('button', { name: 'Guardar lote no Legado' }).isDisabled()).toBe(true);
+        await page.getByRole('button', { name: 'Consultar abas do arquivo' }).click();
+        await page.getByLabel('Aba a importar').selectOption('Dados fictícios');
         await page.getByRole('button', { name: 'Validar arquivo' }).click();
         await page.getByRole('heading', { name: 'Legado validado — nada foi gravado' }).waitFor();
         await page.getByText(/Cabeçalhos preservados: Cabeçalho original/).waitFor();
@@ -286,15 +299,15 @@ it('seleciona legado na interface e valida/grava XLSX com cabeçalhos originais'
         expect(await page.getByRole('tab', { name: 'Histórico', exact: true }).getAttribute('aria-selected')).toBe('true');
         await page.keyboard.press('Home');
         expect(await page.getByRole('tab', { name: 'Importar', exact: true }).getAttribute('aria-selected')).toBe('true');
-        expect(await page.getByRole('button', { name: 'Gravar importação' }).isEnabled()).toBe(true);
-        expect(await page.getByLabel('Arquivo', { exact: true }).evaluate((elemento) =>
+        expect(await page.getByRole('button', { name: 'Guardar lote no Legado' }).isEnabled()).toBe(true);
+        expect(await page.getByLabel('Arquivo CSV, XLSX ou XML', { exact: true }).evaluate((elemento) =>
           elemento instanceof HTMLInputElement ? elemento.files?.[0]?.name : null)).toBe('dados-ficticios.xlsx');
         page.once('dialog', (dialog) => void dialog.accept());
-        await page.getByRole('button', { name: 'Gravar importação' }).click();
+        await page.getByRole('button', { name: 'Guardar lote no Legado' }).click();
         await page.getByRole('heading', { name: 'Planilha no legado' }).waitFor();
         expect(modos).toEqual(['validar', 'gravar']);
-        await page.getByLabel('Schema de destino').selectOption('nucleo');
-        expect(await page.getByRole('button', { name: 'Gravar importação' }).isDisabled()).toBe(true);
+        await page.locator('label', { hasText: /^Destino/ }).locator('select').selectOption('nucleo');
+        expect(await page.getByRole('button', { name: /^(Guardar lote e revisar mapeamento|Confirmar importação no Núcleo)$/ }).isDisabled()).toBe(true);
       } finally { await page.close(); }
 });
 

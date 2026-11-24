@@ -1,2 +1,4 @@
 # Esquema do banco: LF em qualquer sistema (corpos de funções entram no catálogo byte a byte).
 *.sql text eol=lf
+ops/linux/** text eol=lf
+ops/Caddyfile text eol=lf
