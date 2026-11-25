@@ -199,14 +199,14 @@ cada módulo só são adaptadas na fase do módulo):
 
 ### Tests for User Story 2
 
-- [ ] T060 [P] [US2] Criar `tests/troca-producao.test.ts`: monta um cluster descartável com o **esquema antigo** (de `git show 7b55c93c:apps/api/src/esquema/esquema.sql`) e 3 usuários sintéticos, roda o roteiro completo e verifica backup restaurável, banco novo vazio, login dos 3 usuários com as senhas originais e tempo ≤ 30 min; repete forçando falha após o passo 5 e verifica a reversão — SC-003, SC-004, SC-005
+- [X] T060 [P] [US2] Criar `tests/troca-producao.test.ts`: monta um cluster descartável com o **esquema antigo** (de `git show 7b55c93c:apps/api/src/esquema/esquema.sql`) e 3 usuários sintéticos, roda o roteiro completo e verifica backup restaurável, banco novo vazio, login dos 3 usuários com as senhas originais e tempo ≤ 30 min; repete forçando falha após o passo 5 e verifica a reversão — SC-003, SC-004, SC-005 *Feito: cenário completo e reversões forçadas depois dos passos 5 e 7; esquema antigo em `tests/apoio/esquema-antigo-7b55c93c.sql` (o CI clona só o último commit). Pulado onde não há PostgreSQL 16 completo (`SISDOC_PG_BIN`).*
 
 ### Implementation for User Story 2
 
-- [ ] T061 [US2] Criar `apps/api/src/setup/recriar-banco.cli.ts` implementando `contracts/troca-producao.md` (pré-condições, passos 1–9 com confirmação digitada nos destrutivos, log sem dado pessoal) e o script `recriar-banco` em `package.json`
-- [ ] T062 [US2] Implementar em `apps/api/src/setup/recriar-banco.cli.ts` a reversão automática/guiada (restaurar dump, configuração arquivada e Caddyfile) e a cópia cifrada do backup (DPAPI no Windows; permissões restritas no Linux)
-- [ ] T063 [US2] Escrever o roteiro operacional da troca em `docs/OPERACAO.md` (antes, durante, verificação, reversão, comunicação aos operadores sobre a remoção da edição manual)
-- [ ] T064 [US2] Executar o ensaio completo (T060) em ambiente descartável e anexar o resultado (tempos, hashes, sem dado pessoal) em `specs/000-baseline/ensaio-troca.md`
+- [X] T061 [US2] Criar `apps/api/src/setup/recriar-banco.cli.ts` implementando `contracts/troca-producao.md` (pré-condições, passos 1–9 com confirmação digitada nos destrutivos, log sem dado pessoal) e o script `recriar-banco` em `package.json` *Feito: núcleo em `apps/api/src/setup/recriar-banco.ts`. O passo 5 esvazia os esquemas do proprietário em vez de recriar o banco, porque o papel proprietário da Produção não tem CREATEDB (ver contrato).*
+- [X] T062 [US2] Implementar em `apps/api/src/setup/recriar-banco.cli.ts` a reversão automática/guiada (restaurar dump, configuração arquivada e Caddyfile) e a cópia cifrada do backup (DPAPI no Windows; permissões restritas no Linux) *Feito: reversão guiada (`REVERTER`) com restauração conferida por contagem de linhas; cópia DPAPI CurrentUser (`sisdoc.dump.dpapi`) no Windows, chmod 600 no Linux.*
+- [X] T063 [US2] Escrever o roteiro operacional da troca em `docs/OPERACAO.md` (antes, durante, verificação, reversão, comunicação aos operadores sobre a remoção da edição manual) *Feito: seção "Troca do banco da Produção" em `docs/OPERACAO.md`.*
+- [X] T064 [US2] Executar o ensaio completo (T060) em ambiente descartável e anexar o resultado (tempos, hashes, sem dado pessoal) em `specs/000-baseline/ensaio-troca.md` *Feito: 3 cenários com 205 MB sintéticos, roteiro em 47 s; ver `ensaio-troca.md`.*
 - [ ] T065 [US2] **Na Produção, somente com autorização explícita do responsável e modelos v3 aprovados formalmente** (`npm run aprovar-modelo` por tipo): executar `npm run recriar-banco` seguindo `docs/OPERACAO.md` e registrar o resultado em `specs/000-baseline/ensaio-troca.md`. *Aprovação dos modelos v3 dada pelo responsável em 25/11/2026 ([decisão](../../docs/decisoes/emissao-pdf-e-modelos.md#aprovacao-formal)); o registro por `npm run aprovar-modelo` é feito no banco novo, logo após a troca.*
 
 **Checkpoint**: Produção no modelo novo, com os 3 usuários.
