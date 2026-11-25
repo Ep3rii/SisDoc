@@ -42,6 +42,27 @@ Detalhes em [docs/OPERACAO.md](docs/OPERACAO.md).
 
 ## Início rápido
 
+### Rodar localmente (desenvolvimento)
+
+Windows ou Linux x64, Node.js 24, sem administrador, PostgreSQL instalado nem
+Caddy:
+
+```sh
+npm ci
+npx playwright install chromium   # PDFs; no Linux: --with-deps
+npm run dev                       # abre em https://localhost:8443 (Ctrl+C encerra)
+```
+
+Na primeira vez, `scripts/dev.cjs` compila, cria um PostgreSQL 16 embutido,
+roda o instalador real e gera um certificado autoassinado (OpenSSL; o Git for
+Windows já traz) numa pasta fora do checkout (`%PUBLIC%\SisDoc-dev` ou
+`/var/tmp/sisdoc-dev-<usuário>`; mude com `SISDOC_DEV_RAIZ`). O login inicial
+aparece no terminal e fica em `dev.json` nessa pasta. Nas execuções seguintes
+ele só recompila se houver fontes alteradas e sobe banco, API e um proxy HTTPS
+que faz o papel do Caddy. Para recomeçar do zero, apague a pasta. Portas:
+`SISDOC_DEV_PORTA_PROXY` (8443), `SISDOC_DEV_PORTA_API` (3543),
+`SISDOC_DEV_PORTA_BANCO` (54329). Não use na Produção.
+
 ### Desenvolvimento e testes
 
 Node.js 24 x64 e npm, em Linux ou Windows, num checkout com caminho ASCII

@@ -14,6 +14,7 @@
     "typecheck": "npm run build --workspace @sisdoc/contratos && npm run build --workspace @sisdoc/calculo && npm run build --workspace @sisdoc/templates && npm run typecheck --workspace @sisdoc/web && npm run build --workspace @sisdoc/api && tsc -p tsconfig.tests.json --noEmit",
     "setup": "npm run build && node apps/api/dist/setup/cli.js",
     "start": "node apps/api/dist/main.js",
+    "dev": "node scripts/dev.cjs",
     "usuario": "node apps/api/dist/seguranca/usuarios.cli.js",
     "verificar-instalacao": "node scripts/verificar-instalacao.cjs",
     "aprovar-modelo": "node apps/api/dist/setup/aprovar-modelo.cli.js",
