@@ -48,7 +48,6 @@ export const notificacoesDeclaracoesSchema = z.strictObject({
   encaminhados: z.number().int().nonnegative(),
   retornos: z.number().int().nonnegative(),
 });
-export type NotificacoesDeclaracoes = z.infer<typeof notificacoesDeclaracoesSchema>;
 export const retornosDeclaracoesSchema = z.strictObject({
   itens: z.array(z.strictObject({
     id: z.uuid(), tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),

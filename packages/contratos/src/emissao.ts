@@ -32,7 +32,6 @@ export const consultaHistoricoSchema = z.strictObject({
 });
 
 export const statusPdfSchema = z.enum(['pendente', 'processando', 'concluido', 'falhou']);
-export type StatusPdf = z.infer<typeof statusPdfSchema>;
 
 const assinaturaSnapshotSchema = z.strictObject({
   id: z.uuid(),
@@ -138,7 +137,6 @@ export type ExcluirDocumento = z.infer<typeof excluirDocumentoSchema>;
 export type ResultadoExclusaoDocumento = z.infer<typeof resultadoExclusaoDocumentoSchema>;
 export type EmitirDof = z.infer<typeof emitirDofSchema>;
 export type CancelarEmitido = z.infer<typeof cancelarEmitidoSchema>;
-export type CopiarEmitido = z.infer<typeof copiarEmitidoSchema>;
 export type ConsultaHistorico = z.infer<typeof consultaHistoricoSchema>;
 export type SnapshotEmissaoDof = z.infer<typeof snapshotEmissaoDofSchema>;
 export type SituacaoEmissao = z.infer<typeof situacaoEmissaoSchema>;

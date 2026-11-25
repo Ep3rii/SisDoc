@@ -23,12 +23,6 @@ export type Props = {
   confirmarSaida: () => boolean;
 };
 
-export type Modo =
-  | { tela: 'lista' }
-  | { tela: 'busca' }
-  | { tela: 'novo'; servidor: Servidor }
-  | { tela: 'documento'; id: string };
-
 export const DESCRICOES: Record<TipoDtc, string> = {
   DTC_IPAM: 'Anexo III · Portaria MPS nº 154/2008 · até 4 períodos e 6 linhas de totais.',
   DTC_COMISSIONADO: 'Anexo VIII · CNPJ 06.307102/0001-30 · até 3 cargos em comissão; totais inferidos (provisórios).',

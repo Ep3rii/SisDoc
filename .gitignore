@@ -34,3 +34,9 @@ coverage/
 playwright-report/
 test-results/
 *.log
+
+# Saídas geradas pela auditoria visual (npm run test:visual)
+tests/visual/screenshots/
+tests/visual/resultados/
+tests/visual/evidencias/
+tests/visual/relatorio.html

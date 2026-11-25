@@ -353,7 +353,6 @@ export type ResultadoCalculoDtc = z.infer<typeof resultadoCalculoDtcSchema>;
 export type FonteDtc = z.infer<typeof fonteDtcSchema>;
 export type FonteEmissaoDtc = z.infer<typeof fonteEmissaoDtcSchema>;
 export type DocumentoDtc = z.infer<typeof documentoDtcSchema>;
-export type ResumoDtc = z.infer<typeof resumoDtcSchema>;
 export type PaginaDtc = z.infer<typeof paginaDtcSchema>;
 export type PreviaDtc = z.infer<typeof previaDtcSchema>;
 export type ConferirDtc = z.infer<typeof conferirDtcSchema>;
