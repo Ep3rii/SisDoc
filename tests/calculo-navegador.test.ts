@@ -12,7 +12,7 @@ it('empacota o mesmo motor para execução sem APIs Node no navegador', async ()
       write: false,
       minify: false,
       lib: {
-        entry: path.join(process.cwd(), 'tests', 'entrada-navegador.ts'),
+        entry: path.join(process.cwd(), 'tests', 'apoio', 'entrada-navegador.ts'),
         name: 'SisdocCalculoTeste',
         formats: ['iife'],
       },
