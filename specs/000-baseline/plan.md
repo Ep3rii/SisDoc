@@ -64,10 +64,10 @@ Fonte: `.specify/memory/constitution.md` (v1.0.0).
 **Restrições de modelagem**: ✅ `data-model.md` criado como contrato; CPF só números e
 único (HMAC); `tipo` dos históricos definido nesta spec; datas DATA; valores DECIMAL(15,2).
 
-**Gates de fluxo**: ✅ spec sem `[NEEDS CLARIFICATION]`. ⚠️ Três decisões sobre
-significado de dado ficam **(confirmar com a área)** antes das fatias que as usam:
-eventos do vínculo em colunas próprias (R5), origem dos períodos IPAM (R6) e mapeamento
-PB/PV (R6). Não bloqueiam as fatias 1 a 3.
+**Gates de fluxo**: ✅ spec sem `[NEEDS CLARIFICATION]`. Decisões R5 (eventos), R6
+(períodos IPAM só do rascunho) e R7 (sem edição manual) confirmadas pelo responsável em
+25/11/2026. ⚠️ Resta **(confirmar com a área)** o mapeamento PB/PV → tipo do histórico
+(R6), antes da fatia 4; não bloqueia as fatias 1 a 3.
 
 **Re-check pós-design**: ✅ o desenho de [data-model.md](data-model.md) e dos
 [contratos](contracts/) mantém todos os gates; nenhuma violação a justificar.
@@ -132,7 +132,7 @@ Cada fatia é completa (banco → contrato → API → tela → testes) e deixa 
 | 1 | Esquema novo + dicionário + instalador (usuários importáveis, `exportar-usuarios`) + teste de estrutura | US1 | — |
 | 2 | Importação única por arquivo: layout, validação, gravação, carga, desfazer, modelos sintéticos; remoção do Legado e formatos antigos | US4 | 1 |
 | 3 | Busca CPF → matrícula → vínculo, ficha e referências pelos históricos; remoção da edição manual | US3 | 1, 2 (dados de teste) |
-| 4 | Documentos e cálculo reapontados; prova de revisão nova; modelos v3 de cabeçalho | US5 | 3; confirmações R5/R6 |
+| 4 | Documentos e cálculo reapontados; prova de revisão nova; modelos v3 de cabeçalho | US5 | 3; mapeamento PB/PV (R6) |
 | 5 | Pull da API: contrato novo, agendamento 12 h/horários, recuperação, aviso, integração na importação única | US6 | 2 |
 | 6 | `recriar-banco` + ensaio da troca com reversão + documentação operacional | US2 | 1–5 |
 | 7 | Execução na Produção (com autorização explícita e modelos v3 aprovados) | US2 | 6 |
@@ -147,7 +147,7 @@ funcionando até que todo o código do modelo novo esteja pronto e ensaiado.
 | Regressão de cálculo ao reapontar documentos | Motor intocado; casos homologados como teste de aceitação (SC-006) |
 | Emissão bloqueada após a troca até aprovar modelos v3 | Aprovar v3 antes da fatia 7; a troca só acontece depois |
 | Perda de dado na troca | Backup verificado por restauração completa + configuração arquivada + reversão ensaiada |
-| Remoção da edição manual surpreender operadores | Decisão R7 apresentada ao responsável antes das tarefas |
+| Remoção da edição manual surpreender operadores | Decisão R7 confirmada; comunicar aos operadores antes da troca |
 | API real diferente do contrato esperado | Contrato isolado no cliente do pull; ajuste por spec quando a API real existir |
 
 ## Complexity Tracking

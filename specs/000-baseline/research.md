@@ -81,7 +81,7 @@ nível atual — viola FR-010).
 **Decisão**: tabela única `historico_funcional` com o tipo `EVENTO` e quatro colunas
 opcionais próprias (`evento_setor`, `evento_cargo`, `evento_referencia`,
 `evento_jornada_semanal`), preenchíveis só quando `tipo = 'EVENTO'`. Sem tabela
-`evento_vinculo`. **(confirmar com a área)** — pendência "Eventos do vínculo" do DADOS_SISDOC.md.
+`evento_vinculo`. **Confirmado pelo responsável em 25/11/2026.**
 
 **Motivo**: mantém "um vínculo → N registros" numa só linha do tempo (§3.3) e evita
 guardar dado estruturado em `descricao`.
@@ -108,8 +108,8 @@ revisão da fonte" que invalida rascunhos quando a fonte muda.
 - (c) A prova de revisão passa a cobrir pessoa, matrícula, vínculo e históricos do vínculo.
 - **Períodos IPAM** (`nucleo.periodo_ipam`, hoje por pessoa) não existem no modelo alvo.
   A DTC IPAM deixa de pré-carregar períodos da base e usa só os informados no rascunho,
-  como já é possível hoje. **(confirmar com a área)**: se os períodos de contribuição ao
-  IPAM devem vir do histórico financeiro, isso entra por spec própria.
+  como já é possível hoje. **Confirmado pelo responsável em 25/11/2026**; se os períodos de
+  contribuição ao IPAM passarem a vir da base, isso entra por spec própria.
 - **Incorporações PB/PV e licença-prêmio** passam a ser lidas de `historico_funcional`
   (`LICENCA_PREMIO`) e do histórico financeiro quando houver; o mapeamento PB/PV →
   tipo do histórico é **(confirmar com a área)** antes da fatia de documentos.
@@ -130,8 +130,7 @@ desfazível e o pull periódico, o caminho de correção é a origem.
 **Alternativas**: manter a edição local (conflita com o princípio II e com o pull, que
 sobrescreveria a edição ou geraria divergência permanente).
 
-> Esta decisão remove funcionalidade visível. Ela é apresentada ao responsável junto com
-> o plano e pode ser vetada antes das tarefas.
+> Esta decisão remove funcionalidade visível. **Confirmada pelo responsável em 25/11/2026.**
 
 ## R8. Instalação e preservação dos usuários
 
