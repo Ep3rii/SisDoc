@@ -136,7 +136,7 @@ de cada fase, `npm run typecheck` e `npm test` verdes.
 
 **Independent Test**: casos de cálculo homologados inalterados; emissão de DOF e de cada DTC com cabeçalho novo.
 
-**⚠️ Pré-requisito**: confirmação de que `LICENCA_PREMIO` cobre a licença-prêmio contada como tempo (research.md R6); sem ela, T047 não começa. PB e PV já estão mapeados para `INCORPORACAO_PUBLICA` e `INCORPORACAO_PRIVADA`.
+**Mapeamento confirmado** (research.md R6): PB → `INCORPORACAO_PUBLICA`, PV → `INCORPORACAO_PRIVADA`, LIC/PRE → `INCORPORACAO_LICENCA_PREMIO`.
 
 ### Tests for User Story 5
 
@@ -148,7 +148,7 @@ de cada fase, `npm run typecheck` e `npm test` verdes.
 
 - [ ] T045 [US5] Reescrever as consultas de `apps/api/src/documentos/consulta-dof.ts`, `apps/api/src/documentos/consulta-dtc.ts`, `apps/api/src/documentos/dtcs.ts`, `apps/api/src/documentos/rascunhos.ts`, `apps/api/src/documentos/emissoes.ts`, `apps/api/src/documentos/emissao-dof.ts`, `apps/api/src/documentos/interacoes.ts`, `apps/api/src/documentos/lista-documentos.ts` e `apps/api/src/documentos/preconferencia.ts` para pessoa ← matrícula ← vínculo, com as colunas novas do vínculo
 - [ ] T046 [US5] Reescrever `apps/api/src/documentos/identidade-fonte-dof.ts` e `apps/api/src/documentos/revisao-fonte-dtc.ts`: prova de revisão sobre pessoa, matrícula, vínculo e históricos do vínculo; remover a leitura de `periodo_ipam` (DTC IPAM usa só períodos do rascunho — R6 confirmado)
-- [ ] T047 [US5] Ajustar `apps/api/src/calculos/calculos.ts` e `apps/api/src/calculos/calculo-dtc.ts` para ler o vínculo no modelo novo e as referências de licença-prêmio (`LICENCA_PREMIO`), PB (`INCORPORACAO_PUBLICA`) e PV (`INCORPORACAO_PRIVADA`) do histórico (motor em `packages/calculo` intocado)
+- [ ] T047 [US5] Ajustar `apps/api/src/calculos/calculos.ts` e `apps/api/src/calculos/calculo-dtc.ts` para ler o vínculo no modelo novo e as referências de licença-prêmio incorporada (`INCORPORACAO_LICENCA_PREMIO`), PB (`INCORPORACAO_PUBLICA`) e PV (`INCORPORACAO_PRIVADA`) do histórico (motor em `packages/calculo` intocado)
 - [ ] T048 [US5] Ajustar `packages/contratos/src/rascunho-dof.ts`, `packages/contratos/src/dtc.ts`, `packages/contratos/src/emissao.ts` e `packages/contratos/src/lista-documentos.ts` (identificação por matrícula + número do vínculo)
 - [ ] T049 [US5] Criar a versão v3 dos modelos em `packages/templates/src/emissao-dof.ts`, `packages/templates/src/emissao-dtc.ts`, `packages/templates/src/modelo-dof.ts` e registrar em `packages/templates/src/versoes.ts`, com o cabeçalho da tabela "Documento emitido" da spec (mantendo v1/v2 para documentos já emitidos)
 - [ ] T050 [US5] Ajustar `apps/web/src/dof/*` e `apps/web/src/dtc/{busca-servidor,editor,documento,contexto}.tsx` à escolha do vínculo e ao cabeçalho v3
@@ -231,7 +231,7 @@ de cada fase, `npm run typecheck` e `npm test` verdes.
 - **US1 (3)** depois da Fase 2.
 - **US4 (4)** depois de US1 (precisa do banco instalável).
 - **US3 (5)** depois de US4 (busca sobre dados carregados).
-- **US5 (6)** depois de US3 e da confirmação da licença-prêmio.
+- **US5 (6)** depois de US3.
 - **US6 (7)** depois de US4 (usa o importador único); pode rodar em paralelo com US3/US5.
 - **US2 (8)** depois de todas as anteriores; T065 só com autorização e modelos v3 aprovados.
 - **Polish (9)** ao final; T072 e T074 dependem de material real fornecido pela área.

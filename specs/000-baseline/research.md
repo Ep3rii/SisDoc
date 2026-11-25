@@ -115,10 +115,10 @@ revisão da fonte" que invalida rascunhos quando a fonte muda.
   histórico funcional, `INCORPORACAO_PUBLICA` e `INCORPORACAO_PRIVADA`, com período
   (`data_inicio`/`data_fim`), `dias` informados, `portaria` (ato de averbação) e
   `descricao` (órgão ou empresa). Os dias informados são usados como estão; a convenção de
-  contagem continua explícita no rascunho, como hoje. O tipo `LICENCA_PREMIO` alimenta a
-  licença-prêmio. **(confirmar com a área)**: se `LICENCA_PREMIO` cobre também a
-  licença-prêmio contada como tempo de contribuição (hoje um tipo de incorporação, somado
-  ao total da DOF junto com PB e PV) ou se esta precisa de um tipo próprio.
+  contagem continua explícita no rascunho, como hoje. LIC/PRE = incorporação de licença-prêmio
+  (licença-prêmio contada como tempo, somada ao total da DOF junto com PB e PV) ganha o tipo
+  próprio `INCORPORACAO_LICENCA_PREMIO`; `LICENCA_PREMIO` fica só para a licença gozada.
+  Confirmado pelo responsável em 25/11/2026.
 
 **Alternativas**: manter tabelas de afastamento/incorporação/IPAM ao lado do modelo novo
 (dois registros do mesmo fato — viola a "fonte única").

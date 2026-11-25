@@ -144,7 +144,8 @@
 
 **`tipo`**: `LICENCA_PREMIO`, `LICENCA_SAUDE`, `LICENCA_SEM_REMUNERACAO`,
 `INCORPORACAO_PUBLICA` (PB: tempo de serviço público averbado), `INCORPORACAO_PRIVADA`
-(PV: tempo de serviço privado averbado),
+(PV: tempo de serviço privado averbado), `INCORPORACAO_LICENCA_PREMIO` (LIC/PRE: licença-prêmio
+contada como tempo),
 `LICENCA_CAPACITACAO`, `LICENCA_OUTRA`, `FERIAS`, `FALTA`, `ABONO`, `PROMOCAO`,
 `PROGRESSAO`, `EVENTO`, `REGISTRO_GERAL`, `OBSERVACAO`. Só muda por spec.
 
