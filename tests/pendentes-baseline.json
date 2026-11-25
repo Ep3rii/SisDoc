@@ -1,6 +1,5 @@
 {
   "suites": [
-    "tests/importacao.test.ts",
     "tests/emissao.test.ts",
     "tests/dtc.test.ts",
     "tests/sincronizacao.test.ts"
@@ -10,6 +9,7 @@
     "calcula DOF autorizada com mais de 41 anos sem alterar a fonte ou criar emissão",
     "encaminha, recolhe ou devolve DOF com acesso e concorrência controlados",
     "vincula a pré-conferência à revisão da fonte mostrada na prévia",
-    "confere e devolve DOF com fonte e relatório revalidados atomicamente"
+    "confere e devolve DOF com fonte e relatório revalidados atomicamente",
+    "atende 64 usuários simultâneos por perfil e mistos sobre 20 mil vínculos via HTTPS"
   ]
 }

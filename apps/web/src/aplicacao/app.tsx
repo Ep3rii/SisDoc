@@ -248,7 +248,7 @@ export function App() {
             {sessao.usuario.papel === 'admin' && telaAdministrativa(tela) && <>
               <h2>Administração</h2>
               <nav className="abas-documentos" aria-label="Seções da Administração">
-                {([['usuarios', 'Usuários'], ['importacao', 'Importação e exportação'], ['sincronizacao', 'Sincronização'], ['auditoria', 'Auditoria']] as const)
+                {([['usuarios', 'Usuários'], ['importacao', 'Importação'], ['sincronizacao', 'Sincronização'], ['auditoria', 'Auditoria']] as const)
                   .map(([destino, rotulo]) => <button type="button" className="secundario" key={destino}
                     aria-current={tela === destino ? 'page' : undefined} onClick={() => navegar(destino)}>{rotulo}</button>)}
               </nav>

@@ -6,10 +6,13 @@ nos arquivos; o SisDoc resolve para a chave física.
 
 ## Pacote
 
-- Um pacote tem de 1 a 6 arquivos, um por tabela, nomeados pela tabela:
-  `pessoa`, `matricula`, `vinculo`, `dependente`, `historico_funcional`,
-  `historico_financeiro` (`.csv` ou `.xlsx`; no XLSX, a primeira aba ou a aba escolhida).
-- CSV: UTF-8, separador `;`, primeira linha = cabeçalho, sem linhas em branco no meio.
+- Um pacote tem de 1 a 6 tabelas: `pessoa`, `matricula`, `vinculo`, `dependente`,
+  `historico_funcional`, `historico_financeiro`. É enviado num único arquivo, de uma destas formas:
+  - **XLSX com uma aba por tabela**, cada aba com o nome da tabela;
+  - **ZIP com um arquivo por tabela**, nomeado pela tabela (`pessoa.csv`, `vinculo.xlsx`…);
+  - **um CSV ou XLSX de uma única tabela**, informada no envio (no XLSX, a primeira aba ou a escolhida).
+- Tabela repetida, aba ou arquivo com nome fora da lista, e XML: o pacote é recusado.
+- CSV: UTF-8, separador `;` (ou `,`, detectado no cabeçalho), primeira linha = cabeçalho.
 - A ordem de aplicação é sempre a da lista acima, independentemente da ordem de envio.
 - O pacote é validado inteiro antes de gravar; a confirmação grava tudo ou nada.
 

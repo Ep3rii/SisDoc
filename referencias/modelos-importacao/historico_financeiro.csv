@@ -1,0 +1,4 @@
+﻿id;matricula;numero_vinculo;tipo;data_inicio;data_fim;referencia;vigencia_tabela;codigo;simbolo;descricao;valor;observacao
+1;90001;1;SALARIO;2005-02-01;2019-12-31;I-A;2005-01-01;;;;1500.00;
+2;90001;1;SALARIO;2020-01-01;;I-B;2020-01-01;;;;2350.75;
+3;90001;1;COMISSAO;2021-03-01;2022-02-28;;;DAS-3;DAS;;800.00;

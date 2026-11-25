@@ -1,5 +1,4 @@
 import { crc32, inflateRawSync } from 'node:zlib';
-import { lerXmlImportacao } from './xml';
 
 export const LIMITE_ARQUIVO_BYTES = 64 * 1024 * 1024;
 const LIMITE_DESCOMPACTADO_BYTES = 256 * 1024 * 1024;
@@ -19,7 +18,43 @@ export function lerPlanilha(conteudo: Buffer, aba?: string): Planilha {
   if (ehXlsx(conteudo)) return lerXlsx(conteudo, aba);
   if (aba) throw new ErroPlanilha('Seleção de aba só se aplica a XLSX.');
   const inicio = conteudo.toString('utf8').replace(/^\uFEFF/, '').trimStart();
-  return inicio.startsWith('<') ? lerXmlImportacao(conteudo) : lerCsv(conteudo);
+  if (inicio.startsWith('<')) throw new ErroPlanilha('Arquivos XML n\u00E3o s\u00E3o aceitos; envie CSV ou XLSX.');
+  return lerCsv(conteudo);
+}
+
+/** Indica se os bytes s\u00E3o um ZIP (XLSX tamb\u00E9m \u00E9 ZIP). */
+export function ehZip(conteudo: Buffer): boolean {
+  return ehXlsx(conteudo);
+}
+
+/** Indica se um ZIP \u00E9 uma pasta de trabalho XLSX (tem xl/workbook.xml). */
+export function zipEhXlsx(conteudo: Buffer): boolean {
+  return lerZip(conteudo).has('xl/workbook.xml');
+}
+
+/**
+ * Extrai os arquivos de um ZIP comum (n\u00E3o XLSX), respeitando os mesmos limites de tamanho
+ * descompactado do leitor de XLSX. Pastas e arquivos ocultos s\u00E3o ignorados.
+ */
+export function lerArquivosZip(conteudo: Buffer): Map<string, Buffer> {
+  const entradas = lerZip(conteudo);
+  const consumido = { bytes: 0 };
+  const arquivos = new Map<string, Buffer>();
+  for (const nome of entradas.keys()) {
+    const base = nome.split('/').pop() ?? '';
+    if (nome.endsWith('/') || base === '' || base.startsWith('.') || nome.startsWith('__MACOSX/')) continue;
+    if (arquivos.has(base)) throw new ErroPlanilha(`O arquivo ${base.slice(0, 60)} aparece mais de uma vez no ZIP.`);
+    const bytes = extrairBytes(conteudo, entradas, nome, consumido);
+    if (bytes) arquivos.set(base, bytes);
+  }
+  return arquivos;
+}
+
+/** L\u00EA todas as abas de um XLSX, pelo nome da aba. */
+export function lerTodasAbasXlsx(conteudo: Buffer): Map<string, Planilha> {
+  const abas = new Map<string, Planilha>();
+  for (const aba of listarAbasXlsx(conteudo)) abas.set(aba, lerXlsx(conteudo, aba));
+  return abas;
 }
 
 function detectarDelimitador(texto: string): string {
@@ -122,6 +157,10 @@ function lerZip(conteudo: Buffer): Map<string, EntradaZip> {
 }
 
 function extrair(conteudo: Buffer, entradas: Map<string, EntradaZip>, nome: string, consumido: { bytes: number }): string | null {
+  return extrairBytes(conteudo, entradas, nome, consumido)?.toString('utf8') ?? null;
+}
+
+function extrairBytes(conteudo: Buffer, entradas: Map<string, EntradaZip>, nome: string, consumido: { bytes: number }): Buffer | null {
   const entrada = entradas.get(nome);
   if (!entrada) return null;
   const local = entrada.deslocamento;
@@ -143,7 +182,7 @@ function extrair(conteudo: Buffer, entradas: Map<string, EntradaZip>, nome: stri
     }
   } else throw new ErroPlanilha('O arquivo XLSX usa compactação não suportada.');
   consumido.bytes += bruto.length;
-  return bruto.toString('utf8');
+  return bruto;
 }
 
 function decodificarXml(valor: string): string {

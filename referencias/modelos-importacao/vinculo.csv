@@ -1,0 +1,4 @@
+﻿matricula;numero_vinculo;situacao;categoria;regime_juridico;tipo_vinculo;motivo;data_nomeacao;data_posse;data_exercicio;data_admissao;data_desligamento;cargo_codigo;cargo_descricao;cargo_cbo;classe;nivel;referencia;codigo_orgao;orgao;orgao_vinculacao;setor_sigla;setor;unidade_exercicio;turno;jornada_semanal;horario_inicio;horario_fim;vinculo_anterior;vinculo_posterior
+90001;1;ATIVO;CARGO EFETIVO;ESTATUTARIO;EFETIVO;;;;;2005-02-01;;PROF;PROFESSOR;;A;1;I-A;10;SECRETARIA FICTICIA DE EDUCACAO;;EM;ESCOLA MODELO;;MATUTINO;20;07:00;11:00;;
+90001;2;ATIVO;;ESTATUTARIO;;;;;;2012-03-01;;PROF;PROFESSOR;;;;;;;;;;;VESPERTINO;20;13:00;17:00;;
+90002;1;INATIVO;;SERVICO PRESTADO;;;;;;2010-03-03;2015-12-31;AUX;AUXILIAR ADMINISTRATIVO;;;;;;;;;;;;;;;;

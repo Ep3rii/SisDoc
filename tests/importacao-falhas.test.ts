@@ -1,132 +1,83 @@
+// Leitura do pacote da importação única, sem banco (spec 000-baseline, contracts/layout-carga.md):
+// formatos aceitos, conversões e recusas que derrubam o pacote inteiro.
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
-import { Client } from 'pg';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { OpcoesImportacao } from '../apps/api/dist/importacao/estado-importacao.js';
-import { COLUNAS } from '../apps/api/dist/importacao/formatos.js';
-import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { escreverXlsx } from '../apps/api/dist/importacao/planilhas.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { gerarPacoteSintetico } from './apoio/modelo-sintetico';
+import { csvDaTabela, zipDe, zipDoPacote } from './apoio/pacote-arquivos';
 
-// O build da API é CommonJS; usar um único loader mantém a identidade das classes de erro extraídas.
+// O build da API é CommonJS; um único loader mantém a identidade das classes de erro.
 const carregar = createRequire(import.meta.url);
-const { ErroTransacaoImportacao, hashArquivo } = carregar('../apps/api/dist/importacao/estado-importacao.js') as typeof import('../apps/api/dist/importacao/estado-importacao.js');
-const { importarLinhas } = carregar('../apps/api/dist/importacao/importador.js') as typeof import('../apps/api/dist/importacao/importador.js');
-const { desfazerLote } = carregar('../apps/api/dist/importacao/rollback-importacao.js') as typeof import('../apps/api/dist/importacao/rollback-importacao.js');
+const { lerPacote, ErroPacote } = carregar('../apps/api/dist/importacao/pacote.js') as typeof import('../apps/api/dist/importacao/pacote.js');
 
-const protetor = new ProtetorDados({
-  cifra: Buffer.alloc(32, 1).toString('base64'),
-  hmac: Buffer.alloc(32, 2).toString('base64'),
-});
-const vazio = { command: '', rowCount: 1, oid: 0, fields: [], rows: [] };
-const opcoes: OpcoesImportacao = {
-  tipo: 'dados_funcionais', origem: 'teste-falhas', canal: 'cli',
-  usuarioId: '00000000-0000-4000-8000-000000000001',
-  gravar: true, hashArquivo: hashArquivo(Buffer.from('arquivo sintético vazio')),
-};
-const linhas = [[...COLUNAS.dados_funcionais]];
-
-afterEach(() => vi.restoreAllMocks());
-
-describe('falhas transacionais de importação sem conexão real', () => {
-  it('sinaliza início incerto sem tentar registrar ou reverter transação inexistente', async () => {
-    const cliente = new Client();
-    const falha = new Error('Falha sintética de BEGIN.');
-    const query = vi.spyOn(cliente, 'query').mockRejectedValueOnce(falha);
-    await expect(importarLinhas(cliente, protetor, linhas, opcoes))
-      .rejects.toMatchObject({ errors: [falha] });
-    expect(query).toHaveBeenCalledTimes(1);
-    expect(query).toHaveBeenCalledWith('BEGIN');
+describe('leitura do pacote de carga', () => {
+  it('lê um ZIP com um CSV por tabela na ordem fixa de aplicação', () => {
+    const pacote = gerarPacoteSintetico({ pessoas: 3 });
+    const lido = lerPacote(zipDoPacote(pacote, ['historico_financeiro', 'pessoa', 'vinculo', 'matricula']));
+    expect(lido.tabelas).toEqual(['pessoa', 'matricula', 'vinculo', 'historico_financeiro']);
+    expect(lido.pacote.pessoa.map((r) => r.dado.cpf)).toEqual(pacote.pessoa.map((p) => p.cpf));
+    expect(lido.pacote.pessoa[0].posicao).toBe(2);
+    expect(lido.ocorrencias).toEqual([]);
   });
 
-  it('preserva causa e falha de rollback sem registrar lote falso', async () => {
-    const cliente = new Client();
-    const causa = new Error('Falha sintética anterior à carga.');
-    const rollback = new Error('Falha sintética de ROLLBACK.');
-    const query = vi.spyOn(cliente, 'query').mockImplementationOnce(async () => vazio).mockRejectedValueOnce(rollback);
-    const tentativa = importarLinhas(cliente, protetor, linhas, {
-      ...opcoes, antes: async () => { throw causa; },
-    });
-    await expect(tentativa).rejects.toBeInstanceOf(ErroTransacaoImportacao);
-    await expect(tentativa).rejects.toMatchObject({ errors: [causa, rollback] });
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual(['BEGIN', 'ROLLBACK']);
+  it('lê um XLSX de uma tabela, converte série do Excel e mantém vazio como nulo', () => {
+    const xlsx = escreverXlsx([
+      ['cpf', 'nome', 'data_nascimento', 'nome_pai'],
+      [cpfSintetico(5), 'PESSOA FICTICIA', '29221', ''],
+    ]);
+    const lido = lerPacote(xlsx, 'pessoa');
+    expect(lido.pacote.pessoa[0].dado).toMatchObject({ data_nascimento: '1980-01-01', nome_pai: null, sexo: null });
   });
 
-  it('preserva a causa original quando validação é revertida com sucesso', async () => {
-    const cliente = new Client();
-    const causa = new Error('Falha sintética de validação.');
-    const query = vi.spyOn(cliente, 'query')
-      .mockImplementationOnce(async () => vazio).mockImplementationOnce(async () => vazio);
-    await expect(importarLinhas(cliente, protetor, linhas, {
-      ...opcoes, gravar: false, antes: async () => { throw causa; },
-    })).rejects.toBe(causa);
-    expect(query.mock.calls.map(([sql]) => sql)).toEqual(['BEGIN', 'ROLLBACK']);
+  it('converte valor numérico do XLSX e hora como fração de dia', () => {
+    const pacote = gerarPacoteSintetico({ pessoas: 1, historicosPorVinculo: 1 });
+    const financeiro = { ...pacote.historico_financeiro[0], valor: '1500.5' };
+    const vinculo = { ...pacote.vinculo[0], horario_inicio: '0.333333333' };
+    const lido = lerPacote(zipDe({
+      'historico_financeiro.csv': csvDaTabela('historico_financeiro', [financeiro]),
+      'vinculo.csv': csvDaTabela('vinculo', [vinculo]),
+    }));
+    expect(lido.pacote.historico_financeiro[0].dado.valor).toBe('1500.50');
+    expect(lido.pacote.vinculo[0].dado.horario_inicio).toBe('08:00');
   });
 
-  it('expõe também falha de registro após rollback confirmado', async () => {
-    const cliente = new Client();
-    const causa = new Error('Falha sintética de carga.');
-    const registro = new Error('Falha sintética ao registrar lote.');
-    const query = vi.spyOn(cliente, 'query')
-      .mockImplementationOnce(async () => vazio).mockImplementationOnce(async () => vazio).mockRejectedValueOnce(registro);
-    await expect(importarLinhas(cliente, protetor, linhas, {
-      ...opcoes, antes: async () => { throw causa; },
-    })).rejects.toMatchObject({ errors: [causa, registro] });
-    expect(query).toHaveBeenCalledTimes(3);
-    expect(query.mock.calls[1][0]).toBe('ROLLBACK');
-    expect(query.mock.calls[2][0]).toContain("'falhou'");
+  it('rejeita linha inválida com o campo e o motivo, sem o valor recebido', () => {
+    const pacote = gerarPacoteSintetico({ pessoas: 2 });
+    const invalido = { ...pacote.pessoa[1], cpf: '11111111111', end_uf: 'maranhão' };
+    const lido = lerPacote(zipDe({ 'pessoa.csv': csvDaTabela('pessoa', [pacote.pessoa[0], invalido]) }));
+    expect(lido.pacote.pessoa).toHaveLength(1);
+    expect(lido.ocorrencias).toHaveLength(1);
+    expect(lido.ocorrencias[0]).toMatchObject({ tabela: 'pessoa', posicao: 3, tipo: 'rejeitada' });
+    expect(lido.ocorrencias[0].motivo).not.toContain('11111111111');
   });
 
-  it('não interpreta erro de COMMIT como carga desfeita', async () => {
-    const cliente = new Client();
-    const falha = new Error('Falha sintética de COMMIT.');
-    const query = vi.spyOn(cliente, 'query');
-    for (let indice = 0; indice < 7; indice += 1) query.mockImplementationOnce(async () => vazio);
-    query.mockRejectedValueOnce(falha);
-    const tentativa = importarLinhas(cliente, protetor, linhas, opcoes);
-    await expect(tentativa).rejects.toBeInstanceOf(ErroTransacaoImportacao);
-    await expect(tentativa).rejects.toThrow('confira o lote antes de tentar novamente');
-    expect(query.mock.calls.at(-1)?.[0]).toBe('COMMIT');
-    expect(query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(false);
+  it('recusa o pacote inteiro por coluna desconhecida, coluna repetida, tabela inexistente ou repetida', () => {
+    const cpf = cpfSintetico(9);
+    expect(() => lerPacote(Buffer.from(`cpf;nome;sistema_origem\n${cpf};A;X\n`), 'pessoa')).toThrow(ErroPacote);
+    expect(() => lerPacote(Buffer.from(`cpf;nome;nome\n${cpf};A;B\n`), 'pessoa')).toThrow('Coluna repetida');
+    expect(() => lerPacote(zipDe({ 'afastamento.csv': Buffer.from('a\n1\n') }))).toThrow('não corresponde');
+    expect(() => lerPacote(zipDe({ 'pessoa.csv': Buffer.from('cpf\n'), 'dados/pessoa.csv': Buffer.from('cpf\n') })))
+      .toThrow('mais de uma vez');
+    expect(() => lerPacote(Buffer.from('cpf;nome\n'))).toThrow('Informe a tabela');
   });
 
-  it('preserva falhas de operação e limpeza ao desfazer lote', async () => {
-    const cliente = new Client();
-    const causa = new Error('Falha sintética no lock.');
-    const rollback = new Error('Falha sintética de ROLLBACK.');
-    const query = vi.spyOn(cliente, 'query')
-      .mockImplementationOnce(async () => vazio).mockRejectedValueOnce(causa).mockRejectedValueOnce(rollback);
-    await expect(desfazerLote(cliente, opcoes.usuarioId))
-      .rejects.toMatchObject({ errors: [causa, rollback] });
-    expect(query.mock.calls.at(-1)?.[0]).toBe('ROLLBACK');
+  it('os modelos de referencias/modelos-importacao passam sem nenhuma ocorrência', () => {
+    const pasta = path.join(process.cwd(), 'referencias', 'modelos-importacao');
+    const csvs = Object.fromEntries(readdirSync(pasta).filter((nome) => nome.endsWith('.csv')).map((nome) => [nome, readFileSync(path.join(pasta, nome))]));
+    expect(Object.keys(csvs)).toHaveLength(6);
+    const lido = lerPacote(zipDe(csvs));
+    expect(lido.ocorrencias).toEqual([]);
+    expect(lido.tabelas).toEqual(['pessoa', 'matricula', 'vinculo', 'dependente', 'historico_funcional', 'historico_financeiro']);
+    for (const nome of readdirSync(pasta).filter((arquivo) => arquivo.endsWith('.xlsx'))) {
+      expect(lerPacote(readFileSync(path.join(pasta, nome)), nome.replace('.xlsx', '') as never).ocorrencias).toEqual([]);
+    }
   });
 
-  it('sinaliza falha no início do rollback sem executar consultas adicionais', async () => {
-    const cliente = new Client();
-    const falha = new Error('Falha sintética de BEGIN.');
-    const query = vi.spyOn(cliente, 'query').mockRejectedValueOnce(falha);
-    const tentativa = desfazerLote(cliente, opcoes.usuarioId);
-    await expect(tentativa).rejects.toBeInstanceOf(ErroTransacaoImportacao);
-    await expect(tentativa).rejects.toMatchObject({ errors: [falha] });
-    expect(query).toHaveBeenCalledTimes(1);
-  });
-
-  it('não afirma que lote foi desfeito quando COMMIT do rollback falha', async () => {
-    const cliente = new Client();
-    const falha = new Error('Falha sintética de COMMIT de rollback.');
-    const query = vi.spyOn(cliente, 'query')
-      .mockImplementationOnce(async () => vazio)
-      .mockImplementationOnce(async () => vazio)
-      .mockImplementationOnce(async () => ({
-        ...vazio, rows: [{ status: 'concluido', iniciado_em: new Date('2026-01-01'), tipo: 'dados_funcionais', sistema_origem: 'teste-falhas' }],
-      }))
-      .mockImplementationOnce(async () => vazio)
-      .mockImplementationOnce(async () => ({ ...vazio, rows: [{ total: '0' }] }))
-      .mockImplementationOnce(async () => vazio)
-      .mockImplementationOnce(async () => vazio)
-      .mockImplementationOnce(async () => vazio)
-      .mockRejectedValueOnce(falha);
-    const tentativa = desfazerLote(cliente, opcoes.usuarioId);
-    await expect(tentativa).rejects.toBeInstanceOf(ErroTransacaoImportacao);
-    await expect(tentativa).rejects.toThrow('confira sua situação antes de tentar novamente');
-    expect(query.mock.calls.at(-1)?.[0]).toBe('COMMIT');
-    expect(query.mock.calls.some(([sql]) => sql === 'ROLLBACK')).toBe(false);
+  it('não aceita mais XML nem arquivo vazio', () => {
+    expect(() => lerPacote(Buffer.from('<?xml version="1.0"?><dados/>'), 'pessoa')).toThrow('XML');
+    expect(() => lerPacote(Buffer.alloc(0), 'pessoa')).toThrow(ErroPacote);
   });
 });
