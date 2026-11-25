@@ -166,6 +166,8 @@ describe('Importação única pelo canal arquivo', () => {
       host: config.banco.host, port: config.banco.porta, database: config.banco.nome,
       user: config.banco.usuario, password: config.banco.senha, max: 10, connectionTimeoutMillis: limiteTempo(5000),
     });
+    // Como no serviço (main.ts): conexão ociosa encerrada pelo PostgreSQL ao parar o cluster não derruba o processo.
+    poolAplicativo.on('error', () => {});
     app = await criarAplicacao(config, poolAplicativo);
     await app.listen(portaHttps, '127.0.0.1');
     await criarUsuario('admin', 'admin');
