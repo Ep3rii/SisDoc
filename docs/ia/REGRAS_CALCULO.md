@@ -2,7 +2,9 @@
 
 A evidência detalhada, inclusive a distinção entre `[FÓRMULA]`, `[ESTRUTURA]`
 e `[INFERIDO]`, está no [documento de regras](../../Modelos%20e%20Documentação/REGRAS_E_BASES_DE_CALCULO_DOF_DTC.md).
-As decisões do prompt não tornam as inferências oficiais.
+As decisões do prompt não tornam as inferências oficiais. O motor fica em
+`packages/calculo` (puro, compartilhado por API e navegador; ver DOC-03 em
+[INVARIANTES.md](INVARIANTES.md)) e é coberto por `tests/calculo.test.ts`.
 
 - Períodos principais usam contagem inclusiva pelo calendário; conversão
   inteira usa ano de 365 e mês de 30 dias. Gerar todos os anos, sem limite fixo.

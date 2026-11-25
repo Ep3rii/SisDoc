@@ -1,114 +1,85 @@
 # SisDoc
 
-Sistema local para agilizar a busca de dados funcionais e a preparação de
-declarações: DOF, DTC IPAM, DTC Comissionado e DTC INSS.
+Sistema da Prefeitura de São Luís (SEMAD) para buscar dados funcionais e
+preparar, conferir e emitir declarações: **DOF** (Declaração de Ocorrências
+Funcionais) e **DTC** IPAM, Comissionado e INSS (Declaração de Tempo de
+Contribuição), com PDF, histórico e auditoria.
 
-Destinado ao setor de Cadastro (analista/coordenador), com dados de referência
-completos para DOF/DTC. O administrador da Informática tem acesso funcional
-para revisão e operação de documentos existentes, mas não os cria.
-A tela Importação reúne importação e exportação CSV/XLSX, com seleção de
-schema Núcleo/Legado; Sincronização é separada. O cadastro é editado no
-núcleo local com auditoria
-([decisão 027](docs/decisoes/027-administracao-documentos-cadastro-legado.md)).
+Busca, cálculo, prévia e emissão usam somente o banco local, alimentado por
+importação de planilhas, da base legada ou, opcionalmente, por sincronização
+com uma API externa. Roda em Linux e Windows: o Caddy atende os usuários em
+HTTPS e encaminha para a API, que escuta HTTP só em `127.0.0.1`.
 
-O assistente de Legado permite conferir colunas/valores, validar a conversão e
-aplicar dados aceitos ao Núcleo para DOF/DTC, preservando valores existentes e
-edições manuais. Dados de trabalho são exibidos completos a todos os perfis
-autenticados; permissões de alteração/exportação permanecem separadas.
-Veja [decisão 028](docs/decisoes/028-legado-operacional-e-conferencia.md).
+Uso operacional local autorizado desde 31/10/2026. A emissão exige aprovação
+formal por tipo da regra e do template vigentes; os modelos v2 aguardam essa
+aprovação, e as prévias não têm validade oficial.
 
-**Autorizado para uso operacional local em 31/10/2026** ([decisão 021](docs/decisoes/021-autorizacao-operacional.md)),
-nas funções existentes: consulta de servidores, cálculo, rascunhos, prévia e
-conferência da DOF. As versões anteriores de emissão foram aprovadas em
-31/10/2026 ([decisão 022](docs/decisoes/022-aprovacao-formal-e-emissao.md)).
-Os novos formulários DOF/DTC seguem as referências oficiais locais, mas
-**emissões v2 aguardam aprovação formal própria por tipo**; aprovações
-anteriores e PDFs históricos foram preservados. Prévias novas estão
-disponíveis sem validade oficial
-([decisão 029](docs/decisoes/029-modelos-oficiais-versionados.md)). A
-importação de planilhas e da base legada está disponível ao administrador
-([dados e importação](docs/DADOS_E_IMPORTACAO.md)); backup automático ainda
-não está implementado.
+## Perfis
 
-## Estado atual
+| Perfil | Quem | Pode |
+|---|---|---|
+| Analista | setor de Cadastro | consultar, calcular, criar e editar rascunhos, conferir |
+| Coordenador | setor de Cadastro | o mesmo, mais receber encaminhamentos, devolver e emitir |
+| Administrador | Informática | operar documentos existentes (editar, conferir, emitir, cancelar, excluir), usuários, auditoria, importação/exportação, sincronização e cadastro local; **não cria** DOF/DTC |
 
-- PostgreSQL permanente em loopback, banco `sisdoc` e papéis separados.
-- Roda em Linux e Windows: API HTTP somente em `127.0.0.1`, HTTPS terminado
-  no proxy Caddy ([decisão 036](docs/decisoes/036-portabilidade-tls-proxy-esquema.md)).
-- Administrador inicial com troca obrigatória de senha; dados são carregados
-  apenas por usuário autorizado (a existência de dados depende da instalação).
-- Autenticação, usuários, auditoria, busca e fluxo provisório de rascunhos DOF.
-- Lista inicial de servidores por matrícula em ordem natural crescente,
-  50 vínculos por página, com CPF completo e busca por nome/CPF/matrícula.
-- Layout inspirado no [protótipo](Modelos%20e%20Documentação/prototipo_SistemaWEB.jpeg):
-  menu lateral, busca global, abas, editor com prévia à direita e totais fixos.
-- Banco criado de uma vez pelo esquema consolidado (sem migrações incrementais);
-  modelos de saída v2 cadastrados sem aprovação automática; renderizadores v1 e
-  PDFs antigos preservados.
-- Sincronização opcional, configurada fora do Git;
-  nenhuma fonte é alterada pela edição de rascunhos.
+Detalhes em [docs/OPERACAO.md](docs/OPERACAO.md).
 
-## Instalação e uso
+## Estrutura do monorepo
 
-- **Instalação nova (Linux ou Windows):** siga [Instalação](docs/INSTALACAO_LOCAL.md).
-  `npm run setup` cria o banco pelo esquema e a configuração, mas não instala
-  PostgreSQL, Caddy nem certificados e não registra aprovação formal.
-- **Uso diário:** [Como ligar](docs/COMO_LIGAR.md). Serviços: systemd no Linux,
-  WinSW no Windows; modelos em `ops/`.
-- **Ambiente único:** [Produção editável](docs/AMBIENTE_PRODUCAO.md).
-  Código e build servido são mantidos no checkout `C:\SisDoc`.
+| Pasta | Conteúdo |
+|---|---|
+| `apps/api` | API NestJS 12 (PostgreSQL 16, sem ORM), instalador, CLIs e esquema do banco |
+| `apps/web` | interface React/Vite, servida pela API |
+| `packages/contratos` | schemas Zod e tipos compartilhados |
+| `packages/calculo` | motor puro de cálculo DOF/DTC (API e navegador) |
+| `packages/templates` | HTML das prévias e emissões, versionados |
+| `scripts` | executor de testes, diagnóstico da instalação, gerador de modelos |
+| `ops` | modelos de serviço (systemd, WinSW) e `Caddyfile` |
+| `tests` | testes Vitest/Playwright com dados sintéticos |
+| `referencias` | modelos de importação e API simulada (sintéticos) |
+| `Modelos e Documentação` | requisitos originais, regras de cálculo e guia descritivo |
+| `docs` | documentação (mapa abaixo) |
 
-No diretório do código já compilado, com a conta do serviço:
+## Início rápido
 
-```sh
-npm run verificar-instalacao
-npm start
-```
+### Desenvolvimento e testes
 
-A configuração é lida de `%ProgramData%\SisDoc\instalacao\config\aplicacao.json`
-(Windows) ou `/var/lib/sisdoc/config/aplicacao.json` (Linux); defina
-`SISDOC_CONFIG` apenas para outra raiz. Se usar cache Chromium compartilhado,
-mantenha `PLAYWRIGHT_BROWSERS_PATH` igual no diagnóstico e no início. O
-diagnóstico não exporta nem altera dados e não autoriza emissão. Não há
-`npm run migrar`: mudanças de schema são scripts revisados aplicados com
-backup e janela. A aprovação formal da regra e do template é registrada por
-tipo com `npm run aprovar-modelo -- DOF|DTC_IPAM|DTC_COMISSIONADO|DTC_INSS`;
-veja [operação](docs/OPERACAO.md). Configuração, senhas, certificados e chaves
-ficam fora do Git; não publique nem cole seus conteúdos em logs.
-
-## Desenvolvimento e testes
-
-Node.js 24 e npm, em Linux ou Windows. Em um novo checkout:
+Node.js 24 x64 e npm, em Linux ou Windows, num checkout com caminho ASCII
+(nunca no checkout de Produção; use um worktree descartável):
 
 ```sh
 npm ci
 npx playwright install chromium   # no Linux: --with-deps
 npm run typecheck
-npm test
+npm test                          # build + testes com PostgreSQL descartável
+npm run test:visual               # auditoria visual (saídas não versionadas)
 ```
 
-Os testes usam dados sintéticos e PostgreSQL descartável, nunca o banco
-configurado da instalação. Checkout e temporários precisam de caminhos ASCII
-(no Windows, o executor usa o nome 8.3 quando preciso); consulte
-[operação](docs/OPERACAO.md). A CI roda em Linux e Windows
-(`.github/workflows/ci.yml`).
+Os testes usam dados sintéticos e clusters PostgreSQL descartáveis, nunca a
+configuração ou o banco reais. A CI roda em Linux e Windows
+(`.github/workflows/ci.yml`), sem a auditoria visual.
+
+### Instalação
+
+`npm run setup` cria o banco a partir do esquema consolidado, a configuração e
+o administrador inicial; não instala PostgreSQL, Caddy nem serviços. Para
+ligar uma instalação existente use os serviços (`systemctl` ou
+`Start-Service`), nunca o setup. Passo a passo em
+[docs/INSTALACAO.md](docs/INSTALACAO.md).
+
+Configuração, senhas, chaves e certificados ficam fora do Git; não os
+publique nem cole em logs.
 
 ## Documentação
 
-- [Pontos de memória e recapitulação rápida para agentes](docs/ia/RECAPITULACAO.md).
-- [Arquitetura, revisão estrutural e etapas de modularização](docs/ARQUITETURA.md).
-- [Avaliação técnica de UI/UX e melhorias por tela](docs/AVALIACAO_UI_UX.md).
-
-- [Manual resumido: como ligar a aplicação](docs/COMO_LIGAR.md).
-- [Instalação em Linux e Windows](docs/INSTALACAO_LOCAL.md).
-- [Operação, controles e uso da interface](docs/OPERACAO.md).
-- [Ambiente único — Produção](docs/AMBIENTE_PRODUCAO.md).
-- [Dados e importação](docs/DADOS_E_IMPORTACAO.md).
-- [Progresso e evidências de verificação](docs/PROGRESSO.md).
-- [Contexto e convenções de construção](docs/ia/CONTEXTO.md).
-- [Guia descritivo das declarações](Modelos%20e%20Documentação/guia_descritivo_declaracoes_funcionais_e_tempo_contribuicao.md).
-
-Monorepo TypeScript: API NestJS em `apps/api`, interface React/Vite em
-`apps/web`, contratos Zod, motor de cálculo e templates em `packages`.
-O backend serve o build da interface por HTTP somente em `127.0.0.1`, atrás
-do proxy HTTPS.
+| Documento | Conteúdo |
+|---|---|
+| [CHANGELOG.md](CHANGELOG.md) | histórico de entregas |
+| [docs/ARQUITETURA.md](docs/ARQUITETURA.md) | componentes, módulos, banco, segurança, workers e testes |
+| [docs/INSTALACAO.md](docs/INSTALACAO.md) | pré-requisitos, setup, serviços, Caddy, ligar/atualizar, verificação, backup |
+| [docs/OPERACAO.md](docs/OPERACAO.md) | perfis, fluxos DOF/DTC, administração, aprovação de modelos, falhas comuns |
+| [docs/DADOS_E_IMPORTACAO.md](docs/DADOS_E_IMPORTACAO.md) | formatos, validação, Legado, sincronização, exportação |
+| [docs/ROADMAP.md](docs/ROADMAP.md) | pendências e planos |
+| [docs/decisoes/](docs/decisoes/README.md) | decisões registradas |
+| [docs/ia/](docs/ia/CONTEXTO.md) | contexto, invariantes e regras de cálculo para agentes de IA |
+| [Guia descritivo](Modelos%20e%20Documentação/guia_descritivo_declaracoes_funcionais_e_tempo_contribuicao.md) | descrição das declarações |
