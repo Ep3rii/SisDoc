@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ProtetorDados, type ContextoCifra } from '../apps/api/dist/seguranca/protecao-dados.js';
-import { cpfSintetico } from './dados-sinteticos.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
 
 function chavesFicticias(): { cifra: string; hmac: string } {
   return { cifra: randomBytes(32).toString('base64'), hmac: randomBytes(32).toString('base64') };

@@ -14,7 +14,7 @@ import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ArmazenamentoPdf } from '../apps/api/dist/documentos/armazenamento-pdf.js';
 import { renderizarPdfProvisorioDof } from '../apps/api/dist/documentos/pdf-provisorio-dof.js';
-import { previaDofSintetica as previaSintetica } from './dof-sintetica.js';
+import { previaDofSintetica as previaSintetica } from './apoio/dof-sintetica.js';
 
 type ItemTexto = { texto: string; x: number; y: number; largura: number; altura: number };
 type PaginaPdf = { largura: number; altura: number; itens: ItemTexto[]; texto: string };

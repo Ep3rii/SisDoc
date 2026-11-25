@@ -8,7 +8,7 @@ import { chromium } from 'playwright';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ArmazenamentoPdf } from '../apps/api/dist/documentos/armazenamento-pdf.js';
 import { renderizarPdfProvisorioDof } from '../apps/api/dist/documentos/pdf-provisorio-dof.js';
-import { previaDofSintetica } from './dof-sintetica.js';
+import { previaDofSintetica } from './apoio/dof-sintetica.js';
 
 describe('armazenamento isolado de PDF', () => {
   let diretorio = '';

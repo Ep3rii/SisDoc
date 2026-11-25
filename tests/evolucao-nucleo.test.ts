@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ajustesCadastroSchema, aplicarAjustesCadastro, registroHistoricoSchema, somarValoresMonetarios,
   consultaHistoricoServidorSchema, importarHistoricoQuerySchema, filtrarHistorico, type RegistroHistorico } from '@sisdoc/contratos';
 import { calcularPreviaDof } from '@sisdoc/calculo';
-import { cpfSintetico } from './dados-sinteticos';
+import { cpfSintetico } from './apoio/dados-sinteticos';
 
 const carregar = createRequire(import.meta.url);
 const { lerXmlImportacao, ErroXmlImportacao } = carregar('../apps/api/dist/importacao/xml.js') as typeof import('../apps/api/dist/importacao/xml.js');

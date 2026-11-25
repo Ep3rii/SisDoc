@@ -6,7 +6,7 @@ import { describe, expect, it } from 'vitest';
 import { ServidoresService } from '../apps/api/dist/servidores/servidores.js';
 import { perfilPermiteAcao } from '../apps/api/dist/seguranca/permissoes.js';
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
-import { cpfSintetico } from './dados-sinteticos.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
 
 type Consulta = { sql: string; valores: unknown[] };
 

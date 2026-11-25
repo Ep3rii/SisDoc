@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { htmlParaPdf } from '../apps/api/dist/documentos/pdf-emissao-dof.js';
 import { renderizarEmissaoDofV1 } from '../packages/templates/src/emissao-dof-v1';
 import { renderizarEmissaoDtcV1 } from '../packages/templates/src/emissao-dtc-v1';
-import { snapshotDofModelo, snapshotDtcModelo } from './modelos-sinteticos';
+import { snapshotDofModelo, snapshotDtcModelo } from './apoio/modelos-sinteticos';
 
 describe('modelos oficiais versionados com dados fictícios', () => {
   let navegador: Browser;

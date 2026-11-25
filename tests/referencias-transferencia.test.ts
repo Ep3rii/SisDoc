@@ -4,7 +4,7 @@ import http from 'node:http';
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { afterAll, beforeAll, expect, it } from 'vitest';
-import { cpfSintetico } from './dados-sinteticos.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
 
 let browser: Browser;
 let servidor: http.Server;

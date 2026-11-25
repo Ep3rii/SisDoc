@@ -23,7 +23,7 @@ import { verificarVariaveisDof } from '@sisdoc/templates';
 import { chromium, type Browser, type Page, type Route } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { cpfSintetico } from './dados-sinteticos.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';

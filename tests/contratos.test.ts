@@ -15,7 +15,7 @@ import {
   atualizarRascunhoDofSchema,
   solicitarCalculoDofSchema,
 } from '../packages/contratos/dist/index.js';
-import { cpfSintetico } from './dados-sinteticos.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
 
 describe('contratos de domínio', () => {
   it('valida datas civis sem depender do fuso e respeita os séculos bissextos', () => {

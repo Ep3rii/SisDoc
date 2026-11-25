@@ -23,7 +23,7 @@ import {
 import { ModulesContainer } from '@nestjs/core';
 import EmbeddedPostgres from 'embedded-postgres';
 import { Client, Pool } from 'pg';
-import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
+import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarAplicacao } from '../apps/api/dist/aplicacao.js';
 import { carregarConfiguracao } from '../apps/api/dist/configuracao.js';
@@ -38,7 +38,7 @@ import {
   iniciarApiSimulada,
   servidorFicticio,
   type ApiSimulada,
-} from '../tools/api-simulada/servidor.js';
+} from './apoio/api-simulada.js';
 
 const senhaMigrador = 'MigracaoSincFicticia!12345';
 const senhaAplicativo = 'AplicativoSincFicticio!12345';

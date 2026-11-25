@@ -45,9 +45,9 @@ import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { validarDestinos } from '../scripts/isolar-testes.cjs';
-import { cpfSintetico } from './dados-sinteticos.js';
-import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
-import { gerarPessoasSinteticas } from '../tools/anonimizar/fixtures.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
+import { gerarPessoasSinteticas } from './apoio/pessoas-sinteticas.js';
 
 const senhaMigrador = 'MigracaoFicticia!12345';
 const senhaAplicativo = 'AplicativoFicticio!12345';

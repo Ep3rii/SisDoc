@@ -23,8 +23,8 @@ import { escreverCsv, escreverXlsx, ErroPlanilha, lerPlanilha } from '../apps/ap
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { instalar } from '../apps/api/dist/setup/instalador.js';
-import { cpfSintetico } from './dados-sinteticos.js';
-import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
 
 // Compartilha o loader CommonJS entre operações e erros, sem duplicar suas classes no transformador de testes.
 const carregar = createRequire(import.meta.url);

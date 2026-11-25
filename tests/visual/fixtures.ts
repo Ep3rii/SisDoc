@@ -1,7 +1,7 @@
 import { calcular, linhasDeclaracaoDof, REGRAS_PLANILHA } from '@sisdoc/calculo';
 import { documentoDtcSchema, resultadoCalculoDofSchema, type ConteudoDtc, type TipoDtc, type RegistroHistorico } from '@sisdoc/contratos';
 import { calcularDtc } from '../../apps/api/dist/calculos/calculo-dtc.js';
-import { cpfSintetico } from '../dados-sinteticos';
+import { cpfSintetico } from '../apoio/dados-sinteticos';
 import type { Page } from 'playwright';
 import type { ConfiguracaoVisual } from './tipos';
 

@@ -4,8 +4,8 @@ import {
 } from '@sisdoc/contratos';
 import { analisarTextoDof, renderizarPreviaDof, verificarVariaveisDof } from '@sisdoc/templates';
 import { describe, expect, it } from 'vitest';
-import { cpfSintetico } from './dados-sinteticos.js';
-import { resultadoDofSintetico as resultadoSintetico } from './dof-sintetica.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { resultadoDofSintetico as resultadoSintetico } from './apoio/dof-sintetica.js';
 
 describe('blocos e prévia provisória de DOF', () => {
   const bloco: BlocoRascunhoDof = { id: randomUUID(), codigo: 'contratacao', ativo: true, texto: 'Linha\nfictícia' };

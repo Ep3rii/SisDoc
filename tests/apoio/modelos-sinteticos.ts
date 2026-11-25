@@ -4,7 +4,7 @@ import {
 } from '@sisdoc/contratos';
 import { TEMPLATES_OFICIAIS } from '@sisdoc/templates';
 import { randomUUID } from 'node:crypto';
-import { calcularDtc } from '../apps/api/dist/calculos/calculo-dtc.js';
+import { calcularDtc } from '../../apps/api/dist/calculos/calculo-dtc.js';
 import { cpfSintetico } from './dados-sinteticos';
 import { previaDofSintetica } from './dof-sintetica';
 

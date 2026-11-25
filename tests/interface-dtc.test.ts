@@ -6,7 +6,7 @@ import { preview, type PreviewServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { calcularDtc } from '../apps/api/dist/calculos/calculo-dtc.js';
 import { anosDoPeriodo } from '../apps/web/src/dtc/anos-dtc.js';
-import { cpfSintetico } from './dados-sinteticos.js';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
