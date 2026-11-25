@@ -1,6 +1,4 @@
 {
-  "suites": [
-    "tests/sincronizacao.test.ts"
-  ],
+  "suites": [],
   "testes": []
 }

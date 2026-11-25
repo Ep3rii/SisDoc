@@ -133,7 +133,7 @@ export const cenarios: Cenario[] = [
   } },
   { id: 'auditoria', rota: '#/administracao/auditoria', perfis: ['admin'], estados: listas, alvo: /^admin\/auditoria$/,
     preparar: async (page, config) => { await aguardar(page, config, '#auditoria-titulo'); } },
-  { id: 'sincronizacao', rota: '#/administracao/sincronizacao', perfis: ['admin'], estados: listas, alvo: /^admin\/sincronizacoes$/,
+  { id: 'sincronizacao', rota: '#/administracao/sincronizacao', perfis: ['admin'], estados: listas, alvo: /^sincronizacao\/situacao$/,
     preparar: async (page, config) => { await aguardar(page, config, '#sincronizacao-titulo'); } },
   ...(['Importar', 'Disponibilizar Legado', 'Exportar', 'Histórico'] as const).map((aba, i): Cenario => ({
     id: ['importacao', 'legado', 'exportacao', 'importacao-historico'][i], rota: '#/administracao/importacao', perfis: ['admin'], estados: i === 3 ? listas : dados,

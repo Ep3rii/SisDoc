@@ -225,6 +225,9 @@ contada como tempo),
 | proximo_previsto_em | MOMENTO | N | |
 | falhas_consecutivas | INTEIRO | S | |
 | suspenso_ate | MOMENTO | N | Disjuntor |
+| ultima_tentativa_em | MOMENTO | N | Último pull iniciado (com ou sem sucesso) |
+| ultimo_resultado | TEXTO(300) | N | Resumo do último pull, sem dado pessoal |
+| ultima_carga_id | UUID | N | FK `carga`; carga gravada pelo último pull com mudanças |
 
 ## Esquemas mantidos
 

@@ -48,8 +48,9 @@ Authorization: Bearer {token}
 | --- | --- |
 | Intervalo completo (padrão 720 min) ou horário fixo atingido | Pull incremental |
 | Administrador pede | Pull incremental ou completo imediato |
-| Pull sem mudanças | Nenhuma carga gravada; atualiza só o estado do pull |
-| Pull com mudanças | Uma carga `canal=api`, com relatório e desfazer |
+| Pull sem mudanças e sem ocorrências | Nenhuma carga gravada; atualiza só o estado do pull |
+| Pull com mudanças ou ocorrências (rejeição, divergência, `removido`) | Uma carga `canal=api`, com relatório e desfazer |
+| Primeiro pull (sem cursor guardado) | Executado como completo |
 | 5 falhas seguidas | Suspende por `pausaDisjuntorMinutos` e avisa |
 | Último sucesso > 2× intervalo | Aviso de atraso na tela de importação |
 | Outra carga em andamento | Pull aguarda; nunca grava em paralelo |
@@ -68,3 +69,7 @@ Authorization: Bearer {token}
 | pausaDisjuntorMinutos | 15 | 1 a 1440 | |
 
 Sem o bloco `sincronizacao`, o pull fica desativado e a importação funciona só por arquivo.
+
+Estado do pull em `importacao.pull_estado` (cursor, último sucesso, última tentativa, último resultado,
+última carga, próximo previsto, falhas seguidas e suspensão). Endpoints do SisDoc: `GET /api/v1/sincronizacao/situacao`
+(todos os perfis) e `POST /api/v1/admin/sincronizacoes` com `{ "tipo": "incremental" | "completa" }` (administrador).

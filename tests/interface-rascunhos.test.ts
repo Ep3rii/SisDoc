@@ -153,10 +153,7 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           totais: { registros: 0, proventosPagos: '0.00', descontosPagos: '0.00', proventosEstornados: '0.00', descontosEstornados: '0.00' } });
       }
       if (caminho === '/api/v1/sincronizacao/situacao') {
-        return responder(rota, 200, {
-          configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null, limiteHoras: 24,
-          avisoAtraso: false, disjuntorAberto: false,
-        });
+        return responder(rota, 200, { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false });
       }
       if (caminho === '/api/v1/servidores') {
         return responder(rota, 200, {

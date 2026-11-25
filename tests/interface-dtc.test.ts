@@ -107,8 +107,7 @@ describe('Editor DTC', () => {
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-        resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-          limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
         resposta = { itens: [pessoaId, '99999999-9999-4999-8999-999999999999'].map((id) => ({
           pessoaId: id, vinculoId: id === pessoaId ? vinculoId : id, nome, matricula: '15-1', cpf: cpfSintetico(920000011),
@@ -197,8 +196,7 @@ describe('Editor DTC', () => {
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-        resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-          limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
         const segundaPagina = url.searchParams.has('cursor');
         resposta = { itens: [{ pessoaId: segundaPagina && ambigua ? segundo.id : pessoaId, vinculoId, nome,
@@ -318,8 +316,7 @@ describe('Editor DTC', () => {
         } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
           resposta = { encaminhados: 0, retornos: 0 };
         } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-          resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-            limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+          resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
         } else if (url.pathname === '/api/v1/servidores') {
           resposta = { itens: [{ pessoaId, vinculoId, nome, matricula, cpf: cpfSintetico(920000011),
             orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }], proximoCursor: null };
@@ -468,8 +465,7 @@ describe('Editor DTC', () => {
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-        resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-          limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
         resposta = { itens: [], proximoCursor: null };
       } else if (url.pathname === '/api/v1/documentos/lista') {

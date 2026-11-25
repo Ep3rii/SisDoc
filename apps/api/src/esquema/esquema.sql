@@ -1617,7 +1617,12 @@ CREATE TABLE importacao.pull_estado (
     proximo_previsto_em timestamp with time zone,
     falhas_consecutivas integer DEFAULT 0 NOT NULL,
     suspenso_ate timestamp with time zone,
+    ultima_tentativa_em timestamp with time zone,
+    ultimo_resultado text,
+    ultima_carga_id uuid,
     CONSTRAINT pull_estado_pkey PRIMARY KEY (id),
+    CONSTRAINT pull_estado_resultado_check CHECK (((ultimo_resultado IS NULL) OR ((btrim(ultimo_resultado) <> ''::text) AND (char_length(ultimo_resultado) <= 300)))),
+    CONSTRAINT pull_estado_carga_fkey FOREIGN KEY (ultima_carga_id) REFERENCES importacao.carga(id),
     CONSTRAINT pull_estado_id_check CHECK ((id = 1)),
     CONSTRAINT pull_estado_cursor_check CHECK (((cursor IS NULL) OR (char_length(cursor) <= 500))),
     CONSTRAINT pull_estado_falhas_check CHECK ((falhas_consecutivas >= 0))

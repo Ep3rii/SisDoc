@@ -31,6 +31,11 @@ export type OpcoesCarga = {
    * sobrescritos; a diferença vira ocorrência `divergente`.
    */
   protegerArquivoDesde?: Date | null;
+  /**
+   * Canal API: grava a carga também quando não há mudança mas há ocorrências (rejeição, divergência,
+   * remoção na origem), para que fiquem registradas para conferência.
+   */
+  gravarComOcorrencias?: boolean;
 };
 
 export type ResultadoCarga = { relatorio: RelatorioCarga; cargaId: string | null };
@@ -143,8 +148,9 @@ export async function processarCarga(
   const contagens: Partial<Record<TabelaCarga, Contagem>> = {};
   for (const tabela of opcoes.tabelas) {
     const contagem = contagemVazia();
-    contagem.linhas = pacote[tabela].length + opcoes.ocorrenciasLeitura.filter((o) => o.tabela === tabela).length;
-    contagem.rejeitadas = opcoes.ocorrenciasLeitura.filter((o) => o.tabela === tabela).length;
+    const rejeitadasNaLeitura = opcoes.ocorrenciasLeitura.filter((o) => o.tabela === tabela && o.tipo === 'rejeitada').length;
+    contagem.linhas = pacote[tabela].length + rejeitadasNaLeitura;
+    contagem.rejeitadas = rejeitadasNaLeitura;
     contagens[tabela] = contagem;
   }
   const planos = Object.fromEntries(TABELAS_CARGA.map((tabela) => [tabela, { incluir: [], alterar: [] }])) as unknown as Record<TabelaCarga, Plano>;
@@ -358,7 +364,8 @@ export async function processarCarga(
     ocorrencias: ocorrencias.slice(0, limite), ocorrenciasOmitidas: Math.max(0, ocorrencias.length - limite),
     podeGravar: totalMudancas > 0,
   };
-  if (!opcoes.gravar || totalMudancas === 0) return { relatorio, cargaId: null };
+  const registrarOcorrencias = opcoes.gravarComOcorrencias === true && ocorrencias.length > 0;
+  if (!opcoes.gravar || (totalMudancas === 0 && !registrarOcorrencias)) return { relatorio, cargaId: null };
 
   // ---- gravação -----------------------------------------------------------------------------
   await cliente.query(`INSERT INTO importacao.carga (id, canal, modo, usuario_id, hash_pacote, situacao, contagens)

@@ -49,8 +49,7 @@ describe('administração de usuários com API fictícia', () => {
         resposta = { usuario: { id: '22222222-2222-4222-8222-222222222222', matricula: 'ADMIN-FICTICIO',
           nome: 'Administrador fictício', papel: 'admin', trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-        resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-          limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/admin/usuarios' && req.method() === 'GET') {
         resposta = { itens: usuarios, proximoCursor: null };
       } else if (url.pathname === '/api/v1/admin/usuarios' && req.method() === 'POST') {

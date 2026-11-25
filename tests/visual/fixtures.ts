@@ -84,8 +84,7 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
   const quantidadeBusca = config.estado === 'vazio' && opcoes.alvo && !opcoes.alvo.test('servidores') ? 2 : count;
   const quantidadeVinculos = config.estado === 'vazio' && opcoes.alvo && !opcoes.alvo.test(`servidores/${pessoaId}/ficha`) ? 2 : count;
   const longo = config.estado === 'lista-longa';
-  const situacao = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-    limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+  const situacao = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
   await page.route('**/api/v1/**', async (route) => {
     const req = route.request(); const url = new URL(req.url()); const p = url.pathname.replace('/api/v1/', '');
     if (opcoes.alvo?.test(p) && (config.estado === 'carregando' || config.estado === 'erro')) {
@@ -153,9 +152,6 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       proximoCursor: longo ? uuid(51) : null };
     else if (p === 'admin/auditoria') dados = { itens: lista((i) => ({ id: uuid(i), em: agora, acao: 'consulta_ficticia',
       entidade: 'servidor', entidadeId: pessoaId, usuarioId })), proximoCursor: longo ? agora : null };
-    else if (p === 'admin/sincronizacoes') dados = { situacao, falhasConsecutivas: 0, disjuntorAbertoAte: null,
-      itens: lista((i) => ({ id: uuid(i), origem: 'fixture', tipo: 'completa', status: i % 2 ? 'falhou' : 'concluido',
-        iniciadoEm: agora, concluidoEm: agora, lidos: 51, inseridos: 0, atualizados: 0, removidos: 0, totalErros: 0, erros: [] })), proximoCursor: null };
     else if (p === 'admin/importacoes/conferencia') dados = { origens: [], totais: { pessoas: 0, vinculos: 0 } };
     else if (p === 'admin/importacoes') dados = { itens: lista((i) => ({ id: uuid(i), tipo: 'dados_funcionais', origem: 'fixture',
       canal: 'tela', status: i % 2 ? 'falhou' : 'concluido', contagens: { lidos: 51, inseridos: 0 },

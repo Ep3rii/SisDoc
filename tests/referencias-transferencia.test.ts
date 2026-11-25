@@ -11,8 +11,7 @@ let servidor: http.Server;
 let origem: string;
 const pessoaId = randomUUID();
 const vinculoId = randomUUID();
-const situacao = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-  limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+const situacao = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
 
 beforeAll(async () => {
   const dist = path.resolve('apps', 'web', 'dist');
@@ -115,7 +114,6 @@ async function simular(page: Page, papel: 'admin' | 'analista') {
     if (endpoint === 'auth/me') dados = { usuario: { id: randomUUID(), matricula: 'FICTICIO', nome: 'Operador fictício', papel,
       trocaSenhaObrigatoria: false }, csrf: 'A'.repeat(43) };
     else if (endpoint === 'sincronizacao/situacao') dados = situacao;
-    else if (endpoint === 'admin/sincronizacoes') dados = { situacao, falhasConsecutivas: 0, disjuntorAbertoAte: null, itens: [], proximoCursor: null };
     else if (endpoint === 'admin/cargas') dados = { itens: [], proximoCursor: null };
     else if (endpoint === 'servidores') dados = { itens: [{ pessoaId, vinculoId, nome: 'Pessoa fictícia', cpf: cpfSintetico(), matricula: 'F1',
       numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: 'Setor fictício' }], proximoCursor: null };

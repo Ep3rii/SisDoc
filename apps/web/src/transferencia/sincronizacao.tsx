@@ -1,25 +1,9 @@
-import type { LoteSincronizacao, PaginaSincronizacoes, SituacaoSincronizacao } from '@sisdoc/contratos';
-import { useEffect, useState } from 'react';
+import type { SituacaoSincronizacao } from '@sisdoc/contratos';
+import { useCallback, useEffect, useState } from 'react';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { api } from '../infraestrutura/api';
 
-const nomesStatus: Record<LoteSincronizacao['status'], string> = {
-  processando: 'Em processamento',
-  concluido: 'Concluído',
-  falhou: 'Falhou',
-};
-
-const nomesTipo: Record<LoteSincronizacao['tipo'], string> = {
-  completa: 'Completa',
-  incremental: 'Incremental',
-  servidor: 'Servidor individual',
-};
-
-function dataHora(valor: string | null): string {
-  return dataTabela(valor);
-}
-
-function useSituacaoSincronizacao(): SituacaoSincronizacao | null {
+function useSituacaoSincronizacao(versao = 0): SituacaoSincronizacao | null {
   const [situacao, setSituacao] = useState<SituacaoSincronizacao | null>(null);
   useEffect(() => {
     let ativa = true;
@@ -27,85 +11,72 @@ function useSituacaoSincronizacao(): SituacaoSincronizacao | null {
       if (ativa) setSituacao(resultado);
     }).catch(() => undefined);
     return () => { ativa = false; };
-  }, []);
+  }, [versao]);
   return situacao;
 }
 
-function textoUltima(situacao: SituacaoSincronizacao): string {
-  return situacao.ultimaSincronizacaoEm
-    ? `Última sincronização com a fonte: ${dataHora(situacao.ultimaSincronizacaoEm)}.`
-    : 'Nenhuma sincronização com a fonte foi concluída ainda.';
+function agenda(situacao: SituacaoSincronizacao): string {
+  if (situacao.horarios) return `nos horários ${situacao.horarios.join(', ')}`;
+  const minutos = situacao.intervaloMinutos ?? 0;
+  return minutos % 60 === 0 ? `a cada ${minutos / 60} h` : `a cada ${minutos} min`;
 }
 
 // Estado discreto no cabeçalho, sem ocupar espaço na área de trabalho.
 export function EstadoSincronizacao() {
   const situacao = useSituacaoSincronizacao();
-  let texto = 'Consulta local; estado da sincronização desconhecido.';
+  let texto = 'Consulta local; situação do pull da API desconhecida.';
   let emAtencao = true;
   if (situacao && !situacao.configurada) {
-    texto = 'Consulta local; sincronização não configurada.';
-    emAtencao = true;
-  } else if (situacao?.ultimaSincronizacaoEm) {
-    texto = `Consulta local; última sincronização em ${dataHora(situacao.ultimaSincronizacaoEm)}.`;
-    emAtencao = situacao.avisoAtraso || situacao.disjuntorAberto;
+    texto = 'Consulta local; pull da API não configurado (dados chegam por importação de arquivo).';
+    emAtencao = false;
+  } else if (situacao?.ultimoSucessoEm) {
+    texto = `Consulta local; último pull da API em ${dataTabela(situacao.ultimoSucessoEm)}.`;
+    emAtencao = situacao.avisoAtraso || situacao.suspensoAte !== null;
   } else if (situacao) {
-    texto = 'Consulta local; nenhuma sincronização concluída.';
-    emAtencao = true;
+    texto = 'Consulta local; nenhum pull da API concluído.';
   }
   return <span className="estado-fonte" role="status" tabIndex={0} title={texto} aria-label={texto}>
     <span className={`ponto-status${emAtencao ? ' atencao' : ''}`} aria-hidden="true" />
   </span>;
 }
 
-// Aviso informativo, exibido só após o limite ou com o disjuntor aberto; nunca bloqueia busca, cálculo, prévia ou emissão.
+// Aviso informativo: só com atraso (> 2× o intervalo) ou pull suspenso; nunca bloqueia o trabalho.
 export function AvisoSincronizacao() {
   const situacao = useSituacaoSincronizacao();
-  if (!situacao || !situacao.configurada || (!situacao.avisoAtraso && !situacao.disjuntorAberto)) return null;
-  const ultima = textoUltima(situacao);
+  if (!situacao || !situacao.configurada || (!situacao.avisoAtraso && !situacao.suspensoAte)) return null;
   return (
     <p className="aviso atraso situacao-sincronizacao" role="status">
-      {ultima} {situacao.avisoAtraso && `Os dados podem estar desatualizados (limite de ${situacao.limiteHoras} h). `}
-      {situacao.disjuntorAberto && 'A sincronização está temporariamente suspensa após falhas consecutivas. '}
+      {situacao.ultimoSucessoEm
+        ? `Último pull da API concluído em ${dataTabela(situacao.ultimoSucessoEm)}. `
+        : 'Nenhum pull da API foi concluído ainda. '}
+      {situacao.avisoAtraso && 'Os dados podem estar desatualizados. '}
+      {situacao.suspensoAte && 'O pull está suspenso após falhas seguidas. '}
       O trabalho pode continuar; confira os dados funcionais antes de emitir.
     </p>
   );
 }
 
+/** Cartão do pull para o administrador: agenda, último resultado, falhas e pull manual. */
 export function SincronizacaoAdmin({ csrf, onErro, onMensagem }: {
   csrf: string;
   onErro: (erro: unknown) => void;
   onMensagem: (mensagem: string) => void;
 }) {
-  const [pagina, setPagina] = useState<PaginaSincronizacoes | null>(null);
-  const [cursor, setCursor] = useState<string | undefined>();
   const [versao, setVersao] = useState(0);
-  const [falhou, setFalhou] = useState(false);
   const [enviando, setEnviando] = useState(false);
-  useEffect(() => {
-    let ativa = true;
-    setFalhou(false);
-    api.listarSincronizacoes(cursor).then((resultado) => {
-      if (ativa) setPagina(resultado);
-    }).catch((erro: unknown) => {
-      if (ativa) {
-        setFalhou(true);
-        onErro(erro);
-      }
-    });
-    return () => { ativa = false; };
-  }, [cursor, versao, onErro]);
+  const situacao = useSituacaoSincronizacao(versao);
+  const atualizar = useCallback(() => setVersao((atual) => atual + 1), []);
 
   const iniciar = async (tipo: 'completa' | 'incremental') => {
     const texto = tipo === 'completa'
-      ? 'Iniciar uma sincronização COMPLETA? Todas as páginas da API serão lidas; registros ausentes só são marcados como removidos se a carga terminar sem falhas.'
-      : 'Iniciar uma sincronização INCREMENTAL com as alterações desde a última carga concluída?';
+      ? 'Fazer um pull COMPLETO agora? Todas as páginas da API serão lidas; registros ausentes viram ocorrência para conferência, nada é apagado.'
+      : 'Fazer um pull INCREMENTAL agora, com as alterações desde o último pull?';
     if (!window.confirm(texto)) return;
     setEnviando(true);
     try {
       await api.iniciarSincronizacao(csrf, tipo);
-      onMensagem(`Sincronização ${tipo} iniciada. Atualize a lista para acompanhar o lote.`);
-      setCursor(undefined);
-      setVersao((atual) => atual + 1);
+      onMensagem(`Pull ${tipo} iniciado. Atualize para ver o resultado; as mudanças aparecem em Importação › Cargas.`);
+      atualizar();
     } catch (erro) {
       onErro(erro);
     } finally {
@@ -113,66 +84,37 @@ export function SincronizacaoAdmin({ csrf, onErro, onMensagem }: {
     }
   };
 
-  const situacao = pagina?.situacao;
   return (
     <section aria-labelledby="sincronizacao-titulo">
-      <h2 id="sincronizacao-titulo">Sincronização</h2>
-      <p>Lotes de sincronização com a API externa. Os erros mostram apenas posição, referência técnica e motivo, sem dados pessoais.</p>
-      {situacao && (
+      <h2 id="sincronizacao-titulo">Pull da API externa</h2>
+      <p>O pull traz as alterações da API externa para a importação única. Cada pull com mudanças vira uma carga
+        (canal API) em Importação › Cargas, com relatório e desfazer. Pull sem mudanças não grava carga.</p>
+      {!situacao ? <p role="status">Carregando situação...</p> : (
         <div className="painel">
           {!situacao.configurada ? (
-            <p className="aviso atraso">A sincronização não está configurada. Preencha o bloco <code>sincronizacao</code> da configuração externa e reinicie o serviço.</p>
+            <p className="aviso atraso">O pull não está configurado. Preencha o bloco <code>sincronizacao</code> da configuração
+              externa e reinicie o serviço. A importação por arquivo continua funcionando.</p>
           ) : (
-            <>
-              <p>Última sincronização concluída: <strong>{dataHora(situacao.ultimaSincronizacaoEm)}</strong>
-                {situacao.avisoAtraso && <span className="etiqueta"> · acima do limite de {situacao.limiteHoras} h</span>}</p>
-              <p>Falhas consecutivas: {pagina.falhasConsecutivas}
-                {pagina.disjuntorAbertoAte && <span className="etiqueta"> · disjuntor aberto até {dataHora(pagina.disjuntorAbertoAte)}</span>}</p>
-            </>
+            <dl>
+              <dt>Agenda</dt><dd>Pull incremental {agenda(situacao)}</dd>
+              <dt>Próximo previsto</dt><dd>{dataTabela(situacao.proximoPrevistoEm)}</dd>
+              <dt>Último pull concluído</dt><dd>{dataTabela(situacao.ultimoSucessoEm)}
+                {situacao.avisoAtraso && <span className="etiqueta"> · atrasado</span>}</dd>
+              <dt>Última tentativa</dt><dd>{dataTabela(situacao.ultimaTentativaEm)}
+                {situacao.emAndamento && <span className="etiqueta"> · em andamento</span>}</dd>
+              <dt>Resultado</dt><dd>{situacao.ultimoResultado ?? '—'}</dd>
+              <dt>Falhas seguidas</dt><dd>{situacao.falhasConsecutivas}
+                {situacao.suspensoAte && <span className="etiqueta"> · suspenso até {dataTabela(situacao.suspensoAte)}</span>}</dd>
+            </dl>
           )}
           <div className="acoes">
-            <button type="button" disabled={enviando || !situacao.configurada} onClick={() => void iniciar('completa')}>Sincronização completa</button>
-            <button type="button" disabled={enviando || !situacao.configurada} onClick={() => void iniciar('incremental')}>Sincronização incremental</button>
-            <button type="button" className="secundario" onClick={() => setVersao((atual) => atual + 1)}>Atualizar lista</button>
+            <button type="button" disabled={enviando || !situacao.configurada || situacao.emAndamento}
+              onClick={() => void iniciar('incremental')}>Pull incremental agora</button>
+            <button type="button" className="secundario" disabled={enviando || !situacao.configurada || situacao.emAndamento}
+              onClick={() => void iniciar('completa')}>Pull completo agora</button>
+            <button type="button" className="secundario" onClick={atualizar}>Atualizar</button>
           </div>
         </div>
-      )}
-      {falhou ? <button type="button" className="secundario" onClick={() => setVersao((atual) => atual + 1)}>Tentar carregar novamente</button> : !pagina ? <p role="status">Carregando sincronizações...</p> : (
-        <>
-          <div className="tabela">
-            <table>
-              <thead><tr><th scope="col">Início</th><th scope="col">Tipo</th><th scope="col">Situação</th><th scope="col">Lidos</th><th scope="col">Inseridos</th><th scope="col">Atualizados</th><th scope="col">Removidos</th><th scope="col">Erros</th></tr></thead>
-              <tbody>
-                {pagina.itens.length === 0 && <tr><td colSpan={8}>Nenhuma sincronização registrada.</td></tr>}
-                {pagina.itens.map((lote) => (
-                  <tr key={lote.id}>
-                    <td>{dataHora(lote.iniciadoEm)}</td><td>{nomesTipo[lote.tipo]}</td><td>{nomesStatus[lote.status]}</td>
-                    <td>{lote.lidos}</td><td>{lote.inseridos}</td><td>{lote.atualizados}</td><td>{lote.removidos}</td>
-                    <td>
-                      {lote.totalErros === 0 ? '0' : (
-                        <details>
-                          <summary>{lote.totalErros}</summary>
-                          <ul>
-                            {lote.erros.map((erro, indice) => (
-                              <li key={indice}>
-                                {erro.posicao !== null && `Item ${erro.posicao}: `}
-                                {erro.referencia && <code>{erro.referencia}</code>} {erro.motivo}
-                              </li>
-                            ))}
-                          </ul>
-                        </details>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <div className="acoes">
-            <button type="button" className="secundario" disabled={!cursor} onClick={() => setCursor(undefined)}>Primeira página</button>
-            <button type="button" className="secundario" disabled={!pagina.proximoCursor} onClick={() => setCursor(pagina.proximoCursor ?? undefined)}>Próxima página</button>
-          </div>
-        </>
       )}
     </section>
   );
