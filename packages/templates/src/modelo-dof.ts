@@ -56,7 +56,6 @@ export function renderizarModeloDof(dados: DadosModeloDof): string {
   const avisos = previa ? [
     ...resultado.avisos.map((aviso) => aviso.mensagem),
     ...(!fonte ? ['Os demais dados da fonte não estão disponíveis nesta prévia.'] : []),
-    ...(fonte?.removidoNaFonte ? ['O vínculo está marcado como removido na fonte.'] : []),
     ...(fonte?.avisoNivel ? [fonte.avisoNivel] : []),
     ...(dados.fonteSelecionadaAlterada ? ['A pessoa ou o vínculo mudou após a conferência.'] : []),
     ...(fonte && fonte.admissao !== resultado.admissaoConsiderada
@@ -80,7 +79,7 @@ ${previa ? `<p class="aviso-modelo">PRÉVIA PROVISÓRIA — SEM VALIDADE OFICIAL
 <tr><th colspan="12">ÓRGÃO EXPEDIDOR: SECRETARIA MUNICIPAL DE ADMINISTRAÇÃO - SEMAD</th></tr>
 <tr>${celula('Nome do servidor', campo(fonte?.nome ?? dados.nome), 6)}${celula('Posse/Exercício', campo(data(resultado.admissaoConsiderada)), 3)}${celula('Regime jurídico', campo(fonte?.regimeJuridico), 3)}</tr>
 <tr>${celula('CPF', campo(variaveis.get('cpf')), 2)}${celula('Data/Nasc.', fonte?.nascimento ? campo(data(fonte.nascimento)) : '&nbsp;', 2)}${celula('Nome da mãe', campo(fonte?.nomeMae), 8)}</tr>
-<tr>${celula('Matrícula', campo(fonte?.matricula ?? dados.matricula), 2)}${celula('Cargo/Função/Atividade', campo(fonte?.cargo), 5)}${celula('Classe', '&nbsp;')}${celula('Nível', campo(fonte?.nivel), 2)}${celula('Referência/Padrão', campo(fonte?.referencia), 2)}</tr>
+<tr>${celula('Matrícula', campo(fonte?.matricula ?? dados.matricula), 2)}${celula('Vínculo', campo(fonte ? String(fonte.numeroVinculo) : null))}${celula('Situação', campo(fonte?.situacao), 2)}${celula('Cargo/Função/Atividade', campo(fonte?.cargo), 3)}${celula('Classe', '&nbsp;')}${celula('Nível', campo(fonte?.nivel))}${celula('Referência/Padrão', campo(fonte?.referencia), 2)}</tr>
 <tr><th colspan="5">PERÍODO COMPREENDIDO NESTA DECLARAÇÃO</th>${celula('Órgão de origem', campo(fonte?.orgao), 7)}</tr>
 <tr>${celula('Início', campo(data(resultado.periodo.inicioEfetivo)), 2)}${celula('Fim', campo(data(resultado.periodo.fim)), 3)}<td colspan="7" rowspan="2"><p class="fundamento">FONTE DE INFORMAÇÃO - SEMAD - COORDENAÇÃO DE ANÁLISE DE PROCESSOS</p></td></tr>
 <tr>${celula('Processo nº', campo(dados.processo), 2)}${celula('Declaração', campo(dados.numeroFormatado ?? 'SEM NÚMERO (PRÉVIA)'), 3)}</tr>

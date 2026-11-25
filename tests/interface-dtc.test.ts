@@ -44,7 +44,7 @@ function documentoSintetico(tipo: TipoDtc, conteudo: ConteudoDtc, revisao = 1) {
   const calculo = calcularDtc(tipo, conteudo, '2020-01-01', '2026-10-31');
   if ('erro' in calculo) throw new Error(calculo.erro);
   return documentoDtcSchema.parse({
-    id: documentoId, tipo, pessoaId, vinculoId, nome: conteudo.ajustesCadastro?.nome ?? nome, matricula, admissao: '2020-01-01',
+    id: documentoId, tipo, pessoaId, vinculoId, nome: conteudo.ajustesCadastro?.nome ?? nome, matricula, numeroVinculo: 1, admissao: '2020-01-01',
     status: 'rascunho', revisao, criadoEm: '2026-10-31T12:00:00.000Z', atualizadoEm: '2026-10-31T12:00:00.000Z',
     autorNome: 'Autor fictício', conferidoPorNome: null, conferidoEm: null,
     conteudo, resultado: calculo.resultado, mascarasProcesso: ['####/####'], pendencias: [],
@@ -57,7 +57,7 @@ function listaSintetica(documentos: ReturnType<typeof documentoSintetico>[], url
   const itens = todos.filter((item) => (item.status === 'conferido' ? 'conferidas' : 'rascunhos') === aba);
   return { itens: itens.map((item) => ({
     id: item.id, pessoaId: item.pessoaId, vinculoId: item.vinculoId, tipo: item.tipo, nome: item.nome, matricula: item.matricula,
-    autorNome: item.autorNome, situacao: item.status === 'conferido' ? 'conferidas' : 'rascunhos',
+    numeroVinculo: 1, autorNome: item.autorNome, situacao: item.status === 'conferido' ? 'conferidas' : 'rascunhos',
     revisao: item.revisao, atualizadoEm: item.atualizadoEm, somenteLeitura: false, conferenciaDof: null,
   })), total: itens.length, totalPaginas: itens.length ? 1 : 0, pagina: 1,
   contagens: { rascunhos: todos.filter((item) => item.status === 'rascunho').length, encaminhadas: 0, devolvidas: 0,
@@ -344,7 +344,7 @@ describe('Editor DTC', () => {
             nome, matricula, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
             rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null, tituloEleitor: null, endereco: null,
             regimeJuridico: null, cargo: null, referencia: null, orgao: null, admissao: '2020-01-01',
-            periodosIpam: [], removidoNaFonte: false,
+            periodosIpam: [], numeroVinculo: 1, situacao: 'ATIVO',
           }, fonteSelecionadaAlterada: null };
         } else if (url.pathname === `/api/v1/dtc/${documentoId}` && rota.request().method() === 'PATCH') {
           enviado = rota.request().postDataJSON() as Record<string, unknown>;
@@ -488,7 +488,7 @@ describe('Editor DTC', () => {
               cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null, rg: null,
               rgOrgao: null, rgExpedicao: null, pisPasep: null, tituloEleitor: null, endereco: null,
               regimeJuridico: null, cargo: null, referencia: null, orgao: null, admissao: '2020-01-01',
-              periodosIpam: [], removidoNaFonte: false,
+              periodosIpam: [], numeroVinculo: 1, situacao: 'ATIVO',
             },
             fonteSelecionadaAlterada: fontePorDocumento.get(documento.id),
           };

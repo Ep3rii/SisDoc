@@ -105,7 +105,7 @@ function fonteSintetica(rascunho: RascunhoDof, admissao: string | null, revisaoF
     nome: rascunho.nome, matricula: rascunho.matricula, cpf: cpfSintetico(),
     nascimento: '1960-05-04', nomeMae: 'Mãe fictícia <img src=x>', regimeJuridico: 'ESTATUTARIO',
     cargo: 'Cargo fictício', nivel: null, avisoNivel: 'Referência sem hífen; confira o nível.',
-    referencia: 'UNICA', orgao: 'Órgão fictício', admissao, removidoNaFonte: false,
+    referencia: 'UNICA', orgao: 'Órgão fictício', admissao, numeroVinculo: 1, situacao: 'ATIVO',
   };
 }
 
@@ -151,9 +151,6 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
       if (caminho === `/api/v1/servidores/${pessoaId}/historico`) {
         return responder(rota, 200, { itens: [], proximoCursor: null,
           totais: { registros: 0, proventosPagos: '0.00', descontosPagos: '0.00', proventosEstornados: '0.00', descontosEstornados: '0.00' } });
-      }
-      if (caminho === `/api/v1/servidores/${pessoaId}/sugestoes`) {
-        return responder(rota, 200, { itens: [], proximoCursor: null });
       }
       if (caminho === '/api/v1/sincronizacao/situacao') {
         return responder(rota, 200, {
@@ -225,10 +222,10 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(indice + 1).padStart(12, '0')}`,
           pessoaId, vinculoId, nome: `Pessoa fictícia ${String(indice + 1).padStart(2, '0')}`, matricula,
           revisao: 1, atualizadoEm: new Date(Date.UTC(2026, 0, 1, 12, indice)).toISOString(),
-          tipo: 'DOF', autorNome: 'Analista Ficticio', situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null,
+          tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null,
         }));
         const todos = endereco.searchParams.get('grupo') === 'DOF' ? [
-          ...(rascunho && visivel ? [{ ...resumo(rascunho), tipo: 'DOF', autorNome: 'Analista Ficticio', situacao, conferenciaDof,
+          ...(rascunho && visivel ? [{ ...resumo(rascunho), tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao, conferenciaDof,
             somenteLeitura: situacao === 'encaminhadas' && estado.autorId !== usuarioAtual() && estado.papel !== 'admin' }] : []),
           ...extras,
         ] : [];

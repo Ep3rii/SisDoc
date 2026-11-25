@@ -97,7 +97,7 @@ describe('blocos e prévia provisória de DOF', () => {
       nascimento: '1960-05-04', nomeMae: 'Mãe <script>fictícia</script>',
       regimeJuridico: 'Regime fictício', cargo: 'Cargo <b>fictício</b>',
       nivel: null, avisoNivel: 'Referência sem hífen; confira o nível.', referencia: 'UNICA',
-      orgao: 'Órgão & fictício', admissao: '1981-01-01', removidoNaFonte: true,
+      orgao: 'Órgão & fictício', admissao: '1981-01-01', numeroVinculo: 2, situacao: 'DESLIGADO',
     });
     const dados = {
       nome: 'Nome anterior', matricula: 'ANTERIOR', revisao: 3, resultado: resultadoSintetico(), processo: null, fonte,
@@ -111,7 +111,9 @@ describe('blocos e prévia provisória de DOF', () => {
     expect(html).toContain('Órgão &amp; fictício');
     expect(html).toContain('04/05/1960');
     expect(html).toContain('Referência sem hífen; confira o nível.');
-    expect(html).toContain('O vínculo está marcado como removido na fonte.');
+    expect(html).not.toContain('removido na fonte');
+    expect(html).toMatch(/<span class="rotulo">Vínculo<\/span><span class="valor">2<\/span>/);
+    expect(html).toMatch(/<span class="rotulo">Situação<\/span><span class="valor">DESLIGADO<\/span>/);
     expect(html).toContain('A admissão atual difere da utilizada no cálculo');
     expect(html).toContain('Variável não disponível: nivel');
     expect(html).not.toContain('Nome anterior');

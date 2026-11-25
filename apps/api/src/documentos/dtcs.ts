@@ -38,17 +38,16 @@ import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { ConsultasDtc, TIPOS_DTC } from './consulta-dtc';
 import { consultarSituacaoEmissao, MENSAGEM_SEM_APROVACAO } from './emissoes';
 import { concluir, type Tentativa } from './resultado-transacao';
-import { tentarBloqueioPeriodosDtc } from './revisao-fonte-dtc';
 
 const REVISAO_MAXIMA = 2147483647;
 type Mudanca = { campo: string; anterior: unknown; novo: unknown };
 
-/** Adquire locks compartilhados de cadastro e períodos na mesma transação, sem aguardar uma carga em andamento. */
+/** Adquire o lock compartilhado da fonte (pessoa, vínculo e históricos) sem aguardar uma carga em andamento. */
 async function tentarBloqueioFonte(cliente: PoolClient): Promise<boolean> {
   const bloqueio = await cliente.query<{ obtido: boolean }>(
     'SELECT pg_try_advisory_xact_lock_shared($1, $2) AS obtido', [...CHAVE_BLOQUEIO_FONTE_DOF],
   );
-  return bloqueio.rows[0].obtido && await tentarBloqueioPeriodosDtc(cliente);
+  return bloqueio.rows[0].obtido;
 }
 
 /** Ordena períodos por início e anos por ano, para que a ordem gravada coincida com a do cálculo. */
@@ -142,7 +141,7 @@ export class DtcService {
   /** Consulta admissão apenas quando o vínculo pertence à pessoa informada. */
   private async admissao(cliente: PoolClient, pessoaId: string, vinculoId: string): Promise<{ admissao: string | null } | undefined> {
     const consulta = await cliente.query<{ admissao: string | null }>(`
-      SELECT to_char(admissao, 'YYYY-MM-DD') AS admissao FROM nucleo.vinculo WHERE id = $1 AND pessoa_id = $2
+      SELECT to_char(data_admissao, 'YYYY-MM-DD') AS admissao FROM nucleo.vinculo WHERE id = $1 AND pessoa_id = $2
     `, [vinculoId, pessoaId]);
     return consulta.rows[0];
   }
@@ -383,8 +382,8 @@ export class DtcService {
         return { falha: { tipo: 'conflito', mensagem: `Há pendências que impedem a conferência. ${documento.pendencias.join(' ')}` } };
       }
       const leitura = await this.consulta.lerFonte(cliente, linha);
-      if ('erro' in leitura || leitura.fonte.removidoNaFonte) {
-        return { falha: { tipo: 'conflito', mensagem: 'Os dados da fonte não puderam ser validados ou o vínculo foi removido na fonte.' } };
+      if ('erro' in leitura) {
+        return { falha: { tipo: 'conflito', mensagem: 'Os dados da fonte não puderam ser validados ou o vínculo não existe mais na fonte.' } };
       }
       const conferenciaId = randomUUID();
       await this.registrarAjustes(cliente, id, sessao.usuario.id, 'Prova da fonte validada na conferência de DTC.', [{
@@ -630,7 +629,7 @@ export class DtcService {
         vinculo_id: string; tipo: TipoDtc; admissao: string | null;
       }>(`
         SELECT e.id AS emissao_id, e.snapshot_cifrado, d.criado_por, e.emitido_por, d.pessoa_id, d.vinculo_id, d.tipo,
-          to_char(v.admissao, 'YYYY-MM-DD') AS admissao
+          to_char(v.data_admissao, 'YYYY-MM-DD') AS admissao
         FROM documentos.documento d
         JOIN documentos.emissao e ON e.documento_id = d.id
         JOIN documentos.emissao_aprovacao a ON a.emissao_id = e.id

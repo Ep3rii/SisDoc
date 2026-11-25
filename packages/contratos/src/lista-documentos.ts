@@ -21,6 +21,7 @@ export const listaDocumentosSchema = z.strictObject({
     tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),
     nome: z.string(),
     matricula: z.string(),
+    numeroVinculo: z.number().int().min(1),
     autorNome: z.string(),
     situacao: abaDocumentosSchema,
     revisao: z.number().int().positive(),

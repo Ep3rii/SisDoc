@@ -1,7 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 import { nivelDof } from '@sisdoc/calculo';
 import {
-  normalizarMatricula,
   preconferenciaDofSchema,
   processoCorrespondeMascara,
   type PreconferenciaDof,
@@ -19,13 +18,12 @@ type LinhaFonte = {
   cpf_hash: Buffer;
   nascimento: string | null;
   nome_mae_cifrado: Buffer | null;
-  matricula_norm: string;
+  matricula: string;
   regime_juridico: string | null;
   cargo: string | null;
   referencia: string | null;
   orgao_nome: string | null;
   admissao: string | null;
-  removido: boolean;
   sincronizado_em: Date | null;
   desatualizado: boolean | null;
   data_futura: boolean | null;
@@ -42,13 +40,14 @@ export async function verificarPreconferenciaDof(
   provaFonte?: string,
 ): Promise<PreconferenciaDof> {
   const consulta = await cliente.query<LinhaFonte>(`
-    SELECT p.cpf_cifrado, p.cpf_hash, to_char(p.nascimento, 'YYYY-MM-DD') AS nascimento,
+    SELECT p.cpf_cifrado, p.cpf_hash, to_char(p.data_nascimento, 'YYYY-MM-DD') AS nascimento,
       p.nome_mae_cifrado,
-      v.matricula_norm, v.regime_juridico, v.cargo, v.referencia, v.orgao_nome,
-      to_char(v.admissao, 'YYYY-MM-DD') AS admissao, v.removido_na_fonte_em IS NOT NULL AS removido,
-      v.sincronizado_em, v.sincronizado_em < now() - interval '24 hours' AS desatualizado,
-      v.sincronizado_em > now() + interval '5 minutes' AS data_futura, now() AS verificado_em
+      v.matricula, v.regime_juridico, v.cargo_descricao AS cargo, v.referencia, v.orgao AS orgao_nome,
+      to_char(v.data_admissao, 'YYYY-MM-DD') AS admissao,
+      c.concluida_em AS sincronizado_em, c.concluida_em < now() - interval '24 hours' AS desatualizado,
+      c.concluida_em > now() + interval '5 minutes' AS data_futura, now() AS verificado_em
     FROM nucleo.pessoa p JOIN nucleo.vinculo v ON v.pessoa_id = p.id
+    LEFT JOIN importacao.carga c ON c.id = v.carga_id
     WHERE p.id = $1 AND v.id = $2
   `, [rascunho.pessoaId, rascunho.vinculoId]);
   const fonte = consulta.rows[0];
@@ -93,24 +92,11 @@ export async function verificarPreconferenciaDof(
     avisos.push({ codigo: 'nivel_referencia', mensagem: nivel.avisos.join(' ') });
   }
 
-  if (!rascunho.matricula.trim() || (!ajustes?.matricula && normalizarMatricula(rascunho.matricula) !== fonte.matricula_norm)) {
+  if (!rascunho.matricula.trim() || (!ajustes?.matricula && rascunho.matricula.trim() !== fonte.matricula)) {
     bloqueios.push({
       codigo: 'matricula_inconsistente',
-      mensagem: 'A matrícula e sua forma normalizada divergem. Solicite a correção na fonte.',
+      mensagem: 'A matrícula do rascunho difere da matrícula do vínculo. Solicite a correção na fonte.',
     });
-  }
-  const duplicados = await cliente.query<{ quantidade: string }>(`
-    SELECT count(*) AS quantidade FROM nucleo.vinculo
-    WHERE matricula_norm = $1 AND removido_na_fonte_em IS NULL
-  `, [fonte.matricula_norm]);
-  if (Number(duplicados.rows[0].quantidade) > 1) {
-    bloqueios.push({
-      codigo: 'matricula_ambigua',
-      mensagem: 'Há mais de um vínculo ativo com esta matrícula. Resolva a ambiguidade antes da conferência.',
-    });
-  }
-  if (fonte.removido) {
-    bloqueios.push({ codigo: 'vinculo_removido', mensagem: 'O vínculo está marcado como removido na fonte. Verifique sua situação.' });
   }
   if (!fonte.admissao) {
     bloqueios.push({ codigo: 'admissao_ausente', mensagem: 'A admissão não está informada na fonte.' });
@@ -142,11 +128,11 @@ export async function verificarPreconferenciaDof(
     });
   }
   if (!fonte.sincronizado_em) {
-    avisos.push({ codigo: 'dados_sem_data', mensagem: 'A data de sincronização do vínculo não está informada; não é possível determinar a idade dos dados.' });
+    avisos.push({ codigo: 'dados_sem_data', mensagem: 'O vínculo não tem carga registrada; não é possível determinar a idade dos dados.' });
   } else if (fonte.data_futura) {
-    avisos.push({ codigo: 'data_fonte_futura', mensagem: 'A data de sincronização do vínculo está no futuro. Verifique os relógios e a origem.' });
+    avisos.push({ codigo: 'data_fonte_futura', mensagem: 'A data da última carga do vínculo está no futuro. Verifique os relógios do servidor.' });
   } else if (fonte.desatualizado) {
-    avisos.push({ codigo: 'dados_antigos', mensagem: 'Os dados do vínculo têm mais de 24 horas. Confira a situação na fonte.' });
+    avisos.push({ codigo: 'dados_antigos', mensagem: 'A última carga do vínculo tem mais de 24 horas. Confira a situação na origem.' });
   }
 
   const periodos = await cliente.query<{ ordem: number; inicio: string; fim: string }>(`

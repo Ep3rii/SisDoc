@@ -233,7 +233,7 @@ export class EmissaoDofService {
         admissao: string | null;
       }>(`
         SELECT e.id AS emissao_id, e.snapshot_cifrado, d.criado_por, e.emitido_por, d.pessoa_id,
-          to_char(v.admissao, 'YYYY-MM-DD') AS admissao
+          to_char(v.data_admissao, 'YYYY-MM-DD') AS admissao
         FROM documentos.documento d
         JOIN documentos.emissao e ON e.documento_id = d.id
         JOIN documentos.emissao_aprovacao a ON a.emissao_id = e.id

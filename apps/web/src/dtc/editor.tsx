@@ -33,7 +33,8 @@ function fonteDaReferencia(referencia: ReferenciaServidor, periodosIpam: FonteEm
     tituloEleitor: cadastro.tituloEleitor, endereco: cadastro.endereco,
     matricula: cadastro.matricula, regimeJuridico: cadastro.regimeJuridico,
     cargo: cadastro.cargo, referencia: cadastro.referencia, orgao: cadastro.orgao, admissao: cadastro.admissao,
-    consultadoEm: new Date().toISOString(), periodosIpam, removidoNaFonte: false,
+    numeroVinculo: cadastro.numeroVinculo, situacao: cadastro.situacao,
+    consultadoEm: new Date().toISOString(), periodosIpam,
   });
 }
 

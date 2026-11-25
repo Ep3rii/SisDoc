@@ -18,7 +18,7 @@ export class ListaDocumentosService {
       // Contagens e página usam o mesmo snapshot e os mesmos predicados de autorização.
       const resultado = await cliente.query<{ dados: ListaDocumentos }>(`
         WITH classificados AS (
-          SELECT d.id, d.pessoa_id, d.vinculo_id, d.tipo, p.nome, v.matricula, autor.nome AS autor_nome,
+          SELECT d.id, d.pessoa_id, d.vinculo_id, d.tipo, p.nome, v.matricula, v.numero_vinculo, autor.nome AS autor_nome,
             d.criado_por, d.revisao, d.atualizado_em, e.destinatario_id,
             c.conferido_em, conferente.nome AS conferido_por_nome,
             (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_alterada,
@@ -60,7 +60,7 @@ export class ListaDocumentosService {
         SELECT jsonb_build_object(
           'itens', COALESCE((SELECT jsonb_agg(jsonb_build_object(
             'id', id, 'pessoaId', pessoa_id, 'vinculoId', vinculo_id, 'tipo', tipo,
-            'nome', nome, 'matricula', matricula, 'autorNome', autor_nome,
+            'nome', nome, 'matricula', matricula, 'numeroVinculo', numero_vinculo, 'autorNome', autor_nome,
             'situacao', situacao, 'revisao', revisao,
             'somenteLeitura', situacao = 'encaminhadas' AND criado_por <> $3 AND NOT $4::boolean,
             'atualizadoEm', to_char(atualizado_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),

@@ -50,6 +50,7 @@ import { processarCarga as processarCargaNucleo } from '../apps/api/dist/importa
 import { ambientePowerShell } from '../scripts/ambiente-powershell.cjs';
 import { validarDestinos } from '../scripts/isolar-testes.cjs';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { inserirFonteSintetica } from './apoio/fonte-sintetica.js';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
 import { itBaseline } from './apoio/pendentes';
 import { gerarPacoteSintetico } from './apoio/modelo-sintetico';
@@ -1629,25 +1630,16 @@ describe('fundação em recursos descartáveis', () => {
       user: 'sisdoc_migrador', password: senhaMigrador,
     });
     await cliente.connect();
-    const pessoaId = randomUUID();
-    const vinculoId = randomUUID();
-    const semAdmissaoId = randomUUID();
     const cpf = cpfSintetico(900000001);
+    let pessoaId = '';
+    let vinculoId = '';
     const senha = 'CalculoFicticio!12345';
     const hashSenha = await gerarHashSenha(senha);
     const perfis = ['analista', 'coordenador', 'admin'] as const;
     try {
-      await cliente.query(`
-        INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca)
-        VALUES ($1, $2, $3, 'Pessoa DOF fictícia', 'pessoa dof ficticia')
-      `, [pessoaId, protetor.cifrar(Buffer.from(cpf, 'ascii'), {
-        schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'cpf_cifrado',
-      }), protetor.hashCpf(cpf)]);
-      await cliente.query(`
-        INSERT INTO nucleo.vinculo (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem, admissao)
-        VALUES ($1, $3, 'DOF-FICTICIA-1', 'DOF-FICTICIA-1', 'fonte-dof-sintetica', $4, '1980-01-01'),
-               ($2, $3, 'DOF-FICTICIA-2', 'DOF-FICTICIA-2', 'fonte-dof-sintetica', $5, NULL)
-      `, [vinculoId, semAdmissaoId, pessoaId, randomUUID(), randomUUID()]);
+      ({ pessoaId, vinculoId } = await inserirFonteSintetica(cliente, protetor, {
+        nome: 'Pessoa DOF fictícia', cpf, matricula: 'DOF-1', nomeMae: null, nomePai: null, referencia: null, orgao: null,
+      }));
       for (const papel of perfis) {
         await cliente.query(`
           INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
@@ -1657,9 +1649,9 @@ describe('fundação em recursos descartáveis', () => {
       const estadoAntes = await cliente.query(`
         SELECT (SELECT count(*) FROM documentos.documento) AS documentos,
                (SELECT count(*) FROM documentos.emissao) AS emissoes,
-               (SELECT count(*) FROM nucleo.afastamento WHERE vinculo_id = $1) AS afastamentos,
-               (SELECT count(*) FROM nucleo.incorporacao WHERE vinculo_id = $1) AS incorporacoes,
-               (SELECT to_char(admissao, 'YYYY-MM-DD') FROM nucleo.vinculo WHERE id = $1) AS admissao
+               (SELECT count(*) FROM nucleo.historico_funcional h JOIN nucleo.vinculo v USING (matricula, numero_vinculo)
+                 WHERE v.id = $1) AS historicos,
+               (SELECT to_char(data_admissao, 'YYYY-MM-DD') FROM nucleo.vinculo WHERE id = $1) AS admissao
       `, [vinculoId]);
       const encerrar = await iniciarServico(portaHttps, caPem, arquivoConfig);
       try {
@@ -1716,7 +1708,6 @@ describe('fundação em recursos descartáveis', () => {
           { ...entrada, regras: { classificacao: 'oficial' } },
           { ...entrada, anos: anos.slice(1) },
           { ...entrada, anos: [{ ...anos[0], faltas: 999 }, ...anos.slice(1)] },
-          { ...entrada, vinculoId: semAdmissaoId },
           { ...entrada, inicio: '2000-01-01', fim: '2000-12-31', anos: [anos[20]] },
         ]) {
           const resposta = await requisitarApi(portaHttps, caPem, {
@@ -1751,9 +1742,9 @@ describe('fundação em recursos descartáveis', () => {
         const estadoDepois = await cliente.query(`
           SELECT (SELECT count(*) FROM documentos.documento) AS documentos,
                  (SELECT count(*) FROM documentos.emissao) AS emissoes,
-                 (SELECT count(*) FROM nucleo.afastamento WHERE vinculo_id = $1) AS afastamentos,
-                 (SELECT count(*) FROM nucleo.incorporacao WHERE vinculo_id = $1) AS incorporacoes,
-                 (SELECT to_char(admissao, 'YYYY-MM-DD') FROM nucleo.vinculo WHERE id = $1) AS admissao
+                 (SELECT count(*) FROM nucleo.historico_funcional h JOIN nucleo.vinculo v USING (matricula, numero_vinculo)
+                   WHERE v.id = $1) AS historicos,
+                 (SELECT to_char(data_admissao, 'YYYY-MM-DD') FROM nucleo.vinculo WHERE id = $1) AS admissao
         `, [vinculoId]);
         expect(estadoDepois.rows).toEqual(estadoAntes.rows);
 
@@ -1825,7 +1816,7 @@ describe('fundação em recursos descartáveis', () => {
         await fonteOcupada.connect();
         try {
           await fonteOcupada.query('BEGIN');
-          await fonteOcupada.query("UPDATE nucleo.vinculo SET admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
+          await fonteOcupada.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
           const antes = await cliente.query<{ total: string }>('SELECT count(*) AS total FROM documentos.documento');
           const criacaoOcupada = await requisitarApi(portaHttps, caPem, {
             metodo: 'POST', rota: '/api/v1/documentos', corpo: { calculo: entrada, motivo, admissaoEsperada }, ...analista,
@@ -1885,7 +1876,7 @@ describe('fundação em recursos descartáveis', () => {
               return locks.rows[0].quantidade;
             }, { timeout: 3000, interval: 25 }).toBeGreaterThan(0);
             let escritaConcluida = false;
-            escrita = escritor.query("UPDATE nucleo.vinculo SET admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
+            escrita = escritor.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
             void escrita.then(() => { escritaConcluida = true; }, () => { escritaConcluida = true; });
             await delay(200);
             expect(escritaConcluida).toBe(false);
@@ -1897,7 +1888,7 @@ describe('fundação em recursos descartáveis', () => {
           } finally {
             if (transacaoAberta) await bloqueador.query('ROLLBACK');
             await Promise.allSettled([...(pedido ? [pedido] : []), ...(escrita ? [escrita] : [])]);
-            await escritor.query("UPDATE nucleo.vinculo SET admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
+            await escritor.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
             await bloqueador.end();
             await escritor.end();
           }
@@ -1940,13 +1931,9 @@ describe('fundação em recursos descartáveis', () => {
         })).status).toBe(409);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'PATCH', rota: `/api/v1/documentos/${rascunho.id}`,
-          corpo: { calculo: { ...alterada, vinculoId: semAdmissaoId }, motivo, admissaoEsperada, revisao: 2 }, ...analista,
-        })).status).toBe(400);
-        expect((await requisitarApi(portaHttps, caPem, {
-          metodo: 'PATCH', rota: `/api/v1/documentos/${rascunho.id}`,
           corpo: { calculo: entrada, motivo, admissaoEsperada: '1979-01-01', revisao: 2 }, ...analista,
         })).status).toBe(409);
-        await cliente.query("UPDATE nucleo.vinculo SET admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
         try {
           const fonteAlterada = await requisitarApi(portaHttps, caPem, {
             metodo: 'GET', rota: `/api/v1/documentos/${rascunho.id}`, cookie: analista.cookie,
@@ -1960,7 +1947,7 @@ describe('fundação em recursos descartáveis', () => {
           });
           expect(conflitoAdmissao.status, conflitoAdmissao.corpo).toBe(409);
         } finally {
-          await cliente.query("UPDATE nucleo.vinculo SET admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
+          await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
         }
         const entradaPosterior = {
           ...entrada, inicio: '2000-01-01', fim: '2000-12-31', anos: [anos[20]],
@@ -1972,7 +1959,7 @@ describe('fundação em recursos descartáveis', () => {
         });
         expect(criadoPosterior.status, criadoPosterior.corpo).toBe(201);
         const rascunhoPosterior = rascunhoDofSchema.parse(JSON.parse(criadoPosterior.corpo));
-        await cliente.query("UPDATE nucleo.vinculo SET admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
         try {
           const atualizacaoAdmissao = await requisitarApi(portaHttps, caPem, {
             metodo: 'PATCH', rota: `/api/v1/documentos/${rascunhoPosterior.id}`,
@@ -1994,7 +1981,7 @@ describe('fundação em recursos descartáveis', () => {
           expect(ajusteAdmissao.rows[0].valor_original_cifrado.includes(Buffer.from('1980-01-01'))).toBe(false);
           expect(ajusteAdmissao.rows[0].valor_novo_cifrado.includes(Buffer.from('1981-01-01'))).toBe(false);
         } finally {
-          await cliente.query("UPDATE nucleo.vinculo SET admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
+          await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
         }
         const simultaneas = await Promise.all([3, 4].map((faltas) => requisitarApi(portaHttps, caPem, {
           metodo: 'PATCH', rota: `/api/v1/documentos/${rascunho.id}`,
@@ -2134,11 +2121,11 @@ describe('fundação em recursos descartáveis', () => {
         const cifraMaePrevia = protetor.cifrar(Buffer.from(nomeMaePrevia, 'utf8'), {
           schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'nome_mae_cifrado',
         });
-        await cliente.query("UPDATE nucleo.pessoa SET nascimento = '1960-05-04', nome_mae_cifrado = $1 WHERE id = $2",
+        await cliente.query("UPDATE nucleo.pessoa SET data_nascimento = '1960-05-04', nome_mae_cifrado = $1 WHERE id = $2",
           [cifraMaePrevia, pessoaId]);
         await cliente.query(`
-          UPDATE nucleo.vinculo SET regime_juridico = 'Regime fictício', cargo = 'Cargo <b>fictício</b>',
-            referencia = 'UNICA', orgao_nome = 'Órgão & fictício' WHERE id = $1
+          UPDATE nucleo.vinculo SET regime_juridico = 'Regime fictício', cargo_descricao = 'Cargo <b>fictício</b>',
+            referencia = 'UNICA', orgao = 'Órgão & fictício' WHERE id = $1
         `, [vinculoId]);
         const primeiroBloco = { id: randomUUID(), codigo: 'contratacao', ativo: true, texto: 'Texto contratual fictício' };
         const segundoBloco = {
@@ -2308,7 +2295,7 @@ describe('fundação em recursos descartáveis', () => {
         await escritorPrevia.connect();
         try {
           await escritorPrevia.query('BEGIN');
-          await escritorPrevia.query('UPDATE nucleo.vinculo SET cargo = cargo WHERE id = $1', [vinculoId]);
+          await escritorPrevia.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [vinculoId]);
           for (const rota of [rotaPrevia, rotaDadosPrevia]) {
             const ocupada = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: analista.cookie });
             expect(ocupada.status, ocupada.corpo).toBe(409);
@@ -2358,7 +2345,7 @@ describe('fundação em recursos descartáveis', () => {
             textoProtegido, segundoBloco.id,
           ]);
           await bloqueador.query('UPDATE documentos.documento SET revisao = 5 WHERE id = $1', [rascunhoBlocos.id]);
-          await bloqueador.query("UPDATE nucleo.vinculo SET cargo = 'Cargo atualizado após espera' WHERE id = $1", [vinculoId]);
+          await bloqueador.query("UPDATE nucleo.vinculo SET cargo_descricao = 'Cargo atualizado após espera' WHERE id = $1", [vinculoId]);
           await bloqueador.query('COMMIT');
           confirmado = true;
           const leituraCoerente = await leituraBloqueada;
@@ -2526,9 +2513,9 @@ describe('fundação em recursos descartáveis', () => {
       user: 'sisdoc_migrador', password: senhaMigrador,
     });
     await cliente.connect();
-    const pessoaId = randomUUID();
-    const vinculoId = randomUUID();
     const cpf = cpfSintetico(900000002);
+    let pessoaId = '';
+    let vinculoId = '';
     const senha = 'EncaminhamentoFicticio!12345';
     const hashSenha = await gerarHashSenha(senha);
     const usuarios = [
@@ -2539,16 +2526,9 @@ describe('fundação em recursos descartáveis', () => {
       { chave: 'administrador', papel: 'admin' },
     ].map((usuario) => ({ ...usuario, id: randomUUID(), matricula: `ENC-${usuario.chave.toUpperCase()}` }));
     try {
-      await cliente.query(`
-        INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca)
-        VALUES ($1, $2, $3, 'Pessoa encaminhada fictícia', 'pessoa encaminhada ficticia')
-      `, [pessoaId, protetor.cifrar(Buffer.from(cpf, 'ascii'), {
-        schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'cpf_cifrado',
-      }), protetor.hashCpf(cpf)]);
-      await cliente.query(`
-        INSERT INTO nucleo.vinculo (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem, admissao)
-        VALUES ($1, $2, 'ENC-FICTICIA', 'ENC-FICTICIA', 'fonte-encaminhamento-sintetica', $3, '1980-01-01')
-      `, [vinculoId, pessoaId, randomUUID()]);
+      ({ pessoaId, vinculoId } = await inserirFonteSintetica(cliente, protetor, {
+        nome: 'Pessoa encaminhada fictícia', cpf, matricula: 'ENC-1', nomeMae: null, nomePai: null, referencia: null, orgao: null,
+      }));
       for (const usuario of usuarios) {
         await cliente.query(`
           INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
@@ -2631,7 +2611,7 @@ describe('fundação em recursos descartáveis', () => {
         ]));
         for (const codigo of [
           'cpf_indisponivel', 'cpf_invalido', 'cpf_hash_inconsistente', 'matricula_inconsistente',
-          'matricula_ambigua', 'vinculo_removido', 'admissao_ausente', 'admissao_alterada',
+          'admissao_ausente', 'admissao_alterada',
           'periodo_inconsistente', 'regra_incompativel', 'calculo_invalido', 'calculo_divergente',
           'processo_ausente', 'mascaras_ausentes', 'processo_invalido',
         ]) expect(relatorioInicial.bloqueios.map((item) => item.codigo)).not.toContain(codigo);
@@ -2687,11 +2667,11 @@ describe('fundação em recursos descartáveis', () => {
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'POST', rota: `${rota}/confirmar-inicio`, corpo: { revisao: 3, confirmar: true }, ...autor,
         })).status).toBe(400);
-        await cliente.query("UPDATE nucleo.vinculo SET admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'POST', rota: rotaConfirmarInicio, corpo: confirmacaoInicial, ...autor,
         })).status).toBe(409);
-        await cliente.query("UPDATE nucleo.vinculo SET admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
         const escritaDuranteConfirmacao = new Client({
           host: '127.0.0.1', port: portaBanco, database: opcoes.banco.nome,
           user: 'sisdoc_migrador', password: senhaMigrador,
@@ -2699,7 +2679,7 @@ describe('fundação em recursos descartáveis', () => {
         await escritaDuranteConfirmacao.connect();
         try {
           await escritaDuranteConfirmacao.query('BEGIN');
-          await escritaDuranteConfirmacao.query('UPDATE nucleo.vinculo SET cargo = cargo WHERE id = $1', [vinculoId]);
+          await escritaDuranteConfirmacao.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [vinculoId]);
           const ocupada = await requisitarApi(portaHttps, caPem, {
             metodo: 'POST', rota: rotaConfirmarInicio, corpo: confirmacaoInicial, ...autor,
           });
@@ -2754,12 +2734,12 @@ describe('fundação em recursos descartáveis', () => {
         expect(semBloqueioInicio.status, semBloqueioInicio.corpo).toBe(200);
         expect(preconferenciaDofSchema.parse(JSON.parse(semBloqueioInicio.corpo)).bloqueios.map((item) => item.codigo))
           .not.toContain('inicio_ajustado_sem_confirmacao');
-        await cliente.query("UPDATE nucleo.vinculo SET admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
         const fonteDivergente = await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: `/api/v1/documentos/${idAjustado}`, cookie: autor.cookie,
         });
         expect(rascunhoDofSchema.parse(JSON.parse(fonteDivergente.corpo)).inicioAjustadoConfirmado).toBe(false);
-        await cliente.query("UPDATE nucleo.vinculo SET admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
         const processoAjustado = await requisitarApi(portaHttps, caPem, {
           metodo: 'PATCH', rota: `/api/v1/documentos/${idAjustado}/processo`,
           corpo: { revisao: 2, processo: '1234/5678', motivo: 'Processo fictício' }, ...autor,
@@ -2880,25 +2860,24 @@ describe('fundação em recursos descartáveis', () => {
         }
         expect((await verificar()).bloqueios.find((item) => item.codigo === 'campos_referencia_ausentes')?.mensagem)
           .toContain('nome da mãe');
-        await cliente.query("UPDATE nucleo.pessoa SET nascimento = '1990-01-01' WHERE id = $1", [pessoaId]);
+        await cliente.query("UPDATE nucleo.pessoa SET data_nascimento = '1990-01-01' WHERE id = $1", [pessoaId]);
         expect((await verificar()).bloqueios.map((item) => item.codigo)).toContain('nascimento_inconsistente');
-        await cliente.query('UPDATE nucleo.pessoa SET nascimento = NULL WHERE id = $1', [pessoaId]);
-        await cliente.query("UPDATE nucleo.vinculo SET matricula_norm = 'INCONSISTENTE' WHERE id = $1", [vinculoId]);
-        expect((await verificar()).bloqueios.map((item) => item.codigo)).toContain('matricula_inconsistente');
-        await cliente.query("UPDATE nucleo.vinculo SET matricula_norm = 'ENC-FICTICIA' WHERE id = $1", [vinculoId]);
-        await cliente.query('UPDATE nucleo.vinculo SET admissao = NULL WHERE id = $1', [vinculoId]);
-        expect((await verificar()).bloqueios.map((item) => item.codigo)).toContain('admissao_ausente');
-        await cliente.query("UPDATE nucleo.vinculo SET admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE nucleo.pessoa SET data_nascimento = '1958-03-02' WHERE id = $1", [pessoaId]);
+        // A matrícula do rascunho vem do próprio vínculo (chave matrícula + número), então não diverge da fonte.
+        await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
         expect((await verificar()).bloqueios.map((item) => item.codigo)).toContain('admissao_alterada');
-        await cliente.query("UPDATE nucleo.vinculo SET admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
-        await cliente.query("UPDATE nucleo.vinculo SET removido_na_fonte_em = now() WHERE id = $1", [vinculoId]);
-        expect((await verificar()).bloqueios.map((item) => item.codigo)).toContain('vinculo_removido');
-        await cliente.query('UPDATE nucleo.vinculo SET removido_na_fonte_em = NULL WHERE id = $1', [vinculoId]);
-        await cliente.query("UPDATE nucleo.vinculo SET sincronizado_em = now() - interval '25 hours' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
+        // A data da fonte é a conclusão da carga que gravou o vínculo (sem campo de origem no vínculo).
+        const cargaId = randomUUID();
+        await cliente.query(`
+          INSERT INTO importacao.carga (id, canal, modo, situacao, concluida_em) VALUES ($1, 'api', 'incremental', 'gravada', now())
+        `, [cargaId]);
+        await cliente.query('UPDATE nucleo.vinculo SET carga_id = $1 WHERE id = $2', [cargaId, vinculoId]);
+        await cliente.query("UPDATE importacao.carga SET concluida_em = now() - interval '25 hours' WHERE id = $1", [cargaId]);
         expect((await verificar()).avisos.map((item) => item.codigo)).toContain('dados_antigos');
-        await cliente.query("UPDATE nucleo.vinculo SET sincronizado_em = now() + interval '1 hour' WHERE id = $1", [vinculoId]);
+        await cliente.query("UPDATE importacao.carga SET concluida_em = now() + interval '1 hour' WHERE id = $1", [cargaId]);
         expect((await verificar()).avisos.map((item) => item.codigo)).toContain('data_fonte_futura');
-        await cliente.query('UPDATE nucleo.vinculo SET sincronizado_em = now() WHERE id = $1', [vinculoId]);
+        await cliente.query('UPDATE importacao.carga SET concluida_em = now() WHERE id = $1', [cargaId]);
         expect((await verificar()).avisos.map((item) => item.codigo)).not.toContain('dados_antigos');
         await cliente.query("UPDATE documentos.documento_periodo SET fim = '2024-12-30' WHERE documento_id = $1", [rascunho.id]);
         expect((await verificar()).bloqueios.map((item) => item.codigo)).toContain('periodo_inconsistente');
@@ -2961,7 +2940,7 @@ describe('fundação em recursos descartáveis', () => {
         await escritorFonte.connect();
         try {
           await escritorFonte.query('BEGIN');
-          await escritorFonte.query('UPDATE nucleo.vinculo SET cargo = cargo WHERE id = $1', [vinculoId]);
+          await escritorFonte.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [vinculoId]);
           const ocupada = await requisitarApi(portaHttps, caPem, {
             metodo: 'GET', rota: rotaPreconferencia, cookie: autor.cookie,
           });
@@ -2981,7 +2960,6 @@ describe('fundação em recursos descartáveis', () => {
         });
         await leitorFonte.connect();
         await inseridor.connect();
-        const duplicado = randomUUID();
         let leitorConfirmado = false;
         try {
           await leitorFonte.query('BEGIN');
@@ -2990,19 +2968,20 @@ describe('fundação em recursos descartáveis', () => {
           );
           expect(bloqueio.rows[0].obtido).toBe(true);
           let insercaoFinalizada = false;
+          // Um segundo vínculo da mesma matrícula espera a leitura da fonte terminar.
           const insercao = inseridor.query(`
-            INSERT INTO nucleo.vinculo (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem, admissao)
-            VALUES ($1, $2, 'ENC-FICTICIA', 'ENC-FICTICIA', 'outra-fonte-sintetica', $3, '1980-01-01')
-          `, [duplicado, pessoaId, randomUUID()]);
+            INSERT INTO nucleo.vinculo (matricula, numero_vinculo, pessoa_id, situacao, regime_juridico, data_admissao,
+              cargo_codigo, cargo_descricao)
+            VALUES ('ENC-1', 2, $1, 'ATIVO', 'Regime fictício', '2001-01-01', 'C1', 'Cargo fictício')
+          `, [pessoaId]);
           void insercao.then(() => { insercaoFinalizada = true; }, () => { insercaoFinalizada = true; });
           await delay(200);
           expect(insercaoFinalizada).toBe(false);
           await leitorFonte.query('COMMIT');
           leitorConfirmado = true;
           await insercao;
-          expect((await verificar()).bloqueios.map((item) => item.codigo)).toContain('matricula_ambigua');
-          await cliente.query('UPDATE nucleo.vinculo SET removido_na_fonte_em = now() WHERE id = $1', [duplicado]);
-          expect((await verificar()).bloqueios.map((item) => item.codigo)).not.toContain('matricula_ambigua');
+          // O rascunho continua preso ao seu vínculo (matrícula + número); o novo vínculo não o afeta.
+          expect((await verificar()).bloqueios.map((item) => item.codigo)).not.toContain('matricula_inconsistente');
         } finally {
           if (!leitorConfirmado) await leitorFonte.query('ROLLBACK');
           await leitorFonte.end();
@@ -3524,16 +3503,17 @@ describe('fundação em recursos descartáveis', () => {
     }));
     try {
       await cliente.query(`
-        INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca, revisao_fonte)
-        VALUES ($1, $2, $3, 'Pessoa de revisão fictícia', 'pessoa de revisao ficticia', 99)
+        INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca, data_nascimento, revisao_fonte)
+        VALUES ($1, $2, $3, 'Pessoa de revisão fictícia', 'pessoa de revisao ficticia', '1980-01-01', 99)
       `, [pessoaId, protetor.cifrar(Buffer.from(cpf, 'ascii'), {
         schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'cpf_cifrado',
       }), protetor.hashCpf(cpf)]);
+      await cliente.query("INSERT INTO nucleo.matricula (matricula, pessoa_id) VALUES ('REVISAO-1', $1)", [pessoaId]);
       await cliente.query(`
-        INSERT INTO nucleo.vinculo
-          (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem, admissao, referencia, revisao_fonte)
-        VALUES ($1, $2, 'REVISAO-FICTICIA', 'REVISAO-FICTICIA', 'fonte-revisao-sintetica', $3, '2020-01-01', 'PNS-A', 99)
-      `, [vinculoId, pessoaId, randomUUID()]);
+        INSERT INTO nucleo.vinculo (matricula, numero_vinculo, id, pessoa_id, situacao, regime_juridico, data_admissao,
+          cargo_codigo, cargo_descricao, referencia, revisao_fonte)
+        VALUES ('REVISAO-1', 1, $1, $2, 'ATIVO', 'Regime fictício', '2020-01-01', 'C1', 'Cargo fictício', 'PNS-A', 99)
+      `, [vinculoId, pessoaId]);
       for (const usuario of usuarios) {
         await cliente.query(`
           INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
@@ -3611,7 +3591,7 @@ describe('fundação em recursos descartáveis', () => {
 
         const outraFonte = await inserirPessoaEVinculo(cliente);
         await cliente.query('UPDATE nucleo.pessoa SET nome = nome WHERE id = $1', [outraFonte.pessoa]);
-        await cliente.query('UPDATE nucleo.vinculo SET cargo = cargo WHERE id = $1', [outraFonte.vinculo]);
+        await cliente.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [outraFonte.vinculo]);
         expect((await verificar(previaInicial.provaFonte)).status).toBe(200);
 
         await cliente.query("UPDATE nucleo.pessoa SET nome = 'Nome temporário fictício' WHERE id = $1", [pessoaId]);
@@ -3730,19 +3710,19 @@ describe('fundação em recursos descartáveis', () => {
     }));
     try {
       await cliente.query(`
-        INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca, nascimento, nome_mae_cifrado)
+        INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca, data_nascimento, nome_mae_cifrado)
         VALUES ($1, $2, $3, 'Pessoa de conferência fictícia', 'pessoa de conferencia ficticia', '1960-05-04', $4)
       `, [pessoaId, protetor.cifrar(Buffer.from(cpf, 'ascii'), {
         schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'cpf_cifrado',
       }), protetor.hashCpf(cpf), protetor.cifrar(Buffer.from('Filiação fictícia', 'utf8'), {
         schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'nome_mae_cifrado',
       })]);
+      await cliente.query("INSERT INTO nucleo.matricula (matricula, pessoa_id) VALUES ('CONF-1', $1)", [pessoaId]);
       await cliente.query(`
-        INSERT INTO nucleo.vinculo
-          (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem, admissao, cargo, referencia, regime_juridico, orgao_nome)
-        VALUES ($1, $2, 'CONFERENCIA-FICTICIA', 'CONFERENCIA-FICTICIA',
-          'fonte-conferencia-sintetica', $3, '1980-01-01', 'Cargo fictício', 'PNS-A', 'Regime fictício', 'Órgão fictício')
-      `, [vinculoId, pessoaId, randomUUID()]);
+        INSERT INTO nucleo.vinculo (matricula, numero_vinculo, id, pessoa_id, situacao, regime_juridico, data_admissao,
+          cargo_codigo, cargo_descricao, referencia, orgao)
+        VALUES ('CONF-1', 1, $1, $2, 'ATIVO', 'Regime fictício', '1980-01-01', 'C1', 'Cargo fictício', 'PNS-A', 'Órgão fictício')
+      `, [vinculoId, pessoaId]);
       for (const usuario of usuarios) {
         await cliente.query(`
           INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
@@ -3817,20 +3797,15 @@ describe('fundação em recursos descartáveis', () => {
         });
         expect(processo.status, processo.corpo).toBe(200);
         const comProcesso = rascunhoDofSchema.parse(JSON.parse(processo.corpo));
+        // Nascimento, regime jurídico e cargo são obrigatórios no modelo novo; não há como faltarem na fonte.
         const camposFonte = [
-          { nome: 'data de nascimento', id: pessoaId, sql: 'UPDATE nucleo.pessoa SET nascimento = $2 WHERE id = $1',
-            ausente: null, completo: '1960-05-04' },
           { nome: 'nome da mãe', id: pessoaId, sql: 'UPDATE nucleo.pessoa SET nome_mae_cifrado = $2 WHERE id = $1',
             ausente: null, completo: protetor.cifrar(Buffer.from('Filiação fictícia', 'utf8'), {
               schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'nome_mae_cifrado',
             }) },
-          { nome: 'regime jurídico', id: vinculoId, sql: 'UPDATE nucleo.vinculo SET regime_juridico = $2 WHERE id = $1',
-            ausente: ' ', completo: 'Regime fictício' },
-          { nome: 'cargo', id: vinculoId, sql: 'UPDATE nucleo.vinculo SET cargo = $2 WHERE id = $1',
-            ausente: null, completo: 'Cargo fictício' },
           { nome: 'referência/padrão', id: vinculoId, sql: 'UPDATE nucleo.vinculo SET referencia = $2 WHERE id = $1',
             ausente: '', completo: 'PNS-A' },
-          { nome: 'órgão de origem', id: vinculoId, sql: 'UPDATE nucleo.vinculo SET orgao_nome = $2 WHERE id = $1',
+          { nome: 'órgão de origem', id: vinculoId, sql: 'UPDATE nucleo.vinculo SET orgao = $2 WHERE id = $1',
             ausente: null, completo: 'Órgão fictício' },
         ];
         for (const campo of camposFonte) {
@@ -3875,17 +3850,19 @@ describe('fundação em recursos descartáveis', () => {
           cookie: destinatario.cookie,
         })).status).toBe(403);
 
-        const outraFonte = await inserirPessoaEVinculo(cliente);
-        await cliente.query(`
-          UPDATE nucleo.vinculo SET matricula = 'CONFERENCIA-FICTICIA', matricula_norm = 'CONFERENCIA-FICTICIA'
-          WHERE id = $1
-        `, [outraFonte.vinculo]);
+        // Uma carga que esvazia um campo de referência invalida o relatório mostrado; o relatório novo traz o bloqueio
+        // e também não permite conferir.
+        await cliente.query("UPDATE nucleo.vinculo SET referencia = NULL WHERE id = $1", [vinculoId]);
         expect((await pedirConferencia(destinatario, revisao, previa.provaFonte, relatorio.provaRelatorio)).status).toBe(409);
-        const ambigua = await verificar(previa.provaFonte, destinatario);
-        expect(ambigua.bloqueios.map((item) => item.codigo)).toContain('matricula_ambigua');
-        if (!ambigua.provaRelatorio) throw new Error('Prova sintética de relatório ambíguo ausente.');
-        expect((await pedirConferencia(destinatario, revisao, previa.provaFonte, ambigua.provaRelatorio)).status).toBe(409);
-        await cliente.query('UPDATE nucleo.vinculo SET removido_na_fonte_em = now() WHERE id = $1', [outraFonte.vinculo]);
+        const previaIncompleta = await abrir(destinatario);
+        const incompleto = await verificar(previaIncompleta.provaFonte, destinatario);
+        expect(incompleto.bloqueios.map((item) => item.codigo)).toContain('campos_referencia_ausentes');
+        if (!incompleto.provaRelatorio) throw new Error('Prova sintética de relatório incompleto ausente.');
+        expect((await pedirConferencia(destinatario, revisao, previaIncompleta.provaFonte, incompleto.provaRelatorio)).status).toBe(409);
+        await cliente.query("UPDATE nucleo.vinculo SET referencia = 'PNS-A' WHERE id = $1", [vinculoId]);
+        previa = await abrir(destinatario);
+        relatorio = await verificar(previa.provaFonte, destinatario);
+        if (!relatorio.provaRelatorio) throw new Error('Prova sintética do relatório restaurado ausente.');
 
         const bloqueador = new Client({
           host: '127.0.0.1', port: portaBanco, database: opcoes.banco.nome,
@@ -3895,7 +3872,7 @@ describe('fundação em recursos descartáveis', () => {
         let confirmado = false;
         try {
           await bloqueador.query('BEGIN');
-          await bloqueador.query('UPDATE nucleo.vinculo SET cargo = cargo WHERE id = $1', [vinculoId]);
+          await bloqueador.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [vinculoId]);
           const ocupada = await pedirConferencia(destinatario, revisao, previa.provaFonte, relatorio.provaRelatorio);
           expect(ocupada.status, ocupada.corpo).toBe(409);
           expect(ocupada.corpo).toContain('sendo atualizada');

@@ -13,6 +13,7 @@ import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos, perfilPermiteAcao } from '../seguranca/permissoes';
 import { decifrarTexto, ProtetorDados } from '../seguranca/protecao-dados';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
+import { enderecoDe } from './endereco';
 
 type LinhaVinculo = {
   id: string; matricula: string; matricula_2: string | null; numero_vinculo: number; situacao: string; categoria: string | null;
@@ -38,14 +39,6 @@ const HISTORICOS = {
     cifrados: [],
   },
 } as const;
-
-function enderecoDe(partes: { logradouro: string | null; numero: string | null; bairro: string | null; cidade: string | null;
-  uf: string | null; cep: string | null }): string | null {
-  const cidade = [partes.cidade, partes.uf].filter(Boolean).join('/');
-  const texto = [[partes.logradouro, partes.numero].filter(Boolean).join(', '), partes.bairro, cidade,
-    partes.cep ? `CEP ${partes.cep}` : null].filter(Boolean).join(' — ');
-  return texto || null;
-}
 
 export class ServidoresService {
   private readonly protetor: ProtetorDados;

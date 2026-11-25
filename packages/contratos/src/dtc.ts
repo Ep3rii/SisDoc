@@ -242,7 +242,9 @@ export const fonteDtcSchema = z.strictObject({
   orgao: z.string().nullable(),
   admissao: dataFuncionalSchema.nullable(),
   periodosIpam: z.array(z.strictObject({ inicio: dataFuncionalSchema, fim: dataFuncionalSchema })).max(50),
-  removidoNaFonte: z.boolean(),
+  /** Número do vínculo dentro da matrícula (modelo novo; cabeçalho v3). */
+  numeroVinculo: z.number().int().min(1),
+  situacao: z.string().nullable(),
 });
 
 export const fonteEmissaoDtcSchema = fonteDtcSchema.omit({ documentoId: true, revisao: true, provaFonte: true });
@@ -254,6 +256,7 @@ export const documentoDtcSchema = z.strictObject({
   vinculoId: z.uuid(),
   nome: z.string(),
   matricula: z.string(),
+  numeroVinculo: z.number().int().min(1),
   admissao: dataFuncionalSchema.nullable(),
   status: z.enum(['rascunho', 'conferido']),
   revisao: revisaoSchema,

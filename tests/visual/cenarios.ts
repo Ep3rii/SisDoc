@@ -62,44 +62,9 @@ export const cenarios: Cenario[] = [
       await registro.locator('summary').click(); await registro.scrollIntoViewIfNeeded();
     },
   })),
-  { id: 'historico-revisoes', rota: '#/inicio', perfis: todos, estados: dados,
-    preparar: async (page) => {
-      await ficha(page); await page.getByRole('button', { name: /^Histórico funcional \(/ }).click();
-      const registro = page.locator('[aria-label="Histórico funcional e financeiro do vínculo"] > details').first();
-      await registro.locator('summary').click();
-      await registro.getByRole('button', { name: 'Consultar revisões e motivos', exact: true }).click();
-      await registro.locator('[aria-label="Revisões do registro histórico"] details > summary').first().click();
-      await registro.locator('[aria-label="Revisões do registro histórico"]').scrollIntoViewIfNeeded();
-    } },
-  { id: 'sugestoes-cadastro', rota: '#/inicio', perfis: todos, estados: dados,
-    preparar: async (page) => {
-      await ficha(page); await page.getByLabel('Dados de referência do vínculo').selectOption({ index: 1 });
-      const sugestoes = page.locator('[aria-label="Sugestões de atualização do cadastro"]');
-      await sugestoes.locator('details > summary').first().click();
-      await sugestoes.scrollIntoViewIfNeeded();
-    } },
-  { id: 'registro-historico', rota: '#/inicio', perfis: ['admin'], estados: dados, preparar: async (page) => {
-    await ficha(page); await page.getByRole('button', { name: /^Histórico funcional \(/ }).click();
-    await page.getByRole('button', { name: 'Adicionar registro funcional', exact: true }).click();
-    await page.getByRole('heading', { name: 'Novo registro', exact: true }).scrollIntoViewIfNeeded();
-  } },
-  { id: 'importar-historico', rota: '#/inicio', perfis: ['admin'], estados: dados, preparar: async (page) => {
-    await ficha(page); await page.getByRole('button', { name: /^Histórico funcional \(/ }).click();
-    await page.getByRole('button', { name: 'Importar CSV/XLSX/XML', exact: true }).click();
-    await page.getByRole('heading', { name: /^Importar histórico funcional deste vínculo/ }).scrollIntoViewIfNeeded();
-  } },
   { id: 'referencias-cadastro', rota: '#/inicio', perfis: todos, estados: dados, preparar: async (page) => {
     await ficha(page); await page.getByLabel('Dados de referência do vínculo').selectOption({ index: 1 });
     await page.getByRole('heading', { name: 'Dados de referência — DOF e DTCs' }).scrollIntoViewIfNeeded();
-  } },
-  { id: 'cadastro-edicao', rota: '#/inicio', perfis: ['admin'], estados: dados, preparar: async (page) => {
-    await ficha(page); await page.getByLabel('Dados de referência do vínculo').selectOption({ index: 1 });
-    await page.getByRole('button', { name: 'Editar cadastro local', exact: true }).click();
-    await page.getByRole('heading', { name: 'Editar cadastro local', exact: true }).scrollIntoViewIfNeeded();
-  } },
-  { id: 'eventos-fonte', rota: '#/inicio', perfis: todos, estados: dados, preparar: async (page) => {
-    await ficha(page); await page.getByLabel('Eventos da fonte').selectOption({ index: 1 });
-    await page.getByRole('heading', { name: 'Eventos do vínculo' }).scrollIntoViewIfNeeded();
   } },
   ...(['dofs', 'dtcs'] as const).flatMap((grupo) => ['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas'].map((aba): Cenario => ({
     id: `${grupo}-${aba}`, rota: `#/${grupo}/${aba}`, perfis: todos, estados: listas, zoom: grupo === 'dofs' && aba === 'rascunhos',

@@ -61,7 +61,7 @@ export function dtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolea
   };
   const calculo = calcularDtc(tipo, conteudo, '2020-01-01', '2026-11-08');
   if ('erro' in calculo) throw new Error(calculo.erro);
-  return documentoDtcSchema.parse({ id: documentoId, tipo, pessoaId, vinculoId, nome: nomes(config), matricula: '15-1',
+  return documentoDtcSchema.parse({ id: documentoId, tipo, pessoaId, vinculoId, nome: nomes(config), matricula: '15-1', numeroVinculo: 1,
     admissao: '2020-01-01', status: conferida ? 'conferido' : 'rascunho', revisao: 1, criadoEm: agora, atualizadoEm: agora,
     autorNome: 'Autor fictício', conferidoPorNome: conferida ? 'Conferente fictício' : null,
     conferidoEm: conferida ? agora : null, conteudo, resultado: calculo.resultado, mascarasProcesso: ['####/####'], pendencias: [] });
@@ -71,7 +71,7 @@ export function fonte(config: ConfiguracaoVisual) {
   return { documentoId, revisao: 1, consultadoEm: agora, provaFonte: 'b'.repeat(64), nome: nomes(config), matricula: '15-1',
     cpf: cpfSintetico(), nascimento: '1960-05-04', nomeMae: 'Mãe fictícia', regimeJuridico: 'ESTATUTARIO',
     cargo: 'Cargo fictício', nivel: null, avisoNivel: 'Referência sem hífen; confira o nível.', referencia: 'UNICA',
-    orgao: 'Órgão fictício', admissao: '2020-01-01', removidoNaFonte: false };
+    orgao: 'Órgão fictício', admissao: '2020-01-01', numeroVinculo: 1, situacao: 'ATIVO' };
 }
 
 export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; trocaSenha?: boolean };
@@ -121,16 +121,12 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       cadastro: cadastro(config), pessoa: { Nome: nomes(config), admissao: '2020-01-01' },
       registros: lista((i) => ({ id: String(i + 1), campos: { tipo: 'FERIAS', descricao: 'Registro fictício', data_inicio: '2020-01-01',
         data_fim: '2021-12-31' } })), proximoCursor: null };
-    else if (p.endsWith('/sugestoes')) dados = { itens: lista((i) => ({
-      documentoId: uuid(i), tipo: 'DOF', revisao: 1, vinculoId, atualizadoEm: agora,
-      ajustes: { nome: `Nome sugerido fictício — ${nomes(config)}` },
-    })), proximoCursor: null };
     else if (p === 'documentos/lista') {
       const aba = url.searchParams.get('aba') ?? 'rascunhos';
       const grupo = url.searchParams.get('grupo');
       const tipo = grupo === 'DTC' ? opcoes.tipo ?? 'DTC_IPAM' : 'DOF';
       dados = { itens: grupo === 'DTC' && aba === 'encaminhadas' ? [] : lista((i) => ({ id: i ? uuid(i) : documentoId, pessoaId, vinculoId, tipo,
-        nome: nomes(config), matricula: `15-${i + 1}`, autorNome: 'Autor fictício', situacao: aba, revisao: 1, atualizadoEm: agora,
+        nome: nomes(config), matricula: `15-${i + 1}`, numeroVinculo: 1, autorNome: 'Autor fictício', situacao: aba, revisao: 1, atualizadoEm: agora,
         somenteLeitura: aba === 'encaminhadas' && config.perfil === 'coordenador',
         conferenciaDof: tipo === 'DOF' && aba === 'conferidas' ? { id: i ? uuid(i) : documentoId,
           pessoaId, vinculoId, nome: nomes(config), matricula: '15-1', revisao: 1, atualizadoEm: agora,

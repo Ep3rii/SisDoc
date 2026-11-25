@@ -1,11 +1,7 @@
-import { BadRequestException, Controller, Get, NotFoundException, Param, Query, Req } from '@nestjs/common';
-import { conteudoDtcSchema, solicitarCalculoDofSchema, paginaUuidQuerySchema, sugestoesCadastroSchema,
-  notificacoesDeclaracoesSchema, retornosDeclaracoesSchema } from '@sisdoc/contratos';
-import type { Configuracao } from '@sisdoc/contratos';
+import { BadRequestException, Controller, Get, Query, Req } from '@nestjs/common';
+import { paginaUuidQuerySchema, notificacoesDeclaracoesSchema, retornosDeclaracoesSchema } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
-import { z } from 'zod';
 import { transacao } from '../banco';
-import { ProtetorDados } from '../seguranca/protecao-dados';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { papeisPermitidos } from '../seguranca/permissoes';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
@@ -23,8 +19,7 @@ const acessiveis = `d.status = 'rascunho' AND (d.criado_por = $1 OR $2::boolean)
   AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente')`;
 
 export class InteracoesService {
-  private readonly protetor: ProtetorDados;
-  constructor(private readonly banco: Pool, config: Configuracao) { this.protetor = new ProtetorDados(config.chaves); }
+  constructor(private readonly banco: Pool) {}
 
   async notificacoes(sessao: SessaoAutenticada, ip: string) {
     return transacao(this.banco, async (cliente) => {
@@ -65,32 +60,6 @@ export class InteracoesService {
       });
     });
   }
-
-  async sugestoes(sessao: SessaoAutenticada, ip: string, pessoaId: string, limite: number, cursor?: string) {
-    return transacao(this.banco, async (cliente) => {
-      await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_pessoa'));
-      const pessoa = await cliente.query('SELECT id FROM nucleo.pessoa WHERE id = $1', [pessoaId]);
-      if (!pessoa.rowCount) throw new NotFoundException('Pessoa não encontrada.');
-      const consulta = await cliente.query<{ id: string; tipo: string; vinculo_id: string; revisao: number; atualizado_em: Date; entrada_cifrada: Buffer }>(`
-        SELECT d.id, d.tipo, d.vinculo_id, d.revisao, d.atualizado_em, d.entrada_cifrada
-        FROM documentos.documento d WHERE d.pessoa_id = $1 AND d.status IN ('rascunho','conferido','emitido','cancelado')
-          AND ($2::uuid IS NULL OR d.id > $2)
-          AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente')
-        ORDER BY d.id LIMIT $3`, [pessoaId, cursor ?? null, limite + 1]);
-      const itens = consulta.rows.slice(0, limite).flatMap((linha) => {
-        const entrada: unknown = JSON.parse(this.protetor.decifrar(linha.entrada_cifrada, {
-          schema: 'documentos', tabela: 'documento', registroId: linha.id, campo: 'entrada_cifrada',
-        }).toString('utf8'));
-        const ajustes = (linha.tipo === 'DOF' ? solicitarCalculoDofSchema.parse(entrada) : conteudoDtcSchema.parse(entrada)).ajustesCadastro;
-        return ajustes && Object.keys(ajustes).length ? [{
-          documentoId: linha.id, tipo: linha.tipo, revisao: linha.revisao, vinculoId: linha.vinculo_id,
-          atualizadoEm: linha.atualizado_em.toISOString(), ajustes,
-        }] : [];
-      });
-      await auditarConsultaFuncional(cliente, sessao, 'sugestoes_cadastro_consultadas', 'pessoa', pessoaId, pessoaId, ip);
-      return sugestoesCadastroSchema.parse({ itens, proximoCursor: consulta.rows.length > limite ? consulta.rows[limite - 1].id : null });
-    });
-  }
 }
 
 @Controller()
@@ -105,13 +74,5 @@ export class InteracoesController {
     const dados = paginaUuidQuerySchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Paginação inválida.');
     return this.interacoes.retornos(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
-  }
-  @ExigirAcao('consultar_pessoa')
-  @Get('servidores/:id/sugestoes')
-  sugestoes(@Param('id') id: string, @Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
-    const pessoa = z.uuid().safeParse(id);
-    const dados = paginaUuidQuerySchema.safeParse(consulta);
-    if (!pessoa.success || !dados.success) throw new BadRequestException('Pessoa ou paginação inválida.');
-    return this.interacoes.sugestoes(exigirSessao(req), ipRequisicao(req), pessoa.data, dados.data.limite, dados.data.cursor);
   }
 }

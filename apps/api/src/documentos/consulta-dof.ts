@@ -166,7 +166,7 @@ export class ConsultasDof {
     }
     const consulta = await cliente.query<LinhaRascunho>(`
       SELECT d.id, d.pessoa_id, d.vinculo_id, d.criado_por, p.nome, v.matricula,
-        to_char(v.admissao, 'YYYY-MM-DD') AS admissao, d.revisao, d.criado_em, d.atualizado_em,
+        to_char(v.data_admissao, 'YYYY-MM-DD') AS admissao, d.revisao, d.criado_em, d.atualizado_em,
         d.entrada_cifrada, d.resultado_calculo_cifrado, d.processo_cifrado, d.confirmacao_inicio_cifrada,
         r.codigo AS regra_codigo, r.versao AS regra_versao,
         (r.codigo = $3 AND r.versao = $4 AND r.configuracao = $5::jsonb) AS regra_atual
@@ -217,12 +217,12 @@ export class ConsultasDof {
     const consulta = await cliente.query<RevisoesFonte & {
       cpf_cifrado: Buffer; cpf_hash: Buffer; nascimento: string | null; nome_mae_cifrado: Buffer | null;
       regime_juridico: string | null; cargo: string | null; referencia: string | null; orgao_nome: string | null;
-      removido: boolean; consultado_em: Date; fonte_selecionada_alterada: boolean | null;
+      numero_vinculo: number; situacao: string; consultado_em: Date; fonte_selecionada_alterada: boolean | null;
     }>(`
-      SELECT p.cpf_cifrado, p.cpf_hash, to_char(p.nascimento, 'YYYY-MM-DD') AS nascimento,
-        p.nome_mae_cifrado, v.regime_juridico, v.cargo, v.referencia, v.orgao_nome,
+      SELECT p.cpf_cifrado, p.cpf_hash, to_char(p.data_nascimento, 'YYYY-MM-DD') AS nascimento,
+        p.nome_mae_cifrado, v.regime_juridico, v.cargo_descricao AS cargo, v.referencia, v.orgao AS orgao_nome,
         p.revisao_fonte::text AS pessoa_revisao, v.revisao_fonte::text AS vinculo_revisao,
-        v.removido_na_fonte_em IS NOT NULL AS removido, clock_timestamp() AS consultado_em,
+        v.numero_vinculo, v.situacao, clock_timestamp() AS consultado_em,
         (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_selecionada_alterada
       FROM nucleo.pessoa p JOIN nucleo.vinculo v ON v.pessoa_id = p.id
       LEFT JOIN documentos.conferencia_dof c ON c.documento_id = $3 AND c.revisao_documento = $4
@@ -256,7 +256,8 @@ export class ConsultasDof {
       referencia: origem.referencia,
       orgao: origem.orgao_nome,
       admissao: atual.admissao,
-      removidoNaFonte: origem.removido,
+      numeroVinculo: origem.numero_vinculo,
+      situacao: origem.situacao,
     }, entrada.ajustesCadastro));
     if (!fonte.success) return { erro: 'fonte' };
     return { fonte: fonte.data, fonteSelecionadaAlterada: origem.fonte_selecionada_alterada };

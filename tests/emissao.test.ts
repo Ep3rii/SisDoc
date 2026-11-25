@@ -37,6 +37,7 @@ import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { consultarModeloVigente, registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { inserirFonteSintetica } from './apoio/fonte-sintetica.js';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
 
 const senhaMigrador = 'MigracaoEmissaoFicticia!12345';
@@ -146,25 +147,10 @@ describe('emissão da DOF em recursos descartáveis', () => {
   }
 
   async function criarFonte(nome: string): Promise<{ pessoaId: string; vinculoId: string }> {
-    const pessoaId = randomUUID();
-    const vinculoId = randomUUID();
     contadorCpf += 1;
-    const cpf = cpfSintetico(910000000 + contadorCpf);
-    const matricula = `EMISSAO-FICTICIA-${contadorCpf}`;
-    await banco().query(`
-      INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca, nascimento, nome_mae_cifrado)
-      VALUES ($1, $2, $3, $4, lower($4), '1958-03-02', $5)
-    `, [pessoaId, protetor.cifrar(Buffer.from(cpf, 'ascii'), {
-      schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'cpf_cifrado',
-    }), protetor.hashCpf(cpf), nome, protetor.cifrar(Buffer.from('Filiação fictícia', 'utf8'), {
-      schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'nome_mae_cifrado',
-    })]);
-    await banco().query(`
-      INSERT INTO nucleo.vinculo
-        (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem, admissao, cargo, referencia, regime_juridico, orgao_nome)
-      VALUES ($1, $2, $3, $3, 'fonte-emissao-sintetica', $4, '1980-01-01', 'Cargo fictício', 'PNS-A',
-        'Regime fictício', 'Órgão fictício')
-    `, [vinculoId, pessoaId, matricula, randomUUID()]);
+    const { pessoaId, vinculoId } = await inserirFonteSintetica(banco(), protetor, {
+      nome, cpf: cpfSintetico(910000000 + contadorCpf), matricula: `E${contadorCpf}`,
+    });
     return { pessoaId, vinculoId };
   }
 
@@ -394,7 +380,7 @@ describe('emissão da DOF em recursos descartáveis', () => {
     const aprovacao = await registrarAprovacaoModelo(banco(), {
       tipo: 'DOF', aprovadoPor: 'Aprovador fictício de testes', referenciaDecisao: 'docs/decisoes/022 (sintética)',
     });
-    expect(aprovacao.modelo.template.versao).toBe('emissao-dof-2');
+    expect(aprovacao.modelo.template.versao).toBe('emissao-dof-3');
     await expect(registrarAprovacaoModelo(banco(), {
       tipo: 'DOF', aprovadoPor: 'Outro aprovador', referenciaDecisao: 'Repetida',
     })).rejects.toThrow();
@@ -438,11 +424,15 @@ describe('emissão da DOF em recursos descartáveis', () => {
     expect(JSON.parse(reuso.corpo).detail).toContain('chave de idempotência');
     emissoesPendentes.push(outra);
 
-    const linha = await banco().query<{ status: string; snapshot_cifrado: Buffer }>(`
-      SELECT d.status, e.snapshot_cifrado FROM documentos.documento d JOIN documentos.emissao e ON e.documento_id = d.id
+    const linha = await banco().query<{ status: string; snapshot_cifrado: Buffer; emitido_por: string; emitido_em: Date }>(`
+      SELECT d.status, e.snapshot_cifrado, e.emitido_por, e.emitido_em
+      FROM documentos.documento d JOIN documentos.emissao e ON e.documento_id = d.id
       WHERE d.id = $1
     `, [alvo.documentoId]);
     expect(linha.rows[0].status).toBe('emitido');
+    // Princípio VII: o registro da emissão guarda quem e quando (colunas) e a matrícula + número do vínculo (snapshot).
+    expect(linha.rows[0].emitido_por).toEqual(expect.any(String));
+    expect(linha.rows[0].emitido_em).toBeInstanceOf(Date);
     const textoCifrado = linha.rows[0].snapshot_cifrado.toString('latin1');
     expect(textoCifrado).not.toContain('Pessoa Emissão Fictícia');
     expect(textoCifrado).not.toContain('1234/5678');
@@ -453,14 +443,16 @@ describe('emissão da DOF em recursos descartáveis', () => {
       classificacao: 'emissao', documentoId: alvo.documentoId, emissaoId: emitida.emissaoId, numero: 1,
       numeroFormatado: emitida.numero, processo: '1234/5678', nome: 'Pessoa Emissão Fictícia',
       aprovacao: { id: aprovacao.id, aprovadoPor: 'Aprovador fictício de testes' },
-      template: { versao: 'emissao-dof-2' },
+      template: { versao: 'emissao-dof-3' },
     });
+    expect(snapshot.fonte).toMatchObject({ matricula: expect.stringMatching(/^E\d+$/), numeroVinculo: 1, situacao: 'ATIVO' });
     expect(snapshot.resultado.periodo.linhas).toHaveLength(45);
     expect(snapshot.resultado.totais.efetivoExercicio).toBeGreaterThan(41 * 365);
     expect(snapshot.assinaturas.emitente.id).toBe(idUsuario('coordenador'));
     expect(snapshot.assinaturas.autor.id).toBe(idUsuario('analista'));
     const html = renderizarEmissaoDof(snapshot);
     expect(html).toContain('DECLARO');
+    expect(html).toMatch(/<span class="rotulo">Vínculo<\/span><span class="valor">1<\/span>/);
     expect(html).toContain('São Luís - MA');
     expect(html).toContain('SEMAD');
     expect(html).toContain('Coordenador (a) de Análise de Processos');
