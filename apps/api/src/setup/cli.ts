@@ -21,8 +21,8 @@ async function executar(): Promise<void> {
     const porta = Number(await perguntar('Porta HTTP da API em loopback (o proxy encaminha para ela): '));
     const portaBanco = Number(await perguntar('Porta PostgreSQL em loopback: '));
     const nomeBanco = await perguntar('Nome do banco vazio: ');
-    const migrador = await perguntar('Papel proprietário de migração: ');
-    const senhaMigrador = await segredo('Senha de migração: ');
+    const migrador = await perguntar('Papel proprietário do banco (cria o esquema): ');
+    const senhaMigrador = await segredo('Senha do papel proprietário: ');
     const usuarioBanco = await perguntar('Papel sem privilégios do aplicativo: ');
     const senhaBanco = await segredo('Senha do aplicativo: ');
     const origemPublica = await perguntar('Endereço HTTPS público atendido pelo proxy (ex.: https://sisdoc.local): ');

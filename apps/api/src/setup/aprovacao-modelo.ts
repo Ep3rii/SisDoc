@@ -61,7 +61,7 @@ export async function consultarModeloVigente(cliente: Client, tipo: TipoAprovaca
   };
 }
 
-// Requer conexão com o papel de migração; o papel do aplicativo não possui INSERT em aprovacao_modelo.
+// Requer conexão com o papel proprietário; o papel do aplicativo não possui INSERT em aprovacao_modelo.
 export async function registrarAprovacaoModelo(cliente: Client, entrada: AprovacaoModelo): Promise<{ id: string; modelo: ModeloVigente }> {
   const dados = aprovacaoModeloSchema.parse(entrada);
   await cliente.query('BEGIN');

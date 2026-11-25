@@ -20,7 +20,7 @@
     "importacao": "node apps/api/dist/importacao/importacao.cli.js",
     "importacao:conferir": "node apps/api/dist/importacao/conferir.cli.js",
     "test:visual": "npm run build && tsc -p tsconfig.tests.json --noEmit && node scripts/executar-testes.cjs tests/visual/auditoria.test.ts tests/modelos-oficiais.test.ts tests/nome-pdf.test.ts tests/interface-usuarios.test.ts tests/interface-rascunhos.test.ts tests/interface-dtc.test.ts tests/interface-ajustes-visuais.test.ts",
-    "test": "npm run build && node scripts/executar-testes.cjs"
+    "test": "npm run build && node scripts/executar-testes.cjs --exclude \"tests/visual/**\""
   },
   "devDependencies": {
     "@lydell/node-pty": "1.2.0-beta.18",

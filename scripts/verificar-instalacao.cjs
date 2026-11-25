@@ -58,7 +58,7 @@ async function verificarBanco(cliente) {
 
 /** Diagnostica pré-requisitos sem exportar dados, imprimir segredos, escrever arquivos ou iniciar a API. */
 async function executar() {
-  if (process.argv.length !== 2) throw new ErroVerificacao('Use npm run verificar-instalacao sem argumentos; defina SISDOC_CONFIG.');
+  if (process.argv.length !== 2) throw new ErroVerificacao('Use npm run verificar-instalacao sem argumentos (SISDOC_CONFIG é opcional).');
   if (!['win32', 'linux'].includes(process.platform) || process.arch !== 'x64' || Number(process.versions.node.split('.')[0]) !== 24) {
     throw new ErroVerificacao('Use Linux ou Windows x64 com Node.js 24.');
   }
@@ -122,7 +122,7 @@ if (require.main === module) {
   executar().catch((erro) => {
     console.error(`Verificação não concluída na etapa: ${etapa}.`);
     if (erro instanceof ErroVerificacao) console.error(erro.message);
-    console.error('Consulte docs/OPERACAO.md. Nenhum dado foi exportado ou alterado; detalhes de erros externos omitidos para proteger segredos.');
+    console.error('Consulte docs/INSTALACAO.md. Nenhum dado foi exportado ou alterado; detalhes de erros externos omitidos para proteger segredos.');
     process.exitCode = 1;
   });
 }

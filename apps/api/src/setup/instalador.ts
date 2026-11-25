@@ -245,7 +245,7 @@ async function verificarBanco(cliente: Client, opcoes: z.infer<typeof opcoesSche
     'SELECT pg_get_userbyid(datdba) AS dono, current_user AS atual FROM pg_database WHERE datname = current_database()',
   );
   if (dono.rows[0].dono !== dono.rows[0].atual || dono.rows[0].atual !== opcoes.banco.migrador) {
-    throw new ErroInstalacao('A credencial de migração deve ser proprietária do banco vazio.');
+    throw new ErroInstalacao('A credencial do papel proprietário deve ser dona do banco vazio.');
   }
   const papel = await cliente.query<{
     rolcanlogin: boolean; rolsuper: boolean; rolcreatedb: boolean; rolcreaterole: boolean;
@@ -316,7 +316,7 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
   if (!resultado.success) throw new ErroInstalacao('Os parâmetros de instalação estão incompletos ou inválidos.');
   const opcoes = resultado.data;
   if (opcoes.banco.migrador === opcoes.banco.usuario) {
-    throw new ErroInstalacao('As credenciais de migração e do aplicativo devem usar papéis distintos.');
+    throw new ErroInstalacao('As credenciais do proprietário e do aplicativo devem usar papéis distintos.');
   }
   const permissoes = await prepararPermissoes(opcoes.contaServico);
   const repositorio = await raizRepositorio();
@@ -343,7 +343,7 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
     await cliente.connect();
   } catch {
     await cliente.end();
-    throw new ErroInstalacao('Não foi possível conectar com a credencial de migração.');
+    throw new ErroInstalacao('Não foi possível conectar com a credencial do papel proprietário.');
   }
 
   const criados: Criado[] = [];

@@ -5,7 +5,7 @@ const TABELAS_ROLLBACK = new Set(['pessoa', 'pessoa_origem', 'vinculo', 'afastam
 
 export type ResultadoRollback = { loteId: string; removidos: number; restaurados: number };
 
-/** Requer papel de migração; restaura em ordem inversa e bloqueia lote posterior ou dados com emissão. */
+/** Requer o papel proprietário; restaura em ordem inversa e bloqueia lote posterior ou dados com emissão. */
 export async function desfazerLote(cliente: ClientBase, loteId: string): Promise<ResultadoRollback> {
   try {
     await cliente.query('BEGIN');
