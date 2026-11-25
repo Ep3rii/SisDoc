@@ -125,7 +125,7 @@ rejeições e a ausência de qualquer correção automática.
 
 O analista prepara, confere e emite DOF e DTC para um vínculo, como hoje, com os dados
 vindos do modelo novo. O cabeçalho identifica matrícula e número do vínculo
-separadamente e, quando houver dependente, distingue "CPF do titular" de "CPF do dependente".
+separadamente, com a situação do vínculo (o bloco do dependente fica para spec própria).
 
 **Why this priority**: a emissão já existe; aqui ela é reapontada para o modelo novo.
 Depende de dados carregados (P2) e de nova versão de modelo com aprovação formal.
@@ -188,8 +188,10 @@ simular falhas para ver a suspensão e o aviso.
   tratamento (exibir ou sinalizar) fica para spec própria, quando houver os dados.
 - **Serviço parado na hora do pull**: ao voltar, o SisDoc faz o pull atrasado uma única vez
   (não acumula várias execuções) e retoma o intervalo normal.
-- **Pull que traz um registro alterado manualmente pelo arquivo depois do último pull**: a
-  diferença vira divergência para conferência, sem sobrescrita silenciosa.
+- **Pull que traz um registro alterado por carga de arquivo depois do último pull
+  bem-sucedido** (a última carga que gravou o registro é de canal `arquivo` e posterior ao
+  último pull): o registro não é sobrescrito; a diferença vira ocorrência `divergente` para
+  conferência.
 - **API devolve registro removido na origem**: o registro é marcado para conferência, nunca
   apagado automaticamente.
 
@@ -207,10 +209,13 @@ simular falhas para ver a suspensão e o aviso.
 - **FR-003**: Nenhuma tabela MUST ter campo que identifique o sistema legado de
   procedência de um registro (princípio I).
 - **FR-004**: A pessoa MUST concentrar os dados pessoais, cadastrais e de pagamento
-  listados em DADOS_SISDOC.md §4.1; a matrícula MUST guardar o CPF da pessoa e a matrícula
-  2; o vínculo MUST guardar os dados funcionais listados em §4.1.
-- **FR-005**: O dependente MUST ser identificado pelo CPF do titular + sequência; o CPF do
-  dependente MUST ser opcional, diferente do CPF do titular e único dentro do titular.
+  listados em DADOS_SISDOC.md §4.1; a matrícula MUST pertencer à pessoa do CPF e guardar a
+  matrícula 2; o vínculo MUST guardar os dados funcionais listados em §4.1. (Logicamente a
+  matrícula aponta para o CPF; fisicamente, para o identificador da pessoa, com o CPF
+  cifrado — research.md R1.)
+- **FR-005**: O dependente MUST ser identificado pelo CPF do titular + sequência (fisicamente,
+  identificador da pessoa + sequência — R1); o CPF do dependente MUST ser opcional, diferente
+  do CPF do titular e único dentro do titular.
 - **FR-006**: O histórico funcional MUST aceitar exatamente os tipos de DADOS_SISDOC.md §4.2
   e os campos de férias (período aquisitivo, situação, terço constitucional).
 - **FR-007**: O histórico financeiro MUST ser registrado por período, com os tipos
@@ -245,18 +250,23 @@ simular falhas para ver a suspensão e o aviso.
 - **FR-018**: Toda carga de dados MUST validar antes de gravar, rejeitar com motivo o que
   não se encaixa e nunca corrigir, completar ou inferir dado (princípio II).
 - **FR-019**: Toda carga confirmada MUST poder ser desfeita sem uso de campo de origem.
-- **FR-020**: O cabeçalho dos documentos MUST mostrar matrícula e número do vínculo em
-  campos separados e, quando houver dependente, os rótulos "CPF do titular" e "CPF do
-  dependente" em blocos separados (DADOS_SISDOC.md §3.5).
+- **FR-020**: O cabeçalho dos documentos MUST mostrar matrícula, número do vínculo e
+  situação em campos separados. O bloco do dependente com os rótulos "CPF do titular" e
+  "CPF do dependente" (DADOS_SISDOC.md §3.5) fica **fora desta feature**: nenhum documento
+  atual se refere a dependente, e quais documentos o usam e como o dependente é escolhido
+  são pendências do DADOS_SISDOC.md; entra por spec própria.
 - **FR-021**: Toda emissão MUST continuar registrada com quem emitiu, quando, matrícula e
   vínculo.
 
 #### Abrangência (decidida pelo responsável em 25/11/2026)
 
 - **FR-022**: Esta feature MUST reapontar a emissão de DOF e DTC e o motor de cálculo para
-  o modelo novo. Os dados que hoje vêm de afastamentos, incorporações e períodos IPAM MUST
-  passar a vir dos registros do histórico funcional e financeiro do vínculo, e os casos de
-  cálculo homologados MUST continuar dando o mesmo resultado.
+  o modelo novo. As referências que hoje vêm de afastamentos e incorporações MUST passar a
+  vir dos registros do histórico funcional e financeiro do vínculo (PB, PV e LIC/PRE pelos
+  tipos `INCORPORACAO_PUBLICA`, `INCORPORACAO_PRIVADA` e `INCORPORACAO_LICENCA_PREMIO`).
+  Os **períodos IPAM** da DTC IPAM MUST vir somente do que o analista informa no rascunho:
+  a base deixa de pré-carregá-los (decisão confirmada em 25/11/2026; research.md R6). Os
+  casos de cálculo homologados MUST continuar dando o mesmo resultado.
 - **FR-023**: Esta feature MUST incluir a carga no layout do SisDoc, com um arquivo por
   tabela do modelo (pessoa, matrícula, vínculo, dependente, histórico funcional, histórico
   financeiro) e colunas iguais às do dicionário de dados. Modelos de arquivo sintéticos
@@ -314,14 +324,10 @@ Produção.
 | Campo | Fonte (tabela.coluna) | Regra de exibição quando vazio | Observação |
 | ----- | ---------------------- | ------------------------------ | ---------- |
 | Servidor (titular) | pessoa.nome | — (obrigatório) | |
-| CPF do titular | pessoa.cpf | — (obrigatório) | Rótulo "CPF" só quando não há dependente no documento |
+| CPF | pessoa.cpf | — (obrigatório) | Passa a "CPF do titular" quando o bloco do dependente existir (spec própria) |
 | Matrícula | matricula.matricula | — (obrigatório) | Sem o sufixo do vínculo |
 | Vínculo | vinculo.numero_vinculo | — (obrigatório) | Campo novo |
 | Situação | vinculo.situacao | — (obrigatório) | Campo novo |
-| Dependente | dependente.nome | Bloco omitido | Só quando o documento se refere a dependente |
-| CPF do dependente | dependente.cpf_dependente | "Não consta" | Regra de vazio a confirmar (pendência do DADOS_SISDOC.md) |
-| Parentesco | dependente.parentesco | — | |
-| Data de nascimento | dependente.data_nascimento | — | |
 
 **Regras de cálculo**: sem mudança; os casos de cálculo homologados hoje são os testes de
 aceitação (mesma entrada, mesmo resultado).

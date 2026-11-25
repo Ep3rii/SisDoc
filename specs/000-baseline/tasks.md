@@ -13,8 +13,17 @@ de dados), e US2 (troca da Produção, P1) é a **última**, porque só pode aco
 todo o código do modelo novo pronto e ensaiado (plan.md, "Fatias de entrega").
 
 **Regras para todas as tarefas**: trabalhar em worktree (nunca no checkout de Produção
-`C:\SisDoc`); nenhum teste usa banco ou configuração reais; só dados sintéticos; ao fim
-de cada fase, `npm run typecheck` e `npm test` verdes.
+`C:\SisDoc`); nenhum teste usa banco ou configuração reais; só dados sintéticos.
+
+**Disciplina de testes durante a migração** (o esquema muda na Fase 2, e as suítes de
+cada módulo só são adaptadas na fase do módulo):
+
+- Ao fim de cada fase: `npm run typecheck` verde e **as suítes da fase verdes**.
+- As suítes ainda não migradas ficam listadas em `tests/pendentes-baseline.json` e são
+  excluídas por `scripts/executar-testes.cjs` só enquanto estiverem nessa lista. Cada
+  fase remove da lista as suítes que adaptou; a lista nunca ganha suíte nova depois da Fase 2.
+- No fim da Fase 8 a lista está vazia e o arquivo é removido: `npm test` completo verde
+  em Windows e Linux (CI). O CI do branch mostra a lista atual em cada execução.
 
 ## Format: `[ID] [P?] [Story] Description`
 
@@ -27,7 +36,7 @@ de cada fase, `npm run typecheck` e `npm test` verdes.
 
 **Purpose**: preparar o branch e as referências comuns
 
-- [ ] T001 Confirmar worktree `C:\SisDocSpec` no branch `000-baseline` atualizado com `main`, rodar `npm ci` e `npm test` para registrar a linha de base verde
+- [ ] T001 Confirmar worktree `C:\SisDocSpec` no branch `000-baseline` atualizado com `main`, rodar `npm ci` e `npm test` para registrar a linha de base verde; criar `tests/pendentes-baseline.json` (lista vazia) e o suporte em `scripts/executar-testes.cjs` para excluir só as suítes listadas, imprimindo a lista em cada execução
 - [ ] T002 [P] Criar `tests/apoio/modelo-sintetico.ts` com geradores de pessoa, matrícula, vínculo, dependente, histórico funcional e financeiro sintéticos no modelo novo (CPFs válidos fictícios, ids de histórico estáveis), parametrizáveis por volume (até 40 mil)
 - [ ] T003 [P] Criar `tests/apoio/dicionario-dados.ts` que lê `specs/000-baseline/data-model.md` e expõe a lista esperada de tabelas, colunas, tipos e obrigatoriedade (fonte única para o teste de estrutura)
 
@@ -142,7 +151,7 @@ de cada fase, `npm run typecheck` e `npm test` verdes.
 
 - [ ] T042 [P] [US5] Garantir que `tests/calculo.test.ts` e `tests/calculo-navegador.test.ts` (GT-01, GT-REF, GT-02…GT-11 e propriedades) passam sem alteração de valores esperados — SC-006
 - [ ] T043 [P] [US5] Adaptar `tests/emissao.test.ts`, `tests/dtc.test.ts`, `tests/interface-rascunhos.test.ts`, `tests/interface-dtc.test.ts`, `tests/preconferencia-dof.test.ts`, `tests/confirmacao-inicio-dof.test.ts`, `tests/encaminhamento-dof.test.ts`, `tests/identidade-fonte-dof.test.ts`, `tests/blocos-dof.test.ts` e `tests/apoio/dof-sintetica.ts` ao vínculo por matrícula + número
-- [ ] T044 [P] [US5] Adaptar `tests/modelos-oficiais.test.ts` e `tests/pdf-provisorio-dof.test.ts` ao cabeçalho v3 (Matrícula, Vínculo e Situação separados; "CPF do titular"/"CPF do dependente" quando houver dependente)
+- [ ] T044 [P] [US5] Adaptar `tests/modelos-oficiais.test.ts` e `tests/pdf-provisorio-dof.test.ts` ao cabeçalho v3 (Matrícula, Vínculo e Situação separados; bloco do dependente fora desta feature)
 
 ### Implementation for User Story 5
 
@@ -150,7 +159,7 @@ de cada fase, `npm run typecheck` e `npm test` verdes.
 - [ ] T046 [US5] Reescrever `apps/api/src/documentos/identidade-fonte-dof.ts` e `apps/api/src/documentos/revisao-fonte-dtc.ts`: prova de revisão sobre pessoa, matrícula, vínculo e históricos do vínculo; remover a leitura de `periodo_ipam` (DTC IPAM usa só períodos do rascunho — R6 confirmado)
 - [ ] T047 [US5] Ajustar `apps/api/src/calculos/calculos.ts` e `apps/api/src/calculos/calculo-dtc.ts` para ler o vínculo no modelo novo e as referências de licença-prêmio incorporada (`INCORPORACAO_LICENCA_PREMIO`), PB (`INCORPORACAO_PUBLICA`) e PV (`INCORPORACAO_PRIVADA`) do histórico (motor em `packages/calculo` intocado)
 - [ ] T048 [US5] Ajustar `packages/contratos/src/rascunho-dof.ts`, `packages/contratos/src/dtc.ts`, `packages/contratos/src/emissao.ts` e `packages/contratos/src/lista-documentos.ts` (identificação por matrícula + número do vínculo)
-- [ ] T049 [US5] Criar a versão v3 dos modelos em `packages/templates/src/emissao-dof.ts`, `packages/templates/src/emissao-dtc.ts`, `packages/templates/src/modelo-dof.ts` e registrar em `packages/templates/src/versoes.ts`, com o cabeçalho da tabela "Documento emitido" da spec (mantendo v1/v2 para documentos já emitidos)
+- [ ] T049 [US5] Criar a versão v3 dos modelos em `packages/templates/src/emissao-dof.ts`, `packages/templates/src/emissao-dtc.ts`, `packages/templates/src/modelo-dof.ts` e registrar em `packages/templates/src/versoes.ts`, com o cabeçalho da tabela "Documento emitido" da spec (Matrícula, Vínculo, Situação; sem bloco de dependente), mantendo v1/v2 para documentos já emitidos
 - [ ] T050 [US5] Ajustar `apps/web/src/dof/*` e `apps/web/src/dtc/{busca-servidor,editor,documento,contexto}.tsx` à escolha do vínculo e ao cabeçalho v3
 - [ ] T051 [US5] Garantir em `apps/api/src/documentos/emissoes.ts` que o registro de emissão grava quem, quando, matrícula e número do vínculo (princípio VII)
 
@@ -167,7 +176,7 @@ de cada fase, `npm run typecheck` e `npm test` verdes.
 ### Tests for User Story 6
 
 - [ ] T052 [P] [US6] Reescrever `tests/apoio/api-simulada.ts` para servir o contrato de `contracts/api-pull.md` (`/v1/pessoas`, cursor, paginação, `removido`, falhas e 429 programáveis)
-- [ ] T053 [P] [US6] Reescrever `tests/sincronizacao.test.ts` e `tests/mapeamento-sincronizacao.test.ts`: pull incremental vira carga `canal=api`; pull sem mudança não grava carga; completo sob demanda; `removido` vira ocorrência; 5 falhas suspendem; aviso após 2× intervalo; espera outra carga; recuperação única após serviço parado; horários fixos — SC-008
+- [ ] T053 [P] [US6] Reescrever `tests/sincronizacao.test.ts` e `tests/mapeamento-sincronizacao.test.ts`: pull incremental vira carga `canal=api`; pull sem mudança não grava carga; completo sob demanda; `removido` vira ocorrência; 5 falhas suspendem; aviso após 2× intervalo; espera outra carga; recuperação única após serviço parado; horários fixos; registro alterado por carga de arquivo depois do último pull não é sobrescrito e vira ocorrência `divergente` — SC-008
 
 ### Implementation for User Story 6
 
@@ -218,7 +227,7 @@ de cada fase, `npm run typecheck` e `npm test` verdes.
 - [ ] T072 Testar cada regra de validação da carga contra uma amostra real anonimizada da nova exportação da origem antes de ativar a carga na Produção (gate da constituição; depende de a área fornecer a amostra por canal protegido)
 - [ ] T073 Verificar que divergências e registros removidos na origem viram `carga_ocorrencia` com posição, sem correção do dado (princípio II)
 - [ ] T074 Conferir DOF e cada DTC v3, campo a campo, contra pelo menos um dossiê real, antes da aprovação formal dos modelos (gate da constituição)
-- [ ] T075 Confirmar o registro da emissão com quem, quando, matrícula e número do vínculo (princípio VII)
+- [ ] T075 Verificar (sem nova implementação; ver T051) em `tests/emissao.test.ts` que o registro da emissão tem quem, quando, matrícula e número do vínculo (princípio VII)
 - [ ] T076 Revisar a exposição de dados pessoais (LGPD): campos 🔒 só nas telas e documentos que precisam deles; relatórios de carga e logs sem dado pessoal
 
 ---

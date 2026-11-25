@@ -125,17 +125,17 @@ e respectivos contratos e testes (R7, R11).
 
 ## Fatias de entrega
 
-Cada fatia é completa (banco → contrato → API → tela → testes) e deixa a suíte verde.
+Cada fatia é completa (banco → contrato → API → tela → testes) e deixa verdes as suítes que migrou (disciplina de testes em tasks.md).
 
-| Fatia | Conteúdo | Histórias | Depende de |
-| --- | --- | --- | --- |
-| 1 | Esquema novo + dicionário + instalador (usuários importáveis, `exportar-usuarios`) + teste de estrutura | US1 | — |
-| 2 | Importação única por arquivo: layout, validação, gravação, carga, desfazer, modelos sintéticos; remoção do Legado e formatos antigos | US4 | 1 |
-| 3 | Busca CPF → matrícula → vínculo, ficha e referências pelos históricos; remoção da edição manual | US3 | 1, 2 (dados de teste) |
-| 4 | Documentos e cálculo reapontados; prova de revisão nova; modelos v3 de cabeçalho | US5 | 3 |
-| 5 | Pull da API: contrato novo, agendamento 12 h/horários, recuperação, aviso, integração na importação única | US6 | 2 |
-| 6 | `recriar-banco` + ensaio da troca com reversão + documentação operacional | US2 | 1–5 |
-| 7 | Execução na Produção (com autorização explícita e modelos v3 aprovados) | US2 | 6 |
+| Fatia | Conteúdo | Histórias | Depende de | Fases do tasks.md |
+| --- | --- | --- | --- | --- |
+| 1 | Esquema novo + dicionário + instalador (usuários importáveis, `exportar-usuarios`) + teste de estrutura | US1 | — | 1–3 |
+| 2 | Importação única por arquivo: layout, validação, gravação, carga, desfazer, modelos sintéticos; remoção do Legado e formatos antigos | US4 | 1 | 4 |
+| 3 | Busca CPF → matrícula → vínculo, ficha e referências pelos históricos; remoção da edição manual | US3 | 1, 2 (dados de teste) | 5 |
+| 4 | Documentos e cálculo reapontados; prova de revisão nova; modelos v3 de cabeçalho | US5 | 3 | 6 |
+| 5 | Pull da API: contrato novo, agendamento 12 h/horários, recuperação, aviso, integração na importação única | US6 | 2 | 7 |
+| 6 | `recriar-banco` + ensaio da troca com reversão + documentação operacional | US2 | 1–5 | 8 |
+| 7 | Execução na Produção (com autorização explícita e modelos v3 aprovados) | US2 | 6 | 8 (T065) |
 
 A troca da Produção (US2, P1) é a **última** a executar: a Produção atual continua
 funcionando até que todo o código do modelo novo esteja pronto e ensaiado.
