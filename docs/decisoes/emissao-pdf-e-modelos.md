@@ -15,7 +15,7 @@ Escopo: aprovação formal de modelo, emissão com numeração e snapshot, proce
 
 **Motivo.** Regra de cálculo e templates são provisórios até validação formal pela área responsável; a liberação precisa ser um ato humano, explícito e rastreável.
 
-**Em aberto.** Aprovação formal dos templates v2 de cada tipo pela área responsável.
+**Aprovação dos modelos v3 (25/11/2026).** O responsável aprovou os templates v3 dos quatro tipos (`emissao-dof-3`, `emissao-dtc-ipam-3`, `emissao-dtc-comissionado-3`, `emissao-dtc-inss-3`), que substituem a v2 (nunca emitida). Como a recriação do banco preserva só os usuários, o registro em `documentos.aprovacao_modelo` é feito no banco novo, logo após a troca (T065), com `npm run aprovar-modelo <TIPO>` para cada tipo, citando esta seção como referência.
 
 Origem: decisões 002, 022, 023, 029
 
@@ -112,7 +112,7 @@ Origem: decisões 027, 033
 **Decisão.**
 
 - A referência oficial de saída são as imagens-modelo da pasta de modelos (fora do Git, pois contêm exemplos de documentos). Só o brasão municipal, sem dados pessoais, é incorporado ao HTML, sem rede.
-- Versões vigentes de template: `emissao-dof-2`, `emissao-dtc-ipam-2`, `emissao-dtc-comissionado-2`, `emissao-dtc-inss-2`, usadas nas novas emissões, nas prévias e na CLI de aprovação.
+- Versões vigentes de template: `emissao-dof-3`, `emissao-dtc-ipam-3`, `emissao-dtc-comissionado-3`, `emissao-dtc-inss-3` (identificação por matrícula + vínculo e situação), usadas nas novas emissões, nas prévias e na CLI de aprovação. A v2 foi removida sem ter sido emitida.
 - Templates e aprovações anteriores são imutáveis; os renderizadores v1 continuam selecionados pela versão gravada no snapshot e PDFs antigos não são regravados. Versão desconhecida falha explicitamente.
 - Formulários: DOF com cabeçalho e brasão, identificação em grade, frequência com cabeçalhos agrupados (deduções, incorporações, tempo), nota das licenças e segunda página com blocos, declaração e assinaturas; DTC IPAM (Anexo III) e Comissionado (Anexo VIII) com órgão/CNPJ, dados pessoais, cargo, períodos/total, responsabilidade, visto, local/data e observações (Comissionado com atos de nomeação/exoneração por cargo); DTC INSS em formulário RGPS com categorias por período e segunda página de licenças, documentação, observações e responsabilidade; demonstrativo DTC como anexo separado.
 - Paginação sem corte, sem escala global e sem limite de páginas: conteúdo extenso gera mais folhas.

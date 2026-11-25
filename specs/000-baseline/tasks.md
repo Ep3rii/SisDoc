@@ -207,7 +207,7 @@ cada módulo só são adaptadas na fase do módulo):
 - [ ] T062 [US2] Implementar em `apps/api/src/setup/recriar-banco.cli.ts` a reversão automática/guiada (restaurar dump, configuração arquivada e Caddyfile) e a cópia cifrada do backup (DPAPI no Windows; permissões restritas no Linux)
 - [ ] T063 [US2] Escrever o roteiro operacional da troca em `docs/OPERACAO.md` (antes, durante, verificação, reversão, comunicação aos operadores sobre a remoção da edição manual)
 - [ ] T064 [US2] Executar o ensaio completo (T060) em ambiente descartável e anexar o resultado (tempos, hashes, sem dado pessoal) em `specs/000-baseline/ensaio-troca.md`
-- [ ] T065 [US2] **Na Produção, somente com autorização explícita do responsável e modelos v3 aprovados formalmente** (`npm run aprovar-modelo` por tipo): executar `npm run recriar-banco` seguindo `docs/OPERACAO.md` e registrar o resultado em `specs/000-baseline/ensaio-troca.md`
+- [ ] T065 [US2] **Na Produção, somente com autorização explícita do responsável e modelos v3 aprovados formalmente** (`npm run aprovar-modelo` por tipo): executar `npm run recriar-banco` seguindo `docs/OPERACAO.md` e registrar o resultado em `specs/000-baseline/ensaio-troca.md`. *Aprovação dos modelos v3 dada pelo responsável em 25/11/2026 ([decisão](../../docs/decisoes/emissao-pdf-e-modelos.md#aprovacao-formal)); o registro por `npm run aprovar-modelo` é feito no banco novo, logo após a troca.*
 
 **Checkpoint**: Produção no modelo novo, com os 3 usuários.
 
