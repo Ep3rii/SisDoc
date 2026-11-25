@@ -296,7 +296,8 @@ async function verificarRestauracao(
     await rm(arquivoSenha, { force: true });
     iniciado = true;
     await pg.controlar(['-D', dados, '-w', '-t', '60', '-l', path.join(raizCluster, 'postgres.log'),
-      '-o', `-p ${porta} -c listen_addresses=127.0.0.1`, 'start'], prefixo);
+      // Só TCP em loopback: sem socket Unix (o diretório padrão dos pacotes pode não ser gravável).
+      '-o', `-p ${porta} -c listen_addresses=127.0.0.1${windows ? '' : " -c unix_socket_directories=''"}`, 'start'], prefixo);
     const administrador = new Client({ host: '127.0.0.1', port: porta, database: 'postgres', user: 'postgres', password: senha });
     await administrador.connect();
     try {
@@ -315,6 +316,10 @@ async function verificarRestauracao(
     } finally {
       await restaurado.end();
     }
+  } catch (erro) {
+    // Mantém o log do servidor temporário para diagnóstico (pasta só do administrador).
+    await copyFile(path.join(raizCluster, 'postgres.log'), path.join(pasta, 'verificacao-postgres.log')).catch(() => undefined);
+    throw erro;
   } finally {
     if (iniciado) await pg.controlar(['-D', dados, '-m', 'fast', '-w', 'stop'], prefixo).catch(() => undefined);
     await rm(raizCluster, { recursive: true, force: true });
