@@ -37,6 +37,15 @@ jobs:
         if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium
 
+      # Ensaio da troca do banco (tests/troca-producao.test.ts): pg_dump, pg_restore, initdb e pg_ctl
+      # do PostgreSQL 16. O serviço instalado pelo pacote não é usado pelos testes.
+      - name: PostgreSQL 16 (Linux, ferramentas do ensaio da troca)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends postgresql-16
+          /usr/lib/postgresql/16/bin/pg_dump --version
+
       - name: Chromium (Windows)
         if: runner.os == 'Windows'
         run: npx playwright install chromium
