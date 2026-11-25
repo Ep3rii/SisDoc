@@ -66,8 +66,9 @@ Fonte: `.specify/memory/constitution.md` (v1.0.0).
 
 **Gates de fluxo**: ✅ spec sem `[NEEDS CLARIFICATION]`. Decisões R5 (eventos), R6
 (períodos IPAM só do rascunho) e R7 (sem edição manual) confirmadas pelo responsável em
-25/11/2026. ⚠️ Resta **(confirmar com a área)** o mapeamento PB/PV → tipo do histórico
-(R6), antes da fatia 4; não bloqueia as fatias 1 a 3.
+25/11/2026. PB/PV mapeados para os tipos novos `INCORPORACAO_PUBLICA` e
+`INCORPORACAO_PRIVADA` (R6). ⚠️ Resta **(confirmar com a área)** se `LICENCA_PREMIO` cobre
+a licença-prêmio contada como tempo (R6), antes da fatia 4; não bloqueia as fatias 1 a 3.
 
 **Re-check pós-design**: ✅ o desenho de [data-model.md](data-model.md) e dos
 [contratos](contracts/) mantém todos os gates; nenhuma violação a justificar.
@@ -132,7 +133,7 @@ Cada fatia é completa (banco → contrato → API → tela → testes) e deixa 
 | 1 | Esquema novo + dicionário + instalador (usuários importáveis, `exportar-usuarios`) + teste de estrutura | US1 | — |
 | 2 | Importação única por arquivo: layout, validação, gravação, carga, desfazer, modelos sintéticos; remoção do Legado e formatos antigos | US4 | 1 |
 | 3 | Busca CPF → matrícula → vínculo, ficha e referências pelos históricos; remoção da edição manual | US3 | 1, 2 (dados de teste) |
-| 4 | Documentos e cálculo reapontados; prova de revisão nova; modelos v3 de cabeçalho | US5 | 3; mapeamento PB/PV (R6) |
+| 4 | Documentos e cálculo reapontados; prova de revisão nova; modelos v3 de cabeçalho | US5 | 3; confirmação da licença-prêmio (R6) |
 | 5 | Pull da API: contrato novo, agendamento 12 h/horários, recuperação, aviso, integração na importação única | US6 | 2 |
 | 6 | `recriar-banco` + ensaio da troca com reversão + documentação operacional | US2 | 1–5 |
 | 7 | Execução na Produção (com autorização explícita e modelos v3 aprovados) | US2 | 6 |

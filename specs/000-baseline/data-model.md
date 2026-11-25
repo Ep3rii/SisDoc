@@ -143,6 +143,8 @@
 | carga_id | UUID | N | FK → importacao.carga |
 
 **`tipo`**: `LICENCA_PREMIO`, `LICENCA_SAUDE`, `LICENCA_SEM_REMUNERACAO`,
+`INCORPORACAO_PUBLICA` (PB: tempo de serviço público averbado), `INCORPORACAO_PRIVADA`
+(PV: tempo de serviço privado averbado),
 `LICENCA_CAPACITACAO`, `LICENCA_OUTRA`, `FERIAS`, `FALTA`, `ABONO`, `PROMOCAO`,
 `PROGRESSAO`, `EVENTO`, `REGISTRO_GERAL`, `OBSERVACAO`. Só muda por spec.
 
