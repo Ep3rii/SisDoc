@@ -11,3 +11,6 @@ export const FATOR_TEMPO_CI = 4;
 export function limiteTempo(milissegundos: number): number {
   return process.env.CI ? milissegundos * FATOR_TEMPO_CI : milissegundos;
 }
+
+/** Verdadeiro nos runners da integração contínua, onde latência sob carga não é representativa do servidor. */
+export const EM_CI = Boolean(process.env.CI);
