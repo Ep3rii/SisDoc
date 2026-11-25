@@ -100,6 +100,7 @@ publique nem cole em logs.
 | [docs/INSTALACAO.md](docs/INSTALACAO.md) | pré-requisitos, setup, serviços, Caddy, ligar/atualizar, verificação, backup |
 | [docs/OPERACAO.md](docs/OPERACAO.md) | perfis, fluxos DOF/DTC, administração, aprovação de modelos, falhas comuns |
 | [docs/DADOS_E_IMPORTACAO.md](docs/DADOS_E_IMPORTACAO.md) | formatos, validação, Legado, sincronização, exportação |
+| [docs/DADOS_SISDOC.md](docs/DADOS_SISDOC.md) | modelo de dados alvo (pessoa, matrícula, vínculo, históricos) |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | pendências e planos |
 | [docs/decisoes/](docs/decisoes/README.md) | decisões registradas |
 | [docs/ia/](docs/ia/CONTEXTO.md) | contexto, invariantes e regras de cálculo para agentes de IA |

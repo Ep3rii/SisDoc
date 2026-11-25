@@ -287,13 +287,60 @@ Itens da avaliação de UI/UX e da auditoria visual ainda não implementados:
   sugestão cadastral, corrigir cadastro com motivo, tratar retorno, conferir e
   emitir — medindo passos, tempo e erros sem registrar dados pessoais.
 
+### H. Adequação ao modelo de dados alvo
+
+- **Objetivo:** levar o banco, a importação e os documentos ao modelo de
+  [DADOS_SISDOC.md](DADOS_SISDOC.md), aprovado em 25/11/2026: hierarquia
+  pessoa (CPF) → matrícula → vínculo (nº) → históricos, documentos por vínculo
+  e **sem campo de origem**.
+- **Já está de acordo:** pessoa identificada por CPF com os dados pessoais num
+  só lugar; documentos emitidos por vínculo, sem misturar vínculos; busca por
+  nome, CPF e matrícula; dados do vínculo sempre do titular.
+- **Diferenças apuradas em 25/11/2026** (estrutura e contagens, sem ler dados pessoais):
+  1. **Matrícula e nº do vínculo juntos:** `nucleo.vinculo.matricula` vem como
+     `NÚMERO-N` em 100% das linhas (N de 1 a 5; o número-base nunca se repete
+     entre pessoas). Separar em matrícula + `numero_vinculo` não exige
+     reimportação. Não há tabela/nível `matricula` nem `matricula_2`; a busca
+     por CPF lista vínculos, não matrículas.
+  2. **Campo de origem:** o banco tem `sistema_origem`/`fonte`/`origem` em
+     quase todas as tabelas, e a chave do vínculo é (origem, matrícula). A
+     remoção afeta a importação, o desfazer importação, a sincronização e o
+     Legado — tratar na spec com alternativa de rastreio (por exemplo, só o lote).
+  3. **Campos ausentes na pessoa:** sexo, estado civil, nacionalidade,
+     naturalidade, zona/seção do título, CTPS, habilitação, endereço em partes
+     (hoje um campo único cifrado), forma de pagamento, banco, agência, conta,
+     sindicato. `nome_pai` existe mas está vazio (não veio na planilha).
+  4. **Campos ausentes no vínculo:** situação, categoria, tipo de vínculo,
+     motivo, nomeação/posse/exercício, código do cargo e CBO, órgão de
+     vinculação, sigla do setor, unidade de exercício, turno, jornada,
+     horários, vínculo anterior/posterior. `classe` e `nivel` existem mas estão vazios.
+  5. **Dependentes:** não há tabela (alvo: chave `cpf_titular` + `seq`,
+     `cpf_dependente` opcional).
+  6. **Histórico funcional:** quatro tabelas (afastamento, evento_funcional,
+     incorporacao, historico_servidor) com 0 registros; faltam código de
+     ocorrência, mapa anual (derivado), terço constitucional, promoção e
+     observação como tipos. Mudança de `tipo` só por spec.
+  7. **Histórico financeiro:** modelado como lançamento mensal (competência,
+     rubrica, provento/desconto); o alvo é por **período** (SALARIO, COMISSAO,
+     VANTAGEM, com referência, vigência da tabela, código e símbolo). 0 registros.
+  8. **Cabeçalho dos documentos:** os modelos mostram só "CPF" e a matrícula
+     junta (`NÚMERO-N`); faltam os campos Vínculo e Situação e o bloco do
+     dependente. Exige nova versão de modelo e aprovação formal.
+  9. **Conflito de carga horária:** sem dados de turno/horário não há como
+     exibir ou sinalizar (definição pendente no próprio documento).
+- **Dependências:** cabeçalhos/layout da exportação da origem (quais campos
+  novos existem de fato); spec `000-baseline` a partir de DADOS_SISDOC.md;
+  frentes A, B e E.
+- **Ponto de retomada:** obter os cabeçalhos da exportação da origem e abrir a
+  spec do modelo (itens 1, 2 e 5 primeiro, por mexerem em chaves).
+
 ## 3. Specs previstas pela constituição
 
 O fluxo SDD (`/speckit-specify` → clarify → plan → tasks → analyze →
 implement) se aplica às novas frentes. Ainda não existem no repositório:
 
 - `specs/000-baseline/data-model.md` — dicionário de dados, contrato do
-  banco; mudança de coluna/tipo/tamanho/obrigatoriedade exige atualizá-lo no mesmo PR.
+  banco, partindo de [DADOS_SISDOC.md](DADOS_SISDOC.md); mudança de coluna/tipo/tamanho/obrigatoriedade exige atualizá-lo no mesmo PR.
 - `specs/001-registro-divergencias` — registro de pendências: toda
   divergência detectada vira pendência com referência ao registro de origem (princípio II).
 - Specs de documento (princípio V) com lista exata de campos, fonte e regras
@@ -304,9 +351,9 @@ implement) se aplica às novas frentes. Ainda não existem no repositório:
 Pendências da própria constituição: ratificação formal pela SEMAD
 (`TODO(RATIFICACAO_SEMAD)`); confirmar o princípio VII com a SEMAD
 (`TODO(PRINCIPIO_VII)`); verificar a conformidade do sistema atual com os
-princípios — por exemplo, o princípio I diz que não há campo de origem,
-enquanto o vínculo hoje é identificado por (origem, matrícula) e a importação
-rastreia origem/lote (a confirmar se exige emenda ou ajuste).
+princípios. **Decidido em 25/11/2026:** vale o princípio I — não haverá campo
+de origem; o sistema atual (vínculo identificado por origem + matrícula,
+importação rastreando origem/lote) será ajustado pela frente H, sem emenda.
 
 ## 4. Pendências operacionais conhecidas
 
@@ -319,7 +366,9 @@ rastreia origem/lote (a confirmar se exige emenda ou ajuste).
   aguardando validação/informações da área de negócio; não alterar antes disso.
 - **Backup:** não há rotina periódica de backup nem política de retenção;
   só backups manuais. Restauração nunca ensaiada.
-- **CI:** acompanhar a primeira execução do CI Linux/Windows após o push.
+- **CI:** verde em Linux e Windows desde 25/11/2026. Nos runners, os limites
+  de tempo dos testes de desempenho têm folga (`tests/apoio/tempo.ts`); os
+  limites reais só são conferidos localmente.
 - **Auditoria visual:** revisar o baseline (específico do Windows de Produção
   e fora do CI) após a remoção das saídas versionadas.
 - **Aceite funcional institucional** com operadores e confirmação do formato
@@ -330,8 +379,8 @@ rastreia origem/lote (a confirmar se exige emenda ou ajuste).
 
 | Etapa | Trabalho | Condição para avançar |
 |---|---|---|
-| 0 | Pendências operacionais: backup periódico, CI, baseline visual; acompanhar aprovações v2 e respostas sobre IPAM/SOMA DEDUÇÕES | Rotina de backup definida e ensaiada |
-| 1 | Specs `000-baseline` e `001-registro-divergencias`; apuração de A/B; inventário inicial de C; inventário de campos/regras de D e tipos atuais de E | Fontes, responsáveis e lacunas registrados |
+| 0 | Pendências operacionais: backup periódico, baseline visual; acompanhar aprovações v2 e respostas sobre IPAM/SOMA DEDUÇÕES | Rotina de backup definida e ensaiada |
+| 1 | Specs `000-baseline` (a partir de DADOS_SISDOC.md) e `001-registro-divergencias`; chaves da frente H; apuração de A/B; inventário inicial de C; inventário de campos/regras de D e tipos atuais de E | Fontes, responsáveis e lacunas registrados |
 | 2 | Proposta de modelo A/B e matriz campo–fonte–regra D (specs por documento); protocolo C quando houver material | Revisão do responsável, sem definir tabelas por suposição |
 | 3 | Protótipo do layout E e contratos/modelos de importação por tipo conhecido | Modelo e dependências do tipo aprovados |
 | 4 | Implementação em fatias completas: persistência, contratos, API, importação, tela e testes | Autorização específica e aceite da fatia anterior |
