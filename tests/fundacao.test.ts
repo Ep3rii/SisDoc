@@ -15,7 +15,8 @@ import {
   detalheServidorSchema,
   paginaAuditoriaSchema,
   paginaBuscaServidoresSchema,
-  paginaEventosServidorSchema,
+  fichaServidorSchema,
+  referenciaServidorSchema,
   paginaCoordenadoresDofSchema,
   paginaConferidosDofSchema,
   paginaEncaminhamentosDofSchema,
@@ -45,12 +46,13 @@ import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { lerUsuariosDoBanco } from '../apps/api/dist/setup/arquivo-usuarios.js';
+import { processarCarga as processarCargaNucleo } from '../apps/api/dist/importacao/carga-nucleo.js';
 import { ambientePowerShell } from '../scripts/ambiente-powershell.cjs';
 import { validarDestinos } from '../scripts/isolar-testes.cjs';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
 import { itBaseline } from './apoio/pendentes';
-import { gerarPessoasSinteticas } from './apoio/pessoas-sinteticas.js';
+import { gerarPacoteSintetico } from './apoio/modelo-sintetico';
 import { limiteTempo } from './apoio/tempo.js';
 
 const senhaMigrador = 'MigracaoFicticia!12345';
@@ -1464,102 +1466,62 @@ describe('fundação em recursos descartáveis', () => {
     }
   });
 
-  itBaseline('busca e abre vínculos sintéticos em menos de um segundo com autorização e auditoria', async () => {
+  it('busca por CPF, matrícula e nome, lista matrículas e vínculos e consulta históricos em menos de um segundo', async () => {
     const config = await carregarConfiguracao(arquivoConfig);
     const protetor = new ProtetorDados(config.chaves);
-    const pessoas = gerarPessoasSinteticas(17700);
-    const cliente = new Client({
-      host: '127.0.0.1', port: portaBanco, database: opcoes.banco.nome,
-      user: 'sisdoc_migrador', password: senhaMigrador,
-    });
+    // ~35 mil pessoas fictícias; a cada 7, segunda matrícula; a cada 5, matrícula com dois vínculos.
+    const volume = gerarPacoteSintetico({ pessoas: 35_000, inicio: 2_000_000, historicosPorVinculo: 0 });
+    const alvo = gerarPacoteSintetico({ pessoas: 1, inicio: 35, historicosPorVinculo: 3 });
+    alvo.matricula[1] = { ...alvo.matricula[1], matricula_2: 'ALT-35' };
+    const cliente = new Client({ host: '127.0.0.1', port: portaBanco, database: opcoes.banco.nome, user: 'sisdoc_migrador', password: senhaMigrador });
     await cliente.connect();
     const senhaBusca = 'SenhaBuscaSintetica!12345';
     const hashSenha = await gerarHashSenha(senhaBusca);
     const perfis = ['analista', 'coordenador', 'admin'] as const;
     try {
-      await cliente.query('BEGIN');
-      try {
-        for (let inicio = 0; inicio < pessoas.length; inicio += 500) {
-          const lote = pessoas.slice(inicio, inicio + 500);
-          const linhasPessoas = lote.map((pessoa) => ({
-            id: pessoa.id,
-            cpf_cifrado: protetor.cifrar(Buffer.from(pessoa.cpf, 'ascii'), {
-              schema: 'nucleo', tabela: 'pessoa', registroId: pessoa.id, campo: 'cpf_cifrado',
-            }).toString('base64'),
-            cpf_hash: protetor.hashCpf(pessoa.cpf).toString('hex'),
-            nome: pessoa.nome,
-            nome_busca: pessoa.nomeBusca,
-          }));
-          await cliente.query(`
-            INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca)
-            SELECT id::uuid, decode(cpf_cifrado, 'base64'), decode(cpf_hash, 'hex'), nome, nome_busca
-            FROM jsonb_to_recordset($1::jsonb)
-              AS p(id text, cpf_cifrado text, cpf_hash text, nome text, nome_busca text)
-          `, [JSON.stringify(linhasPessoas)]);
-          const linhasVinculos = lote.flatMap((pessoa) => pessoa.vinculos.map((vinculo) => ({
-            ...vinculo, pessoaId: pessoa.id,
-          })));
-          await cliente.query(`
-            INSERT INTO nucleo.vinculo (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem,
-              matricula_anterior_id, orgao_nome, regime_juridico, referencia)
-            SELECT id::uuid, "pessoaId"::uuid, matricula, "matriculaNorm", "sistemaOrigem", "idOrigem",
-              "matriculaAnteriorId"::uuid, orgao, regime, referencia
-            FROM jsonb_to_recordset($1::jsonb) AS v(
-              id text, "pessoaId" text, matricula text, "matriculaNorm" text, "sistemaOrigem" text,
-              "idOrigem" text, "matriculaAnteriorId" text, orgao text, regime text, referencia text
-            )
-          `, [JSON.stringify(linhasVinculos)]);
-        }
-        for (const papel of perfis) {
-          await cliente.query(`
-            INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
-            VALUES ($1, $2, 'Operador de busca sintético', $3, $4, false)
-          `, [randomUUID(), `BUSCA-${papel.toUpperCase()}-SINTETICA`, hashSenha, papel]);
-        }
-        await cliente.query(`
-          INSERT INTO nucleo.evento_funcional (id, vinculo_id, tipo, data_evento, ato_tipo, ato_numero, fonte)
-          VALUES ($1, $2, 'nomeacao', DATE '2001-02-03', 'decreto', 'SINTETICO-1', 'fonte sintética'),
-                 ($3, $2, 'exoneracao', DATE '2002-03-04', 'decreto', 'SINTETICO-2', 'fonte sintética')
-        `, [randomUUID(), pessoas[0].vinculos[0].id, randomUUID()]);
+      for (const pacote of [volume, alvo]) {
+        await cliente.query('BEGIN');
+        const carga = await processarCargaNucleo(cliente, protetor, {
+          pessoa: pacote.pessoa.map((dado, i) => ({ posicao: i + 2, dado })),
+          matricula: pacote.matricula.map((dado, i) => ({ posicao: i + 2, dado })),
+          vinculo: pacote.vinculo.map((dado, i) => ({ posicao: i + 2, dado })),
+          dependente: pacote.dependente.map((dado, i) => ({ posicao: i + 2, dado })),
+          historico_funcional: pacote.historico_funcional.map((dado, i) => ({ posicao: i + 2, dado })),
+          historico_financeiro: pacote.historico_financeiro.map((dado, i) => ({ posicao: i + 2, dado })),
+        }, {
+          canal: 'arquivo', modo: 'incremental', gravar: true, hashPacote: 'e'.repeat(64),
+          usuarioId: (await cliente.query<{ id: string }>("SELECT id::text FROM seguranca.usuario WHERE papel = 'admin' ORDER BY criado_em LIMIT 1")).rows[0].id,
+          tabelas: ['pessoa', 'matricula', 'vinculo', 'dependente', 'historico_funcional', 'historico_financeiro'], ocorrenciasLeitura: [],
+        }).catch(async (erro: unknown) => { await cliente.query('ROLLBACK'); throw erro; });
+        expect(carga.relatorio.ocorrencias).toEqual([]);
         await cliente.query('COMMIT');
-      } catch (erro) {
-        await cliente.query('ROLLBACK');
-        throw erro;
       }
-      const quantidade = await cliente.query<{ total: string }>(`
-        SELECT count(*) AS total FROM nucleo.vinculo
-        WHERE sistema_origem IN ('fonte-sintetica-a', 'fonte-sintetica-b')
-      `);
-      expect(quantidade.rows[0].total).toBe('17700');
-      const primeira = pessoas[0];
-      const bruto = await cliente.query<{ cpf_cifrado: Buffer; cpf_hash: Buffer }>(
-        'SELECT cpf_cifrado, cpf_hash FROM nucleo.pessoa WHERE id = $1', [primeira.id],
-      );
-      expect(bruto.rows[0].cpf_cifrado).not.toEqual(Buffer.from(primeira.cpf, 'ascii'));
-      expect(bruto.rows[0].cpf_hash).toEqual(protetor.hashCpf(primeira.cpf));
+      for (const papel of perfis) {
+        await cliente.query(`INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
+          VALUES ($1, $2, 'Operador de busca sintético', $3, $4, false)`, [randomUUID(), `BUSCA-${papel.toUpperCase()}-SINTETICA`, hashSenha, papel]);
+      }
+      expect((await cliente.query<{ total: number }>('SELECT count(*)::int AS total FROM nucleo.pessoa')).rows[0].total).toBeGreaterThanOrEqual(35_001);
+      const pessoaAlvo = alvo.pessoa[0];
+      const [matriculaA, matriculaB] = alvo.matricula.map((m) => m.matricula);
+      const vinculosAlvo = alvo.vinculo.map((v) => `${v.matricula}/${v.numero_vinculo}`);
+      expect(alvo.matricula).toHaveLength(2);
+      expect(vinculosAlvo).toHaveLength(4);
       const encerrar = await iniciarServico(portaHttps, caPem, arquivoConfig);
       try {
         const sessoes = new Map<string, { cookie: string; csrf: string }>();
         for (const papel of perfis) {
           const login = await requisitarApi(portaHttps, caPem, {
-            metodo: 'POST', rota: '/api/v1/auth/login',
-            corpo: { matricula: `BUSCA-${papel.toUpperCase()}-SINTETICA`, senha: senhaBusca },
+            metodo: 'POST', rota: '/api/v1/auth/login', corpo: { matricula: `BUSCA-${papel.toUpperCase()}-SINTETICA`, senha: senhaBusca },
           });
           expect(login.status, login.corpo).toBe(200);
-          const sessao = respostaSessaoSchema.parse(JSON.parse(login.corpo));
           const cookie = login.headers['set-cookie']?.[0].split(';')[0];
           if (!cookie) throw new Error('Cookie da busca sintética ausente.');
-          sessoes.set(papel, { cookie, csrf: sessao.csrf });
+          sessoes.set(papel, { cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf });
         }
         const analista = sessoes.get('analista');
-        const admin = sessoes.get('admin');
-        if (!analista || !admin) throw new Error('Sessões sintéticas ausentes.');
-        expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/servidores?q=arvore&tipo=nome' })).status).toBe(401);
-        for (const rota of ['/api/v1/servidores?q=arvore&tipo=nome', `/api/v1/servidores/${primeira.id}`,
-          `/api/v1/servidores/${primeira.id}/eventos?vinculoId=${primeira.vinculos[0].id}`]) {
-          expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: admin.cookie })).status).toBe(200);
-        }
-        const duracoes = { nome: 0, cpf: 0, matricula: 0, pagina: 0 };
+        if (!analista) throw new Error('Sessão sintética ausente.');
+        expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/servidores?q=pessoa&tipo=nome' })).status).toBe(401);
+        const duracoes = { nome: 0, cpf: 0, matricula: 0 };
         const consultar = async (q: string, tipo: 'nome' | 'cpf' | 'matricula') => {
           const inicio = performance.now();
           const resposta = await requisitarApi(portaHttps, caPem, {
@@ -1572,199 +1534,92 @@ describe('fundação em recursos descartáveis', () => {
           return paginaBuscaServidoresSchema.parse(JSON.parse(resposta.corpo));
         };
         for (let repeticao = 0; repeticao < 3; repeticao += 1) {
-          expect((await consultar('arvore ficticia', 'nome')).itens.map((item) => item.vinculoId).sort())
-            .toEqual(primeira.vinculos.map((vinculo) => vinculo.id).sort());
-          expect((await consultar(primeira.cpf, 'cpf')).itens).toHaveLength(2);
-          const sufixo = await consultar('1.000001-2', 'matricula');
-          expect(sufixo.itens.map((item) => item.vinculoId)).toEqual([primeira.vinculos[1].id]);
+          // Pelo CPF: todas as matrículas da pessoa, uma linha por vínculo, em ordem de matrícula e número.
+          const porCpf = await consultar(pessoaAlvo.cpf, 'cpf');
+          expect(porCpf.itens.map((item) => `${item.matricula}/${item.numeroVinculo}`)).toEqual([...vinculosAlvo].sort());
+          expect(new Set(porCpf.itens.map((item) => item.matricula))).toEqual(new Set([matriculaA, matriculaB]));
+          // Pela matrícula: só os vínculos daquela matrícula; matrícula 2 também encontra.
+          const porMatricula = await consultar(matriculaA, 'matricula');
+          expect(porMatricula.itens.every((item) => item.matricula === matriculaA && item.pessoaId === porCpf.itens[0].pessoaId)).toBe(true);
+          expect((await consultar('ALT-35', 'matricula')).itens.every((item) => item.matricula === matriculaB)).toBe(true);
+          expect((await consultar(pessoaAlvo.nome, 'nome')).itens.some((item) => item.cpf === pessoaAlvo.cpf)).toBe(true);
         }
-        const cpfMascarado = `${primeira.cpf.slice(0, 3)}.${primeira.cpf.slice(3, 6)}.${primeira.cpf.slice(6, 9)}-${primeira.cpf.slice(9)}`;
-        expect((await consultar(cpfMascarado, 'cpf')).itens).toHaveLength(2);
-        const duplicada = await consultar('7.777777-1', 'matricula');
-        expect(new Set(duplicada.itens.map((item) => item.pessoaId)).size).toBe(2);
-        expect(new Set(duplicada.itens.map((item) => item.sistemaOrigem)).size).toBe(2);
-        const automatica = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: '/api/v1/servidores?q=7.777777-1', cookie: analista.cookie,
-        });
-        expect(paginaBuscaServidoresSchema.parse(JSON.parse(automatica.corpo)).itens).toHaveLength(2);
-        for (const rota of ['/api/v1/servidores?q=ab&tipo=nome', '/api/v1/servidores?q=%00abc&tipo=nome',
-          '/api/v1/servidores?q=00000000000&tipo=cpf',
-          '/api/v1/servidores?q=nome&tipo=nome&limite=51', '/api/v1/servidores?q=nome&tipo=nome&limite=0',
-          '/api/v1/servidores?q=nome&tipo=nome&cursor=invalido', '/api/v1/servidores?q=nome&tipo=nome&outro=1']) {
+        const cpfMascarado = `${pessoaAlvo.cpf.slice(0, 3)}.${pessoaAlvo.cpf.slice(3, 6)}.${pessoaAlvo.cpf.slice(6, 9)}-${pessoaAlvo.cpf.slice(9)}`;
+        expect((await consultar(cpfMascarado, 'cpf')).itens).toHaveLength(4);
+        for (const rota of ['/api/v1/servidores?q=ab&tipo=nome', '/api/v1/servidores?q=%00abc&tipo=nome', '/api/v1/servidores?q=00000000000&tipo=cpf',
+          '/api/v1/servidores?q=nome&tipo=nome&limite=51', '/api/v1/servidores?q=nome&tipo=nome&cursor=invalido',
+          '/api/v1/servidores?q=nome&tipo=nome&outro=1', '/api/v1/servidores/invalido']) {
           expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: analista.cookie })).status).toBe(400);
         }
         expect((await consultar('%__', 'nome')).itens).toHaveLength(0);
-        const inicioPagina = performance.now();
-        const primeiraPagina = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: '/api/v1/servidores?q=sintetica&tipo=nome&limite=2', cookie: analista.cookie,
-        });
-        duracoes.pagina = performance.now() - inicioPagina;
-        expect(duracoes.pagina, 'Nome com muitos resultados').toBeLessThan(limiteTempo(1000));
-        const pagina = paginaBuscaServidoresSchema.parse(JSON.parse(primeiraPagina.corpo));
-        expect(pagina.itens).toHaveLength(2);
-        expect(pagina.proximoCursor).not.toBeNull();
-        const inicioSeguinte = performance.now();
-        const paginaSeguinte = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `/api/v1/servidores?q=sintetica&tipo=nome&limite=2&cursor=${pagina.proximoCursor}`, cookie: analista.cookie,
-        });
-        duracoes.pagina = Math.max(duracoes.pagina, performance.now() - inicioSeguinte);
-        expect(duracoes.pagina, 'Página seguinte com muitos resultados').toBeLessThan(limiteTempo(1000));
-        const seguinte = paginaBuscaServidoresSchema.parse(JSON.parse(paginaSeguinte.corpo));
-        expect(seguinte.itens.every((item) => !pagina.itens.some((primeiro) => primeiro.vinculoId === item.vinculoId))).toBe(true);
+        // Paginação ampla sem termo: ordem estável por matrícula e número, sem repetição entre páginas.
+        const listar = async (query: string) => paginaBuscaServidoresSchema.parse(JSON.parse((await requisitarApi(portaHttps, caPem, {
+          metodo: 'GET', rota: `/api/v1/servidores${query}`, cookie: analista.cookie })).corpo));
+        const primeira = await listar('?limite=50');
+        expect(primeira.itens).toHaveLength(50);
+        const segunda = await listar(`?limite=50&cursor=${primeira.proximoCursor}`);
+        const chaves = [...primeira.itens, ...segunda.itens].map((item) => [item.matricula, item.numeroVinculo] as const);
+        expect(new Set(chaves.map(([m, n]) => `${m}/${n}`)).size).toBe(100);
+        const ordenadas = [...chaves].sort(([ma, na], [mb, nb]) => (ma < mb ? -1 : ma > mb ? 1 : na - nb));
+        expect(chaves).toEqual(ordenadas);
 
-        for (const papel of ['admin', 'analista', 'coordenador']) {
+        const pessoaId = (await consultar(pessoaAlvo.cpf, 'cpf')).itens[0].pessoaId;
+        for (const papel of perfis) {
           const sessao = sessoes.get(papel);
           if (!sessao) throw new Error('Sessão funcional sintética ausente.');
-          const detalhe = await requisitarApi(portaHttps, caPem, {
-            metodo: 'GET', rota: `/api/v1/servidores/${primeira.id}`, cookie: sessao.cookie,
-          });
-          expect(detalhe.status, detalhe.corpo).toBe(200);
-          const dados = detalheServidorSchema.parse(JSON.parse(detalhe.corpo));
-          expect(dados.pessoa.cpf).toBe(primeira.cpf);
-          expect(dados.vinculos.map((vinculo) => vinculo.id).sort()).toEqual(primeira.vinculos.map((vinculo) => vinculo.id).sort());
-          expect(dados.vinculos.find((vinculo) => vinculo.id === primeira.vinculos[1].id)?.matriculaAnteriorId)
-            .toBe(primeira.vinculos[0].id);
-          const eventos = await requisitarApi(portaHttps, caPem, {
-            metodo: 'GET', rota: `/api/v1/servidores/${primeira.id}/eventos?vinculoId=${primeira.vinculos[0].id}`, cookie: sessao.cookie,
-          });
-          expect(eventos.status, eventos.corpo).toBe(200);
-          expect(paginaEventosServidorSchema.parse(JSON.parse(eventos.corpo)).itens)
-            .toContainEqual(expect.objectContaining({ tipo: 'nomeacao', dataEvento: '2001-02-03', atoNumero: 'SINTETICO-1' }));
+          const detalhe = detalheServidorSchema.parse(JSON.parse((await requisitarApi(portaHttps, caPem, {
+            metodo: 'GET', rota: `/api/v1/servidores/${pessoaId}`, cookie: sessao.cookie })).corpo));
+          expect(detalhe.pessoa.cpf).toBe(pessoaAlvo.cpf);
+          expect(detalhe.matriculas.map((m) => [m.matricula, m.matricula2, m.vinculos.map((v) => v.numeroVinculo)]))
+            .toEqual([[matriculaA, null, [1, 2]], [matriculaB, 'ALT-35', [1, 2]]].sort());
+          const ficha = fichaServidorSchema.parse(JSON.parse((await requisitarApi(portaHttps, caPem, {
+            metodo: 'GET', rota: `/api/v1/servidores/${pessoaId}/ficha`, cookie: sessao.cookie })).corpo));
+          expect(ficha.totalVinculos).toBe(4);
+          expect(ficha.totalHistoricoFuncional).toBe(alvo.historico_funcional.length);
+          expect(ficha.dependentes.map((d) => [d.nome, d.cpf, d.parentesco])).toEqual(alvo.dependente.map((d) => [d.nome, d.cpf_dependente, d.parentesco]));
         }
-        const detalhePaginado = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `/api/v1/servidores/${primeira.id}?limite=1`, cookie: analista.cookie,
-        });
-        const detalheUm = detalheServidorSchema.parse(JSON.parse(detalhePaginado.corpo));
-        expect(detalheUm.vinculos).toHaveLength(1);
-        expect(detalheUm.proximoCursor).toBe(detalheUm.vinculos[0].id);
-        const detalheSeguinte = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `/api/v1/servidores/${primeira.id}?limite=1&cursor=${detalheUm.proximoCursor}`, cookie: analista.cookie,
-        });
-        const detalheDois = detalheServidorSchema.parse(JSON.parse(detalheSeguinte.corpo));
-        expect(detalheDois.vinculos).toHaveLength(1);
-        expect(detalheDois.vinculos[0].id).not.toBe(detalheUm.vinculos[0].id);
-        expect(detalheDois.proximoCursor).toBeNull();
-        const rotaEventos = `/api/v1/servidores/${primeira.id}/eventos?vinculoId=${primeira.vinculos[0].id}`;
-        const eventoPaginado = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `${rotaEventos}&limite=1`, cookie: analista.cookie,
-        });
-        const eventoUm = paginaEventosServidorSchema.parse(JSON.parse(eventoPaginado.corpo));
-        expect(eventoUm.itens).toHaveLength(1);
-        expect(eventoUm.proximoCursor).toBe(eventoUm.itens[0].id);
-        const eventoSeguinte = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `${rotaEventos}&limite=1&cursor=${eventoUm.proximoCursor}`, cookie: analista.cookie,
-        });
-        const eventoDois = paginaEventosServidorSchema.parse(JSON.parse(eventoSeguinte.corpo));
-        expect(eventoDois.itens).toHaveLength(1);
-        expect(eventoDois.itens[0].id).not.toBe(eventoUm.itens[0].id);
-        expect(eventoDois.proximoCursor).toBeNull();
-        for (const rota of [`/api/v1/servidores/${primeira.id}?cursor=invalido`,
-          `/api/v1/servidores/${primeira.id}/eventos?vinculoId=invalido`,
-          '/api/v1/servidores/invalido']) {
-          expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: analista.cookie })).status).toBe(400);
-        }
-        expect((await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `/api/v1/servidores/${pessoas[1].id}/eventos?vinculoId=${primeira.vinculos[0].id}`,
-          cookie: analista.cookie,
-        })).status).toBe(404);
-        const pessoaNatural = randomUUID();
-        const cpfNatural = cpfSintetico(990001);
-        await cliente.query(`
-          INSERT INTO nucleo.pessoa (id, nome, nome_busca, cpf_cifrado, cpf_hash)
-          VALUES ($1, 'Ordenacao Natural Ficticia', 'ordenacao natural ficticia', $2, $3)
-        `, [pessoaNatural, protetor.cifrar(Buffer.from(cpfNatural, 'ascii'), {
-          schema: 'nucleo', tabela: 'pessoa', registroId: pessoaNatural, campo: 'cpf_cifrado',
-        }), protetor.hashCpf(cpfNatural)]);
-        const naturais = Array.from({ length: 65 }, (_, numero) => ({
-          id: randomUUID(), matricula: numero === 0 ? '000' : numero === 2 ? '002' : String(numero),
-          origem: 'natural-b',
-        }));
-        const iguais = [
-          { id: randomUUID(), matricula: '2', origem: 'natural-a' },
-          { id: randomUUID(), matricula: '02', origem: 'natural-b' },
-        ];
-        const sufixos = [
-          { id: randomUUID(), matricula: '2-2', origem: 'natural-b' },
-          { id: randomUUID(), matricula: '2-10', origem: 'natural-b' },
-        ];
-        const finais = [
-          { id: randomUUID(), matricula: '9'.repeat(70), origem: 'natural-b' },
-          { id: randomUUID(), matricula: 'A2', origem: 'natural-b' },
-          { id: randomUUID(), matricula: 'A10', origem: 'natural-b' },
-        ];
-        for (const linha of [...naturais, ...iguais, ...sufixos, ...finais].reverse()) {
-          await cliente.query(`
-            INSERT INTO nucleo.vinculo (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem)
-            VALUES ($1::uuid, $2::uuid, $3, $3, $4, $1::text)
-          `, [linha.id, pessoaNatural, linha.matricula, linha.origem]);
-        }
-        const esperados = [
-          ...naturais.slice(0, 2), iguais[0],
-          ...[naturais[2], iguais[1]].sort((a, b) => a.id.localeCompare(b.id)),
-          ...sufixos, ...naturais.slice(3), ...finais,
-        ];
-        const listar = async (sessao: { cookie: string }, query = '') => {
+        const vinculoId = detalheServidorSchema.parse(JSON.parse((await requisitarApi(portaHttps, caPem, {
+          metodo: 'GET', rota: `/api/v1/servidores/${pessoaId}`, cookie: analista.cookie })).corpo)).matriculas[0].vinculos[0].id;
+        const referencia = async (query: string) => {
           const resposta = await requisitarApi(portaHttps, caPem, {
-            metodo: 'GET', rota: `/api/v1/servidores${query}`, cookie: sessao.cookie,
-          });
+            metodo: 'GET', rota: `/api/v1/servidores/${pessoaId}/referencias?vinculoId=${vinculoId}&${query}`, cookie: analista.cookie });
           expect(resposta.status, resposta.corpo).toBe(200);
-          return paginaBuscaServidoresSchema.parse(JSON.parse(resposta.corpo));
+          return referenciaServidorSchema.parse(JSON.parse(resposta.corpo));
         };
-        for (const sessao of sessoes.values()) {
-          const inicial = await listar(sessao);
-          expect(inicial.itens).toHaveLength(50);
-          expect(inicial.proximoCursor).not.toBeNull();
-          const resultado = await listar(sessao, '?q=ordenacao%20natural%20ficticia&tipo=nome');
-          expect(resultado.itens).toHaveLength(50);
-          expect(resultado.itens.every((item) => item.cpf === cpfNatural)).toBe(true);
-          const continuacao = await listar(sessao,
-            `?q=ordenacao%20natural%20ficticia&tipo=nome&cursor=${resultado.proximoCursor}`);
-          expect(continuacao.proximoCursor).toBeNull();
-          expect([...resultado.itens, ...continuacao.itens].map((item) => item.vinculoId))
-            .toEqual(esperados.map((linha) => linha.id));
-          expect([...resultado.itens, ...continuacao.itens].map((item) => item.matricula))
-            .toEqual(esperados.map((linha) => linha.matricula));
-        }
-        const fronteira = await listar(analista, '?q=ordenacao%20natural%20ficticia&tipo=nome&limite=4');
-        const aposEmpate = await listar(analista,
-          `?q=ordenacao%20natural%20ficticia&tipo=nome&limite=2&cursor=${fronteira.proximoCursor}`);
-        expect(aposEmpate.itens.map((item) => item.vinculoId)).toEqual(esperados.slice(4, 6).map((linha) => linha.id));
-        const segundaInicial = await listar(analista,
-          `?cursor=${(await listar(analista)).proximoCursor}`);
-        expect(segundaInicial.itens).toHaveLength(50);
-        const detalheNatural = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `/api/v1/servidores/${pessoaNatural}?limite=50`, cookie: analista.cookie,
-        });
-        const primeiraNatural = detalheServidorSchema.parse(JSON.parse(detalheNatural.corpo));
-        const detalheNaturalSeguinte = await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `/api/v1/servidores/${pessoaNatural}?limite=50&cursor=${primeiraNatural.proximoCursor}`,
-          cookie: analista.cookie,
-        });
-        const segundaNatural = detalheServidorSchema.parse(JSON.parse(detalheNaturalSeguinte.corpo));
-        expect([...primeiraNatural.vinculos, ...segundaNatural.vinculos].map((item) => item.id))
-          .toEqual(esperados.map((linha) => linha.id));
-        expect(segundaNatural.proximoCursor).toBeNull();
+        const funcional = await referencia('tipo=historico_funcional&limite=2');
+        expect(funcional.cadastro).toMatchObject({ cpf: pessoaAlvo.cpf, matricula: matriculaA, numeroVinculo: 1, nomeMae: pessoaAlvo.nome_mae });
+        const doVinculo = alvo.historico_funcional.filter((h) => h.matricula === matriculaA && h.numero_vinculo === 1);
+        expect(funcional.registros.map((r) => r.id)).toEqual(doVinculo.slice(0, 2).map((h) => String(h.id)));
+        const resto = await referencia(`tipo=historico_funcional&limite=2&cursor=${funcional.proximoCursor}`);
+        expect([...funcional.registros, ...resto.registros].map((r) => r.campos.data_inicio)).toEqual(doVinculo.map((h) => h.data_inicio));
+        expect((await referencia('tipo=historico_funcional&tipoRegistro=FERIAS&limite=50')).registros.every((r) => r.campos.tipo === 'FERIAS')).toBe(true);
+        const financeiro = await referencia('tipo=historico_financeiro&limite=50');
+        expect(financeiro.registros.map((r) => r.campos.valor)).toEqual(
+          alvo.historico_financeiro.filter((h) => h.matricula === matriculaA && h.numero_vinculo === 1).map((h) => h.valor));
+        const dependentes = await referencia('tipo=dependentes&limite=50');
+        expect(dependentes.registros.map((r) => r.campos.nome)).toEqual(alvo.dependente.map((d) => d.nome));
+        expect((await requisitarApi(portaHttps, caPem, {
+          metodo: 'GET', rota: `/api/v1/servidores/${randomUUID()}/referencias?vinculoId=${vinculoId}`, cookie: analista.cookie })).status).toBe(404);
+        // Não há mais edição local do cadastro (R7).
+        expect((await requisitarApi(portaHttps, caPem, {
+          metodo: 'PATCH', rota: `/api/v1/servidores/${pessoaId}`, corpo: {}, cookie: sessoes.get('admin')?.cookie, csrf: sessoes.get('admin')?.csrf,
+        })).status).toBe(404);
         const auditoria = await cliente.query<{ acao: string; pessoa_id: string | null; detalhes: unknown }>(`
           SELECT acao, pessoa_id, detalhes FROM seguranca.auditoria
-          WHERE acao IN ('servidores_pesquisados', 'servidor_consultado', 'eventos_consultados')
-        `);
+          WHERE acao IN ('servidores_pesquisados', 'servidor_consultado', 'ficha_servidor_consultada', 'referencias_consultadas')`);
         expect(auditoria.rows.some((evento) => evento.acao === 'servidores_pesquisados')).toBe(true);
-        expect(auditoria.rows.some((evento) => evento.acao === 'servidor_consultado' && evento.pessoa_id === primeira.id)).toBe(true);
-        expect(auditoria.rows.some((evento) => evento.acao === 'eventos_consultados' && evento.pessoa_id === primeira.id)).toBe(true);
-        expect(JSON.stringify(auditoria.rows)).not.toContain(primeira.cpf);
-        expect(JSON.stringify(auditoria.rows)).not.toContain(cpfNatural);
-        expect(JSON.stringify(auditoria.rows)).not.toContain('1.000001-2');
-        process.stdout.write(
-          `Busca sintética HTTPS, máximos em ms: nome=${duracoes.nome.toFixed(1)}, CPF=${duracoes.cpf.toFixed(1)}, ` +
-          `matrícula=${duracoes.matricula.toFixed(1)}, página ampla=${duracoes.pagina.toFixed(1)}.\n`,
-        );
+        expect(auditoria.rows.some((evento) => evento.acao === 'servidor_consultado' && evento.pessoa_id === pessoaId)).toBe(true);
+        expect(auditoria.rows.some((evento) => evento.acao === 'referencias_consultadas' && evento.pessoa_id === pessoaId)).toBe(true);
+        expect(JSON.stringify(auditoria.rows)).not.toContain(pessoaAlvo.cpf);
+        process.stdout.write(`Busca sintética HTTPS, máximos em ms: nome=${duracoes.nome.toFixed(1)}, CPF=${duracoes.cpf.toFixed(1)}, `
+          + `matrícula=${duracoes.matricula.toFixed(1)}.\n`);
       } finally {
         await encerrar();
       }
     } finally {
       await cliente.end();
     }
-  });
+  }, 600_000);
 
   itBaseline('calcula DOF autorizada com mais de 41 anos sem alterar a fonte ou criar emissão', async () => {
     const config = await carregarConfiguracao(arquivoConfig);

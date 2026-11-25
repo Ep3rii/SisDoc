@@ -21,8 +21,7 @@ import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste }
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { gerarPacoteSintetico, type PacoteSintetico } from './apoio/modelo-sintetico';
 import { csvDaTabela, zipDe, zipDoPacote } from './apoio/pacote-arquivos';
-import { itBaseline } from './apoio/pendentes';
-import { limiteTempo } from './apoio/tempo.js';
+import { EM_CI, limiteTempo } from './apoio/tempo.js';
 
 // O build da API é CommonJS; um único loader mantém a identidade dos módulos internos.
 const carregar = createRequire(import.meta.url);
@@ -387,7 +386,54 @@ describe('Importação única pelo canal arquivo', () => {
     expect(cpfSintetico(1)).toHaveLength(11);
   }, 600_000);
 
-  itBaseline('atende 64 usuários simultâneos por perfil e mistos sobre 20 mil vínculos via HTTPS', async () => {
-    // Reescrito na Fase 5 (busca CPF → matrícula → vínculo).
-  }, 300_000);
+  it('atende 64 usuários simultâneos por perfil e mistos sobre 20 mil vínculos via HTTPS', async () => {
+    const volume = gerarPacoteSintetico({ pessoas: 17_000, inicio: 3_000_000, historicosPorVinculo: 1 });
+    volume.dependente = [];
+    await gravar(zipDoPacote(volume));
+    expect(await contar('vinculo')).toBeGreaterThanOrEqual(20_000);
+    const senhaHash = await gerarHashSenha(senhaUsuarios);
+    const grupos = new Map<string, Sessao[]>();
+    for (const papel of ['analista', 'coordenador', 'admin']) {
+      const sessoes: Sessao[] = [];
+      for (let indice = 0; indice < 64; indice += 1) {
+        const matricula = `CARGA-${papel}-${indice}`;
+        await banco().query(`INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
+          VALUES ($1, $2, 'Usuário de carga fictício', $3, $4, false)`, [randomUUID(), matricula, senhaHash, papel]);
+        const login = await requisitar({ metodo: 'POST', rota: 'auth/login', tipoConteudo: 'application/json',
+          corpo: Buffer.from(JSON.stringify({ matricula, senha: senhaUsuarios })) });
+        expect(login.status, login.corpo).toBe(200);
+        if (!login.cookie) throw new Error('Sessão de carga ausente.');
+        sessoes.push({ cookie: login.cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf });
+      }
+      grupos.set(papel, sessoes);
+    }
+    // 64 sessões mistas: 22 de analistas e 21 de cada outro perfil.
+    grupos.set('mistos', [...grupos.values()].flatMap((sessoes, indice) => sessoes.slice(0, indice === 0 ? 22 : 21)));
+    const vinculo = (await banco().query<{ pessoa_id: string; id: string }>(
+      'SELECT pessoa_id::text, id::text FROM nucleo.vinculo WHERE matricula = $1 AND numero_vinculo = 1', [volume.vinculo[0].matricula])).rows[0];
+    for (const [perfil, sessoes] of grupos) {
+      expect(new Set(sessoes.map((s) => s.cookie)).size).toBe(64);
+      const tempos: number[] = [];
+      for (const rota of ['auth/me', 'servidores?q=PESSOA&tipo=nome&limite=50',
+        `servidores/${vinculo.pessoa_id}/referencias?vinculoId=${vinculo.id}`]) {
+        await Promise.all(sessoes.map(async (sessao) => {
+          const inicio = performance.now();
+          const resposta = await requisitar({ metodo: 'GET', rota, sessao });
+          tempos.push(performance.now() - inicio);
+          expect(resposta.status, `${perfil}: ${rota}: ${resposta.corpo}`).toBe(200);
+        }));
+      }
+      tempos.sort((a, b) => a - b);
+      const p95 = tempos[Math.ceil(tempos.length * .95) - 1];
+      const maximo = tempos[tempos.length - 1];
+      console.log(`Carga HTTPS: perfil=${perfil}, usuários=64, requisições=${tempos.length}, erros=0, p95=${p95.toFixed(1)} ms, máximo=${maximo.toFixed(1)} ms.`);
+      // Latência sob 64 requisições simultâneas só é medida localmente (hardware do servidor);
+      // no CI vale apenas a ausência de erros e de espera residual no pool.
+      if (!EM_CI) {
+        expect(p95).toBeLessThan(5000);
+        expect(maximo).toBeLessThan(10000);
+      }
+      expect(poolAplicativo?.waitingCount).toBe(0);
+    }
+  }, 600_000);
 });

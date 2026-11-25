@@ -262,7 +262,6 @@ export function App() {
             )}
             {sessao && tela === 'busca' && <Servidores key={chaveTela} csrf={sessao.csrf}
               podeSalvar={podeSalvar && sessao.usuario.papel !== 'admin'}
-              podeEditarCadastro={sessao.usuario.papel === 'admin'}
               consulta={consulta} onBuscar={buscarServidor} onTrocarServidor={() => navegar('busca')}
               onNovaDtc={(tipo, servidor) => {
                 if (sessao.usuario.papel === 'admin' || !confirmarSaida()) return;

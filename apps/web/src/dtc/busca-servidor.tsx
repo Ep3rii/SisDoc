@@ -46,7 +46,7 @@ export function BuscaServidor({ onSelecionar, onRegistrarBusca, onErro }: {
         <thead><tr><th scope="col">Nome</th><th scope="col">Matrícula</th><th scope="col">Órgão</th><th scope="col">Ação</th></tr></thead>
         <tbody>{resultado.itens.map((item) => (
           <tr key={item.vinculoId}><td>{item.nome}</td><td>{item.matricula}</td><td>{item.orgao ?? '—'}</td>
-            <td><button type="button" className="secundario" disabled={item.removidoNaFonte}
+            <td><button type="button" className="secundario"
               onClick={() => onSelecionar({ pessoaId: item.pessoaId, vinculoId: item.vinculoId, nome: item.nome, matricula: item.matricula })}>
               Selecionar <span className="sr-only">{item.nome}</span></button></td></tr>
         ))}</tbody>

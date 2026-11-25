@@ -1,34 +1,24 @@
 import {
-  referenciaServidorSchema,
-  type ReferenciaServidor,
-  type ReferenciaServidorQuery
+  referenciaServidorSchema, tipoReferenciaSchema, type ReferenciaServidor, type TipoReferencia,
 } from '@sisdoc/contratos';
-import type { CadastroServidor } from '@sisdoc/contratos';
 import { useEffect, useState } from 'react';
 import { requisitar, validar } from '../infraestrutura/api';
-import type { Props, ProtecaoEdicao } from './contexto';
-import { EditorCadastro } from './editor-cadastro';
-import { SugestoesCadastro } from './sugestoes-cadastro';
+import type { Props } from './contexto';
 import { dataCivilTexto } from '../compartilhado/datas-tabela';
 
-/** Consulta referências completas auditadas do vínculo e permite edição local autorizada. */
-export function Referencias({ pessoaId, vinculoId, csrf, podeEditarCadastro, onErro, onPendente, confirmarSaida, onAtualizado }: {
-  pessoaId: string;
-  vinculoId: string;
-  csrf: string;
-  podeEditarCadastro: boolean;
-  onErro: Props['onErro'];
-  onPendente: ProtecaoEdicao['onPendente'];
-  confirmarSaida: ProtecaoEdicao['confirmarSaida'];
-  onAtualizado: () => void;
-}) {
-  const [tipo, setTipo] = useState<ReferenciaServidorQuery['tipo']>('eventos_funcionais');
+const nomesTipo: Record<TipoReferencia, string> = {
+  historico_funcional: 'Histórico funcional',
+  historico_financeiro: 'Histórico financeiro',
+  dependentes: 'Dependentes',
+};
+
+/** Consulta auditada dos dados completos do vínculo e de seus históricos (somente leitura). */
+export function Referencias({ pessoaId, vinculoId, onErro }: { pessoaId: string; vinculoId: string; onErro: Props['onErro'] }) {
+  const [tipo, setTipo] = useState<TipoReferencia>('historico_funcional');
   const [cursor, setCursor] = useState<string | undefined>();
   const [dados, setDados] = useState<ReferenciaServidor | null>(null);
   const [falhou, setFalhou] = useState(false);
   const [versao, setVersao] = useState(0);
-  const [editando, setEditando] = useState(false);
-  const [sugestao, setSugestao] = useState<CadastroServidor | undefined>();
   useEffect(() => {
     let ativa = true;
     setDados(null);
@@ -44,40 +34,28 @@ export function Referencias({ pessoaId, vinculoId, csrf, podeEditarCadastro, onE
   }, [pessoaId, vinculoId, tipo, cursor, versao, onErro]);
   return <section className="separado" aria-label="Dados de referência para DOF e DTC">
     <h4>Dados de referência — DOF e DTCs</h4>
-    <p className="aviso">Dados pessoais completos. Consulte apenas para atividades autorizadas do setor; o acesso é auditado.</p>
-    <label>Referências<select value={tipo} onChange={(evento) => {
-      const valor = evento.target.value;
-      if (valor === 'eventos_funcionais' || valor === 'afastamentos' || valor === 'incorporacoes' || valor === 'periodos_ipam') {
-        setTipo(valor); setCursor(undefined);
-      }
+    <p className="aviso">Dados pessoais completos. Consulte apenas para atividades autorizadas do setor; o acesso é auditado.
+      Divergências são corrigidas na origem e chegam pela importação.</p>
+    <label>Consultar<select value={tipo} onChange={(evento) => {
+      const valor = tipoReferenciaSchema.safeParse(evento.target.value);
+      if (valor.success) { setTipo(valor.data); setCursor(undefined); }
     }}>
-      <option value="eventos_funcionais">Eventos funcionais</option><option value="afastamentos">Afastamentos</option>
-      <option value="incorporacoes">Incorporações</option><option value="periodos_ipam">Períodos IPAM</option>
+      {(Object.keys(nomesTipo) as TipoReferencia[]).map((chave) => <option key={chave} value={chave}>{nomesTipo[chave]}</option>)}
     </select></label>
-    {falhou ? <button type="button" onClick={() => setVersao((v) => v + 1)}>Tentar carregar referências novamente</button>
-      : !dados ? <p role="status">Carregando referências...</p> : <>
-        <SugestoesCadastro pessoaId={pessoaId} vinculoId={vinculoId} cadastro={dados.cadastro} onErro={onErro}
-          onAplicar={podeEditarCadastro ? (cadastro) => {
-            if (!confirmarSaida()) return;
-            setSugestao(cadastro); setEditando(true); onPendente(true);
-          } : undefined} />
-        {podeEditarCadastro && !editando && <button type="button" className="secundario"
-          onClick={() => setEditando(true)}>Editar cadastro local</button>}
-        {podeEditarCadastro && editando && <EditorCadastro key={`${dados.revisaoPessoa}-${dados.revisaoVinculo}-${JSON.stringify(sugestao)}`}
-          cadastroInicial={sugestao}
-          dados={dados} csrf={csrf} onErro={onErro} onPendente={onPendente} confirmarSaida={confirmarSaida}
-          onAtualizado={() => { setEditando(false); setSugestao(undefined); onAtualizado(); setVersao((v) => v + 1); }} />}
+    {falhou ? <button type="button" onClick={() => setVersao((v) => v + 1)}>Tentar carregar novamente</button>
+      : !dados ? <p role="status">Carregando...</p> : <>
         <details className="grupo-formulario" open><summary>Cadastro completo</summary>
         <dl className="dados-servidor">{Object.entries(dados.pessoa).map(([nome, valor]) => <div key={nome}><dt>{nome.replace(/_/g, ' ')}</dt><dd>{dataCivilTexto(valor)}</dd></div>)}</dl>
         </details>
-        <details className="grupo-formulario" open><summary>Registros de referência</summary>
-        {dados.registros.length === 0 && <p>Nenhum registro deste tipo.</p>}
+        <details className="grupo-formulario" open><summary>{nomesTipo[tipo]}</summary>
+        {dados.registros.length === 0 && <p>Nenhum registro.</p>}
         {dados.registros.map((registro) => <dl className="bloco" key={registro.id}>
-          {Object.entries(registro.campos).map(([nome, valor]) => <div key={nome}><dt>{nome.replace(/_/g, ' ')}</dt><dd>{dataCivilTexto(valor)}</dd></div>)}
+          {Object.entries(registro.campos).filter(([, valor]) => valor !== null).map(([nome, valor]) =>
+            <div key={nome}><dt>{nome.replace(/_/g, ' ')}</dt><dd>{dataCivilTexto(valor)}</dd></div>)}
         </dl>)}
         <div className="acoes">
-          <button type="button" className="secundario" disabled={!cursor} onClick={() => setCursor(undefined)}>Primeira página de referências</button>
-          <button type="button" className="secundario" disabled={!dados.proximoCursor} onClick={() => setCursor(dados.proximoCursor ?? undefined)}>Próxima página de referências</button>
+          <button type="button" className="secundario" disabled={!cursor} onClick={() => setCursor(undefined)}>Primeira página</button>
+          <button type="button" className="secundario" disabled={!dados.proximoCursor} onClick={() => setCursor(dados.proximoCursor ?? undefined)}>Próxima página</button>
         </div>
         </details>
       </>}

@@ -24,7 +24,6 @@ const matriz = {
   consultar_auditoria: ['admin'],
   administrar_importacao: ['admin'],
   administrar_sincronizacao: ['admin'],
-  editar_servidor: ['admin'],
   consultar_situacao_sincronizacao: ['analista', 'coordenador', 'admin'],
 } as const satisfies Record<string, readonly Papel[]>;
 

@@ -117,24 +117,24 @@ async function simular(page: Page, papel: 'admin' | 'analista') {
     else if (endpoint === 'sincronizacao/situacao') dados = situacao;
     else if (endpoint === 'admin/sincronizacoes') dados = { situacao, falhasConsecutivas: 0, disjuntorAbertoAte: null, itens: [], proximoCursor: null };
     else if (endpoint === 'admin/cargas') dados = { itens: [], proximoCursor: null };
-    else if (endpoint === 'servidores') dados = { itens: [{ pessoaId, vinculoId, nome: 'Pessoa fictícia', cpf: cpfSintetico(), matricula: 'F-1',
-      orgao: 'Setor fictício', sistemaOrigem: 'planilha', removidoNaFonte: false }], proximoCursor: null };
+    else if (endpoint === 'servidores') dados = { itens: [{ pessoaId, vinculoId, nome: 'Pessoa fictícia', cpf: cpfSintetico(), matricula: 'F1',
+      numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: 'Setor fictício' }], proximoCursor: null };
     else if (endpoint === `servidores/${pessoaId}/documentos`) dados = { itens: [], proximoCursor: null };
     else if (endpoint === `servidores/${pessoaId}` || endpoint === `servidores/${pessoaId}/ficha`) dados = { pessoa: { id: pessoaId, nome: 'Pessoa fictícia', cpf: cpfSintetico() },
-      vinculos: [{ id: vinculoId, matricula: 'F-1', sistemaOrigem: 'planilha', matriculaAnteriorId: null, regimeJuridico: 'ESTATUTARIO',
-        cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'A-1', setor: null, orgao: null, admissao: '2000-01-01',
-        desligamento: null, removidoNaFonte: false }], proximoCursor: null,
-        ...(endpoint.endsWith('/ficha') ? { totalVinculos: 1, totalHistoricoFuncional: 0 } : {}) };
+      matriculas: [{ matricula: 'F1', matricula2: null, vinculos: [{ id: vinculoId, numeroVinculo: 1, situacao: 'ATIVO', categoria: null,
+        regimeJuridico: 'ESTATUTARIO', tipoVinculo: null, cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'A-1', setor: null,
+        orgao: null, unidadeExercicio: null, turno: null, jornadaSemanal: null, admissao: '2000-01-01', desligamento: null }] }],
+        ...(endpoint.endsWith('/ficha') ? { dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 0 } : {}) };
     else if (endpoint === `servidores/${pessoaId}/referencias`) dados = {
-      pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1', removidoNaFonte: false,
+      pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
       cadastro: {
         nome: 'Pessoa fictícia', cpf: '52998224725', nascimento: null, nomeMae: null, nomePai: null,
         pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-        matricula: 'F-1', regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null,
+        matricula: 'F1', numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null,
         setor: null, orgaoCodigo: null, orgao: null, admissao: null, desligamento: null,
       },
       pessoa: { Nome: 'Pessoa fictícia', CPF: 'CPF fictício completo', RG: 'RG fictício' },
-      registros: [{ id: randomUUID(), campos: { tipo: url.searchParams.get('tipo'), descricao: 'Referência fictícia' } }], proximoCursor: null };
+      registros: [{ id: '1', campos: { tipo: url.searchParams.get('tipo'), descricao: 'Referência fictícia' } }], proximoCursor: null };
     else {
       await rota.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: `Mock ausente: ${endpoint}` }) });
       return;
@@ -291,8 +291,9 @@ it('permite ao Cadastro consultar os dados completos e alternar as referências'
     await page.getByLabel('Dados de referência do vínculo').selectOption(vinculoId);
     expect(await page.getByLabel('Dados de referência do vínculo').inputValue()).toBe(vinculoId);
     await page.getByText('CPF fictício completo', { exact: true }).waitFor();
-    await page.getByRole('combobox', { name: /^Referências/ }).selectOption('incorporacoes');
-    await page.getByText('incorporacoes', { exact: true }).waitFor();
+    await page.getByRole('combobox', { name: /^Consultar/ }).selectOption('historico_financeiro');
+    await page.getByText('historico_financeiro', { exact: true }).waitFor();
+    expect(await page.getByRole('button', { name: /Editar cadastro|Corrigir cadastro/ }).count()).toBe(0);
     expect(await page.getByRole('button', { name: /^Sincronização/ }).count()).toBe(0);
   } finally { await page.close(); }
 });
@@ -301,8 +302,7 @@ it('lista vínculos previamente e solicita páginas de 50 sem ordenar somente na
   const page = await browser.newPage();
   const itens = Array.from({ length: 52 }, (_, indice) => ({
     pessoaId, vinculoId: randomUUID(), nome: `Pessoa fictícia ${indice}`, cpf: cpfSintetico(indice + 910),
-    matricula: indice === 2 ? '002' : String(indice), orgao: null, sistemaOrigem: 'fixture',
-    removidoNaFonte: false,
+    matricula: indice === 2 ? '002' : String(indice), numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: null,
   }));
   try {
     await simular(page, 'analista');

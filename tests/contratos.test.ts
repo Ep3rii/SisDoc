@@ -9,7 +9,6 @@ import {
   criarRascunhoDofSchema,
   dataFuncionalSchema,
   detalheServidorSchema,
-  eventosServidorQuerySchema,
   incorporacaoSchema,
   paginaBuscaServidoresSchema,
   atualizarRascunhoDofSchema,
@@ -56,13 +55,11 @@ describe('contratos de domínio', () => {
     ]) {
       expect(buscarServidoresQuerySchema.safeParse(entrada).success).toBe(false);
     }
-    expect(eventosServidorQuerySchema.parse({ vinculoId: randomUUID(), limite: '1' }).limite).toBe(1);
-    expect(eventosServidorQuerySchema.safeParse({ vinculoId: 'inválido' }).success).toBe(false);
   });
 
   it('exige CPF completo válido na resposta de detalhes', () => {
     const pessoa = { id: randomUUID(), nome: 'Pessoa fictícia', cpf: cpfSintetico() };
-    const detalhe = { pessoa, vinculos: [], proximoCursor: null };
+    const detalhe = { pessoa, matriculas: [] };
     expect(detalheServidorSchema.safeParse(detalhe).success).toBe(true);
     expect(detalheServidorSchema.safeParse({
       ...detalhe, pessoa: { ...pessoa, cpf: '***.***.123-**' },
@@ -72,7 +69,7 @@ describe('contratos de domínio', () => {
     }).success).toBe(false);
     const item = {
       pessoaId: pessoa.id, vinculoId: randomUUID(), nome: pessoa.nome, cpf: pessoa.cpf,
-      matricula: '0002', orgao: null, sistemaOrigem: 'sintetica', removidoNaFonte: false,
+      matricula: '0002', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'CARGO FICTICIO', orgao: null,
     };
     expect(paginaBuscaServidoresSchema.safeParse({ itens: [item], proximoCursor: null }).success).toBe(true);
     expect(paginaBuscaServidoresSchema.safeParse({

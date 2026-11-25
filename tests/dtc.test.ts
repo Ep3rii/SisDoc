@@ -24,8 +24,7 @@ import {
   resultadoTransicaoDtcSchema,
   situacaoEmissaoSchema,
   snapshotEmissaoDtcSchema,
-  registroHistoricoSchema, resultadoHistoricoServidorSchema, revisoesHistoricoSchema,
-  relatorioImportacaoHistoricoSchema, sugestoesCadastroSchema, notificacoesDeclaracoesSchema,
+  sugestoesCadastroSchema, notificacoesDeclaracoesSchema,
   type Configuracao,
   type SituacaoEmissao,
   type TipoDtc,
@@ -1043,69 +1042,6 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     const depois = await requisitar({ metodo: 'GET', rota: 'notificacoes/retornos', sessao: sessao('analista') });
     expect(JSON.parse(depois.corpo).itens.some((item: { id: string }) => item.id === criado.id)).toBe(false);
   });
-  it('protege histórico cifrado, revisões, estornos, exportação e importação idempotente por vínculo', async () => {
-    const fonte = await criarFonte('Pessoa do histórico sintético');
-    const rota = `servidores/${fonte.pessoaId}/historico`;
-    const registro = registroHistoricoSchema.parse({
-      grupo: 'financeiro', tipo: 'lancamento', situacao: 'pago', descricao: 'Pagamento inteiramente sintético',
-      inicio: null, fim: null, aquisitivoInicio: null, aquisitivoFim: null, diasInformados: null, especieLicenca: null, ato: null,
-      efeitoTempo: 'nao_informado', efeitoRemuneracao: 'nao_informado', competencia: '2024-01', competenciaOrigem: null,
-      pagamento: '2024-01-31', rubrica: 'RUBRICA-FICTICIA', natureza: 'provento', valor: '1234.56', folha: 'normal',
-      origem: 'fixture', idOrigem: 'PAGAMENTO-FICTICIO', eventoId: null, relacionadoId: null,
-    });
-    const corpo = { vinculoId: fonte.vinculoId, registro, motivo: 'Registro de pagamento inteiramente fictício' };
-    expect((await requisitar({ metodo: 'POST', rota, sessao: sessao('analista'), corpo })).status).toBe(403);
-    const criado = await requisitar({ metodo: 'POST', rota, sessao: sessao('admin'), corpo });
-    expect(criado.status, criado.corpo).toBe(201);
-    const item = resultadoHistoricoServidorSchema.parse(JSON.parse(criado.corpo)).item;
-    const cifrado = await banco().query<{ conteudo_cifrado: Buffer }>('SELECT conteudo_cifrado FROM nucleo.historico_servidor WHERE id = $1', [item.id]);
-    expect(cifrado.rows[0].conteudo_cifrado.includes(Buffer.from(registro.descricao))).toBe(false);
-    expect((await requisitar({ metodo: 'POST', rota, sessao: sessao('admin'), corpo })).status).toBe(409);
-    const estorno = { ...corpo, registro: { ...registro, situacao: 'estornado', relacionadoId: item.id, idOrigem: 'ESTORNO-FICTICIO' } };
-    const estornado = await requisitar({ metodo: 'POST', rota, sessao: sessao('admin'), corpo: estorno });
-    expect(estornado.status, estornado.corpo).toBe(201);
-    const consultaGlobal = await requisitar({ metodo: 'GET', rota: `${rota}?${new URLSearchParams({
-      vinculoId: fonte.vinculoId, grupo: 'financeiro', limite: '1', competenciaInicio: '2024-01', competenciaFim: '2024-01', rubrica: 'ficticia',
-    })}`, sessao: sessao('analista') });
-    expect(consultaGlobal.status, consultaGlobal.corpo).toBe(200);
-    const paginaGlobal = JSON.parse(consultaGlobal.corpo);
-    expect(paginaGlobal.itens).toHaveLength(1);
-    expect(paginaGlobal.proximoCursor).not.toBeNull();
-    expect(paginaGlobal.totais).toEqual({ registros: 2, proventosPagos: '1234.56', descontosPagos: '0.00',
-      proventosEstornados: '1234.56', descontosEstornados: '0.00' });
-    const paginaSeguinte = await requisitar({ metodo: 'GET', rota: `${rota}?${new URLSearchParams({
-      vinculoId: fonte.vinculoId, grupo: 'financeiro', limite: '1', cursor: paginaGlobal.proximoCursor,
-    })}`, sessao: sessao('analista') });
-    expect(JSON.parse(paginaSeguinte.corpo).itens[0].id).not.toBe(paginaGlobal.itens[0].id);
-    expect(JSON.parse(paginaSeguinte.corpo).totais).toEqual(paginaGlobal.totais);
-    expect((await requisitar({ metodo: 'POST', rota, sessao: sessao('admin'), corpo: { ...estorno, registro: { ...estorno.registro, idOrigem: 'OUTRO-ESTORNO' } } })).status).toBe(409);
-    const mudar = await requisitar({ metodo: 'PATCH', rota: `${rota}/${item.id}`, sessao: sessao('admin'),
-      corpo: { ...corpo, revisao: 1, registro: { ...registro, valor: '1.00' } } });
-    expect(mudar.status).toBe(409);
-    const revisoes = await requisitar({ metodo: 'GET', rota: `${rota}/${item.id}/revisoes`, sessao: sessao('analista') });
-    expect(revisoes.status, revisoes.corpo).toBe(200);
-    expect(revisoesHistoricoSchema.parse(JSON.parse(revisoes.corpo)).itens[0].alteracao.novo).toEqual(registro);
-    expect((await requisitar({ metodo: 'POST', rota: `${rota}/exportar`, sessao: sessao('analista'), corpo: { vinculoId: fonte.vinculoId } })).status).toBe(403);
-    const exportado = await requisitar({ metodo: 'POST', rota: `${rota}/exportar`, sessao: sessao('admin'), corpo: { vinculoId: fonte.vinculoId } });
-    expect(exportado.status).toBe(200);
-    expect(exportado.bruto.subarray(0, 2).toString()).toBe('PK');
-    const arquivo = Buffer.from('GRUPO;TIPO;SITUACAO;DESCRICAO;COMPETENCIA;RUBRICA;NATUREZA;VALOR;FOLHA;IDORIGEM\nfinanceiro;lancamento;informado;Sintético;2024-01;FICTICIA;provento;0.10;normal;IMPORT-1\n');
-    const importar = async (modo: string, validacao?: string) => requisitar({ metodo: 'POST', rota: `${rota}/importar?${new URLSearchParams({
-      vinculoId: fonte.vinculoId, grupo: 'financeiro', origem: 'fixture-import', modo, ...(validacao ? { validacao } : {}),
-    })}`, sessao: sessao('admin'), arquivo });
-    const validado = await importar('validar');
-    expect(validado.status, validado.corpo).toBe(201);
-    const prova = relatorioImportacaoHistoricoSchema.parse(JSON.parse(validado.corpo));
-    expect(prova).toMatchObject({ inseridos: 1, rejeitados: 0 });
-    const aplicado = await importar('gravar', prova.validacao);
-    expect(aplicado.status, aplicado.corpo).toBe(201);
-    expect(relatorioImportacaoHistoricoSchema.parse(JSON.parse(aplicado.corpo)).loteId).not.toBeNull();
-    expect((await importar('gravar', prova.validacao)).status).toBe(409);
-    const repetir = relatorioImportacaoHistoricoSchema.parse(JSON.parse((await importar('validar')).corpo));
-    expect(repetir).toMatchObject({ inseridos: 0, inalterados: 1 });
-    const outraFonte = await criarFonte('Outra pessoa sintética do histórico');
-    expect((await requisitar({ metodo: 'GET', rota: `servidores/${outraFonte.pessoaId}/historico/${item.id}/revisoes`, sessao: sessao('admin') })).status).toBe(404);
-  });
   it('lista documentos por abas com contagens globais, ordenação, tipos e escopo de autoria', async () => {
     const consultar = async (quem: string, parametros = 'grupo=DTC&tipo=DTC_INSS') => {
       const resposta = await requisitar({ metodo: 'GET', rota: `documentos/lista?${parametros}`, sessao: sessao(quem) });
@@ -1195,29 +1131,12 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       SELECT gen_random_uuid(), $1, 'FICHA-' || n, 'FICHA-' || n, 'fixture-ficha', n::text
       FROM generate_series(1, 51) n
     `, [fonte.pessoaId]);
-    const funcional = registroHistoricoSchema.parse({
-      grupo: 'funcional', tipo: 'outro', situacao: 'informado', descricao: 'Registro da ficha fictício',
-      inicio: null, fim: null, aquisitivoInicio: null, aquisitivoFim: null, diasInformados: null, especieLicenca: null,
-      ato: null, efeitoTempo: 'nao_informado', efeitoRemuneracao: 'nao_informado', competencia: null, competenciaOrigem: null,
-      pagamento: null, rubrica: null, natureza: null, valor: null, folha: null, origem: 'fixture', idOrigem: null,
-      eventoId: null, relacionadoId: null,
-    });
-    for (let i = 0; i < 3; i += 1) {
-      const id = randomUUID();
-      await banco().query(`
-        INSERT INTO nucleo.historico_servidor (id, pessoa_id, vinculo_id, grupo, origem, revisao, conteudo_cifrado, criado_por, atualizado_por)
-        VALUES ($1, $2, $3, 'funcional', 'fixture', 1, $4, $5, $5)
-      `, [id, fonte.pessoaId, fonte.vinculoId, protetor.cifrar(Buffer.from(JSON.stringify(funcional)), {
-        schema: 'nucleo', tabela: 'historico_servidor', registroId: id, campo: 'conteudo_cifrado',
-      }), idUsuario('admin')]);
-    }
     for (const quem of ['analista', 'coordenador', 'admin']) {
       const resposta = await requisitar({ metodo: 'GET', rota: `servidores/${fonte.pessoaId}/ficha`, sessao: sessao(quem) });
       expect(resposta.status, resposta.corpo).toBe(200);
       const ficha = fichaServidorSchema.parse(JSON.parse(resposta.corpo));
-      expect(ficha).toMatchObject({ totalVinculos: 52, totalHistoricoFuncional: 3 });
-      expect(ficha.vinculos).toHaveLength(50);
-      expect(ficha.proximoCursor).not.toBeNull();
+      expect(ficha).toMatchObject({ totalVinculos: 52, totalHistoricoFuncional: 0 });
+      expect(ficha.matriculas.flatMap((m) => m.vinculos)).toHaveLength(52);
     }
     const criar = async (quem: string) => {
       const resposta = await requisitar({ metodo: 'POST', rota: 'dtc', sessao: sessao(quem), corpo: corpoDtc('DTC_IPAM', fonte, 1) });

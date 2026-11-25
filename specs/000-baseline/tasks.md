@@ -122,18 +122,18 @@ cada módulo só são adaptadas na fase do módulo):
 
 ### Tests for User Story 3
 
-- [ ] T033 [P] [US3] Reescrever em `tests/fundacao.test.ts` os testes de busca (nome, CPF, matrícula) para o resultado agrupado por matrícula e o tempo < 1 s com ~35 mil pessoas sintéticas (folga só no CI via `tests/apoio/tempo.ts`) — SC-007
-- [ ] T034 [P] [US3] Reescrever `tests/permissoes.test.ts` e `tests/protecao-dados.test.ts` para as rotas novas de servidor (autorização por perfil, auditoria de consulta, campos 🔒 só para quem pode ver)
-- [ ] T035 [P] [US3] Remover `tests/edicao-servidores.test.ts` e os casos de sugestão cadastral (R7)
+- [X] T033 [P] [US3] Reescrever em `tests/fundacao.test.ts` os testes de busca (nome, CPF, matrícula) para o resultado agrupado por matrícula e o tempo < 1 s com ~35 mil pessoas sintéticas (folga só no CI via `tests/apoio/tempo.ts`) — SC-007 — *Executado: o teste carrega ~35 mil pessoas pela importação única e cobre CPF → matrículas, matrícula e matrícula 2, nome, paginação, ficha com dependentes, históricos e auditoria. O teste de carga com 64 usuários foi reescrito em `tests/importacao.test.ts`.*
+- [X] T034 [P] [US3] Reescrever `tests/permissoes.test.ts` e `tests/protecao-dados.test.ts` para as rotas novas de servidor (autorização por perfil, auditoria de consulta, campos 🔒 só para quem pode ver) — *Executado: `editar_servidor` saiu das permissões; autorização por perfil e auditoria das rotas novas ficaram no teste T033.*
+- [X] T035 [P] [US3] Remover `tests/edicao-servidores.test.ts` e os casos de sugestão cadastral (R7) — *Executado: `tests/edicao-servidores.test.ts` removido; as sugestões cadastrais da API (`documentos/interacoes.ts`) saem na Fase 6.*
 
 ### Implementation for User Story 3
 
-- [ ] T036 [US3] Reescrever `apps/api/src/servidores/servidores.ts`: busca por nome/CPF (HMAC)/matrícula/matrícula 2 retornando pessoas com suas matrículas; detalhe da matrícula com vínculos; ficha do vínculo com pessoa (decifrada conforme perfil), dependentes e históricos paginados por tipo
-- [ ] T037 [US3] Ajustar `apps/api/src/servidores/servidores.controller.ts` às rotas novas (`/servidores`, `/servidores/matriculas/:matricula`, `/servidores/matriculas/:matricula/vinculos/:numero`) e remover rotas de edição e referências antigas
-- [ ] T038 [P] [US3] Remover `apps/api/src/servidores/{historico-servidor,historico-servidor.controller,importacao-historico}.ts` e ajustar `apps/api/src/servidores/servidores.module.ts` (R7) — *Parcial: arquivos da API e `servidores.module.ts` já ajustados na Fase 4.*
-- [ ] T039 [US3] Reescrever `apps/web/src/cadastro/servidores.tsx` e `apps/web/src/cadastro/busca-global.tsx` (resultado por pessoa → matrículas, sem coluna "Origem") e `apps/web/src/cadastro/detalhe.tsx` (escolha do vínculo; dados de pessoa, matrícula, vínculo e dependentes)
-- [ ] T040 [US3] Reescrever `apps/web/src/cadastro/referencias.tsx` e `apps/web/src/cadastro/eventos.tsx` como abas do histórico funcional (por tipo) e financeiro do vínculo
-- [ ] T041 [P] [US3] Remover `apps/web/src/cadastro/{editor-cadastro,historico-servidor,transferencia-historico,sugestoes-cadastro}.tsx` e suas referências em `apps/web/src/cadastro/detalhe.tsx` e `apps/web/src/aplicacao/rotas.ts` (R7)
+- [X] T036 [US3] Reescrever `apps/api/src/servidores/servidores.ts`: busca por nome/CPF (HMAC)/matrícula/matrícula 2 retornando pessoas com suas matrículas; detalhe da matrícula com vínculos; ficha do vínculo com pessoa (decifrada conforme perfil), dependentes e históricos paginados por tipo — *Executado: a busca devolve uma linha por vínculo (matrícula + número), que a tela agrupa; o detalhe agrupa matrícula → vínculos; a referência mantém o formato usado por DOF/DTC.*
+- [X] T037 [US3] Ajustar `apps/api/src/servidores/servidores.controller.ts` às rotas novas (`/servidores`, `/servidores/matriculas/:matricula`, `/servidores/matriculas/:matricula/vinculos/:numero`) e remover rotas de edição e referências antigas
+- [X] T038 [P] [US3] Remover `apps/api/src/servidores/{historico-servidor,historico-servidor.controller,importacao-historico}.ts` e ajustar `apps/api/src/servidores/servidores.module.ts` (R7) — *Executado (parte da API adiantada na Fase 4).*
+- [X] T039 [US3] Reescrever `apps/web/src/cadastro/servidores.tsx` e `apps/web/src/cadastro/busca-global.tsx` (resultado por pessoa → matrículas, sem coluna "Origem") e `apps/web/src/cadastro/detalhe.tsx` (escolha do vínculo; dados de pessoa, matrícula, vínculo e dependentes)
+- [X] T040 [US3] Reescrever `apps/web/src/cadastro/referencias.tsx` e `apps/web/src/cadastro/eventos.tsx` como abas do histórico funcional (por tipo) e financeiro do vínculo — *Executado: `eventos.tsx` removido; as consultas ficaram em `referencias.tsx` (histórico funcional, financeiro e dependentes).*
+- [X] T041 [P] [US3] Remover `apps/web/src/cadastro/{editor-cadastro,historico-servidor,transferencia-historico,sugestoes-cadastro}.tsx` e suas referências em `apps/web/src/cadastro/detalhe.tsx` e `apps/web/src/aplicacao/rotas.ts` (R7) — *Executado; também saiu a correção de cadastro dentro dos editores de DOF/DTC (`correcao-no-documento.tsx`) e os contratos `historico-servidor.ts` e `importacao.ts`.*
 
 **Checkpoint**: busca e ficha funcionam sobre dados carregados.
 

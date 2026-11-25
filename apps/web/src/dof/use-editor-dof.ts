@@ -317,7 +317,7 @@ export function useEditorDof({
   const fonteCadastro: Omit<DadosFontePreviaDof, 'documentoId' | 'revisao' | 'provaFonte'> | null = referencia ? {
     ...referencia.cadastro, consultadoEm: rascunho?.atualizadoEm ?? new Date().toISOString(),
     nivel: nivelDof(referencia.cadastro.referencia ?? '').nivel || null,
-    avisoNivel: null, removidoNaFonte: referencia.removidoNaFonte,
+    avisoNivel: null, removidoNaFonte: false,
   } : null;
   const fonteReferencia = fonteCadastro ?? fontePrevia ?? { nome, matricula, admissao: admissaoAtual };
   const fonteEdicao = aplicarAjustesCadastro(fonteReferencia, ajustesCadastro);

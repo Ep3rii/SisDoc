@@ -10,7 +10,6 @@ import { AjustesDeclaracao } from '../compartilhado/ajustes-declaracao';
 import { useState } from 'react';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { renderizarPreviaDof } from '@sisdoc/templates';
-import { CorrecaoNoDocumento } from '../cadastro/correcao-no-documento';
 import { dataTabela } from '../compartilhado/datas-tabela';
 
 /** Apresenta editor e prévia DOF sem desmontar painéis ocultos ou perder edições pendentes. */
@@ -63,10 +62,6 @@ export function CalculoDof(props: Props) {
         <AjustesDeclaracao fonte={fonteReferencia} ajustes={ajustesCadastro} onAlterar={alterarCadastro}
           bloqueado={bloqueioSalvar} />
         {!referencia && <p role="status">Carregando referência cadastral completa...</p>}
-        {!edicaoIndisponivel && <CorrecaoNoDocumento pessoaId={props.pessoaId} vinculoId={props.vinculoId} csrf={csrf}
-          bloqueado={bloqueioSalvar || calculoPendente || blocosPendentes || processoPendente}
-          onErro={onErro} onPendente={marcarCorrecao}
-          onAtualizado={setReferencia} />}
         {rascunho && (podeSalvar || somenteLeitura) && (
           <ProcessoDof rascunho={rascunho} csrf={csrf}
             bloqueado={calculoPendente || blocosPendentes || encaminhamentoPendente

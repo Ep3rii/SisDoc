@@ -20,7 +20,6 @@ import { calcularDtc } from '@sisdoc/calculo';
 import { renderizarDocumentoDtc } from '@sisdoc/templates';
 import { AjustesDeclaracao } from '../compartilhado/ajustes-declaracao';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
-import { CorrecaoNoDocumento } from '../cadastro/correcao-no-documento';
 import { Abas } from '../compartilhado/abas';
 import { anosDoPeriodo } from './anos-dtc';
 import { cargoVazio, DESCRICOES, inssPadrao, periodoVazio, Servidor, textoOuNulo } from './contexto';
@@ -34,7 +33,7 @@ function fonteDaReferencia(referencia: ReferenciaServidor, periodosIpam: FonteEm
     tituloEleitor: cadastro.tituloEleitor, endereco: cadastro.endereco,
     matricula: cadastro.matricula, regimeJuridico: cadastro.regimeJuridico,
     cargo: cadastro.cargo, referencia: cadastro.referencia, orgao: cadastro.orgao, admissao: cadastro.admissao,
-    consultadoEm: new Date().toISOString(), periodosIpam, removidoNaFonte: referencia.removidoNaFonte,
+    consultadoEm: new Date().toISOString(), periodosIpam, removidoNaFonte: false,
   });
 }
 
@@ -157,12 +156,6 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
   const inss = conteudo.inss;
   return (
     <section className="area-dof"><div className="editor-dof">
-      {fonte && <CorrecaoNoDocumento pessoaId={servidor.pessoaId} vinculoId={servidor.vinculoId} csrf={csrf}
-        bloqueado={ocupado || JSON.stringify(inicial) !== JSON.stringify(conteudo)} onErro={onErro} onPendente={(valor) => marcar('correcao', valor)}
-        onAtualizado={(dados) => {
-          setFonte(fonteDaReferencia(dados, fonte.periodosIpam));
-          marcar('conteudo', true);
-        }} />}
       <form noValidate className="editor-dof" onSubmit={(evento) => void salvar(evento)} aria-label={`Editor da ${ROTULOS_DTC[tipo]}`}
       onInvalidCapture={(evento) => {
         if (evento.target instanceof HTMLElement) {

@@ -5,11 +5,9 @@
     "tests/sincronizacao.test.ts"
   ],
   "testes": [
-    "busca e abre vínculos sintéticos em menos de um segundo com autorização e auditoria",
     "calcula DOF autorizada com mais de 41 anos sem alterar a fonte ou criar emissão",
     "encaminha, recolhe ou devolve DOF com acesso e concorrência controlados",
     "vincula a pré-conferência à revisão da fonte mostrada na prévia",
-    "confere e devolve DOF com fonte e relatório revalidados atomicamente",
-    "atende 64 usuários simultâneos por perfil e mistos sobre 20 mil vínculos via HTTPS"
+    "confere e devolve DOF com fonte e relatório revalidados atomicamente"
   ]
 }
