@@ -147,6 +147,7 @@ async function executarInterativo(
   perguntas: Pergunta[],
   variaveis: Record<string, string> = {},
   segredos: string[] = [senhaMigrador, senhaAplicativo, senhaAdmin],
+  prazoMs = 30000,
 ): Promise<string> {
   const terminal = pty.spawn(...shell(comando), {
     name: 'xterm-color',
@@ -165,7 +166,7 @@ async function executarInterativo(
     const prazo = setTimeout(() => {
       terminal.kill();
       reject(new Error(`O comando interativo excedeu o tempo na pergunta ${proxima + 1}: ${sanitizar().slice(-3000)}`));
-    }, 30000);
+    }, prazoMs);
     terminal.onData((dados) => {
       texto += dados;
       pendente += dados;
@@ -517,7 +518,8 @@ describe('fundação em recursos descartáveis', () => {
       { texto: 'Confirme a senha inicial: ', resposta: senhaAdmin },
       { texto: 'Digite CRIAR para confirmar a inicialização do banco vazio e da nova raiz: ', resposta: 'CRIAR' },
     ];
-    const saida = await executarInterativo('npm run setup', perguntas);
+    // npm run setup compila todos os pacotes antes da primeira pergunta; no runner Windows isso já passa de 30 s.
+    const saida = await executarInterativo('npm run setup', perguntas, {}, undefined, 110000);
     expect(saida).not.toContain(senhaMigrador);
     expect(saida).not.toContain(senhaAplicativo);
     expect(saida).not.toContain(senhaAdmin);

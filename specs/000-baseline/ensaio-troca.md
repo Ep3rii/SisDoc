@@ -70,8 +70,8 @@ tempo e acontece antes da parada.
 - Os serviços Windows (WinSW), o Caddy e o HTTPS não foram exercitados: o comando real usa
   `Stop-Service`/`Start-Service` e confere o health no endereço HTTPS, com confirmação no
   navegador quando o Node não confia no certificado interno.
-- No CI o ensaio roda no Linux (PostgreSQL 16 do runner) e é pulado no Windows, que não tem
-  PostgreSQL 16 completo.
+- No CI o ensaio roda no Linux (PostgreSQL 16 do repositório oficial, instalado pelo workflow;
+  passou em 25/11/2026, run 45719496451) e é pulado no Windows, que não tem PostgreSQL 16 completo.
 
 ## Produção (T065)
 
