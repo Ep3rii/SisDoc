@@ -42,7 +42,9 @@ jobs:
       - name: PostgreSQL 16 (Linux, ferramentas do ensaio da troca)
         if: runner.os == 'Linux'
         run: |
-          sudo apt-get update -q
+          # O Ubuntu do runner pode não trazer a versão 16; o repositório oficial (PGDG) traz.
+          sudo apt-get install -y -q --no-install-recommends postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
           sudo apt-get install -y -q --no-install-recommends postgresql-16
           /usr/lib/postgresql/16/bin/pg_dump --version
 
