@@ -22,6 +22,7 @@ const https = require('node:https');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { ambientePowerShell } = require('./ambiente-powershell.cjs');
 const { pathToFileURL } = require('node:url');
 
 const windows = process.platform === 'win32';
@@ -37,7 +38,7 @@ function falhar(mensagem) {
 function caminhoCurto(diretorio) {
   return execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
     '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:SISDOC_PASTA_CURTA).ShortPath'],
-  { encoding: 'utf8', windowsHide: true, env: { ...process.env, SISDOC_PASTA_CURTA: diretorio } }).trim();
+  { encoding: 'utf8', windowsHide: true, env: ambientePowerShell({ SISDOC_PASTA_CURTA: diretorio }) }).trim();
 }
 
 function reexecutarSeNecessario() {

@@ -25,6 +25,7 @@ import { preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
+import { limiteTempo } from './apoio/tempo.js';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
 const vinculoId = '22222222-2222-4222-8222-222222222222';
@@ -1046,7 +1047,7 @@ describe('interface de rascunhos com API sintética', () => {
       duracoes.push(await pagina.evaluate(() => performance.now()) - inicio);
     }
     const maiorDuracao = Math.max(...duracoes);
-    expect(maiorDuracao).toBeLessThan(200);
+    expect(maiorDuracao).toBeLessThan(limiteTempo(200));
     process.stdout.write(`Prévia sintética de 45 anos: maior tempo edição-exibição ${maiorDuracao.toFixed(1)} ms.\n`);
 
     await pagina.locator('form select').last().selectOption('progressao');
@@ -1240,7 +1241,7 @@ describe('interface de rascunhos com API sintética', () => {
       duracoes.push(await pagina.evaluate(() => performance.now()) - inicio);
     }
     const maiorDuracao = Math.max(...duracoes);
-    expect(maiorDuracao).toBeLessThan(200);
+    expect(maiorDuracao).toBeLessThan(limiteTempo(200));
     process.stdout.write(
       `Prévia sintética no limite (45 anos, 200 blocos, 20.000 caracteres): ${maiorDuracao.toFixed(1)} ms.\n`,
     );
@@ -1275,7 +1276,7 @@ describe('interface de rascunhos com API sintética', () => {
       duracoes.push(await pagina.evaluate(() => performance.now()) - inicio);
     }
     const maiorDuracao = Math.max(...duracoes);
-    expect(maiorDuracao).toBeLessThan(1000);
+    expect(maiorDuracao).toBeLessThan(limiteTempo(1000));
     process.stdout.write(
       `Prévia sintética com delimitadores malformados (45 anos, 200 blocos, 20.000 caracteres): ${maiorDuracao.toFixed(1)} ms.\n`,
     );

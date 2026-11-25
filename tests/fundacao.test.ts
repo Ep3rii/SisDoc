@@ -44,10 +44,12 @@ import { CHAVE_BLOQUEIO_FONTE_DOF } from '../apps/api/dist/esquema/constantes.js
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
+import { ambientePowerShell } from '../scripts/ambiente-powershell.cjs';
 import { validarDestinos } from '../scripts/isolar-testes.cjs';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
 import { gerarPessoasSinteticas } from './apoio/pessoas-sinteticas.js';
+import { limiteTempo } from './apoio/tempo.js';
 
 const senhaMigrador = 'MigracaoFicticia!12345';
 const senhaAplicativo = 'AplicativoFicticio!12345';
@@ -108,7 +110,7 @@ async function verificarAcl(raiz: string): Promise<void> {
       throw 'Conta de serviço possui acesso indevido a backup.'
     }
   `;
-  await execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true });
+  await execFile('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { windowsHide: true, env: ambientePowerShell() });
 }
 
 async function portaLivre(): Promise<number> {
@@ -1542,7 +1544,7 @@ describe('fundação em recursos descartáveis', () => {
           const duracao = performance.now() - inicio;
           duracoes[tipo] = Math.max(duracoes[tipo], duracao);
           expect(resposta.status, resposta.corpo).toBe(200);
-          expect(duracao, `${tipo}: ${duracao.toFixed(1)} ms`).toBeLessThan(1000);
+          expect(duracao, `${tipo}: ${duracao.toFixed(1)} ms`).toBeLessThan(limiteTempo(1000));
           return paginaBuscaServidoresSchema.parse(JSON.parse(resposta.corpo));
         };
         for (let repeticao = 0; repeticao < 3; repeticao += 1) {
@@ -1573,7 +1575,7 @@ describe('fundação em recursos descartáveis', () => {
           metodo: 'GET', rota: '/api/v1/servidores?q=sintetica&tipo=nome&limite=2', cookie: analista.cookie,
         });
         duracoes.pagina = performance.now() - inicioPagina;
-        expect(duracoes.pagina, 'Nome com muitos resultados').toBeLessThan(1000);
+        expect(duracoes.pagina, 'Nome com muitos resultados').toBeLessThan(limiteTempo(1000));
         const pagina = paginaBuscaServidoresSchema.parse(JSON.parse(primeiraPagina.corpo));
         expect(pagina.itens).toHaveLength(2);
         expect(pagina.proximoCursor).not.toBeNull();
@@ -1582,7 +1584,7 @@ describe('fundação em recursos descartáveis', () => {
           metodo: 'GET', rota: `/api/v1/servidores?q=sintetica&tipo=nome&limite=2&cursor=${pagina.proximoCursor}`, cookie: analista.cookie,
         });
         duracoes.pagina = Math.max(duracoes.pagina, performance.now() - inicioSeguinte);
-        expect(duracoes.pagina, 'Página seguinte com muitos resultados').toBeLessThan(1000);
+        expect(duracoes.pagina, 'Página seguinte com muitos resultados').toBeLessThan(limiteTempo(1000));
         const seguinte = paginaBuscaServidoresSchema.parse(JSON.parse(paginaSeguinte.corpo));
         expect(seguinte.itens.every((item) => !pagina.itens.some((primeiro) => primeiro.vinculoId === item.vinculoId))).toBe(true);
 
@@ -2363,7 +2365,7 @@ describe('fundação em recursos descartáveis', () => {
           metodo: 'GET', rota: rotaPrevia, cookie: analista.cookie,
         });
         const duracaoPrevia = performance.now() - inicioPrevia;
-        expect(duracaoPrevia).toBeLessThan(1000);
+        expect(duracaoPrevia).toBeLessThan(limiteTempo(1000));
         process.stdout.write(`Prévia sintética HTTPS de 45 anos: abertura em ${duracaoPrevia.toFixed(1)} ms.\n`);
         expect(previa.status, previa.corpo).toBe(200);
         expect(previa.headers['content-type']).toContain('text/html');

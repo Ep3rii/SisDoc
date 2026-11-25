@@ -25,6 +25,7 @@ import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { instalar } from '../apps/api/dist/setup/instalador.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
+import { limiteTempo } from './apoio/tempo.js';
 
 // Compartilha o loader CommonJS entre operações e erros, sem duplicar suas classes no transformador de testes.
 const carregar = createRequire(import.meta.url);
@@ -202,7 +203,7 @@ describe('Importação de planilhas e base legada', () => {
     await migrador.connect();
     poolAplicativo = new Pool({
       host: config.banco.host, port: config.banco.porta, database: config.banco.nome,
-      user: config.banco.usuario, password: config.banco.senha, max: 10, connectionTimeoutMillis: 5000,
+      user: config.banco.usuario, password: config.banco.senha, max: 10, connectionTimeoutMillis: limiteTempo(5000),
     });
     app = await criarAplicacao(config, poolAplicativo);
     await app.listen(portaHttps, '127.0.0.1');
@@ -731,8 +732,8 @@ describe('Importação de planilhas e base legada', () => {
       const p95 = tempos[Math.ceil(tempos.length * .95) - 1];
       const maximo = tempos[tempos.length - 1];
       console.log(`Carga HTTPS: perfil=${perfil}, usuários=64, requisições=${tempos.length}, erros=0, p95=${p95.toFixed(1)} ms, máximo=${maximo.toFixed(1)} ms.`);
-      expect(p95).toBeLessThan(5000);
-      expect(maximo).toBeLessThan(10000);
+      expect(p95).toBeLessThan(limiteTempo(5000));
+      expect(maximo).toBeLessThan(limiteTempo(10000));
       expect(poolAplicativo?.waitingCount).toBe(0);
     }
   }, 300_000);

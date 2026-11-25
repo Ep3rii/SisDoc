@@ -1,6 +1,7 @@
 const { execFileSync, spawnSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
+const { ambientePowerShell } = require('./ambiente-powershell.cjs');
 const { validarDestinos } = require('./isolar-testes.cjs');
 
 const ascii = (caminho) => !/[^\x00-\x7f]/.test(caminho);
@@ -24,7 +25,7 @@ function caminhoCompativel(diretorio) {
       {
         encoding: 'utf8',
         windowsHide: true,
-        env: { ...process.env, SISDOC_PASTA_CURTA: absoluto },
+        env: ambientePowerShell({ SISDOC_PASTA_CURTA: absoluto }),
       },
     ).trim();
   } catch {

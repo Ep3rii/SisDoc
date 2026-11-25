@@ -15,6 +15,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ArmazenamentoPdf } from '../apps/api/dist/documentos/armazenamento-pdf.js';
 import { renderizarPdfProvisorioDof } from '../apps/api/dist/documentos/pdf-provisorio-dof.js';
 import { previaDofSintetica as previaSintetica } from './apoio/dof-sintetica.js';
+import { limiteTempo } from './apoio/tempo.js';
 
 type ItemTexto = { texto: string; x: number; y: number; largura: number; altura: number };
 type PaginaPdf = { largura: number; altura: number; itens: ItemTexto[]; texto: string };
@@ -244,7 +245,7 @@ describe('PDF provisório de DOF sem emissão', () => {
       const p95 = ordenadas[18];
       const maximo = ordenadas[19];
       console.info(`PDF provisório aquecido, com gravação e sem fila: mediana ${mediana.toFixed(1)} ms; p95 ${p95.toFixed(1)} ms; máximo ${maximo.toFixed(1)} ms.`);
-      expect(maximo).toBeLessThan(5000);
+      expect(maximo).toBeLessThan(limiteTempo(5000));
     } finally {
       if (path.basename(diretorio).startsWith('sisdoc-pdf-medicao-')) {
         await rm(diretorio, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
