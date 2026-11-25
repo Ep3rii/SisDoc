@@ -1,5 +1,8 @@
 -- Esquema consolidado do SisDoc (PostgreSQL 16).
 --
+-- 25/11/2026: núcleo e importação reescritos no modelo de dados alvo (spec 000-baseline,
+-- dicionário em specs/000-baseline/data-model.md); esquema legado e colunas de origem removidos.
+--
 -- Gerado em 24/11/2026 a partir do dump completo de um banco descartável criado
 -- pela fundação do instalador e pelas migrações 001-modelo a 025-historico-servidor
 -- (commit 67aa461b), substituindo o sistema de migrações incrementais.
@@ -32,13 +35,6 @@ CREATE SCHEMA documentos;
 --
 
 CREATE SCHEMA extensoes;
-
-
---
--- Name: legado; Type: SCHEMA; Schema: -; Owner: -
---
-
-CREATE SCHEMA legado;
 
 
 --
@@ -132,20 +128,6 @@ CREATE FUNCTION documentos.bloquear_mutacao_documento() RETURNS trigger
           USING ERRCODE = '55000';
       END;
       $$;
-
-
---
--- Name: bloquear_periodos_ipam(); Type: FUNCTION; Schema: documentos; Owner: -
---
-
-CREATE FUNCTION documentos.bloquear_periodos_ipam() RETURNS void
-    LANGUAGE plpgsql SECURITY DEFINER
-    SET search_path TO 'pg_catalog'
-    AS $$
-        BEGIN
-          LOCK TABLE nucleo.periodo_ipam IN SHARE MODE NOWAIT;
-        END;
-        $$;
 
 
 --
@@ -915,42 +897,6 @@ CREATE FUNCTION nucleo.bloquear_escrita_na_conferencia() RETURNS trigger
 
 
 --
--- Name: chave_matricula_natural(text); Type: FUNCTION; Schema: nucleo; Owner: -
---
-
-CREATE FUNCTION nucleo.chave_matricula_natural(valor text) RETURNS text[]
-    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
-    SET search_path TO 'pg_catalog'
-    AS $_$
-          SELECT array_agg(
-            CASE WHEN parte[1] ~ '^[0-9]+$' THEN
-              '1' || lpad(length(coalesce(nullif(ltrim(parte[1], '0'), ''), '0'))::text, 10, '0')
-                || coalesce(nullif(ltrim(parte[1], '0'), ''), '0')
-            ELSE '2' || lower(parte[1] COLLATE "C") END ORDER BY ordem)
-          FROM regexp_matches(valor, '([0-9]+|[^0-9]+)', 'g') WITH ORDINALITY AS partes(parte, ordem)
-        $_$;
-
-
---
--- Name: validar_expurgo_staging(); Type: FUNCTION; Schema: nucleo; Owner: -
---
-
-CREATE FUNCTION nucleo.validar_expurgo_staging() RETURNS trigger
-    LANGUAGE plpgsql
-    AS $$
-DECLARE estado text;
-BEGIN
-  SELECT status INTO estado FROM nucleo.sincronizacao_lote WHERE id = OLD.lote_id FOR SHARE;
-  IF estado IS DISTINCT FROM 'concluido' OR OLD.processado_em IS NULL
-     OR OLD.recebido_em > now() - interval '30 days' THEN
-    RAISE EXCEPTION 'Staging ainda não pode ser expurgado.' USING ERRCODE = '55000';
-  END IF;
-  RETURN OLD;
-END;
-$$;
-
-
---
 -- Name: bloquear_mutacao(); Type: FUNCTION; Schema: seguranca; Owner: -
 --
 
@@ -1381,266 +1327,34 @@ CREATE TABLE documentos.template_versao (
 
 
 --
--- Name: planilha_linha; Type: TABLE; Schema: legado; Owner: -
+-- Modelo de dados alvo (spec 000-baseline; dicionário em specs/000-baseline/data-model.md).
+-- Pessoa (CPF cifrado + HMAC) -> matrícula -> vínculo (matrícula + número) -> históricos.
+-- Nenhuma coluna de origem: o rastreio é feito pela carga (importacao.carga).
 --
 
-CREATE TABLE legado.planilha_linha (
-    id uuid NOT NULL,
-    lote_id uuid NOT NULL,
-    numero integer NOT NULL,
-    conteudo_cifrado bytea NOT NULL,
-    CONSTRAINT planilha_linha_numero_check CHECK ((numero > 0))
-);
+CREATE SCHEMA importacao;
 
 
---
--- Name: planilha_lote; Type: TABLE; Schema: legado; Owner: -
---
-
-CREATE TABLE legado.planilha_lote (
-    id uuid NOT NULL,
-    origem text NOT NULL,
-    hash_arquivo bytea NOT NULL,
-    cabecalhos jsonb NOT NULL,
-    linhas integer NOT NULL,
-    usuario_id uuid NOT NULL,
-    importado_em timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT planilha_lote_cabecalhos_check CHECK ((jsonb_typeof(cabecalhos) = 'array'::text)),
-    CONSTRAINT planilha_lote_hash_arquivo_check CHECK ((octet_length(hash_arquivo) = 32)),
-    CONSTRAINT planilha_lote_linhas_check CHECK ((linhas >= 0))
-);
-
-
---
--- Name: afastamento; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.afastamento (
+CREATE TABLE importacao.carga (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
-    vinculo_id uuid NOT NULL,
-    tipo text NOT NULL,
-    data_inicio date,
-    data_fim date,
-    ano_ref integer,
-    dias_ano integer,
-    observacao_cifrada bytea,
-    fonte text NOT NULL,
-    sistema_origem text,
-    id_origem text,
-    hash_conteudo bytea,
-    sincronizado_em timestamp with time zone,
-    removido_na_fonte_em timestamp with time zone,
-    lote_importacao_id uuid,
-    importado_em timestamp with time zone,
-    CONSTRAINT afastamento_check CHECK (((sistema_origem IS NULL) = (id_origem IS NULL))),
-    CONSTRAINT afastamento_check1 CHECK ((((data_inicio IS NOT NULL) AND (data_fim IS NOT NULL) AND (data_fim >= data_inicio) AND (ano_ref IS NULL) AND (dias_ano IS NULL)) OR ((data_inicio IS NULL) AND (data_fim IS NULL) AND (ano_ref IS NOT NULL) AND (dias_ano IS NOT NULL) AND ((ano_ref >= 1) AND (ano_ref <= 9999)) AND ((dias_ano >= 0) AND (dias_ano <= 366))))),
-    CONSTRAINT afastamento_hash_conteudo_check CHECK (((hash_conteudo IS NULL) OR (octet_length(hash_conteudo) = 32))),
-    CONSTRAINT afastamento_tipo_check CHECK ((tipo = ANY (ARRAY['falta'::text, 'licenca_ts'::text, 'licenca_pf'::text, 'licenca_ip'::text, 'outro'::text])))
-);
-
-
---
--- Name: edicao_servidor_auditoria; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.edicao_servidor_auditoria (
-    id uuid NOT NULL,
-    usuario_id uuid NOT NULL,
-    pessoa_id uuid NOT NULL,
-    vinculo_id uuid NOT NULL,
-    campos text[] NOT NULL,
-    motivo_cifrado bytea NOT NULL,
-    criado_em timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT edicao_servidor_auditoria_campos_check CHECK ((cardinality(campos) > 0)),
-    CONSTRAINT edicao_servidor_auditoria_motivo_cifrado_check CHECK ((octet_length(motivo_cifrado) > 0))
-);
-
-
---
--- Name: evento_funcional; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.evento_funcional (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    vinculo_id uuid NOT NULL,
-    tipo text NOT NULL,
-    data_evento date,
-    data_publicacao date,
-    ato_tipo text,
-    ato_numero text,
-    descricao_origem_cifrada bytea,
-    dados_cifrados bytea,
-    fonte text NOT NULL,
-    sistema_origem text,
-    id_origem text,
-    hash_conteudo bytea,
-    sincronizado_em timestamp with time zone,
-    removido_na_fonte_em timestamp with time zone,
-    lote_importacao_id uuid,
-    importado_em timestamp with time zone,
-    CONSTRAINT evento_funcional_check CHECK (((sistema_origem IS NULL) = (id_origem IS NULL))),
-    CONSTRAINT evento_funcional_hash_conteudo_check CHECK (((hash_conteudo IS NULL) OR (octet_length(hash_conteudo) = 32))),
-    CONSTRAINT evento_funcional_tipo_check CHECK ((tipo = ANY (ARRAY['contratacao'::text, 'nomeacao'::text, 'transposicao'::text, 'enquadramento'::text, 'reenquadramento'::text, 'progressao'::text, 'designacao'::text, 'exoneracao'::text, 'mudanca_matricula'::text, 'outro'::text])))
-);
-
-
---
--- Name: historico_servidor; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.historico_servidor (
-    id uuid NOT NULL,
-    pessoa_id uuid NOT NULL,
-    vinculo_id uuid NOT NULL,
-    grupo text NOT NULL,
-    origem text NOT NULL,
-    id_origem text,
-    revisao integer NOT NULL,
-    conteudo_cifrado bytea NOT NULL,
-    lote_id uuid,
-    linha_origem integer,
-    criado_por uuid NOT NULL,
-    atualizado_por uuid NOT NULL,
-    criado_em timestamp with time zone DEFAULT now() NOT NULL,
-    atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT historico_servidor_conteudo_cifrado_check CHECK ((octet_length(conteudo_cifrado) > 0)),
-    CONSTRAINT historico_servidor_grupo_check CHECK ((grupo = ANY (ARRAY['funcional'::text, 'financeiro'::text]))),
-    CONSTRAINT historico_servidor_linha_origem_check CHECK ((linha_origem > 0)),
-    CONSTRAINT historico_servidor_revisao_check CHECK ((revisao > 0))
-);
-
-
---
--- Name: historico_servidor_revisao; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.historico_servidor_revisao (
-    id uuid NOT NULL,
-    historico_id uuid NOT NULL,
-    usuario_id uuid NOT NULL,
-    conteudo_cifrado bytea NOT NULL,
-    em timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT historico_servidor_revisao_conteudo_cifrado_check CHECK ((octet_length(conteudo_cifrado) > 0))
-);
-
-
---
--- Name: importacao_lote; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.importacao_lote (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    origem text NOT NULL,
-    hash_arquivo bytea NOT NULL,
-    usuario_id uuid NOT NULL,
-    status text NOT NULL,
-    contagens jsonb DEFAULT '{}'::jsonb NOT NULL,
-    iniciado_em timestamp with time zone DEFAULT now() NOT NULL,
-    concluido_em timestamp with time zone,
-    tipo text NOT NULL,
-    sistema_origem text NOT NULL,
     canal text NOT NULL,
-    desfeito_em timestamp with time zone,
-    CONSTRAINT importacao_lote_canal_check CHECK ((canal = ANY (ARRAY['cli'::text, 'tela'::text, 'legado'::text]))),
-    CONSTRAINT importacao_lote_hash_arquivo_check CHECK ((octet_length(hash_arquivo) = 32)),
-    CONSTRAINT importacao_lote_sistema_origem_check CHECK ((sistema_origem ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'::text)),
-    CONSTRAINT importacao_lote_status CHECK ((status = ANY (ARRAY['processando'::text, 'concluido'::text, 'falhou'::text, 'desfeito'::text]))),
-    CONSTRAINT importacao_lote_tipo_check CHECK ((tipo = ANY (ARRAY['dados_funcionais'::text, 'afastamentos'::text, 'incorporacoes'::text, 'periodos_ipam'::text, 'eventos_funcionais'::text])))
+    modo text NOT NULL,
+    usuario_id uuid,
+    hash_pacote text,
+    situacao text NOT NULL,
+    contagens jsonb DEFAULT '{}'::jsonb NOT NULL,
+    iniciada_em timestamp with time zone DEFAULT now() NOT NULL,
+    concluida_em timestamp with time zone,
+    desfeita_em timestamp with time zone,
+    CONSTRAINT carga_pkey PRIMARY KEY (id),
+    CONSTRAINT carga_canal_check CHECK ((canal = ANY (ARRAY['arquivo'::text, 'api'::text]))),
+    CONSTRAINT carga_modo_check CHECK ((modo = ANY (ARRAY['incremental'::text, 'completa'::text]))),
+    CONSTRAINT carga_situacao_check CHECK ((situacao = ANY (ARRAY['validada'::text, 'gravada'::text, 'falhou'::text, 'desfeita'::text]))),
+    CONSTRAINT carga_hash_pacote_check CHECK (((hash_pacote IS NULL) OR (hash_pacote ~ '^[0-9a-f]{64}$'::text))),
+    CONSTRAINT carga_usuario_canal_check CHECK (((canal = 'api'::text) OR (usuario_id IS NOT NULL))),
+    CONSTRAINT carga_desfeita_check CHECK (((situacao = 'desfeita'::text) = (desfeita_em IS NOT NULL)))
 );
 
-
---
--- Name: importacao_registro; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.importacao_registro (
-    id bigint NOT NULL,
-    lote_id uuid NOT NULL,
-    tabela text NOT NULL,
-    chave jsonb NOT NULL,
-    acao text NOT NULL,
-    anterior jsonb,
-    CONSTRAINT importacao_registro_acao_check CHECK ((acao = ANY (ARRAY['inserido'::text, 'atualizado'::text]))),
-    CONSTRAINT importacao_registro_check CHECK (((acao = 'inserido'::text) = (anterior IS NULL))),
-    CONSTRAINT importacao_registro_tabela_check CHECK ((tabela = ANY (ARRAY['pessoa'::text, 'pessoa_origem'::text, 'vinculo'::text, 'afastamento'::text, 'incorporacao'::text, 'periodo_ipam'::text, 'evento_funcional'::text])))
-);
-
-
---
--- Name: importacao_registro_id_seq; Type: SEQUENCE; Schema: nucleo; Owner: -
---
-
-CREATE SEQUENCE nucleo.importacao_registro_id_seq
-    START WITH 1
-    INCREMENT BY 1
-    NO MINVALUE
-    NO MAXVALUE
-    CACHE 1;
-
-
---
--- Name: importacao_registro_id_seq; Type: SEQUENCE OWNED BY; Schema: nucleo; Owner: -
---
-
-ALTER SEQUENCE nucleo.importacao_registro_id_seq OWNED BY nucleo.importacao_registro.id;
-
-
---
--- Name: incorporacao; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.incorporacao (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    vinculo_id uuid NOT NULL,
-    tipo text NOT NULL,
-    data_inicio date,
-    data_fim date,
-    ano_ref integer,
-    dias_entrada integer,
-    convencao text,
-    origem text NOT NULL,
-    sistema_origem text,
-    id_origem text,
-    hash_conteudo bytea,
-    sincronizado_em timestamp with time zone,
-    removido_na_fonte_em timestamp with time zone,
-    lote_importacao_id uuid,
-    importado_em timestamp with time zone,
-    CONSTRAINT incorporacao_check CHECK (((sistema_origem IS NULL) = (id_origem IS NULL))),
-    CONSTRAINT incorporacao_check1 CHECK ((((data_inicio IS NOT NULL) AND (data_fim IS NOT NULL) AND (data_fim >= data_inicio) AND (convencao IS NOT NULL) AND (ano_ref IS NULL) AND (dias_entrada IS NULL)) OR ((data_inicio IS NULL) AND (data_fim IS NULL) AND (convencao IS NULL) AND (ano_ref IS NOT NULL) AND (dias_entrada IS NOT NULL) AND ((ano_ref >= 1) AND (ano_ref <= 9999)) AND (dias_entrada >= 0)))),
-    CONSTRAINT incorporacao_convencao_check CHECK ((convencao = ANY (ARRAY['inclusivo'::text, 'exclusivo'::text]))),
-    CONSTRAINT incorporacao_hash_conteudo_check CHECK (((hash_conteudo IS NULL) OR (octet_length(hash_conteudo) = 32))),
-    CONSTRAINT incorporacao_tipo_check CHECK ((tipo = ANY (ARRAY['PB'::text, 'PV'::text, 'LIC_PREMIO'::text])))
-);
-
-
---
--- Name: periodo_ipam; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.periodo_ipam (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    pessoa_id uuid NOT NULL,
-    mes_inicio date NOT NULL,
-    mes_fim date NOT NULL,
-    fonte text NOT NULL,
-    sistema_origem text,
-    id_origem text,
-    hash_conteudo bytea,
-    sincronizado_em timestamp with time zone,
-    removido_na_fonte_em timestamp with time zone,
-    lote_importacao_id uuid,
-    importado_em timestamp with time zone,
-    CONSTRAINT periodo_ipam_check CHECK (((EXTRACT(day FROM mes_fim) = (1)::numeric) AND (mes_fim >= mes_inicio))),
-    CONSTRAINT periodo_ipam_check1 CHECK (((sistema_origem IS NULL) = (id_origem IS NULL))),
-    CONSTRAINT periodo_ipam_hash_conteudo_check CHECK (((hash_conteudo IS NULL) OR (octet_length(hash_conteudo) = 32))),
-    CONSTRAINT periodo_ipam_mes_inicio_check CHECK ((EXTRACT(day FROM mes_inicio) = (1)::numeric))
-);
-
-
---
--- Name: pessoa; Type: TABLE; Schema: nucleo; Owner: -
---
 
 CREATE TABLE nucleo.pessoa (
     id uuid DEFAULT gen_random_uuid() NOT NULL,
@@ -1648,133 +1362,265 @@ CREATE TABLE nucleo.pessoa (
     cpf_hash bytea NOT NULL,
     nome text NOT NULL,
     nome_busca text NOT NULL,
-    nascimento date,
+    data_nascimento date NOT NULL,
+    sexo text,
+    estado_civil text,
+    nacionalidade text,
+    naturalidade text,
     nome_mae_cifrado bytea,
     nome_pai_cifrado bytea,
-    pis_pasep_cifrado bytea,
     rg_numero_cifrado bytea,
-    rg_orgao text,
-    rg_expedicao date,
+    rg_orgao_emissor text,
+    rg_data_expedicao date,
     titulo_eleitor_cifrado bytea,
-    endereco_cifrado bytea,
-    atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
+    titulo_zona text,
+    titulo_secao text,
+    ctps_numero_cifrado bytea,
+    ctps_serie text,
+    pis_pasep_cifrado bytea,
+    habilitacao_cifrada bytea,
+    end_logradouro_cifrado bytea,
+    end_numero_cifrado bytea,
+    end_bairro text,
+    end_cidade text,
+    end_uf text,
+    end_cep_cifrado bytea,
+    forma_pagamento text,
+    banco text,
+    agencia_cifrada bytea,
+    conta_corrente_cifrada bytea,
+    sindicato text,
     revisao_fonte bigint DEFAULT 1 NOT NULL,
-    lote_importacao_id uuid,
-    importado_em timestamp with time zone,
+    carga_id uuid,
+    atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT pessoa_pkey PRIMARY KEY (id),
+    CONSTRAINT pessoa_cpf_hash_key UNIQUE (cpf_hash),
     CONSTRAINT pessoa_cpf_cifrado_check CHECK ((octet_length(cpf_cifrado) > 0)),
     CONSTRAINT pessoa_cpf_hash_check CHECK ((octet_length(cpf_hash) = 32)),
+    CONSTRAINT pessoa_nome_check CHECK (((btrim(nome) <> ''::text) AND (char_length(nome) <= 120))),
     CONSTRAINT pessoa_nome_busca_check CHECK ((btrim(nome_busca) <> ''::text)),
-    CONSTRAINT pessoa_nome_check CHECK ((btrim(nome) <> ''::text)),
+    CONSTRAINT pessoa_sexo_check CHECK (((sexo IS NULL) OR (sexo = ANY (ARRAY['F'::text, 'M'::text])))),
+    CONSTRAINT pessoa_estado_civil_check CHECK (((estado_civil IS NULL) OR (char_length(estado_civil) <= 20))),
+    CONSTRAINT pessoa_nacionalidade_check CHECK (((nacionalidade IS NULL) OR (char_length(nacionalidade) <= 30))),
+    CONSTRAINT pessoa_naturalidade_check CHECK (((naturalidade IS NULL) OR (char_length(naturalidade) <= 60))),
+    CONSTRAINT pessoa_rg_orgao_emissor_check CHECK (((rg_orgao_emissor IS NULL) OR (char_length(rg_orgao_emissor) <= 15))),
+    CONSTRAINT pessoa_titulo_zona_check CHECK (((titulo_zona IS NULL) OR (char_length(titulo_zona) <= 5))),
+    CONSTRAINT pessoa_titulo_secao_check CHECK (((titulo_secao IS NULL) OR (char_length(titulo_secao) <= 5))),
+    CONSTRAINT pessoa_ctps_serie_check CHECK (((ctps_serie IS NULL) OR (char_length(ctps_serie) <= 10))),
+    CONSTRAINT pessoa_end_bairro_check CHECK (((end_bairro IS NULL) OR (char_length(end_bairro) <= 60))),
+    CONSTRAINT pessoa_end_cidade_check CHECK (((end_cidade IS NULL) OR (char_length(end_cidade) <= 60))),
+    CONSTRAINT pessoa_end_uf_check CHECK (((end_uf IS NULL) OR (end_uf ~ '^[A-Z]{2}$'::text))),
+    CONSTRAINT pessoa_forma_pagamento_check CHECK (((forma_pagamento IS NULL) OR (char_length(forma_pagamento) <= 20))),
+    CONSTRAINT pessoa_banco_check CHECK (((banco IS NULL) OR (char_length(banco) <= 40))),
+    CONSTRAINT pessoa_sindicato_check CHECK (((sindicato IS NULL) OR (char_length(sindicato) <= 60))),
     CONSTRAINT pessoa_revisao_fonte_check CHECK ((revisao_fonte > 0))
 );
 
 
---
--- Name: pessoa_origem; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.pessoa_origem (
+CREATE TABLE nucleo.matricula (
+    matricula text NOT NULL,
     pessoa_id uuid NOT NULL,
-    sistema_origem text NOT NULL,
-    id_origem text NOT NULL,
-    hash_conteudo bytea,
-    sincronizado_em timestamp with time zone,
-    removido_na_fonte_em timestamp with time zone,
-    lote_importacao_id uuid,
-    importado_em timestamp with time zone,
-    CONSTRAINT pessoa_origem_hash_conteudo_check CHECK (((hash_conteudo IS NULL) OR (octet_length(hash_conteudo) = 32)))
+    matricula_2 text,
+    carga_id uuid,
+    CONSTRAINT matricula_pkey PRIMARY KEY (matricula),
+    CONSTRAINT matricula_matricula_pessoa_id_key UNIQUE (matricula, pessoa_id),
+    CONSTRAINT matricula_matricula_2_key UNIQUE (matricula_2),
+    CONSTRAINT matricula_matricula_check CHECK (((btrim(matricula) = matricula) AND (matricula <> ''::text) AND (char_length(matricula) <= 10))),
+    CONSTRAINT matricula_matricula_2_check CHECK (((matricula_2 IS NULL) OR ((btrim(matricula_2) <> ''::text) AND (char_length(matricula_2) <= 15))))
 );
 
-
---
--- Name: sincronizacao_estado; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.sincronizacao_estado (
-    origem text NOT NULL,
-    falhas_consecutivas integer DEFAULT 0 NOT NULL,
-    disjuntor_aberto_em timestamp with time zone,
-    ultima_sincronizacao_em timestamp with time zone,
-    cursor_incremental text,
-    atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
-    CONSTRAINT sincronizacao_estado_falhas_consecutivas_check CHECK ((falhas_consecutivas >= 0)),
-    CONSTRAINT sincronizacao_estado_origem_check CHECK ((origem ~ '^[a-z0-9][a-z0-9_.-]{0,62}$'::text))
-);
-
-
---
--- Name: sincronizacao_lote; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.sincronizacao_lote (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    origem text NOT NULL,
-    tipo text NOT NULL,
-    iniciado_em timestamp with time zone DEFAULT now() NOT NULL,
-    concluido_em timestamp with time zone,
-    status text NOT NULL,
-    lidos integer DEFAULT 0 NOT NULL,
-    inseridos integer DEFAULT 0 NOT NULL,
-    atualizados integer DEFAULT 0 NOT NULL,
-    removidos integer DEFAULT 0 NOT NULL,
-    erros_sanitizados jsonb DEFAULT '[]'::jsonb NOT NULL,
-    cursor text,
-    CONSTRAINT sincronizacao_lote_atualizados_check CHECK ((atualizados >= 0)),
-    CONSTRAINT sincronizacao_lote_inseridos_check CHECK ((inseridos >= 0)),
-    CONSTRAINT sincronizacao_lote_lidos_check CHECK ((lidos >= 0)),
-    CONSTRAINT sincronizacao_lote_removidos_check CHECK ((removidos >= 0)),
-    CONSTRAINT sincronizacao_lote_tipo_check CHECK ((tipo = ANY (ARRAY['completa'::text, 'incremental'::text, 'servidor'::text])))
-);
-
-
---
--- Name: staging_api; Type: TABLE; Schema: nucleo; Owner: -
---
-
-CREATE TABLE nucleo.staging_api (
-    id uuid DEFAULT gen_random_uuid() NOT NULL,
-    lote_id uuid NOT NULL,
-    id_origem text NOT NULL,
-    payload_cifrado bytea NOT NULL,
-    recebido_em timestamp with time zone DEFAULT now() NOT NULL,
-    processado_em timestamp with time zone,
-    CONSTRAINT staging_api_payload_cifrado_check CHECK ((octet_length(payload_cifrado) > 0))
-);
-
-
---
--- Name: vinculo; Type: TABLE; Schema: nucleo; Owner: -
---
 
 CREATE TABLE nucleo.vinculo (
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
     id uuid DEFAULT gen_random_uuid() NOT NULL,
     pessoa_id uuid NOT NULL,
-    matricula text NOT NULL,
-    matricula_norm text NOT NULL,
-    sistema_origem text NOT NULL,
-    id_origem text NOT NULL,
-    regime_juridico text,
-    cargo text,
+    situacao text NOT NULL,
+    categoria text,
+    regime_juridico text NOT NULL,
+    tipo_vinculo text,
+    motivo text,
+    data_nomeacao date,
+    data_posse date,
+    data_exercicio date,
+    data_admissao date NOT NULL,
+    data_desligamento date,
+    cargo_codigo text NOT NULL,
+    cargo_descricao text NOT NULL,
+    cargo_cbo text,
     classe text,
     nivel text,
     referencia text,
+    codigo_orgao text,
+    orgao text,
+    orgao_vinculacao text,
+    setor_sigla text,
     setor text,
-    orgao_codigo text,
-    orgao_nome text,
-    admissao date,
-    desligamento date,
-    matricula_anterior_id uuid,
-    hash_conteudo bytea,
-    sincronizado_em timestamp with time zone,
-    removido_na_fonte_em timestamp with time zone,
+    unidade_exercicio text,
+    turno text,
+    jornada_semanal integer,
+    horario_inicio time without time zone,
+    horario_fim time without time zone,
+    vinculo_anterior text,
+    vinculo_posterior text,
     revisao_fonte bigint DEFAULT 1 NOT NULL,
-    lote_importacao_id uuid,
-    importado_em timestamp with time zone,
-    CONSTRAINT vinculo_check CHECK (((matricula_anterior_id IS NULL) OR (matricula_anterior_id <> id))),
-    CONSTRAINT vinculo_hash_conteudo_check CHECK (((hash_conteudo IS NULL) OR (octet_length(hash_conteudo) = 32))),
-    CONSTRAINT vinculo_matricula_check CHECK ((btrim(matricula) <> ''::text)),
-    CONSTRAINT vinculo_matricula_norm_check CHECK ((btrim(matricula_norm) <> ''::text)),
+    carga_id uuid,
+    CONSTRAINT vinculo_pkey PRIMARY KEY (matricula, numero_vinculo),
+    CONSTRAINT vinculo_id_key UNIQUE (id),
+    CONSTRAINT vinculo_id_pessoa_id_key UNIQUE (id, pessoa_id),
+    CONSTRAINT vinculo_numero_vinculo_check CHECK ((numero_vinculo >= 1)),
+    CONSTRAINT vinculo_situacao_check CHECK (((btrim(situacao) <> ''::text) AND (char_length(situacao) <= 20))),
+    CONSTRAINT vinculo_categoria_check CHECK (((categoria IS NULL) OR (char_length(categoria) <= 40))),
+    CONSTRAINT vinculo_regime_juridico_check CHECK (((btrim(regime_juridico) <> ''::text) AND (char_length(regime_juridico) <= 30))),
+    CONSTRAINT vinculo_tipo_vinculo_check CHECK (((tipo_vinculo IS NULL) OR (char_length(tipo_vinculo) <= 30))),
+    CONSTRAINT vinculo_motivo_check CHECK (((motivo IS NULL) OR (char_length(motivo) <= 60))),
+    CONSTRAINT vinculo_desligamento_check CHECK (((data_desligamento IS NULL) OR (data_desligamento >= data_admissao))),
+    CONSTRAINT vinculo_cargo_codigo_check CHECK (((btrim(cargo_codigo) <> ''::text) AND (char_length(cargo_codigo) <= 10))),
+    CONSTRAINT vinculo_cargo_descricao_check CHECK (((btrim(cargo_descricao) <> ''::text) AND (char_length(cargo_descricao) <= 100))),
+    CONSTRAINT vinculo_cargo_cbo_check CHECK (((cargo_cbo IS NULL) OR (char_length(cargo_cbo) <= 10))),
+    CONSTRAINT vinculo_classe_check CHECK (((classe IS NULL) OR (char_length(classe) <= 10))),
+    CONSTRAINT vinculo_nivel_check CHECK (((nivel IS NULL) OR (char_length(nivel) <= 10))),
+    CONSTRAINT vinculo_referencia_check CHECK (((referencia IS NULL) OR (char_length(referencia) <= 10))),
+    CONSTRAINT vinculo_codigo_orgao_check CHECK (((codigo_orgao IS NULL) OR (char_length(codigo_orgao) <= 10))),
+    CONSTRAINT vinculo_orgao_check CHECK (((orgao IS NULL) OR (char_length(orgao) <= 100))),
+    CONSTRAINT vinculo_orgao_vinculacao_check CHECK (((orgao_vinculacao IS NULL) OR (char_length(orgao_vinculacao) <= 100))),
+    CONSTRAINT vinculo_setor_sigla_check CHECK (((setor_sigla IS NULL) OR (char_length(setor_sigla) <= 15))),
+    CONSTRAINT vinculo_setor_check CHECK (((setor IS NULL) OR (char_length(setor) <= 100))),
+    CONSTRAINT vinculo_unidade_exercicio_check CHECK (((unidade_exercicio IS NULL) OR (char_length(unidade_exercicio) <= 100))),
+    CONSTRAINT vinculo_turno_check CHECK (((turno IS NULL) OR (char_length(turno) <= 15))),
+    CONSTRAINT vinculo_jornada_semanal_check CHECK (((jornada_semanal IS NULL) OR ((jornada_semanal >= 1) AND (jornada_semanal <= 168)))),
+    CONSTRAINT vinculo_vinculo_anterior_check CHECK (((vinculo_anterior IS NULL) OR (char_length(vinculo_anterior) <= 30))),
+    CONSTRAINT vinculo_vinculo_posterior_check CHECK (((vinculo_posterior IS NULL) OR (char_length(vinculo_posterior) <= 30))),
     CONSTRAINT vinculo_revisao_fonte_check CHECK ((revisao_fonte > 0))
+);
+
+
+CREATE TABLE nucleo.dependente (
+    pessoa_id uuid NOT NULL,
+    seq integer NOT NULL,
+    nome_cifrado bytea NOT NULL,
+    cpf_dependente_cifrado bytea,
+    cpf_dependente_hash bytea,
+    parentesco text NOT NULL,
+    data_nascimento date NOT NULL,
+    carga_id uuid,
+    CONSTRAINT dependente_pkey PRIMARY KEY (pessoa_id, seq),
+    CONSTRAINT dependente_pessoa_id_cpf_dependente_hash_key UNIQUE (pessoa_id, cpf_dependente_hash),
+    CONSTRAINT dependente_seq_check CHECK ((seq >= 1)),
+    CONSTRAINT dependente_nome_cifrado_check CHECK ((octet_length(nome_cifrado) > 0)),
+    CONSTRAINT dependente_cpf_check CHECK ((((cpf_dependente_cifrado IS NULL) AND (cpf_dependente_hash IS NULL)) OR ((octet_length(cpf_dependente_cifrado) > 0) AND (octet_length(cpf_dependente_hash) = 32)))),
+    CONSTRAINT dependente_parentesco_check CHECK (((btrim(parentesco) <> ''::text) AND (char_length(parentesco) <= 20)))
+);
+
+
+CREATE TABLE nucleo.historico_funcional (
+    id bigint NOT NULL,
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    tipo text NOT NULL,
+    data_inicio date NOT NULL,
+    data_fim date,
+    dias integer,
+    descricao_cifrada bytea,
+    codigo_ocorrencia text,
+    portaria text,
+    aquisitivo_inicio date,
+    aquisitivo_fim date,
+    situacao text,
+    terco_constitucional text,
+    evento_setor text,
+    evento_cargo text,
+    evento_referencia text,
+    evento_jornada_semanal integer,
+    observacao_cifrada bytea,
+    carga_id uuid,
+    CONSTRAINT historico_funcional_pkey PRIMARY KEY (id),
+    CONSTRAINT historico_funcional_id_check CHECK ((id >= 1)),
+    CONSTRAINT historico_funcional_tipo_check CHECK ((tipo = ANY (ARRAY['LICENCA_PREMIO'::text, 'LICENCA_SAUDE'::text, 'LICENCA_SEM_REMUNERACAO'::text, 'INCORPORACAO_PUBLICA'::text, 'INCORPORACAO_PRIVADA'::text, 'INCORPORACAO_LICENCA_PREMIO'::text, 'LICENCA_CAPACITACAO'::text, 'LICENCA_OUTRA'::text, 'FERIAS'::text, 'FALTA'::text, 'ABONO'::text, 'PROMOCAO'::text, 'PROGRESSAO'::text, 'EVENTO'::text, 'REGISTRO_GERAL'::text, 'OBSERVACAO'::text]))),
+    CONSTRAINT historico_funcional_periodo_check CHECK (((data_fim IS NULL) OR (data_fim >= data_inicio))),
+    CONSTRAINT historico_funcional_dias_check CHECK (((dias IS NULL) OR (dias >= 0))),
+    CONSTRAINT historico_funcional_codigo_ocorrencia_check CHECK (((codigo_ocorrencia IS NULL) OR (char_length(codigo_ocorrencia) <= 5))),
+    CONSTRAINT historico_funcional_portaria_check CHECK (((portaria IS NULL) OR (char_length(portaria) <= 15))),
+    CONSTRAINT historico_funcional_ferias_check CHECK (((tipo = 'FERIAS'::text) OR ((aquisitivo_inicio IS NULL) AND (aquisitivo_fim IS NULL) AND (situacao IS NULL) AND (terco_constitucional IS NULL)))),
+    CONSTRAINT historico_funcional_aquisitivo_check CHECK (((aquisitivo_fim IS NULL) OR (aquisitivo_inicio IS NULL) OR (aquisitivo_fim >= aquisitivo_inicio))),
+    CONSTRAINT historico_funcional_situacao_check CHECK (((situacao IS NULL) OR (situacao = ANY (ARRAY['GOZADAS'::text, 'PARCIAL'::text, 'PROGRAMADA'::text])))),
+    CONSTRAINT historico_funcional_terco_check CHECK (((terco_constitucional IS NULL) OR (terco_constitucional = ANY (ARRAY['S'::text, 'N'::text])))),
+    CONSTRAINT historico_funcional_evento_check CHECK (((tipo = 'EVENTO'::text) OR ((evento_setor IS NULL) AND (evento_cargo IS NULL) AND (evento_referencia IS NULL) AND (evento_jornada_semanal IS NULL)))),
+    CONSTRAINT historico_funcional_evento_setor_check CHECK (((evento_setor IS NULL) OR (char_length(evento_setor) <= 100))),
+    CONSTRAINT historico_funcional_evento_cargo_check CHECK (((evento_cargo IS NULL) OR (char_length(evento_cargo) <= 100))),
+    CONSTRAINT historico_funcional_evento_referencia_check CHECK (((evento_referencia IS NULL) OR (char_length(evento_referencia) <= 10))),
+    CONSTRAINT historico_funcional_evento_jornada_check CHECK (((evento_jornada_semanal IS NULL) OR ((evento_jornada_semanal >= 1) AND (evento_jornada_semanal <= 168))))
+);
+
+
+CREATE TABLE nucleo.historico_financeiro (
+    id bigint NOT NULL,
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    tipo text NOT NULL,
+    data_inicio date NOT NULL,
+    data_fim date,
+    referencia text,
+    vigencia_tabela date,
+    codigo text,
+    simbolo text,
+    descricao text,
+    valor numeric(15,2) NOT NULL,
+    observacao text,
+    carga_id uuid,
+    CONSTRAINT historico_financeiro_pkey PRIMARY KEY (id),
+    CONSTRAINT historico_financeiro_id_check CHECK ((id >= 1)),
+    CONSTRAINT historico_financeiro_tipo_check CHECK ((tipo = ANY (ARRAY['SALARIO'::text, 'COMISSAO'::text, 'VANTAGEM'::text]))),
+    CONSTRAINT historico_financeiro_periodo_check CHECK (((data_fim IS NULL) OR (data_fim >= data_inicio))),
+    CONSTRAINT historico_financeiro_valor_check CHECK ((valor >= (0)::numeric)),
+    CONSTRAINT historico_financeiro_referencia_check CHECK (((referencia IS NULL) OR (char_length(referencia) <= 15))),
+    CONSTRAINT historico_financeiro_codigo_check CHECK (((codigo IS NULL) OR (char_length(codigo) <= 10))),
+    CONSTRAINT historico_financeiro_simbolo_check CHECK (((simbolo IS NULL) OR (char_length(simbolo) <= 10))),
+    CONSTRAINT historico_financeiro_descricao_check CHECK (((descricao IS NULL) OR (char_length(descricao) <= 150))),
+    CONSTRAINT historico_financeiro_observacao_check CHECK (((observacao IS NULL) OR (char_length(observacao) <= 255)))
+);
+
+
+CREATE TABLE importacao.carga_alteracao (
+    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    carga_id uuid NOT NULL,
+    tabela text NOT NULL,
+    chave jsonb NOT NULL,
+    acao text NOT NULL,
+    anterior_cifrado bytea,
+    CONSTRAINT carga_alteracao_pkey PRIMARY KEY (id),
+    CONSTRAINT carga_alteracao_tabela_check CHECK ((tabela = ANY (ARRAY['pessoa'::text, 'matricula'::text, 'vinculo'::text, 'dependente'::text, 'historico_funcional'::text, 'historico_financeiro'::text]))),
+    CONSTRAINT carga_alteracao_acao_check CHECK ((acao = ANY (ARRAY['incluido'::text, 'alterado'::text]))),
+    CONSTRAINT carga_alteracao_anterior_check CHECK (((acao = 'alterado'::text) = ((anterior_cifrado IS NOT NULL) AND (octet_length(anterior_cifrado) > 0))))
+);
+
+
+CREATE TABLE importacao.carga_ocorrencia (
+    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    carga_id uuid NOT NULL,
+    tabela text NOT NULL,
+    posicao integer,
+    tipo text NOT NULL,
+    motivo text NOT NULL,
+    CONSTRAINT carga_ocorrencia_pkey PRIMARY KEY (id),
+    CONSTRAINT carga_ocorrencia_tabela_check CHECK ((tabela = ANY (ARRAY['pessoa'::text, 'matricula'::text, 'vinculo'::text, 'dependente'::text, 'historico_funcional'::text, 'historico_financeiro'::text]))),
+    CONSTRAINT carga_ocorrencia_posicao_check CHECK (((posicao IS NULL) OR (posicao >= 1))),
+    CONSTRAINT carga_ocorrencia_tipo_check CHECK ((tipo = ANY (ARRAY['rejeitada'::text, 'divergente'::text, 'removida'::text]))),
+    CONSTRAINT carga_ocorrencia_motivo_check CHECK (((btrim(motivo) <> ''::text) AND (char_length(motivo) <= 500)))
+);
+
+
+CREATE TABLE importacao.pull_estado (
+    id integer DEFAULT 1 NOT NULL,
+    cursor text,
+    ultimo_sucesso_em timestamp with time zone,
+    proximo_previsto_em timestamp with time zone,
+    falhas_consecutivas integer DEFAULT 0 NOT NULL,
+    suspenso_ate timestamp with time zone,
+    CONSTRAINT pull_estado_pkey PRIMARY KEY (id),
+    CONSTRAINT pull_estado_id_check CHECK ((id = 1)),
+    CONSTRAINT pull_estado_cursor_check CHECK (((cursor IS NULL) OR (char_length(cursor) <= 500))),
+    CONSTRAINT pull_estado_falhas_check CHECK ((falhas_consecutivas >= 0))
 );
 
 
@@ -1868,13 +1714,6 @@ CREATE TABLE seguranca.usuario (
     CONSTRAINT usuario_papel_check CHECK ((papel = ANY (ARRAY['analista'::text, 'coordenador'::text, 'admin'::text]))),
     CONSTRAINT usuario_tentativas_falhas_check CHECK ((tentativas_falhas >= 0))
 );
-
-
---
--- Name: importacao_registro id; Type: DEFAULT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.importacao_registro ALTER COLUMN id SET DEFAULT nextval('nucleo.importacao_registro_id_seq'::regclass);
 
 
 --
@@ -2158,13 +1997,6 @@ INSERT INTO documentos.template_versao (id, tipo, versao, html, css, vigente_de)
 -- Data for Name: usuario; Type: TABLE DATA; Schema: seguranca; Owner: -
 --
 
-
-
---
--- Name: importacao_registro_id_seq; Type: SEQUENCE SET; Schema: nucleo; Owner: -
---
-
-SELECT pg_catalog.setval('nucleo.importacao_registro_id_seq', 1, false);
 
 
 --
@@ -2543,230 +2375,6 @@ ALTER TABLE ONLY documentos.template_versao
 
 
 --
--- Name: planilha_linha planilha_linha_lote_id_numero_key; Type: CONSTRAINT; Schema: legado; Owner: -
---
-
-ALTER TABLE ONLY legado.planilha_linha
-    ADD CONSTRAINT planilha_linha_lote_id_numero_key UNIQUE (lote_id, numero);
-
-
---
--- Name: planilha_linha planilha_linha_pkey; Type: CONSTRAINT; Schema: legado; Owner: -
---
-
-ALTER TABLE ONLY legado.planilha_linha
-    ADD CONSTRAINT planilha_linha_pkey PRIMARY KEY (id);
-
-
---
--- Name: planilha_lote planilha_lote_origem_hash_arquivo_key; Type: CONSTRAINT; Schema: legado; Owner: -
---
-
-ALTER TABLE ONLY legado.planilha_lote
-    ADD CONSTRAINT planilha_lote_origem_hash_arquivo_key UNIQUE (origem, hash_arquivo);
-
-
---
--- Name: planilha_lote planilha_lote_pkey; Type: CONSTRAINT; Schema: legado; Owner: -
---
-
-ALTER TABLE ONLY legado.planilha_lote
-    ADD CONSTRAINT planilha_lote_pkey PRIMARY KEY (id);
-
-
---
--- Name: afastamento afastamento_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.afastamento
-    ADD CONSTRAINT afastamento_pkey PRIMARY KEY (id);
-
-
---
--- Name: afastamento afastamento_sistema_origem_id_origem_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.afastamento
-    ADD CONSTRAINT afastamento_sistema_origem_id_origem_key UNIQUE (sistema_origem, id_origem);
-
-
---
--- Name: edicao_servidor_auditoria edicao_servidor_auditoria_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.edicao_servidor_auditoria
-    ADD CONSTRAINT edicao_servidor_auditoria_pkey PRIMARY KEY (id);
-
-
---
--- Name: evento_funcional evento_funcional_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.evento_funcional
-    ADD CONSTRAINT evento_funcional_pkey PRIMARY KEY (id);
-
-
---
--- Name: evento_funcional evento_funcional_sistema_origem_id_origem_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.evento_funcional
-    ADD CONSTRAINT evento_funcional_sistema_origem_id_origem_key UNIQUE (sistema_origem, id_origem);
-
-
---
--- Name: historico_servidor historico_servidor_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor
-    ADD CONSTRAINT historico_servidor_pkey PRIMARY KEY (id);
-
-
---
--- Name: historico_servidor_revisao historico_servidor_revisao_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor_revisao
-    ADD CONSTRAINT historico_servidor_revisao_pkey PRIMARY KEY (id);
-
-
---
--- Name: historico_servidor historico_servidor_vinculo_id_origem_id_origem_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor
-    ADD CONSTRAINT historico_servidor_vinculo_id_origem_id_origem_key UNIQUE (vinculo_id, origem, id_origem);
-
-
---
--- Name: importacao_lote importacao_lote_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.importacao_lote
-    ADD CONSTRAINT importacao_lote_pkey PRIMARY KEY (id);
-
-
---
--- Name: importacao_registro importacao_registro_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.importacao_registro
-    ADD CONSTRAINT importacao_registro_pkey PRIMARY KEY (id);
-
-
---
--- Name: incorporacao incorporacao_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.incorporacao
-    ADD CONSTRAINT incorporacao_pkey PRIMARY KEY (id);
-
-
---
--- Name: incorporacao incorporacao_sistema_origem_id_origem_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.incorporacao
-    ADD CONSTRAINT incorporacao_sistema_origem_id_origem_key UNIQUE (sistema_origem, id_origem);
-
-
---
--- Name: periodo_ipam periodo_ipam_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.periodo_ipam
-    ADD CONSTRAINT periodo_ipam_pkey PRIMARY KEY (id);
-
-
---
--- Name: periodo_ipam periodo_ipam_sistema_origem_id_origem_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.periodo_ipam
-    ADD CONSTRAINT periodo_ipam_sistema_origem_id_origem_key UNIQUE (sistema_origem, id_origem);
-
-
---
--- Name: pessoa pessoa_cpf_hash_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.pessoa
-    ADD CONSTRAINT pessoa_cpf_hash_key UNIQUE (cpf_hash);
-
-
---
--- Name: pessoa_origem pessoa_origem_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.pessoa_origem
-    ADD CONSTRAINT pessoa_origem_pkey PRIMARY KEY (sistema_origem, id_origem);
-
-
---
--- Name: pessoa pessoa_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.pessoa
-    ADD CONSTRAINT pessoa_pkey PRIMARY KEY (id);
-
-
---
--- Name: sincronizacao_estado sincronizacao_estado_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.sincronizacao_estado
-    ADD CONSTRAINT sincronizacao_estado_pkey PRIMARY KEY (origem);
-
-
---
--- Name: sincronizacao_lote sincronizacao_lote_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.sincronizacao_lote
-    ADD CONSTRAINT sincronizacao_lote_pkey PRIMARY KEY (id);
-
-
---
--- Name: staging_api staging_api_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.staging_api
-    ADD CONSTRAINT staging_api_pkey PRIMARY KEY (id);
-
-
---
--- Name: vinculo vinculo_id_pessoa_id_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.vinculo
-    ADD CONSTRAINT vinculo_id_pessoa_id_key UNIQUE (id, pessoa_id);
-
-
---
--- Name: vinculo vinculo_pkey; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.vinculo
-    ADD CONSTRAINT vinculo_pkey PRIMARY KEY (id);
-
-
---
--- Name: vinculo vinculo_sistema_origem_id_origem_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.vinculo
-    ADD CONSTRAINT vinculo_sistema_origem_id_origem_key UNIQUE (sistema_origem, id_origem);
-
-
---
--- Name: vinculo vinculo_sistema_origem_matricula_norm_key; Type: CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.vinculo
-    ADD CONSTRAINT vinculo_sistema_origem_matricula_norm_key UNIQUE (sistema_origem, matricula_norm);
-
-
---
 -- Name: auditoria auditoria_pkey; Type: CONSTRAINT; Schema: seguranca; Owner: -
 --
 
@@ -2853,104 +2461,6 @@ CREATE INDEX encaminhamento_dof_destinatario ON documentos.encaminhamento_dof US
 --
 
 CREATE INDEX exclusao_documento_pendente ON documentos.exclusao_documento USING btree (ultima_tentativa_em, solicitado_em) WHERE (status = 'pendente'::text);
-
-
---
--- Name: afastamento_vinculo_tipo_data; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX afastamento_vinculo_tipo_data ON nucleo.afastamento USING btree (vinculo_id, tipo, data_inicio);
-
-
---
--- Name: edicao_servidor_auditoria_pessoa; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX edicao_servidor_auditoria_pessoa ON nucleo.edicao_servidor_auditoria USING btree (pessoa_id, criado_em DESC);
-
-
---
--- Name: evento_vinculo_data; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX evento_vinculo_data ON nucleo.evento_funcional USING btree (vinculo_id, data_evento);
-
-
---
--- Name: evento_vinculo_id; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX evento_vinculo_id ON nucleo.evento_funcional USING btree (vinculo_id, id);
-
-
---
--- Name: historico_servidor_pessoa; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX historico_servidor_pessoa ON nucleo.historico_servidor USING btree (pessoa_id, vinculo_id, id);
-
-
---
--- Name: importacao_lote_hash; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX importacao_lote_hash ON nucleo.importacao_lote USING btree (tipo, sistema_origem, hash_arquivo, status);
-
-
---
--- Name: importacao_registro_lote; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX importacao_registro_lote ON nucleo.importacao_registro USING btree (lote_id, id);
-
-
---
--- Name: pessoa_nome_busca_trgm; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX pessoa_nome_busca_trgm ON nucleo.pessoa USING gin (nome_busca extensoes.gin_trgm_ops);
-
-
---
--- Name: sincronizacao_lote_origem; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX sincronizacao_lote_origem ON nucleo.sincronizacao_lote USING btree (origem, iniciado_em DESC);
-
-
---
--- Name: staging_api_lote; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX staging_api_lote ON nucleo.staging_api USING btree (lote_id, id_origem);
-
-
---
--- Name: vinculo_matricula_natural; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX vinculo_matricula_natural ON nucleo.vinculo USING btree (nucleo.chave_matricula_natural(matricula) COLLATE "C", sistema_origem COLLATE "C", id);
-
-
---
--- Name: vinculo_matricula_norm; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX vinculo_matricula_norm ON nucleo.vinculo USING btree (matricula_norm);
-
-
---
--- Name: vinculo_pessoa_id; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX vinculo_pessoa_id ON nucleo.vinculo USING btree (pessoa_id, id);
-
-
---
--- Name: vinculo_pessoa_matricula_natural; Type: INDEX; Schema: nucleo; Owner: -
---
-
-CREATE INDEX vinculo_pessoa_matricula_natural ON nucleo.vinculo USING btree (pessoa_id, nucleo.chave_matricula_natural(matricula) COLLATE "C", sistema_origem COLLATE "C", id);
 
 
 --
@@ -3395,62 +2905,6 @@ CREATE TRIGGER template_versao_sem_truncar BEFORE TRUNCATE ON documentos.templat
 
 
 --
--- Name: edicao_servidor_auditoria edicao_servidor_auditoria_sem_mutacao; Type: TRIGGER; Schema: nucleo; Owner: -
---
-
-CREATE TRIGGER edicao_servidor_auditoria_sem_mutacao BEFORE DELETE OR UPDATE ON nucleo.edicao_servidor_auditoria FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
-
-
---
--- Name: historico_servidor_revisao historico_servidor_revisao_sem_mutacao; Type: TRIGGER; Schema: nucleo; Owner: -
---
-
-CREATE TRIGGER historico_servidor_revisao_sem_mutacao BEFORE DELETE OR UPDATE ON nucleo.historico_servidor_revisao FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
-
-
---
--- Name: importacao_registro importacao_registro_sem_mutacao; Type: TRIGGER; Schema: nucleo; Owner: -
---
-
-CREATE TRIGGER importacao_registro_sem_mutacao BEFORE UPDATE ON nucleo.importacao_registro FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
-
-
---
--- Name: pessoa pessoa_conferencia; Type: TRIGGER; Schema: nucleo; Owner: -
---
-
-CREATE TRIGGER pessoa_conferencia BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON nucleo.pessoa FOR EACH STATEMENT EXECUTE FUNCTION nucleo.bloquear_escrita_na_conferencia();
-
-
---
--- Name: pessoa pessoa_revisao_fonte; Type: TRIGGER; Schema: nucleo; Owner: -
---
-
-CREATE TRIGGER pessoa_revisao_fonte BEFORE INSERT OR UPDATE ON nucleo.pessoa FOR EACH ROW EXECUTE FUNCTION nucleo.atualizar_revisao_fonte();
-
-
---
--- Name: staging_api staging_retencao; Type: TRIGGER; Schema: nucleo; Owner: -
---
-
-CREATE TRIGGER staging_retencao BEFORE DELETE ON nucleo.staging_api FOR EACH ROW EXECUTE FUNCTION nucleo.validar_expurgo_staging();
-
-
---
--- Name: vinculo vinculo_conferencia; Type: TRIGGER; Schema: nucleo; Owner: -
---
-
-CREATE TRIGGER vinculo_conferencia BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON nucleo.vinculo FOR EACH STATEMENT EXECUTE FUNCTION nucleo.bloquear_escrita_na_conferencia();
-
-
---
--- Name: vinculo vinculo_revisao_fonte; Type: TRIGGER; Schema: nucleo; Owner: -
---
-
-CREATE TRIGGER vinculo_revisao_fonte BEFORE INSERT OR UPDATE ON nucleo.vinculo FOR EACH ROW EXECUTE FUNCTION nucleo.atualizar_revisao_fonte();
-
-
---
 -- Name: auditoria auditoria_imutavel; Type: TRIGGER; Schema: seguranca; Owner: -
 --
 
@@ -3769,238 +3223,6 @@ ALTER TABLE ONLY documentos.job_pdf
 
 
 --
--- Name: planilha_linha planilha_linha_lote_id_fkey; Type: FK CONSTRAINT; Schema: legado; Owner: -
---
-
-ALTER TABLE ONLY legado.planilha_linha
-    ADD CONSTRAINT planilha_linha_lote_id_fkey FOREIGN KEY (lote_id) REFERENCES legado.planilha_lote(id);
-
-
---
--- Name: planilha_lote planilha_lote_usuario_id_fkey; Type: FK CONSTRAINT; Schema: legado; Owner: -
---
-
-ALTER TABLE ONLY legado.planilha_lote
-    ADD CONSTRAINT planilha_lote_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES seguranca.usuario(id);
-
-
---
--- Name: afastamento afastamento_lote_importacao_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.afastamento
-    ADD CONSTRAINT afastamento_lote_importacao_id_fkey FOREIGN KEY (lote_importacao_id) REFERENCES nucleo.importacao_lote(id);
-
-
---
--- Name: afastamento afastamento_vinculo_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.afastamento
-    ADD CONSTRAINT afastamento_vinculo_id_fkey FOREIGN KEY (vinculo_id) REFERENCES nucleo.vinculo(id);
-
-
---
--- Name: edicao_servidor_auditoria edicao_servidor_auditoria_pessoa_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.edicao_servidor_auditoria
-    ADD CONSTRAINT edicao_servidor_auditoria_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES nucleo.pessoa(id);
-
-
---
--- Name: edicao_servidor_auditoria edicao_servidor_auditoria_usuario_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.edicao_servidor_auditoria
-    ADD CONSTRAINT edicao_servidor_auditoria_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES seguranca.usuario(id);
-
-
---
--- Name: edicao_servidor_auditoria edicao_servidor_auditoria_vinculo_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.edicao_servidor_auditoria
-    ADD CONSTRAINT edicao_servidor_auditoria_vinculo_id_fkey FOREIGN KEY (vinculo_id) REFERENCES nucleo.vinculo(id);
-
-
---
--- Name: evento_funcional evento_funcional_lote_importacao_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.evento_funcional
-    ADD CONSTRAINT evento_funcional_lote_importacao_id_fkey FOREIGN KEY (lote_importacao_id) REFERENCES nucleo.importacao_lote(id);
-
-
---
--- Name: evento_funcional evento_funcional_vinculo_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.evento_funcional
-    ADD CONSTRAINT evento_funcional_vinculo_id_fkey FOREIGN KEY (vinculo_id) REFERENCES nucleo.vinculo(id);
-
-
---
--- Name: historico_servidor historico_servidor_atualizado_por_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor
-    ADD CONSTRAINT historico_servidor_atualizado_por_fkey FOREIGN KEY (atualizado_por) REFERENCES seguranca.usuario(id);
-
-
---
--- Name: historico_servidor historico_servidor_criado_por_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor
-    ADD CONSTRAINT historico_servidor_criado_por_fkey FOREIGN KEY (criado_por) REFERENCES seguranca.usuario(id);
-
-
---
--- Name: historico_servidor historico_servidor_lote_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor
-    ADD CONSTRAINT historico_servidor_lote_id_fkey FOREIGN KEY (lote_id) REFERENCES legado.planilha_lote(id);
-
-
---
--- Name: historico_servidor historico_servidor_pessoa_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor
-    ADD CONSTRAINT historico_servidor_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES nucleo.pessoa(id);
-
-
---
--- Name: historico_servidor_revisao historico_servidor_revisao_historico_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor_revisao
-    ADD CONSTRAINT historico_servidor_revisao_historico_id_fkey FOREIGN KEY (historico_id) REFERENCES nucleo.historico_servidor(id);
-
-
---
--- Name: historico_servidor_revisao historico_servidor_revisao_usuario_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor_revisao
-    ADD CONSTRAINT historico_servidor_revisao_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES seguranca.usuario(id);
-
-
---
--- Name: historico_servidor historico_servidor_vinculo_id_pessoa_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.historico_servidor
-    ADD CONSTRAINT historico_servidor_vinculo_id_pessoa_id_fkey FOREIGN KEY (vinculo_id, pessoa_id) REFERENCES nucleo.vinculo(id, pessoa_id);
-
-
---
--- Name: importacao_lote importacao_lote_usuario_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.importacao_lote
-    ADD CONSTRAINT importacao_lote_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES seguranca.usuario(id);
-
-
---
--- Name: importacao_registro importacao_registro_lote_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.importacao_registro
-    ADD CONSTRAINT importacao_registro_lote_id_fkey FOREIGN KEY (lote_id) REFERENCES nucleo.importacao_lote(id);
-
-
---
--- Name: incorporacao incorporacao_lote_importacao_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.incorporacao
-    ADD CONSTRAINT incorporacao_lote_importacao_id_fkey FOREIGN KEY (lote_importacao_id) REFERENCES nucleo.importacao_lote(id);
-
-
---
--- Name: incorporacao incorporacao_vinculo_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.incorporacao
-    ADD CONSTRAINT incorporacao_vinculo_id_fkey FOREIGN KEY (vinculo_id) REFERENCES nucleo.vinculo(id);
-
-
---
--- Name: periodo_ipam periodo_ipam_lote_importacao_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.periodo_ipam
-    ADD CONSTRAINT periodo_ipam_lote_importacao_id_fkey FOREIGN KEY (lote_importacao_id) REFERENCES nucleo.importacao_lote(id);
-
-
---
--- Name: periodo_ipam periodo_ipam_pessoa_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.periodo_ipam
-    ADD CONSTRAINT periodo_ipam_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES nucleo.pessoa(id);
-
-
---
--- Name: pessoa pessoa_lote_importacao_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.pessoa
-    ADD CONSTRAINT pessoa_lote_importacao_id_fkey FOREIGN KEY (lote_importacao_id) REFERENCES nucleo.importacao_lote(id);
-
-
---
--- Name: pessoa_origem pessoa_origem_lote_importacao_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.pessoa_origem
-    ADD CONSTRAINT pessoa_origem_lote_importacao_id_fkey FOREIGN KEY (lote_importacao_id) REFERENCES nucleo.importacao_lote(id);
-
-
---
--- Name: pessoa_origem pessoa_origem_pessoa_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.pessoa_origem
-    ADD CONSTRAINT pessoa_origem_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES nucleo.pessoa(id);
-
-
---
--- Name: staging_api staging_api_lote_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.staging_api
-    ADD CONSTRAINT staging_api_lote_id_fkey FOREIGN KEY (lote_id) REFERENCES nucleo.sincronizacao_lote(id);
-
-
---
--- Name: vinculo vinculo_lote_importacao_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.vinculo
-    ADD CONSTRAINT vinculo_lote_importacao_id_fkey FOREIGN KEY (lote_importacao_id) REFERENCES nucleo.importacao_lote(id);
-
-
---
--- Name: vinculo vinculo_matricula_anterior_id_pessoa_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.vinculo
-    ADD CONSTRAINT vinculo_matricula_anterior_id_pessoa_id_fkey FOREIGN KEY (matricula_anterior_id, pessoa_id) REFERENCES nucleo.vinculo(id, pessoa_id);
-
-
---
--- Name: vinculo vinculo_pessoa_id_fkey; Type: FK CONSTRAINT; Schema: nucleo; Owner: -
---
-
-ALTER TABLE ONLY nucleo.vinculo
-    ADD CONSTRAINT vinculo_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES nucleo.pessoa(id);
-
-
---
 -- Name: auditoria auditoria_pessoa_id_fkey; Type: FK CONSTRAINT; Schema: seguranca; Owner: -
 --
 
@@ -4039,13 +3261,6 @@ GRANT USAGE ON SCHEMA extensoes TO {{PAPEL_APLICATIVO}};
 
 
 --
--- Name: SCHEMA legado; Type: ACL; Schema: -; Owner: -
---
-
-GRANT USAGE ON SCHEMA legado TO {{PAPEL_APLICATIVO}};
-
-
---
 -- Name: SCHEMA nucleo; Type: ACL; Schema: -; Owner: -
 --
 
@@ -4078,14 +3293,6 @@ REVOKE ALL ON FUNCTION documentos.bloquear_documento_em_exclusao() FROM PUBLIC;
 --
 
 REVOKE ALL ON FUNCTION documentos.bloquear_mutacao_documento() FROM PUBLIC;
-
-
---
--- Name: FUNCTION bloquear_periodos_ipam(); Type: ACL; Schema: documentos; Owner: -
---
-
-REVOKE ALL ON FUNCTION documentos.bloquear_periodos_ipam() FROM PUBLIC;
-GRANT ALL ON FUNCTION documentos.bloquear_periodos_ipam() TO {{PAPEL_APLICATIVO}};
 
 
 --
@@ -5132,783 +4339,6 @@ GRANT SELECT ON TABLE documentos.template_versao TO {{PAPEL_APLICATIVO}};
 
 
 --
--- Name: TABLE planilha_linha; Type: ACL; Schema: legado; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE legado.planilha_linha TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE planilha_lote; Type: ACL; Schema: legado; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE legado.planilha_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE afastamento; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.afastamento TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN afastamento.dias_ano; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(dias_ano) ON TABLE nucleo.afastamento TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN afastamento.observacao_cifrada; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(observacao_cifrada) ON TABLE nucleo.afastamento TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN afastamento.hash_conteudo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(hash_conteudo) ON TABLE nucleo.afastamento TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN afastamento.sincronizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(sincronizado_em) ON TABLE nucleo.afastamento TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN afastamento.removido_na_fonte_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(removido_na_fonte_em) ON TABLE nucleo.afastamento TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN afastamento.lote_importacao_id; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(lote_importacao_id) ON TABLE nucleo.afastamento TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN afastamento.importado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(importado_em) ON TABLE nucleo.afastamento TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE edicao_servidor_auditoria; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT INSERT ON TABLE nucleo.edicao_servidor_auditoria TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE evento_funcional; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.tipo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(tipo) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.data_evento; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(data_evento) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.data_publicacao; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(data_publicacao) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.ato_tipo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(ato_tipo) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.ato_numero; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(ato_numero) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.descricao_origem_cifrada; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(descricao_origem_cifrada) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.dados_cifrados; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(dados_cifrados) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.hash_conteudo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(hash_conteudo) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.sincronizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(sincronizado_em) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.removido_na_fonte_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(removido_na_fonte_em) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.lote_importacao_id; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(lote_importacao_id) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN evento_funcional.importado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(importado_em) ON TABLE nucleo.evento_funcional TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE historico_servidor; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.historico_servidor TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN historico_servidor.grupo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(grupo) ON TABLE nucleo.historico_servidor TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN historico_servidor.origem; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(origem) ON TABLE nucleo.historico_servidor TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN historico_servidor.id_origem; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(id_origem) ON TABLE nucleo.historico_servidor TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN historico_servidor.revisao; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(revisao) ON TABLE nucleo.historico_servidor TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN historico_servidor.conteudo_cifrado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(conteudo_cifrado) ON TABLE nucleo.historico_servidor TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN historico_servidor.atualizado_por; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(atualizado_por) ON TABLE nucleo.historico_servidor TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN historico_servidor.atualizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(atualizado_em) ON TABLE nucleo.historico_servidor TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE historico_servidor_revisao; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.historico_servidor_revisao TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE importacao_lote; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.importacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN importacao_lote.status; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(status) ON TABLE nucleo.importacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN importacao_lote.contagens; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(contagens) ON TABLE nucleo.importacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN importacao_lote.concluido_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(concluido_em) ON TABLE nucleo.importacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE importacao_registro; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT INSERT ON TABLE nucleo.importacao_registro TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: SEQUENCE importacao_registro_id_seq; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT USAGE ON SEQUENCE nucleo.importacao_registro_id_seq TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE incorporacao; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.incorporacao TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN incorporacao.data_fim; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(data_fim) ON TABLE nucleo.incorporacao TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN incorporacao.hash_conteudo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(hash_conteudo) ON TABLE nucleo.incorporacao TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN incorporacao.sincronizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(sincronizado_em) ON TABLE nucleo.incorporacao TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN incorporacao.removido_na_fonte_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(removido_na_fonte_em) ON TABLE nucleo.incorporacao TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN incorporacao.lote_importacao_id; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(lote_importacao_id) ON TABLE nucleo.incorporacao TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN incorporacao.importado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(importado_em) ON TABLE nucleo.incorporacao TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE periodo_ipam; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.periodo_ipam TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN periodo_ipam.mes_fim; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(mes_fim) ON TABLE nucleo.periodo_ipam TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN periodo_ipam.hash_conteudo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(hash_conteudo) ON TABLE nucleo.periodo_ipam TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN periodo_ipam.sincronizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(sincronizado_em) ON TABLE nucleo.periodo_ipam TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN periodo_ipam.removido_na_fonte_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(removido_na_fonte_em) ON TABLE nucleo.periodo_ipam TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN periodo_ipam.lote_importacao_id; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(lote_importacao_id) ON TABLE nucleo.periodo_ipam TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN periodo_ipam.importado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(importado_em) ON TABLE nucleo.periodo_ipam TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE pessoa; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.cpf_cifrado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(cpf_cifrado) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.cpf_hash; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(cpf_hash) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.nome; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(nome) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.nome_busca; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(nome_busca) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.nascimento; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(nascimento) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.nome_mae_cifrado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(nome_mae_cifrado) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.nome_pai_cifrado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(nome_pai_cifrado) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.pis_pasep_cifrado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(pis_pasep_cifrado) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.rg_numero_cifrado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(rg_numero_cifrado) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.rg_orgao; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(rg_orgao) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.rg_expedicao; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(rg_expedicao) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.titulo_eleitor_cifrado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(titulo_eleitor_cifrado) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.endereco_cifrado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(endereco_cifrado) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.atualizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(atualizado_em) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.lote_importacao_id; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(lote_importacao_id) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa.importado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(importado_em) ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE pessoa_origem; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.pessoa_origem TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa_origem.hash_conteudo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(hash_conteudo) ON TABLE nucleo.pessoa_origem TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa_origem.sincronizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(sincronizado_em) ON TABLE nucleo.pessoa_origem TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa_origem.removido_na_fonte_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(removido_na_fonte_em) ON TABLE nucleo.pessoa_origem TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa_origem.lote_importacao_id; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(lote_importacao_id) ON TABLE nucleo.pessoa_origem TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN pessoa_origem.importado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(importado_em) ON TABLE nucleo.pessoa_origem TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE sincronizacao_estado; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.sincronizacao_estado TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_estado.falhas_consecutivas; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(falhas_consecutivas) ON TABLE nucleo.sincronizacao_estado TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_estado.disjuntor_aberto_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(disjuntor_aberto_em) ON TABLE nucleo.sincronizacao_estado TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_estado.ultima_sincronizacao_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(ultima_sincronizacao_em) ON TABLE nucleo.sincronizacao_estado TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_estado.cursor_incremental; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(cursor_incremental) ON TABLE nucleo.sincronizacao_estado TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_estado.atualizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(atualizado_em) ON TABLE nucleo.sincronizacao_estado TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE sincronizacao_lote; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_lote.concluido_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(concluido_em) ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_lote.status; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(status) ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_lote.lidos; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(lidos) ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_lote.inseridos; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(inseridos) ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_lote.atualizados; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(atualizados) ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_lote.removidos; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(removidos) ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_lote.erros_sanitizados; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(erros_sanitizados) ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN sincronizacao_lote.cursor; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(cursor) ON TABLE nucleo.sincronizacao_lote TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE staging_api; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT,DELETE ON TABLE nucleo.staging_api TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN staging_api.processado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(processado_em) ON TABLE nucleo.staging_api TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: TABLE vinculo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT SELECT,INSERT ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.matricula; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(matricula) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.matricula_norm; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(matricula_norm) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.regime_juridico; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(regime_juridico) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.cargo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(cargo) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.classe; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(classe) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.nivel; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(nivel) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.referencia; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(referencia) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.setor; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(setor) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.orgao_codigo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(orgao_codigo) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.orgao_nome; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(orgao_nome) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.admissao; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(admissao) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.desligamento; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(desligamento) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.hash_conteudo; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(hash_conteudo) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.sincronizado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(sincronizado_em) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.removido_na_fonte_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(removido_na_fonte_em) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.lote_importacao_id; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(lote_importacao_id) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
--- Name: COLUMN vinculo.importado_em; Type: ACL; Schema: nucleo; Owner: -
---
-
-GRANT UPDATE(importado_em) ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
-
-
---
 -- Name: TABLE auditoria; Type: ACL; Schema: seguranca; Owner: -
 --
 
@@ -6030,3 +4460,120 @@ GRANT UPDATE(ultimo_login) ON TABLE seguranca.usuario TO {{PAPEL_APLICATIVO}};
 
 REVOKE ALL ON TABLE documentos.exclusao_documento FROM PUBLIC;
 REVOKE ALL ON TABLE documentos.contexto_exclusao_admin FROM PUBLIC;
+
+--
+-- Modelo de dados alvo: chaves estrangeiras, índices, gatilhos e permissões
+-- (spec 000-baseline). Fica no fim porque depende das chaves de seguranca.usuario.
+--
+
+ALTER TABLE ONLY importacao.carga
+    ADD CONSTRAINT carga_usuario_id_fkey FOREIGN KEY (usuario_id) REFERENCES seguranca.usuario(id);
+
+ALTER TABLE ONLY nucleo.pessoa
+    ADD CONSTRAINT pessoa_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+
+ALTER TABLE ONLY nucleo.matricula
+    ADD CONSTRAINT matricula_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES nucleo.pessoa(id);
+ALTER TABLE ONLY nucleo.matricula
+    ADD CONSTRAINT matricula_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+
+ALTER TABLE ONLY nucleo.vinculo
+    ADD CONSTRAINT vinculo_matricula_pessoa_id_fkey FOREIGN KEY (matricula, pessoa_id) REFERENCES nucleo.matricula(matricula, pessoa_id) ON UPDATE CASCADE;
+ALTER TABLE ONLY nucleo.vinculo
+    ADD CONSTRAINT vinculo_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+
+ALTER TABLE ONLY nucleo.dependente
+    ADD CONSTRAINT dependente_pessoa_id_fkey FOREIGN KEY (pessoa_id) REFERENCES nucleo.pessoa(id);
+ALTER TABLE ONLY nucleo.dependente
+    ADD CONSTRAINT dependente_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+
+ALTER TABLE ONLY nucleo.historico_funcional
+    ADD CONSTRAINT historico_funcional_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.historico_funcional
+    ADD CONSTRAINT historico_funcional_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+
+ALTER TABLE ONLY nucleo.historico_financeiro
+    ADD CONSTRAINT historico_financeiro_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.historico_financeiro
+    ADD CONSTRAINT historico_financeiro_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+
+ALTER TABLE ONLY importacao.carga_alteracao
+    ADD CONSTRAINT carga_alteracao_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY importacao.carga_ocorrencia
+    ADD CONSTRAINT carga_ocorrencia_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+
+
+CREATE INDEX pessoa_nome_busca_trgm ON nucleo.pessoa USING gin (nome_busca extensoes.gin_trgm_ops);
+CREATE INDEX matricula_pessoa_id ON nucleo.matricula USING btree (pessoa_id, matricula);
+CREATE INDEX vinculo_pessoa_id ON nucleo.vinculo USING btree (pessoa_id, matricula, numero_vinculo);
+CREATE INDEX historico_funcional_vinculo ON nucleo.historico_funcional USING btree (matricula, numero_vinculo, tipo, data_inicio);
+CREATE INDEX historico_financeiro_vinculo ON nucleo.historico_financeiro USING btree (matricula, numero_vinculo, tipo, data_inicio);
+CREATE INDEX carga_alteracao_carga ON importacao.carga_alteracao USING btree (carga_id, id);
+CREATE INDEX carga_alteracao_chave ON importacao.carga_alteracao USING btree (tabela, chave);
+CREATE INDEX carga_ocorrencia_carga ON importacao.carga_ocorrencia USING btree (carga_id, id);
+CREATE INDEX carga_iniciada ON importacao.carga USING btree (iniciada_em DESC);
+
+
+-- Dependente: o CPF do dependente nunca é o do titular (comparação pelo HMAC).
+CREATE FUNCTION nucleo.validar_cpf_dependente() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF NEW.cpf_dependente_hash IS NOT NULL AND EXISTS (
+    SELECT 1 FROM nucleo.pessoa WHERE id = NEW.pessoa_id AND cpf_hash = NEW.cpf_dependente_hash
+  ) THEN
+    RAISE EXCEPTION 'O CPF do dependente não pode ser o CPF do titular.' USING ERRCODE = '23514';
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Histórico de um vínculo alterado: incrementa a revisão do vínculo (prova de revisão dos rascunhos).
+CREATE FUNCTION nucleo.revisar_vinculo_do_historico() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP IN ('UPDATE', 'DELETE') THEN
+    UPDATE nucleo.vinculo SET revisao_fonte = revisao_fonte
+      WHERE matricula = OLD.matricula AND numero_vinculo = OLD.numero_vinculo;
+  END IF;
+  IF TG_OP IN ('INSERT', 'UPDATE') THEN
+    UPDATE nucleo.vinculo SET revisao_fonte = revisao_fonte
+      WHERE matricula = NEW.matricula AND numero_vinculo = NEW.numero_vinculo;
+  END IF;
+  RETURN NULL;
+END;
+$$;
+
+CREATE TRIGGER dependente_cpf_titular BEFORE INSERT OR UPDATE ON nucleo.dependente FOR EACH ROW EXECUTE FUNCTION nucleo.validar_cpf_dependente();
+
+CREATE TRIGGER pessoa_conferencia BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON nucleo.pessoa FOR EACH STATEMENT EXECUTE FUNCTION nucleo.bloquear_escrita_na_conferencia();
+CREATE TRIGGER matricula_conferencia BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON nucleo.matricula FOR EACH STATEMENT EXECUTE FUNCTION nucleo.bloquear_escrita_na_conferencia();
+CREATE TRIGGER vinculo_conferencia BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON nucleo.vinculo FOR EACH STATEMENT EXECUTE FUNCTION nucleo.bloquear_escrita_na_conferencia();
+CREATE TRIGGER dependente_conferencia BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON nucleo.dependente FOR EACH STATEMENT EXECUTE FUNCTION nucleo.bloquear_escrita_na_conferencia();
+CREATE TRIGGER historico_funcional_conferencia BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON nucleo.historico_funcional FOR EACH STATEMENT EXECUTE FUNCTION nucleo.bloquear_escrita_na_conferencia();
+CREATE TRIGGER historico_financeiro_conferencia BEFORE INSERT OR DELETE OR UPDATE OR TRUNCATE ON nucleo.historico_financeiro FOR EACH STATEMENT EXECUTE FUNCTION nucleo.bloquear_escrita_na_conferencia();
+
+CREATE TRIGGER pessoa_revisao_fonte BEFORE INSERT OR UPDATE ON nucleo.pessoa FOR EACH ROW EXECUTE FUNCTION nucleo.atualizar_revisao_fonte();
+CREATE TRIGGER vinculo_revisao_fonte BEFORE INSERT OR UPDATE ON nucleo.vinculo FOR EACH ROW EXECUTE FUNCTION nucleo.atualizar_revisao_fonte();
+CREATE TRIGGER historico_funcional_revisa_vinculo AFTER INSERT OR DELETE OR UPDATE ON nucleo.historico_funcional FOR EACH ROW EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
+CREATE TRIGGER historico_financeiro_revisa_vinculo AFTER INSERT OR DELETE OR UPDATE ON nucleo.historico_financeiro FOR EACH ROW EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
+
+CREATE TRIGGER carga_alteracao_imutavel BEFORE DELETE OR UPDATE ON importacao.carga_alteracao FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
+CREATE TRIGGER carga_ocorrencia_imutavel BEFORE DELETE OR UPDATE ON importacao.carga_ocorrencia FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
+
+
+-- Permissões do aplicativo. A importação única inclui, altera e, ao desfazer uma carga,
+-- remove o que ela incluiu; por isso há DELETE nas tabelas de dado do núcleo.
+GRANT USAGE ON SCHEMA importacao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.pessoa TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.matricula TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.vinculo TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.dependente TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.historico_funcional TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.historico_financeiro TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT ON TABLE importacao.carga TO {{PAPEL_APLICATIVO}};
+GRANT UPDATE(situacao, contagens, concluida_em, desfeita_em) ON TABLE importacao.carga TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT ON TABLE importacao.carga_alteracao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT ON TABLE importacao.carga_ocorrencia TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE ON TABLE importacao.pull_estado TO {{PAPEL_APLICATIVO}};

@@ -36,9 +36,9 @@ cada módulo só são adaptadas na fase do módulo):
 
 **Purpose**: preparar o branch e as referências comuns
 
-- [ ] T001 Confirmar worktree `C:\SisDocSpec` no branch `000-baseline` atualizado com `main`, rodar `npm ci` e `npm test` para registrar a linha de base verde; criar `tests/pendentes-baseline.json` (lista vazia) e o suporte em `scripts/executar-testes.cjs` para excluir só as suítes listadas, imprimindo a lista em cada execução
-- [ ] T002 [P] Criar `tests/apoio/modelo-sintetico.ts` com geradores de pessoa, matrícula, vínculo, dependente, histórico funcional e financeiro sintéticos no modelo novo (CPFs válidos fictícios, ids de histórico estáveis), parametrizáveis por volume (até 40 mil)
-- [ ] T003 [P] Criar `tests/apoio/dicionario-dados.ts` que lê `specs/000-baseline/data-model.md` e expõe a lista esperada de tabelas, colunas, tipos e obrigatoriedade (fonte única para o teste de estrutura)
+- [X] T001 Confirmar worktree `C:\SisDocSpec` no branch `000-baseline` atualizado com `main`, rodar `npm ci` e `npm test` para registrar a linha de base verde; criar `tests/pendentes-baseline.json` (lista vazia) e o suporte em `scripts/executar-testes.cjs` para excluir só as suítes listadas, imprimindo a lista em cada execução
+- [X] T002 [P] Criar `tests/apoio/modelo-sintetico.ts` com geradores de pessoa, matrícula, vínculo, dependente, histórico funcional e financeiro sintéticos no modelo novo (CPFs válidos fictícios, ids de histórico estáveis), parametrizáveis por volume (até 40 mil)
+- [X] T003 [P] Criar `tests/apoio/dicionario-dados.ts` que lê `specs/000-baseline/data-model.md` e expõe a lista esperada de tabelas, colunas, tipos e obrigatoriedade (fonte única para o teste de estrutura)
 
 ---
 
@@ -48,14 +48,14 @@ cada módulo só são adaptadas na fase do módulo):
 
 **⚠️ CRITICAL**: nenhuma história começa antes desta fase.
 
-- [ ] T004 Reescrever `apps/api/src/esquema/esquema.sql` com os esquemas `nucleo` (pessoa, matricula, vinculo, dependente, historico_funcional, historico_financeiro) e `importacao` (carga, carga_alteracao, carga_ocorrencia, pull_estado) conforme `specs/000-baseline/data-model.md`, com CHECKs (tipos, datas finais ≥ iniciais, campos só de FERIAS/EVENTO, valor ≥ 0, sexo F/M, S/N), índices de busca (nome normalizado, cpf_hash, matricula_2) e GRANTs mínimos ao papel do aplicativo
-- [ ] T005 No mesmo `apps/api/src/esquema/esquema.sql`, remover o esquema `legado`, as tabelas de `nucleo` listadas em "Removidos" do data-model e todas as colunas de origem; adaptar `documentos.*` para referenciar vínculo por `matricula` + `numero_vinculo` (FK → `nucleo.vinculo`) no lugar de `pessoa_id` + `vinculo_id`, incluindo funções, gatilhos e GRANTs que citam essas colunas
-- [ ] T006 Adicionar gatilho em `apps/api/src/esquema/esquema.sql` que rejeita `dependente.cpf_dependente_hash` igual ao `cpf_hash` do titular e incrementa `revisao` de pessoa e vínculo a cada UPDATE
-- [ ] T007 [P] Atualizar `apps/api/src/esquema/constantes.ts` (chaves de bloqueio, nomes) removendo as constantes das tabelas extintas
-- [ ] T008 [P] Estender `apps/api/src/seguranca/protecao-dados.ts` com cifragem/decifragem dos campos 🔒 novos (R4) e HMAC do CPF do dependente, mantendo o formato atual de cifragem
-- [ ] T009 [P] Reescrever `packages/contratos/src/servidores.ts` com schemas Zod de pessoa, matrícula, vínculo, dependente e históricos no modelo novo (tamanhos de `TEXTO(n)`, enums de `tipo`, `situacao` de férias, S/N, datas `AAAA-MM-DD`, valores `^\d{1,13}\.\d{2}$`), e remover `packages/contratos/src/ajustes-cadastro.ts` e `packages/contratos/src/historico-servidor.ts` (R7)
-- [ ] T010 [P] Reescrever `packages/contratos/src/importacao.ts` com os contratos de pacote, linha por tabela (colunas de `contracts/layout-carga.md`), relatório de validação, carga e desfazer; remover tipos antigos e o XML v1
-- [ ] T011 Criar `tests/esquema-baseline.test.ts`: aplica `esquema.sql` num cluster descartável e compara com `tests/apoio/dicionario-dados.ts` (tabelas, colunas, tipos, NOT NULL) e verifica 0 colunas de origem (`sistema_origem`, `id_origem`, `fonte`, `origem`, `hash_conteudo`, `sincronizado_em`, `removido_na_fonte_em`) — SC-002
+- [X] T004 Reescrever `apps/api/src/esquema/esquema.sql` com os esquemas `nucleo` (pessoa, matricula, vinculo, dependente, historico_funcional, historico_financeiro) e `importacao` (carga, carga_alteracao, carga_ocorrencia, pull_estado) conforme `specs/000-baseline/data-model.md`, com CHECKs (tipos, datas finais ≥ iniciais, campos só de FERIAS/EVENTO, valor ≥ 0, sexo F/M, S/N), índices de busca (nome normalizado, cpf_hash, matricula_2) e GRANTs mínimos ao papel do aplicativo
+- [X] T005 No mesmo `apps/api/src/esquema/esquema.sql`, remover o esquema `legado`, as tabelas de `nucleo` listadas em "Removidos" do data-model e todas as colunas de origem; adaptar `documentos.*` para referenciar vínculo por `matricula` + `numero_vinculo` (FK → `nucleo.vinculo`) no lugar de `pessoa_id` + `vinculo_id`, incluindo funções, gatilhos e GRANTs que citam essas colunas
+- [X] T006 Adicionar gatilho em `apps/api/src/esquema/esquema.sql` que rejeita `dependente.cpf_dependente_hash` igual ao `cpf_hash` do titular e incrementa `revisao` de pessoa e vínculo a cada UPDATE
+- [X] T007 [P] Atualizar `apps/api/src/esquema/constantes.ts` (chaves de bloqueio, nomes) removendo as constantes das tabelas extintas — *Executado: nenhuma constante citava tabela extinta; nada a mudar.*
+- [X] T008 [P] Estender `apps/api/src/seguranca/protecao-dados.ts` com cifragem/decifragem dos campos 🔒 novos (R4) e HMAC do CPF do dependente, mantendo o formato atual de cifragem
+- [X] T009 [P] Reescrever `packages/contratos/src/servidores.ts` com schemas Zod de pessoa, matrícula, vínculo, dependente e históricos no modelo novo (tamanhos de `TEXTO(n)`, enums de `tipo`, `situacao` de férias, S/N, datas `AAAA-MM-DD`, valores `^\d{1,13}\.\d{2}$`), e remover `packages/contratos/src/ajustes-cadastro.ts` e `packages/contratos/src/historico-servidor.ts` (R7) — *Executado: schemas novos em `packages/contratos/src/modelo.ts`; os contratos antigos saem junto com o código que os usa (T029, T038, T041), para a verificação de tipos seguir verde.*
+- [X] T010 [P] Reescrever `packages/contratos/src/importacao.ts` com os contratos de pacote, linha por tabela (colunas de `contracts/layout-carga.md`), relatório de validação, carga e desfazer; remover tipos antigos e o XML v1 — *Executado: contratos novos em `packages/contratos/src/carga.ts`; `importacao.ts` antigo sai na T029.*
+- [X] T011 Criar `tests/esquema-baseline.test.ts`: aplica `esquema.sql` num cluster descartável e compara com `tests/apoio/dicionario-dados.ts` (tabelas, colunas, tipos, NOT NULL) e verifica 0 colunas de origem (`sistema_origem`, `id_origem`, `fonte`, `origem`, `hash_conteudo`, `sincronizado_em`, `removido_na_fonte_em`) — SC-002
 
 **Checkpoint**: esquema e contratos prontos; testes antigos que dependem do esquema antigo podem estar vermelhos até as fases seguintes, mas `tests/esquema-baseline.test.ts` passa.
 
@@ -69,17 +69,17 @@ cada módulo só são adaptadas na fase do módulo):
 
 ### Tests for User Story 1
 
-- [ ] T012 [P] [US1] Adaptar `tests/fundacao.test.ts` (setup interativo, recusa de reinstalação, banco não vazio, reversão em falha de permissões) ao esquema novo, removendo asserções sobre tabelas extintas
-- [ ] T013 [P] [US1] Adicionar a `tests/fundacao.test.ts` o caso "setup com arquivo de usuários": usuários entram com as senhas originais, nenhum admin extra é criado, arquivo sem admin ativo ou com SHA-256 divergente é recusado
+- [X] T012 [P] [US1] Adaptar `tests/fundacao.test.ts` (setup interativo, recusa de reinstalação, banco não vazio, reversão em falha de permissões) ao esquema novo, removendo asserções sobre tabelas extintas
+- [X] T013 [P] [US1] Adicionar a `tests/fundacao.test.ts` o caso "setup com arquivo de usuários": usuários entram com as senhas originais, nenhum admin extra é criado, arquivo sem admin ativo ou com SHA-256 divergente é recusado
 
 ### Implementation for User Story 1
 
-- [ ] T014 [US1] Ajustar `apps/api/src/setup/instalador.ts` ao esquema novo (aplicação de `esquema.sql`, verificação de banco vazio) e acrescentar a opção `usuarios` (arquivo + SHA-256) que substitui a criação do administrador, conforme `contracts/usuarios-e-instalacao.md`
-- [ ] T015 [US1] Ajustar `apps/api/src/setup/cli.ts` com a pergunta "Importar usuários de um arquivo exportado?" e coleta do caminho e do SHA-256
-- [ ] T016 [P] [US1] Criar `apps/api/src/setup/exportar-usuarios.cli.ts` (somente leitura; grava `usuarios-AAAAMMDD-HHMMSS.json` em `backup` da instalação; imprime SHA-256) e o script `exportar-usuarios` em `package.json`
-- [ ] T017 [P] [US1] Ajustar `apps/api/src/setup/provisionamento.ts` e `scripts/verificar-instalacao.cjs` às tabelas novas (consulta de verificação passa a usar `nucleo.pessoa`/`seguranca.usuario` do esquema novo)
-- [ ] T018 [US1] Ajustar `apps/api/src/main.ts`, `apps/api/src/aplicacao.ts` e `apps/api/src/app.module.ts` para subir com o esquema novo (módulos que dependem de tabelas extintas desativados até suas fases), mantendo `/health`
-- [ ] T019 [US1] Atualizar `scripts/dev.cjs` para o ambiente local criar o banco novo pelo instalador
+- [X] T014 [US1] Ajustar `apps/api/src/setup/instalador.ts` ao esquema novo (aplicação de `esquema.sql`, verificação de banco vazio) e acrescentar a opção `usuarios` (arquivo + SHA-256) que substitui a criação do administrador, conforme `contracts/usuarios-e-instalacao.md`
+- [X] T015 [US1] Ajustar `apps/api/src/setup/cli.ts` com a pergunta "Importar usuários de um arquivo exportado?" e coleta do caminho e do SHA-256
+- [X] T016 [P] [US1] Criar `apps/api/src/setup/exportar-usuarios.cli.ts` (somente leitura; grava `usuarios-AAAAMMDD-HHMMSS.json` em `backup` da instalação; imprime SHA-256) e o script `exportar-usuarios` em `package.json`
+- [X] T017 [P] [US1] Ajustar `apps/api/src/setup/provisionamento.ts` e `scripts/verificar-instalacao.cjs` às tabelas novas (consulta de verificação passa a usar `nucleo.pessoa`/`seguranca.usuario` do esquema novo)
+- [X] T018 [US1] Ajustar `apps/api/src/main.ts`, `apps/api/src/aplicacao.ts` e `apps/api/src/app.module.ts` para subir com o esquema novo (módulos que dependem de tabelas extintas desativados até suas fases), mantendo `/health` — *Executado: a API sobe com o esquema novo sem mudança (o teste de npm start passa); módulos antigos só falham quando chamados e são reescritos nas suas fases.*
+- [X] T019 [US1] Atualizar `scripts/dev.cjs` para o ambiente local criar o banco novo pelo instalador — *Executado: `dev.cjs` já usa o instalador, que agora cria o esquema novo; nada a mudar.*
 
 **Checkpoint**: instalação nova funciona; MVP do banco novo.
 

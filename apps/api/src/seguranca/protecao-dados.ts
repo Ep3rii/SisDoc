@@ -2,10 +2,16 @@ import { createCipheriv, createDecipheriv, createHmac, randomBytes } from 'node:
 import { cpfSchema, type Configuracao } from '@sisdoc/contratos';
 import { z } from 'zod';
 
+/**
+ * Identificador do registro no contexto da cifra: UUID (normalizado em minúsculas) ou chave natural
+ * curta do modelo novo — matrícula, `matricula/numero_vinculo`, `pessoa/seq` ou id numérico de histórico.
+ */
+const registroIdSchema = z.union([z.uuid(), z.string().regex(/^[0-9A-Za-z][0-9A-Za-z_./-]{0,99}$/)]);
+
 const contextoSchema = z.strictObject({
-  schema: z.enum(['nucleo', 'documentos', 'legado', 'seguranca']),
+  schema: z.enum(['nucleo', 'documentos', 'legado', 'seguranca', 'importacao']),
   tabela: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
-  registroId: z.uuid(),
+  registroId: registroIdSchema,
   campo: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
 });
 
@@ -38,7 +44,8 @@ function decodificarChave(valor: string): Buffer {
 function dadosAutenticados(contexto: ContextoCifra): Buffer {
   const valido = contextoSchema.parse(contexto);
   return Buffer.from(JSON.stringify([
-    'sisdoc', versao, valido.schema, valido.tabela, valido.registroId.toLowerCase(), valido.campo,
+    'sisdoc', versao, valido.schema, valido.tabela,
+    z.uuid().safeParse(valido.registroId).success ? valido.registroId.toLowerCase() : valido.registroId, valido.campo,
   ]), 'utf8');
 }
 
@@ -84,7 +91,10 @@ export class ProtetorDados {
     }
   }
 
-  /** Indexa CPF validado com HMAC separado por domínio, sem armazenar CPF em índice aberto. */
+  /**
+   * Indexa CPF validado com HMAC separado por domínio, sem armazenar CPF em índice aberto. O mesmo
+   * domínio serve ao titular e ao dependente, para o banco recusar dependente com o CPF do titular.
+   */
   hashCpf(valor: string): Buffer {
     const cpf = cpfSchema.parse(valor);
     return createHmac('sha256', this.chaveHmac).update('sisdoc/cpf/v1\0', 'utf8').update(cpf, 'ascii').digest();
@@ -115,6 +125,12 @@ export class ProtetorDados {
       .update(hashSessao).update(conteudo).digest();
   }
 
+}
+
+/** Cifra campo textual opcional do núcleo (vazio continua vazio, nunca vira texto vazio cifrado). */
+export function cifrarTexto(protetor: ProtetorDados, id: string, tabela: string, campo: string, valor: string | null): Buffer | null {
+  if (valor === null) return null;
+  return protetor.cifrar(Buffer.from(valor, 'utf8'), { schema: 'nucleo', tabela, registroId: id, campo });
 }
 
 /** Decifra campo textual opcional do núcleo; validações semânticas pertencem ao consumidor. */

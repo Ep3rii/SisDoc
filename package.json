@@ -16,6 +16,7 @@
     "start": "node apps/api/dist/main.js",
     "dev": "node scripts/dev.cjs",
     "usuario": "node apps/api/dist/seguranca/usuarios.cli.js",
+    "exportar-usuarios": "node apps/api/dist/setup/exportar-usuarios.cli.js",
     "verificar-instalacao": "node scripts/verificar-instalacao.cjs",
     "aprovar-modelo": "node apps/api/dist/setup/aprovar-modelo.cli.js",
     "importacao": "node apps/api/dist/importacao/importacao.cli.js",

@@ -25,8 +25,15 @@ de dados vigente: cifrado + HMAC para busca/unicidade). Uma PK com o CPF em clar
 espalharia o CPF por todas as FKs, índices e logs. A matrícula não é dado sensível e pode
 ser chave natural, como o documento pede.
 
-**Alternativas**: CPF em claro como PK (viola VII); UUID também no vínculo (afasta o
-banco da chave contratual do princípio IV sem ganho).
+**Complemento (implementação, 25/11/2026)**: o vínculo mantém a PK natural
+(`matricula`, `numero_vinculo`) e ganha também `id` (UUID único e estável) e `pessoa_id`
+(redundante, garantido por FK composta com a matrícula). Assim as tabelas, funções e
+gatilhos de `documentos`, que referenciam (`vinculo_id`, `pessoa_id`), seguem inalterados,
+e a mudança fica restrita ao núcleo. A chave contratual continua sendo matrícula + vínculo.
+
+**Alternativas**: CPF em claro como PK (viola VII); trocar todas as referências de
+`documentos` para (`matricula`, `numero_vinculo`) (reescreve dezenas de funções, gatilhos e
+consultas sem ganho funcional).
 
 ## R2. Sem campo de origem: rastreio e desfazer pela carga
 

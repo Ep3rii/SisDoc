@@ -17,6 +17,12 @@
 - Não se armazena: idade, tempo de serviço, mapa anual, indicador de vigente, salário base
   vigente. Vigente = `data_fim` vazia.
 - CPF só com números, 11 dígitos, dígitos verificadores válidos.
+- **Nome físico das colunas 🔒**: nome lógico + `_cifrado` (`bytea`), ou `_cifrada` quando o
+  nome é feminino (`habilitacao_cifrada`, `agencia_cifrada`, `conta_corrente_cifrada`,
+  `descricao_cifrada`, `observacao_cifrada`). Coluna # tem ainda `<nome>_hash` (HMAC, 32 bytes).
+  No dependente, `nome` → `nome_cifrado`.
+- `revisao_fonte` (pessoa e vínculo) incrementa a cada gravação — inclusive quando um
+  histórico do vínculo muda — e alimenta a prova de revisão dos rascunhos.
 
 ## Esquema `nucleo` — dados funcionais e históricos
 
@@ -55,7 +61,7 @@
 | agencia | TEXTO(10) 🔒 | N | |
 | conta_corrente | TEXTO(15) 🔒 | N | |
 | sindicato | TEXTO(60) | N | Exibição "Não filiado" quando vazio |
-| revisao | INTEIRO | S | Incrementa a cada gravação (prova de revisão de rascunhos) |
+| revisao_fonte | INTEIRO | S | Incrementa a cada gravação (prova de revisão de rascunhos) |
 | carga_id | UUID | N | FK → importacao.carga |
 | atualizado_em | MOMENTO | S | |
 
@@ -74,6 +80,8 @@
 | --- | --- | --- | --- |
 | matricula | TEXTO(10) | S | PK, FK → matricula |
 | numero_vinculo | INTEIRO | S | PK. ≥ 1 |
+| id | UUID | S | Identificador interno único, estável entre cargas; usado pelos documentos (FK de `documentos`) |
+| pessoa_id | UUID | S | Redundante e garantido por FK (`matricula`, `pessoa_id`) → matricula; permite aos documentos referenciar (`id`, `pessoa_id`) |
 | situacao | TEXTO(20) | S | |
 | categoria | TEXTO(40) | N | |
 | regime_juridico | TEXTO(30) | S | |
@@ -102,7 +110,7 @@
 | horario_fim | HORA | N | |
 | vinculo_anterior | TEXTO(30) | N | |
 | vinculo_posterior | TEXTO(30) | N | |
-| revisao | INTEIRO | S | Prova de revisão de rascunhos |
+| revisao_fonte | INTEIRO | S | Prova de revisão de rascunhos |
 | carga_id | UUID | N | FK → importacao.carga |
 
 ### `dependente` (N por pessoa)
@@ -223,9 +231,10 @@ contada como tempo),
 - **`seguranca`** (usuários, sessões, limites de login, auditoria): estrutura mantida.
   Na troca da Produção, só `usuario` é preenchido a partir do arquivo exportado.
 - **`documentos`** (rascunhos, conferências, emissões, modelos, regras, ajustes por
-  declaração): estrutura mantida, com uma mudança: toda referência a vínculo passa de
-  `pessoa_id` + `vinculo_id` para `matricula` + `numero_vinculo` (FK → `nucleo.vinculo`),
-  e a pessoa é obtida pela matrícula.
+  declaração): estrutura mantida. Os documentos continuam referenciando o vínculo por
+  (`vinculo_id`, `pessoa_id`) → `nucleo.vinculo(id, pessoa_id)`; a chave contratual do vínculo
+  continua sendo `matricula` + `numero_vinculo` (PK), e o `id` é só o identificador interno
+  (research.md R1). A função de bloqueio de períodos IPAM é removida (R6).
 
 ## Removidos em relação ao banco atual
 
