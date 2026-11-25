@@ -77,12 +77,12 @@ export class ServidoresService {
         FROM nucleo.vinculo v
         JOIN nucleo.matricula m ON m.matricula = v.matricula
         JOIN nucleo.pessoa p ON p.id = v.pessoa_id
-        WHERE ($4::uuid IS NULL OR (v.matricula COLLATE "C", v.numero_vinculo) >
-            (SELECT c.matricula COLLATE "C", c.numero_vinculo FROM nucleo.vinculo c WHERE c.id = $4::uuid))
+        WHERE ($4::uuid IS NULL OR (v.matricula, v.numero_vinculo) >
+            (SELECT c.matricula, c.numero_vinculo FROM nucleo.vinculo c WHERE c.id = $4::uuid))
           AND ($6::boolean OR ($1::text IS NOT NULL AND p.nome_busca LIKE $1 ESCAPE '#')
             OR ($2::text IS NOT NULL AND (v.matricula = $2 OR m.matricula_2 = $2))
             OR ($3::bytea IS NOT NULL AND p.cpf_hash = $3))
-        ORDER BY v.matricula COLLATE "C", v.numero_vinculo LIMIT $5
+        ORDER BY v.matricula, v.numero_vinculo LIMIT $5
       `, [padraoNome, matricula, cpfHash, consulta.cursor ?? null, consulta.limite + 1, !consulta.q]);
       await auditarConsultaFuncional(cliente, sessao, 'servidores_pesquisados', 'busca', null, null, ip);
       const itens = resultado.rows.slice(0, consulta.limite);
@@ -103,10 +103,10 @@ export class ServidoresService {
     const pessoa = pessoas.rows[0];
     if (!pessoa) throw new NotFoundException('Pessoa não encontrada.');
     const matriculas = await cliente.query<{ matricula: string; matricula_2: string | null }>(
-      'SELECT matricula, matricula_2 FROM nucleo.matricula WHERE pessoa_id = $1 ORDER BY matricula COLLATE "C"', [pessoaId]);
+      'SELECT matricula, matricula_2 FROM nucleo.matricula WHERE pessoa_id = $1 ORDER BY matricula', [pessoaId]);
     const vinculos = await cliente.query<LinhaVinculo>(`
       SELECT ${COLUNAS_VINCULO} FROM nucleo.vinculo v JOIN nucleo.matricula m ON m.matricula = v.matricula
-      WHERE v.pessoa_id = $1 ORDER BY v.matricula COLLATE "C", v.numero_vinculo`, [pessoaId]);
+      WHERE v.pessoa_id = $1 ORDER BY v.matricula, v.numero_vinculo`, [pessoaId]);
     return detalheServidorSchema.parse({
       pessoa: { id: pessoa.id, nome: pessoa.nome, cpf: this.cpf(pessoa.id, pessoa.cpf_cifrado) },
       matriculas: matriculas.rows.map((m) => ({
