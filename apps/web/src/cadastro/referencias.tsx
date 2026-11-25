@@ -9,7 +9,6 @@ import { requisitar, validar } from '../infraestrutura/api';
 import type { Props, ProtecaoEdicao } from './contexto';
 import { EditorCadastro } from './editor-cadastro';
 import { SugestoesCadastro } from './sugestoes-cadastro';
-import { HistoricoServidor } from './historico-servidor';
 import { dataCivilTexto } from '../compartilhado/datas-tabela';
 
 /** Consulta referências completas auditadas do vínculo e permite edição local autorizada. */
@@ -81,8 +80,6 @@ export function Referencias({ pessoaId, vinculoId, csrf, podeEditarCadastro, onE
           <button type="button" className="secundario" disabled={!dados.proximoCursor} onClick={() => setCursor(dados.proximoCursor ?? undefined)}>Próxima página de referências</button>
         </div>
         </details>
-        <HistoricoServidor pessoaId={pessoaId} vinculoId={vinculoId} csrf={csrf} podeEditar={podeEditarCadastro}
-          onErro={onErro} onPendente={onPendente} confirmarSaida={confirmarSaida} />
       </>}
   </section>;
 }

@@ -2,6 +2,8 @@ import type { PreconferenciaDof, RascunhoDof } from '@sisdoc/contratos';
 import { useEffect, useRef, useState } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
 
+const PREVIA_ALTERADA = 'O rascunho mudou durante a verificação ou a prévia foi alterada. Reabra e verifique novamente.';
+
 type Props = {
   rascunho: RascunhoDof;
   csrf: string;
@@ -22,6 +24,11 @@ export function VerificacaoConferenciaDof({
   const ativa = useRef(true);
   const estadoAtual = useRef({ id: rascunho.id, revisao: rascunho.revisao, bloqueado, provaFonte });
   estadoAtual.current = { id: rascunho.id, revisao: rascunho.revisao, bloqueado, provaFonte };
+  const resultadoAtual = useRef(resultado);
+  resultadoAtual.current = resultado;
+  const avisarErro = useRef(onErro);
+  avisarErro.current = onErro;
+  const provaAnterior = useRef(provaFonte);
 
   useEffect(() => {
     ativa.current = true;
@@ -29,6 +36,11 @@ export function VerificacaoConferenciaDof({
   }, []);
 
   useEffect(() => {
+    // A prévia recarregada na mesma revisão trouxe outra prova (a fonte mudou): o relatório exibido
+    // deixa de valer e o usuário é avisado, em vez de o resultado sumir sem explicação.
+    const trocouProva = provaAnterior.current !== undefined && provaFonte !== undefined && provaAnterior.current !== provaFonte;
+    provaAnterior.current = provaFonte;
+    if (trocouProva && resultadoAtual.current !== null) avisarErro.current(new ErroApi(409, PREVIA_ALTERADA));
     setResultado(null);
     setConfirmou(false);
   }, [rascunho.id, rascunho.revisao, bloqueado, provaFonte]);
@@ -44,7 +56,7 @@ export function VerificacaoConferenciaDof({
         if (resposta.documentoId !== estadoAtual.current.id || resposta.revisao !== estadoAtual.current.revisao
             || estadoAtual.current.bloqueado || estadoAtual.current.provaFonte !== provaFonte
             || resposta.fontePreviaValidada !== (provaFonte !== undefined)) {
-          throw new ErroApi(409, 'O rascunho mudou durante a verificação ou a prévia foi alterada. Reabra e verifique novamente.');
+          throw new ErroApi(409, PREVIA_ALTERADA);
         }
         setResultado({ relatorio: resposta, provaFonte });
       }

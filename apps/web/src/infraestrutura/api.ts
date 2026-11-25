@@ -6,7 +6,7 @@ import { dofApi } from './dof.api';
 import { dtcApi } from './dtc.api';
 import { sincronizacaoApi } from './sincronizacao.api';
 
-export { ErroApi, requisitar, validar } from './http';
+export { enviarBruto, ErroApi, jsonDaResposta, requisitar, validar } from './http';
 
 /** Compõe clientes tipados sem criar estado ou outra camada de transporte. */
 export const api = {

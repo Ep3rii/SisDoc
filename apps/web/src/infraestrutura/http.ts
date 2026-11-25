@@ -1,3 +1,6 @@
+const SEM_CONEXAO = 'Não foi possível conectar ao SisDoc. Verifique a conexão e tente novamente.';
+const RESPOSTA_INVALIDA = 'O servidor retornou uma resposta inválida. Contate o administrador.';
+
 export class ErroApi extends Error {
   /** Preserva o status HTTP para distinguir sessão expirada, conflito e falha de comunicação. */
   constructor(readonly status: number, mensagem: string) {
@@ -30,13 +33,13 @@ export async function requisitar(
       ...(corpo === undefined ? {} : { body: JSON.stringify(corpo) }),
     });
   } catch {
-    throw new ErroApi(0, 'Não foi possível conectar ao SisDoc. Verifique a conexão e tente novamente.');
+    throw new ErroApi(0, SEM_CONEXAO);
   }
   let dados: unknown;
   try {
     dados = await resposta.json();
   } catch {
-    throw new ErroApi(resposta.status, 'O servidor retornou uma resposta inválida. Contate o administrador.');
+    throw new ErroApi(resposta.status, RESPOSTA_INVALIDA);
   }
   if (!resposta.ok) {
     const detalhe = typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string'
@@ -45,6 +48,42 @@ export async function requisitar(
   }
   if (metodo !== 'GET') window.dispatchEvent(new Event('sisdoc:alteracao'));
   return dados;
+}
+
+/**
+ * POST autenticado com corpo próprio (arquivo enviado ou JSON de um download). Falha de rede e resposta
+ * de erro viram ErroApi com o detalhe do servidor, inclusive quando o corpo não é JSON (ex.: erro do proxy).
+ */
+export async function enviarBruto(rota: string, csrf: string, corpo: Blob | string, tipo: string, falha: string): Promise<Response> {
+  let resposta: Response;
+  try {
+    resposta = await fetch(`/api/v1/${rota}`, {
+      method: 'POST', credentials: 'same-origin', cache: 'no-store',
+      headers: { 'Content-Type': tipo, 'X-CSRF-Token': csrf }, body: corpo,
+    });
+  } catch {
+    throw new ErroApi(0, SEM_CONEXAO);
+  }
+  if (!resposta.ok) {
+    let detalhe = falha;
+    try {
+      const dados: unknown = await resposta.json();
+      if (typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string') detalhe = dados.detail;
+    } catch {
+      // Corpo não JSON: mantém a mensagem da operação.
+    }
+    throw new ErroApi(resposta.status, detalhe);
+  }
+  return resposta;
+}
+
+/** Lê o JSON de uma resposta bem-sucedida de enviarBruto, comunicando corpo inválido. */
+export async function jsonDaResposta(resposta: Response): Promise<unknown> {
+  try {
+    return await resposta.json();
+  } catch {
+    throw new ErroApi(resposta.status, RESPOSTA_INVALIDA);
+  }
 }
 
 /** Valida o contrato recebido antes de expor dados do servidor aos componentes. */

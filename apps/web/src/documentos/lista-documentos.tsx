@@ -11,6 +11,7 @@ import { Documento } from '../dtc/documento';
 import { Editor } from '../dtc/editor';
 import { api } from '../infraestrutura/api';
 import { EmissaoEmLote } from './emissao-em-lote';
+import { usePendencias } from '../compartilhado/pendencias';
 import { ExclusaoDocumento } from './exclusao-documento';
 
 export const abasDocumentos: ReadonlyArray<readonly [AbaDocumentos, string]> = [
@@ -31,6 +32,8 @@ type Props = {
 export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorInicial, onNavegar,
   onBuscarServidor, onRegistrarBusca, onErro, onLimpar, onPendente, confirmarSaida }: Props) {
   const [dados, setDados] = useState<ListaDocumentos | null>(null);
+  /** Exclusão e emissão em lote convivem na lista: cada uma limpa só a própria pendência. */
+  const pendencias = usePendencias(onPendente);
   const [falhou, setFalhou] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [ordem, setOrdem] = useState<ConsultaListaDocumentos['ordem']>('atualizadoEm');
@@ -98,7 +101,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
 
   function voltar(aviso?: string) {
     if (!confirmarSaida()) return;
-    onPendente(false); setSelecionado(null); setRascunho(null); setNovo(null); setVersao((v) => v + 1);
+    pendencias.limpar(); setSelecionado(null); setRascunho(null); setNovo(null); setVersao((v) => v + 1);
     if (aviso) setMensagem(aviso);
   }
   function mudarPagina(destino: number) {
@@ -107,7 +110,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   }
   async function abrir(item: Item) {
     if (abrindo || !confirmarSaida()) return;
-    onLimpar(); setMenu(null); setExclusao(null); onPendente(false);
+    onLimpar(); setMenu(null); setExclusao(null); pendencias.limpar();
     if (item.tipo !== 'DOF' || item.situacao === 'conferidas') { setSelecionado(item); return; }
     abrirId.current = item.id; setAbrindo(true);
     try {
@@ -166,13 +169,13 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     {abrindo && <p role="status">Abrindo documento...</p>}
     {exclusao && <section ref={painelExclusao} className="confirmacao-exclusao" aria-label={`Excluir documento de ${exclusao.nome}`}>
       <ExclusaoDocumento key={exclusao.id} inicialmenteAberto csrf={csrf} documentoId={exclusao.id} revisao={exclusao.revisao}
-        descricao={`${exclusao.tipo} de ${exclusao.nome}`} onErro={onErro} onPendente={onPendente} onConcluido={(resultado) => {
+        descricao={`${exclusao.tipo} de ${exclusao.nome}`} onErro={onErro} onPendente={pendencias.parte('exclusao')} onConcluido={(resultado) => {
           setExclusao(null); setVersao((v) => v + 1);
           setMensagem(resultado.estado === 'concluido' ? 'Documento apagado; auditoria preservada.'
             : 'Solicitação registrada e pendente de remoção segura do PDF ou liberação de dependências.');
         }} />
       <button type="button" className="secundario" onClick={() => {
-        if (confirmarSaida()) { setExclusao(null); onPendente(false); }
+        if (confirmarSaida()) { setExclusao(null); pendencias.parte('exclusao')(false); }
       }}>Cancelar exclusão</button>
     </section>}
     {aba === 'conferidas' && podeEmitir && <EmissaoEmLote
@@ -191,7 +194,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
         emitir={(item, chave, provaFonte) => grupo === 'DOF'
           ? api.emitirDof(csrf, item.id, chave, { revisao: item.revisao, provaFonte })
           : api.emitirDtc(csrf, item.id, chave, { revisao: item.revisao, provaFonte })}
-        onConcluido={() => setVersao((v) => v + 1)} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />}
+        onConcluido={() => setVersao((v) => v + 1)} onErro={onErro} onLimpar={onLimpar} onPendente={pendencias.parte('lote')} />}
     {falhou ? <button type="button" className="secundario" onClick={() => {
       onLimpar(); setVersao((v) => v + 1);
     }}>Tentar carregar documentos novamente</button> : !dados ? <p role="status">Carregando documentos...</p> : <>
@@ -222,7 +225,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
               }} onClick={() => setMenu(menu === item.id ? null : item.id)}>⋯</button>
             {menu === item.id && <div id={`acoes-${item.id}`} className="menu-documento">
               <button type="button" className="perigo" onClick={() => {
-                if (confirmarSaida()) { setExclusao(item); setMenu(null); onPendente(false); }
+                if (confirmarSaida()) { setExclusao(item); setMenu(null); pendencias.limpar(); }
               }}>Excluir</button>
             </div>}
           </td>}

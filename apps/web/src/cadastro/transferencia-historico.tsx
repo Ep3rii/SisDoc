@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { relatorioImportacaoHistoricoSchema, type RegistroHistorico } from '@sisdoc/contratos';
-import { ErroApi, validar } from '../infraestrutura/api';
+import { enviarBruto, ErroApi, jsonDaResposta, validar } from '../infraestrutura/api';
 
 export function TransferenciaHistorico({ pessoaId, vinculoId, grupo, csrf, onErro, onImportado }: {
   pessoaId: string; vinculoId: string; grupo: RegistroHistorico['grupo']; csrf: string; onErro: (erro: unknown) => void; onImportado: () => void;
@@ -17,13 +17,9 @@ export function TransferenciaHistorico({ pessoaId, vinculoId, grupo, csrf, onErr
     try {
       const query = new URLSearchParams({ vinculoId, grupo, origem, modo, ...(aba ? { aba } : {}),
         ...(modo === 'gravar' && relatorio ? { validacao: relatorio.validacao } : {}) });
-      const resposta = await fetch(`/api/v1/servidores/${pessoaId}/historico/importar?${query}`, {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': csrf }, body: arquivo,
-      });
-      const dados: unknown = await resposta.json();
-      if (!resposta.ok) throw new ErroApi(resposta.status, typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string' ? dados.detail : 'Falha na importação do histórico.');
-      setRelatorio(validar(relatorioImportacaoHistoricoSchema, dados));
+      const resposta = await enviarBruto(`servidores/${pessoaId}/historico/importar?${query}`, csrf,
+        arquivo, 'application/octet-stream', 'Falha na importação do histórico.');
+      setRelatorio(validar(relatorioImportacaoHistoricoSchema, await jsonDaResposta(resposta)));
       if (modo === 'gravar') { onImportado(); window.dispatchEvent(new Event('sisdoc:alteracao')); }
     } catch (erro: unknown) { setRelatorio(null); onErro(erro); }
     finally { setOcupado(false); }

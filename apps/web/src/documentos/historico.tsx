@@ -4,6 +4,7 @@ import { dataTabela } from '../compartilhado/datas-tabela';
 import { FiltrosLista, useFiltroLista } from '../compartilhado/filtros-lista';
 import { api, ErroApi } from '../infraestrutura/api';
 import { baixarPdfEmissao, rotuloPdf } from './emissao';
+import { usePendencias } from '../compartilhado/pendencias';
 import { ExclusaoDocumento } from './exclusao-documento';
 
 type Props = {
@@ -30,6 +31,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
   const [motivo, setMotivo] = useState('');
   const [confirmado, setConfirmado] = useState(false);
   const ativa = useRef(true);
+  const pendencias = usePendencias(onPendente);
   const filtro = useFiltroLista(dados?.itens ?? [], (item) =>
     `${item.tipo} ${item.numero} ${item.nome ?? ''} ${item.matricula ?? ''} ${item.emitidoPorNome} ${item.status === 'cancelado' ? 'Cancelada' : 'Emitida'} ${dataTabela(item.emitidoEm)}`);
 
@@ -99,7 +101,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
         setCancelando(null);
         setMotivo('');
         setConfirmado(false);
-        onPendente(false);
+        pendencias.parte('cancelamento')(false);
         setVersao((atual) => atual + 1);
       }
     } catch (erro) {
@@ -118,7 +120,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
           <label>Motivo do cancelamento
             <textarea value={motivo} maxLength={2000} required disabled={ocupado} onChange={(evento) => {
               setMotivo(evento.target.value);
-              onPendente(evento.target.value.trim().length > 0);
+              pendencias.parte('cancelamento')(evento.target.value.trim().length > 0);
             }} />
           </label>
           <label className="marcador"><input type="checkbox" checked={confirmado} disabled={ocupado}
@@ -130,7 +132,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
             </button>
             <button type="button" className="secundario" disabled={ocupado} onClick={() => {
               if (!confirmarSaida()) return;
-              setCancelando(null); setMotivo(''); setConfirmado(false); onPendente(false);
+              setCancelando(null); setMotivo(''); setConfirmado(false); pendencias.parte('cancelamento')(false);
             }}>Voltar ao Histórico</button>
           </div>
         </form>
@@ -193,7 +195,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
                   onClick={() => { onLimpar(); setMensagem(''); setCancelando(item); }}>
                   Cancelar <span className="sr-only">emissão {item.numero}</span></button>}
                 {item.podeExcluir && <ExclusaoDocumento csrf={csrf} documentoId={item.documentoId} revisao={item.revisao}
-                  descricao={`${item.tipo} ${item.numero} de ${item.nome ?? 'servidor'}`} onErro={onErro} onPendente={onPendente}
+                  descricao={`${item.tipo} ${item.numero} de ${item.nome ?? 'servidor'}`} onErro={onErro} onPendente={pendencias.parte(`exclusao-${item.documentoId}`)}
                   onConcluido={(resultado) => {
                     setMensagem(resultado.estado === 'concluido'
                       ? `Documento ${item.numero} apagado fisicamente; número preservado e auditoria registrada.`

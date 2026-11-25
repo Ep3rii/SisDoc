@@ -82,7 +82,7 @@ async function executar() {
   etapa = 'Chromium no contexto da conta executora';
   const navegador = await chromium.launch({ headless: true });
   await navegador.close();
-  console.log('OK: configuração externa, TLS, lista de senhas, pasta PDF acessível e Chromium.');
+  console.log('OK: configuração externa, origem pública do proxy, lista de senhas, pasta PDF acessível e Chromium.');
 
   const cliente = new Client({
     host: config.banco.host, port: config.banco.porta, database: config.banco.nome,

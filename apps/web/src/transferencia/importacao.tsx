@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Abas } from '../compartilhado/abas';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { FiltrosLista, useFiltroLista } from '../compartilhado/filtros-lista';
-import { ErroApi, requisitar, validar } from '../infraestrutura/api';
+import { enviarBruto, ErroApi, jsonDaResposta, requisitar, validar } from '../infraestrutura/api';
 import { PromocaoLegado } from './promocao-legado';
 
 const LIMITE_BYTES = 64 * 1024 * 1024;
@@ -58,17 +58,9 @@ export function ExportacaoAdmin({ csrf, onErro, onMensagem }: {
     if (!window.confirm('Exportar dados pessoais completos? Proteja o arquivo baixado e compartilhe apenas com pessoas autorizadas. O acesso será auditado.')) return;
     setEnviando(true);
     try {
-      const resposta = await fetch(destino === 'legado' ? '/api/v1/admin/importacoes/legado/exportar' : '/api/v1/admin/importacoes/exportar', {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify(destino === 'legado' ? { loteId, formato } : dados.success ? dados.data : null),
-      });
-      if (!resposta.ok) {
-        const problema: unknown = await resposta.json();
-        const detalhe = typeof problema === 'object' && problema !== null && 'detail' in problema && typeof problema.detail === 'string'
-          ? problema.detail : 'Não foi possível exportar os dados.';
-        throw new ErroApi(resposta.status, detalhe);
-      }
+      const resposta = await enviarBruto(destino === 'legado' ? 'admin/importacoes/legado/exportar' : 'admin/importacoes/exportar', csrf,
+        JSON.stringify(destino === 'legado' ? { loteId, formato } : dados.success ? dados.data : null),
+        'application/json', 'Não foi possível exportar os dados.');
       const url = URL.createObjectURL(await resposta.blob());
       try {
         const link = document.createElement('a');
@@ -257,13 +249,9 @@ export function ImportacaoAdmin({ csrf, onErro, onMensagem }: {
     if (!arquivo) return;
     setEnviando(true);
     try {
-      const resposta = await fetch('/api/v1/admin/importacoes/abas', {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'Content-Type': 'application/octet-stream', 'X-CSRF-Token': csrf }, body: arquivo,
-      });
-      const dados: unknown = await resposta.json();
-      if (!resposta.ok) throw new ErroApi(resposta.status, typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string' ? dados.detail : 'Não foi possível consultar as abas.');
-      const nomes = validar(abasImportacaoSchema, dados);
+      const resposta = await enviarBruto('admin/importacoes/abas', csrf, arquivo, 'application/octet-stream',
+        'Não foi possível consultar as abas.');
+      const nomes = validar(abasImportacaoSchema, await jsonDaResposta(resposta));
       setAbas(nomes); setAbaArquivo(nomes[0]); setValidadoPara(null);
     } catch (erro: unknown) { onErro(erro); }
     finally { setEnviando(false); }

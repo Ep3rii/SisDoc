@@ -1,7 +1,7 @@
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { paginaHistoricoServidorSchema, resultadoHistoricoServidorSchema, salvarHistoricoSchema,
   consultaHistoricoServidorSchema, referenciaServidorSchema, revisoesHistoricoSchema, type RegistroHistorico } from '@sisdoc/contratos';
-import { requisitar, validar, ErroApi } from '../infraestrutura/api';
+import { enviarBruto, ErroApi, requisitar, validar } from '../infraestrutura/api';
 import { TransferenciaHistorico } from './transferencia-historico';
 import { dataTabela } from '../compartilhado/datas-tabela';
 
@@ -98,14 +98,8 @@ export function HistoricoServidor({ pessoaId, vinculoId, csrf, podeEditar, onErr
   async function exportar() {
     setExportando(true);
     try {
-      const resposta = await fetch(`/api/v1/servidores/${pessoaId}/historico/exportar`, {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf }, body: JSON.stringify({ vinculoId }),
-      });
-      if (!resposta.ok) {
-        const erro: unknown = await resposta.json();
-        throw new ErroApi(resposta.status, typeof erro === 'object' && erro !== null && 'detail' in erro && typeof erro.detail === 'string' ? erro.detail : 'Falha ao exportar histórico.');
-      }
+      const resposta = await enviarBruto(`servidores/${pessoaId}/historico/exportar`, csrf,
+        JSON.stringify({ vinculoId }), 'application/json', 'Falha ao exportar histórico.');
       const url = URL.createObjectURL(await resposta.blob());
       const link = document.createElement('a'); link.href = url; link.download = 'historico-vinculo.xlsx'; link.click(); URL.revokeObjectURL(url);
     } catch (erro: unknown) { onErro(erro); }

@@ -3,7 +3,7 @@ import {
   type LotePlanilhaLegado, type PreviaLegado, type RelatorioImportacao, type RelatorioPromocaoLegado, type TipoImportacao,
 } from '@sisdoc/contratos';
 import { useEffect, useState, type ReactNode } from 'react';
-import { ErroApi, requisitar, validar } from '../infraestrutura/api';
+import { enviarBruto, ErroApi, requisitar, validar } from '../infraestrutura/api';
 
 const tipos: Record<TipoImportacao, string> = {
   dados_funcionais: 'Cadastro DOF/DTC — 18 campos',
@@ -83,16 +83,8 @@ export function PromocaoLegado({ csrf, loteInicial, onErro, onAplicado, renderRe
     if (!previa) return;
     setOcupado(true);
     try {
-      const resposta = await fetch('/api/v1/admin/importacoes/legado/ocorrencias', {
-        method: 'POST', credentials: 'same-origin', cache: 'no-store',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf },
-        body: JSON.stringify({ loteId, tipo, mapeamento, modo: 'validar' }),
-      });
-      if (!resposta.ok) {
-        const problema: unknown = await resposta.json();
-        throw new ErroApi(resposta.status, typeof problema === 'object' && problema !== null
-          && 'detail' in problema && typeof problema.detail === 'string' ? problema.detail : 'Não foi possível baixar as ocorrências.');
-      }
+      const resposta = await enviarBruto('admin/importacoes/legado/ocorrencias', csrf,
+        JSON.stringify({ loteId, tipo, mapeamento, modo: 'validar' }), 'application/json', 'Não foi possível baixar as ocorrências.');
       const url = URL.createObjectURL(await resposta.blob());
       try {
         const link = document.createElement('a');

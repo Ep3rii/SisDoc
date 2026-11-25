@@ -1,5 +1,5 @@
 import type { ResultadoExclusaoDocumento } from '@sisdoc/contratos';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api } from '../infraestrutura/api';
 
 type Props = {
@@ -20,6 +20,10 @@ export function ExclusaoDocumento({
   const [confirmacao, setConfirmacao] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const frase = `EXCLUIR DOCUMENTO ${documentoId}`;
+  const avisar = useRef(onPendente);
+  useEffect(() => { avisar.current = onPendente; }, [onPendente]);
+  // Ao sair da tela (lista recarregada, linha removida), a exclusão não deixa pendência órfã.
+  useEffect(() => () => avisar.current(false), []);
 
   async function excluir(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
