@@ -9,6 +9,7 @@ import { processarCarga } from './carga-nucleo';
 import { ErroImportacao, hashPacote } from './estado-importacao';
 import { ErroPacote, lerPacote } from './pacote';
 import { conectarAplicacao, lerArquivo } from './recursos-cli';
+import { atualizarEstatisticasNucleo } from './estatisticas';
 import { desfazerCarga } from './rollback-importacao';
 
 /** Contagens por tabela e até 50 ocorrências (sem dado pessoal em claro). */
@@ -59,6 +60,7 @@ async function executar(): Promise<void> {
         await cliente.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id) VALUES ($1, 'carga_desfeita', 'carga', $2)`,
           [usuarioId, carga.data]);
         await cliente.query('COMMIT');
+        await atualizarEstatisticasNucleo(cliente);
         process.stdout.write(`Carga ${resultado.cargaId} desfeita: ${resultado.removidos} removido(s), ${resultado.restaurados} restaurado(s).\n`);
       } catch (erro) {
         await cliente.query('ROLLBACK');
@@ -87,6 +89,7 @@ async function executar(): Promise<void> {
       await cliente.query('ROLLBACK');
       throw erro;
     }
+    if (gravar && cargaId) await atualizarEstatisticasNucleo(cliente);
     imprimirRelatorio(relatorio, cargaId !== null);
     if (cargaId) process.stdout.write(`Carga gravada: ${cargaId}\n`);
     const relatorioArquivo = texto(argumentos, 'relatorio');

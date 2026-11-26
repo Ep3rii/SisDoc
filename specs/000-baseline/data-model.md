@@ -248,6 +248,12 @@ Imutável: gatilho recusa alteração e exclusão.
   leitura da fonte das DOFs e DTCs toma em modo compartilhado (`CHAVE_BLOQUEIO_FONTE_DOF`).
 - `seguranca.bloquear_mutacao`: torna `carga_alteracao` e `carga_ocorrencia` imutáveis.
 
+Função de manutenção (não é gatilho): `nucleo.atualizar_estatisticas()`, com SECURITY DEFINER do
+proprietário e EXECUTE só para o papel do aplicativo, roda ANALYZE nas tabelas do núcleo. O aplicativo a
+chama logo depois de cada carga confirmada (arquivo, pull e desfazer), porque o papel do aplicativo não é
+dono das tabelas e, no PostgreSQL 16, não pode rodar ANALYZE. Sem ela, até o autovacuum agir, a busca por
+nome usa um plano ruim.
+
 ## Esquemas mantidos
 
 - **`seguranca`** (usuários, sessões, limites de login, auditoria): estrutura mantida.

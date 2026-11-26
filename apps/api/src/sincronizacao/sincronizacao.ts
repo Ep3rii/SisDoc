@@ -16,6 +16,7 @@ import { pacoteVazio } from '../importacao/pacote';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos } from '../seguranca/permissoes';
 import { ProtetorDados } from '../seguranca/protecao-dados';
+import { atualizarEstatisticasNucleo } from '../importacao/estatisticas';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { ClienteApiSincronizacao, ErroApiExterna, type OpcoesClienteApi } from './cliente-api';
 import { adicionarItemAoPacote } from './mapeamento-sincronizacao';
@@ -229,7 +230,7 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
       const ocorrencias: OcorrenciaCarga[] = [];
       itens.forEach((item, indice) => adicionarItemAoPacote(item, indice + 1, pacote, ocorrencias));
       const hashPacote = createHash('sha256').update(JSON.stringify(itens)).digest('hex');
-      await transacao(this.banco, async (conexao) => {
+      const gravada = await transacao(this.banco, async (conexao) => {
         const { relatorio, cargaId } = await processarCarga(conexao, this.protetor, pacote, {
           canal: 'api', modo: modoEfetivo, usuarioId, gravar: true, hashPacote, tabelas: TABELAS_CARGA,
           ocorrenciasLeitura: ocorrencias, protegerArquivoDesde: estado.ultimo_sucesso_em, gravarComOcorrencias: true,
@@ -242,7 +243,9 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
         await conexao.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
           VALUES ($1, 'pull_concluido', 'carga', $2, $3::jsonb)`,
         [usuarioId, cargaId, JSON.stringify({ modo: modoEfetivo, itens: itens.length, agendado: usuarioId === null })]);
+        return cargaId !== null;
       });
+      if (gravada) await atualizarEstatisticasNucleo(this.banco);
     } catch (falha) {
       const motivo = falha instanceof ErroApiExterna ? falha.message
         : 'Falha ao gravar o pull; nada foi gravado. Consulte o registro do serviço.';

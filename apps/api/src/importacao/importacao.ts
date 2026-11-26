@@ -11,6 +11,7 @@ import { processarCarga } from './carga-nucleo';
 import { ErroImportacao, hashPacote } from './estado-importacao';
 import { ErroPacote, lerPacote } from './pacote';
 import { ErroPlanilha, listarAbasXlsx } from './planilhas';
+import { atualizarEstatisticasNucleo } from './estatisticas';
 import { desfazerCarga, type ResultadoRollback } from './rollback-importacao';
 
 export type EnvioCarga = {
@@ -61,7 +62,7 @@ export class ImportacaoService {
       if (erro instanceof ErroPacote) throw new UnprocessableEntityException(erro.message);
       throw erro;
     }
-    return transacao(this.banco, async (cliente) => {
+    const resposta = await transacao(this.banco, async (cliente) => {
       await this.confirmar(cliente, sessao);
       try {
         const { relatorio, cargaId } = await processarCarga(cliente, this.protetor, lido.pacote, {
@@ -78,6 +79,8 @@ export class ImportacaoService {
         throw erro;
       }
     });
+    if (resposta.cargaId) await atualizarEstatisticasNucleo(this.banco);
+    return resposta;
   }
 
   async listar(sessao: SessaoAutenticada, ip: string, limite: number, cursor?: string): Promise<{ itens: CargaResumo[]; proximoCursor: string | null }> {
@@ -120,7 +123,7 @@ export class ImportacaoService {
   }
 
   async desfazer(sessao: SessaoAutenticada, ip: string, cargaId: string): Promise<ResultadoRollback> {
-    return transacao(this.banco, async (cliente) => {
+    const resultado = await transacao(this.banco, async (cliente) => {
       await this.confirmar(cliente, sessao);
       try {
         const resultado = await desfazerCarga(cliente, this.protetor, cargaId);
@@ -133,5 +136,7 @@ export class ImportacaoService {
         throw erro;
       }
     });
+    await atualizarEstatisticasNucleo(this.banco);
+    return resultado;
   }
 }

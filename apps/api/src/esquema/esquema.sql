@@ -4478,6 +4478,24 @@ CREATE TRIGGER carga_alteracao_imutavel BEFORE DELETE OR UPDATE ON importacao.ca
 CREATE TRIGGER carga_ocorrencia_imutavel BEFORE DELETE OR UPDATE ON importacao.carga_ocorrencia FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
 
 
+-- Estatísticas do núcleo logo após cada carga confirmada (arquivo, pull e desfazer). Até o autovacuum
+-- analisar as tabelas, a busca por nome usa a estimativa padrão do LIKE e um plano que junta todas as
+-- pessoas antes de ordenar. O papel do aplicativo não é dono das tabelas e, no PostgreSQL 16, não pode
+-- rodar ANALYZE; esta função roda com os direitos do proprietário e só faz ANALYZE.
+CREATE FUNCTION nucleo.atualizar_estatisticas() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  ANALYZE nucleo.pessoa, nucleo.matricula, nucleo.vinculo, nucleo.dependente,
+    nucleo.historico_funcional, nucleo.historico_financeiro;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION nucleo.atualizar_estatisticas() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION nucleo.atualizar_estatisticas() TO {{PAPEL_APLICATIVO}};
+
+
 -- Permissões do aplicativo. A importação única inclui, altera e, ao desfazer uma carga,
 -- remove o que ela incluiu; por isso há DELETE nas tabelas de dado do núcleo.
 GRANT USAGE ON SCHEMA importacao TO {{PAPEL_APLICATIVO}};

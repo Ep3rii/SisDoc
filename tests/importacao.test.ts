@@ -393,6 +393,12 @@ describe('Importação única pelo canal arquivo', () => {
     volume.dependente = [];
     await gravar(zipDoPacote(volume));
     expect(await contar('vinculo')).toBeGreaterThanOrEqual(20_000);
+    // A carga atualiza as estatísticas do núcleo ao confirmar (ANALYZE explícito, não o autovacuum):
+    // sem elas a busca por nome usa um plano que junta todas as pessoas e estoura a fila do pool.
+    const semAnalise = await banco().query<{ relname: string }>(`SELECT relname FROM pg_stat_user_tables
+      WHERE schemaname = 'nucleo' AND relname IN ('pessoa', 'matricula', 'vinculo', 'historico_funcional', 'historico_financeiro')
+        AND last_analyze IS NULL`);
+    expect(semAnalise.rows.map((linha) => linha.relname)).toEqual([]);
     const senhaHash = await gerarHashSenha(senhaUsuarios);
     const grupos = new Map<string, Sessao[]>();
     for (const papel of ['analista', 'coordenador', 'admin']) {
