@@ -9,7 +9,7 @@ import { z } from 'zod';
 const registroIdSchema = z.union([z.uuid(), z.string().regex(/^[0-9A-Za-z][0-9A-Za-z_./-]{0,99}$/)]);
 
 const contextoSchema = z.strictObject({
-  schema: z.enum(['nucleo', 'documentos', 'legado', 'seguranca', 'importacao']),
+  schema: z.enum(['nucleo', 'documentos', 'seguranca', 'importacao']),
   tabela: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
   registroId: registroIdSchema,
   campo: z.string().regex(/^[a-z][a-z0-9_]{0,62}$/),
@@ -125,12 +125,6 @@ export class ProtetorDados {
       .update(hashSessao).update(conteudo).digest();
   }
 
-}
-
-/** Cifra campo textual opcional do núcleo (vazio continua vazio, nunca vira texto vazio cifrado). */
-export function cifrarTexto(protetor: ProtetorDados, id: string, tabela: string, campo: string, valor: string | null): Buffer | null {
-  if (valor === null) return null;
-  return protetor.cifrar(Buffer.from(valor, 'utf8'), { schema: 'nucleo', tabela, registroId: id, campo });
 }
 
 /** Decifra campo textual opcional do núcleo; validações semânticas pertencem ao consumidor. */

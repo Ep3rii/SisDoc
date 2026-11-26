@@ -57,8 +57,8 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
   const [confirmacao, setConfirmacao] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [fonte, setFonte] = useState<FonteEmissaoDtc | null>(null);
-  /** Pendências locais somadas antes de avisar a aplicação: a correção cadastral não apaga as do conteúdo. */
-  const pendencias = useRef({ conteudo: false, correcao: false });
+  /** Pendências locais do editor, somadas antes de avisar a aplicação. */
+  const pendencias = useRef({ conteudo: false });
   function marcar(secao: keyof typeof pendencias.current, valor: boolean) {
     pendencias.current[secao] = valor;
     onPendente(Object.values(pendencias.current).some(Boolean));
@@ -67,20 +67,17 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
   function cancelar() {
     if (Object.values(pendencias.current).some(Boolean)
         && !window.confirm('Descartar as alterações desta DTC que ainda não foram salvas?')) return;
-    pendencias.current = { conteudo: false, correcao: false };
+    pendencias.current = { conteudo: false };
     onPendente(false);
     onCancelar();
   }
   useEffect(() => {
     let corrente = true;
-    requisitar(`servidores/${servidor.pessoaId}/referencias?${new URLSearchParams({ vinculoId: servidor.vinculoId, tipo: 'periodos_ipam', limite: '50' })}`)
+    // Só os dados do cadastro: sem períodos IPAM na base (R6), a DTC IPAM usa os períodos do rascunho.
+    requisitar(`servidores/${servidor.pessoaId}/referencias?${new URLSearchParams({ vinculoId: servidor.vinculoId, tipo: 'historico_funcional', limite: '1' })}`)
       .then((resultado) => {
         const referencia = validar(referenciaServidorSchema, resultado);
-        if (referencia.proximoCursor) throw new Error('Há mais de 50 períodos IPAM. Revise as referências antes de preparar a prévia.');
-        const periodosIpam = referencia.registros.filter((item) => item.campos.removido_na_fonte_em === null)
-          .map((item) => ({ inicio: item.campos.mes_inicio, fim: item.campos.mes_fim }));
-        const periodosValidados = fonteEmissaoDtcSchema.shape.periodosIpam.parse(periodosIpam);
-        const completa = fonteDaReferencia(referencia, periodosValidados);
+        const completa = fonteDaReferencia(referencia, []);
         if (corrente) setFonte(completa);
       }).catch((erro: unknown) => { if (corrente) onErro(erro); });
     return () => { corrente = false; };
@@ -144,7 +141,7 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
       const salvo = documento
         ? await api.atualizarDtc(csrf, documento.id, { ...conteudo, revisao: documento.revisao, motivo })
         : await api.criarDtc(csrf, { ...conteudo, tipo, pessoaId: servidor.pessoaId, vinculoId: servidor.vinculoId, confirmacaoDados: true });
-      pendencias.current = { conteudo: false, correcao: false };
+      pendencias.current = { conteudo: false };
       onPendente(false);
       onSalvo(salvo);
     } catch (erro) {

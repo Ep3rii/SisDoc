@@ -89,3 +89,31 @@ Esperado: tudo verde em Windows e Linux (CI).
 
 Só após os itens 1 a 8 verdes, autorização explícita do responsável e aprovação formal
 dos modelos novos: seguir [contracts/troca-producao.md](contracts/troca-producao.md).
+
+## Resultado da execução (26/11/2026)
+
+Execução do T070 no worktree `C:\SisDocSpec` (branch `000-baseline`, commit `f94aa826` com
+as alterações ainda não commitadas da fase 9), Windows Server 2019, Node 24.21.0
+(`.nvmrc` pede 24.20.0), `node_modules` já instalado (sem `npm ci` nesta rodada). Somente
+PostgreSQL temporário (embedded-postgres) e, no item 7, `pg_dump`, `pg_restore`, `initdb` e
+`pg_ctl` do PostgreSQL 16 em `C:\Program Files\PostgreSQL\16\bin` sobre clusters
+descartáveis. Nenhum banco, configuração ou serviço da Produção foi usado.
+
+O `npm run build` rodou uma vez, dentro do `npm test` do item 1. Os itens 2 a 7 foram
+executados com `node scripts/executar-testes.cjs --exclude "tests/visual/**" <arquivos>`,
+que é o que o `npm test -- <arquivos>` chama depois da compilação.
+
+| Roteiro | Situação | Comando | Resultado |
+| --- | --- | --- | --- |
+| 1. Estrutura do banco | executado | `npm test -- tests/esquema-baseline.test.ts` | 6 de 6 testes verdes (3,2 s). |
+| 2. Instalação nova e com usuários preservados | executado | `tests/fundacao.test.ts` | 25 de 25 testes verdes (125 s). |
+| 3. Carga por arquivo | executado | `tests/importacao.test.ts` | 12 de 12 testes verdes (155 s). |
+| 4. Busca CPF → matrícula → vínculo | executado com ajuste | `tests/fundacao.test.ts -t "setup de forma interativa\|busca"` | 2 testes verdes, 23 pulados pelo filtro (62 s). Máximos da busca HTTPS: nome 87,1 ms, CPF 11,3 ms, matrícula 36,7 ms. O comando deste roteiro (`-t "busca"`) falha sozinho: o teste da busca usa a configuração criada pelo teste do `npm run setup` interativo do mesmo arquivo e, sem ele, para em "SISDOC_CONFIG deve indicar o caminho absoluto da configuração externa". |
+| 5. Cálculo e documentos | executado | `tests/calculo.test.ts tests/emissao.test.ts tests/dtc.test.ts` | 66 de 66 testes verdes (31 s). |
+| 6. Pull da API | executado | `tests/sincronizacao.test.ts` | 11 de 11 testes verdes (6 s). |
+| 7. Ensaio da troca da Produção | executado | `tests/troca-producao.test.ts` | 3 de 3 testes verdes em 6 de 7 rodadas (cerca de 19 s cada; banco sintético de 10,1 MB). Na primeira rodada, o cenário "reverte banco, instalação e Caddyfile quando o roteiro falha depois do passo 5" falhou uma vez; a causa não foi capturada e a falha não se repetiu nas 6 rodadas seguintes nem na suíte completa. |
+| 8. Suíte completa | executado | `npm test` | 36 arquivos e 278 testes verdes, nenhum pulado (458 s), com o ensaio da troca incluído. Só Windows nesta rodada; o Linux fica a cargo do CI. |
+| Execução na Produção (T065) | pulado | `npm run recriar-banco` | Fora do ambiente descartável. **Pendente**: depende da confirmação do responsável no momento da troca e segue [contracts/troca-producao.md](contracts/troca-producao.md). O registro da aprovação dos modelos (`npm run aprovar-modelo`) só acontece no banco novo, depois da troca. |
+
+Pendências desta execução: corrigir o filtro do roteiro 4 (ou tornar o teste da busca
+independente do teste do setup) e acompanhar a falha intermitente do roteiro 7.

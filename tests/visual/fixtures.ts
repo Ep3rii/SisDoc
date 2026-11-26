@@ -2,6 +2,7 @@ import { calcular, linhasDeclaracaoDof, REGRAS_PLANILHA } from '@sisdoc/calculo'
 import { documentoDtcSchema, resultadoCalculoDofSchema, type ConteudoDtc, type TipoDtc} from '@sisdoc/contratos';
 import { calcularDtc } from '../../apps/api/dist/calculos/calculo-dtc.js';
 import { cpfSintetico } from '../apoio/dados-sinteticos';
+import { consultaReferenciaValida } from '../apoio/consulta-referencia';
 import type { Page } from 'playwright';
 import type { ConfiguracaoVisual } from './tipos';
 
@@ -105,18 +106,20 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
     else if (p === 'servidores') dados = { itens: lista((i) => ({ pessoaId, vinculoId: i ? uuid(i) : vinculoId,
       nome: nomes(config), cpf: cpfSintetico(), matricula: '15', numeroVinculo: i + 1, situacao: 'ATIVO', cargo: 'Cargo fictício',
       orgao: 'Órgão fictício' }), quantidadeBusca), proximoCursor: null };
-    else if (p === `servidores/${pessoaId}/ficha` || p === `servidores/${pessoaId}`) dados = {
+    else if (p === `servidores/${pessoaId}/ficha`) dados = {
       pessoa: { id: pessoaId, nome: nomes(config), cpf: cpfSintetico() },
       matriculas: [{ matricula: '15', matricula2: null, vinculos: lista((i) => ({ id: i ? uuid(i) : vinculoId, numeroVinculo: i + 1,
         situacao: 'ATIVO', categoria: null, regimeJuridico: 'ESTATUTARIO', tipoVinculo: null, cargo: 'Cargo fictício', classe: null,
         nivel: null, referencia: 'UNICA', setor: 'Setor fictício', orgao: 'Órgão fictício', unidadeExercicio: null, turno: null,
         jornadaSemanal: null, admissao: '2020-01-01', desligamento: null }), quantidadeVinculos) }],
-      ...(p.endsWith('ficha') ? { dependentes: [], totalVinculos: quantidadeVinculos, totalHistoricoFuncional: count } : {}),
+      dependentes: [], totalVinculos: quantidadeVinculos, totalHistoricoFuncional: count,
     };
     else if (p === `servidores/${pessoaId}/documentos`) dados = { itens: lista((i) => ({
       id: uuid(i), vinculoId, tipo: 'DOF', matricula: '15', numeroVinculo: 1, situacao: 'rascunho', numero: null, emissaoId: null, atualizadoEm: agora,
     })), proximoCursor: null };
-    else if (p.endsWith('/referencias')) dados = { pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
+    else if (p.endsWith('/referencias') && !consultaReferenciaValida(url.toString())) {
+      return route.fulfill({ status: 400, contentType: 'application/json', body: '{"detail":"Consulta de referências inválida."}' });
+    } else if (p.endsWith('/referencias')) dados = { pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
       cadastro: cadastro(config), pessoa: { Nome: nomes(config), admissao: '2020-01-01' },
       registros: lista((i) => ({ id: String(i + 1), campos: { tipo: 'FERIAS', descricao: 'Registro fictício', data_inicio: '2020-01-01',
         data_fim: '2021-12-31' } })), proximoCursor: null };
@@ -152,12 +155,11 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       proximoCursor: longo ? uuid(51) : null };
     else if (p === 'admin/auditoria') dados = { itens: lista((i) => ({ id: uuid(i), em: agora, acao: 'consulta_ficticia',
       entidade: 'servidor', entidadeId: pessoaId, usuarioId })), proximoCursor: longo ? agora : null };
-    else if (p === 'admin/importacoes/conferencia') dados = { origens: [], totais: { pessoas: 0, vinculos: 0 } };
-    else if (p === 'admin/importacoes') dados = { itens: lista((i) => ({ id: uuid(i), tipo: 'dados_funcionais', origem: 'fixture',
-      canal: 'tela', status: i % 2 ? 'falhou' : 'concluido', contagens: { lidos: 51, inseridos: 0 },
-      usuario: nomes(config), iniciadoEm: agora, concluidoEm: agora, desfeitoEm: null })), proximoCursor: null };
-    else if (p === 'admin/importacoes/legado') dados = lista((i) => ({ id: uuid(i), origem: 'fixture',
-      cabecalhos: ['NOME', 'MATRICULA', 'CPF'], linhas: 51, importadoEm: agora }));
+    else if (p === 'admin/cargas') dados = { itens: lista((i) => ({ id: uuid(i), canal: i % 2 ? 'api' : 'arquivo',
+      modo: i % 2 ? 'incremental' : 'completa', situacao: i % 2 ? 'falhou' : 'gravada', usuario: nomes(config),
+      iniciadaEm: agora, concluidaEm: agora, desfeitaEm: null,
+      contagens: { pessoa: { linhas: 51, incluir: 2, alterar: 1, inalteradas: 48, rejeitadas: 0, divergentes: 0 } },
+      podeDesfazer: i % 2 === 0 })), proximoCursor: longo ? uuid(51) : null };
     else if (p === 'historico') dados = { grupo: url.searchParams.get('tipo') ?? 'DOF', escopo: url.searchParams.get('escopo') ?? 'proprio',
       itens: lista((i) => ({ emissaoId: uuid(i), documentoId, tipo: 'DOF', numero: `DOF/2026/${i + 1}`,
         emitidoEm: agora, emitidoPorNome: 'Emitente fictício', status: i % 2 ? 'cancelado' : 'emitido',

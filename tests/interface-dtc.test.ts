@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { calcularDtc } from '../apps/api/dist/calculos/calculo-dtc.js';
 import { anosDoPeriodo } from '../apps/web/src/dtc/anos-dtc.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { consultaReferenciaValida } from './apoio/consulta-referencia.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
@@ -216,6 +217,7 @@ describe('Editor DTC', () => {
         resposta = { itens: [], proximoCursor: null, totais: { registros: 73, proventosPagos: '0.00',
           descontosPagos: '0.00', proventosEstornados: '0.00', descontosEstornados: '0.00' } };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
+        if (!consultaReferenciaValida(url.toString())) erros.push(`consulta de referências inválida: ${url.search}`);
         resposta = {
           pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
           cadastro: {
@@ -323,6 +325,7 @@ describe('Editor DTC', () => {
         } else if (url.pathname === `/api/v1/servidores/${pessoaId}`) {
           resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [] };
         } else if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
+          if (!consultaReferenciaValida(url.toString())) erros.push(`consulta de referências inválida: ${url.search}`);
           resposta = {
             pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
             cadastro: {

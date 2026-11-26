@@ -16,10 +16,6 @@ import {
 import { requisitar, validar } from './http';
 
 export const dtcApi = {
-  /** Consulta conteúdo e revisão de uma DTC existente. */
-  async obterDtc(id: string): Promise<DocumentoDtc> {
-    return validar(documentoDtcSchema, await requisitar(`dtc/${id}`));
-  },
   /** Cria rascunho DTC a partir dos dados e confirmações do operador. */
   async criarDtc(csrf: string, dados: CriarDtc): Promise<DocumentoDtc> {
     return validar(documentoDtcSchema, await requisitar('dtc', 'POST', dados, csrf));

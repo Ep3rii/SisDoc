@@ -119,8 +119,8 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
               el.getClientRects().length && /^(Carregando|Buscando|Verificando sessão)/.test(el.textContent ?? '')));
           expect(await page.getByText('O servidor retornou dados inválidos. Contate o administrador.', { exact: true }).count()).toBe(0);
           if (config.estado !== 'erro') expect(await page.locator('.conteudo > p[role="alert"]').count()).toBe(0);
-          if (fase !== 'baseline' && cenario.id === 'importacao-historico' && config.estado === 'erro') {
-            expect(await page.getByRole('status').filter({ hasText: 'Carregando lotes' }).count()).toBe(0);
+          if (fase !== 'baseline' && cenario.id === 'importacao-cargas' && config.estado === 'erro') {
+            expect(await page.getByRole('status').filter({ hasText: 'Carregando cargas' }).count()).toBe(0);
           }
           await page.screenshot({ path: path.join(pasta, `${nome}.png`), animations: 'disabled' });
           await page.evaluate(axe.source);

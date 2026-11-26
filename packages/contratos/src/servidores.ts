@@ -181,7 +181,5 @@ export const referenciaServidorSchema = z.strictObject({
   })),
   proximoCursor: z.string().nullable(),
 });
-export const cadastroServidorSchema = referenciaServidorSchema.shape.cadastro;
 export type ReferenciaServidorQuery = z.infer<typeof referenciaServidorQuerySchema>;
 export type ReferenciaServidor = z.infer<typeof referenciaServidorSchema>;
-export type CadastroServidor = z.infer<typeof cadastroServidorSchema>;

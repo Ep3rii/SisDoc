@@ -215,20 +215,20 @@ cada módulo só são adaptadas na fase do módulo):
 
 ## Phase 9: Polish & Cross-Cutting Concerns
 
-- [ ] T066 [P] Atualizar `docs/INSTALACAO.md` (setup com usuários, exportar-usuarios, recriar-banco), `docs/DADOS_E_IMPORTACAO.md` (importação única, layout, pull), `docs/ARQUITETURA.md` (esquemas novos, módulos removidos) e `docs/ia/CONTEXTO.md`
-- [ ] T067 [P] Atualizar `docs/ROADMAP.md` (frente H concluída por esta spec; pendências restantes) e `CHANGELOG.md`
-- [ ] T068 [P] Atualizar `.specify/memory/constitution.md` removendo `TODO(SPECS_REFERENCIADAS)` para `000-baseline` (PATCH, com Sync Impact Report)
+- [X] T066 [P] Atualizar `docs/INSTALACAO.md` (setup com usuários, exportar-usuarios, recriar-banco), `docs/DADOS_E_IMPORTACAO.md` (importação única, layout, pull), `docs/ARQUITETURA.md` (esquemas novos, módulos removidos) e `docs/ia/CONTEXTO.md` *Feito em 26/11/2026; revisado contra o código. `docs/decisoes/dados-importacao-e-sincronizacao.md` ganhou nota de situação.*
+- [X] T067 [P] Atualizar `docs/ROADMAP.md` (frente H concluída por esta spec; pendências restantes) e `CHANGELOG.md` *Feito em 26/11/2026.*
+- [X] T068 [P] Atualizar `.specify/memory/constitution.md` removendo `TODO(SPECS_REFERENCIADAS)` para `000-baseline` (PATCH, com Sync Impact Report) *Feito em 26/11/2026 (PATCH); o TODO segue só para a spec 001.*
 - [ ] T069 Remover código morto restante (contratos, componentes e helpers sem uso após as fases 4–7) e rodar `npm run typecheck` e `npm test` em Windows e Linux (CI)
-- [ ] T070 Executar todos os roteiros de `specs/000-baseline/quickstart.md` e registrar o resultado
+- [X] T070 Executar todos os roteiros de `specs/000-baseline/quickstart.md` e registrar o resultado *Roteiros 1–8 executados em 26/11/2026; resultado em `quickstart.md`. T065 pendente.*
 
 ### Tarefas exigidas pela constituição
 
-- [ ] T071 Conferir que `specs/000-baseline/data-model.md` reflete exatamente o `esquema.sql` final (o teste T011 deve falhar se divergirem)
+- [X] T071 Conferir que `specs/000-baseline/data-model.md` reflete exatamente o `esquema.sql` final (o teste T011 deve falhar se divergirem) *Conferido em 26/11/2026; regras e gatilhos acrescentados ao data-model; o teste falha com divergência de tipo, obrigatoriedade ou coluna.*
 - [ ] T072 Testar cada regra de validação da carga contra uma amostra real anonimizada da nova exportação da origem antes de ativar a carga na Produção (gate da constituição; depende de a área fornecer a amostra por canal protegido)
-- [ ] T073 Verificar que divergências e registros removidos na origem viram `carga_ocorrencia` com posição, sem correção do dado (princípio II)
+- [X] T073 Verificar que divergências e registros removidos na origem viram `carga_ocorrencia` com posição, sem correção do dado (princípio II) *Confirmado em 26/11/2026, com ressalvas e lacunas de teste em [revisao-fase9.md](revisao-fase9.md#t073-ocorrências-de-carga-princípio-ii).*
 - [ ] T074 Conferir DOF e cada DTC v3, campo a campo, contra pelo menos um dossiê real, antes da aprovação formal dos modelos (gate da constituição)
-- [ ] T075 Verificar (sem nova implementação; ver T051) em `tests/emissao.test.ts` que o registro da emissão tem quem, quando, matrícula e número do vínculo (princípio VII)
-- [ ] T076 Revisar a exposição de dados pessoais (LGPD): campos 🔒 só nas telas e documentos que precisam deles; relatórios de carga e logs sem dado pessoal
+- [X] T075 Verificar (sem nova implementação; ver T051) em `tests/emissao.test.ts` que o registro da emissão tem quem, quando, matrícula e número do vínculo (princípio VII) *Verificado em 26/11/2026: colunas `emitido_por`/`emitido_em` e matrícula + número do vínculo no snapshot cifrado.*
+- [X] T076 Revisar a exposição de dados pessoais (LGPD): campos 🔒 só nas telas e documentos que precisam deles; relatórios de carga e logs sem dado pessoal *Revisado em 26/11/2026; achados e decisões pendentes em [revisao-fase9.md](revisao-fase9.md#t076-exposição-de-dados-pessoais-lgpd).*
 
 ---
 

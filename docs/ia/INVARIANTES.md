@@ -32,6 +32,12 @@ resolvidos por suposição.
   script SQL revisado, com janela e serviços parados quando necessário.
   Isso não substitui as confirmações das operações funcionais da aplicação.
   Não usar `npm run setup` para iniciar ou atualizar uma instalação existente.
+  A recriação do banco da Produção (troca para o modelo novo) só é feita por
+  `npm run recriar-banco`, depois do ensaio em ambiente descartável e com a
+  autorização do responsável confirmada no momento, com dia e janela de
+  manutenção; o comando exige backup verificado por restauração antes de
+  remover qualquer coisa e oferece reversão. Essa troca (T065) ainda está
+  pendente.
 - **OP-04 — Build afeta Produção.** Em `C:\SisDoc`, o build substitui os
   arquivos servidos; não é uma verificação somente leitura. Validar a versão
   antes (fora da Produção) e, após atualizar, conferir health e
@@ -59,18 +65,19 @@ Referências: [Instalação](../INSTALACAO.md), decisões [035](../decisoes/infr
   configuração não transforma material provisório em oficial; textos não
   extraídos da fonte oficial permanecem marcados como provisórios.
 - **DOC-02 — Snapshot e layout são versionados.** Selecionar o layout pela
-  versão imutável do snapshot. Modelos v2 exigem aprovação própria; versões
-  v1 e PDFs existentes não são substituídos por uma atualização de template.
-  Imagens-modelo completas não entram no Git.
+  versão imutável do snapshot. Os modelos v3 vigentes exigem aprovação
+  própria por tipo, registrada no banco com `npm run aprovar-modelo`; a
+  aprovação dada pelo responsável fora do sistema só libera emissão depois
+  desse registro. Versões v1 e PDFs existentes não são substituídos por uma
+  atualização de template. Imagens-modelo completas não entram no Git.
 - **DOC-03 — Cálculo é determinístico.** Receber todas as entradas, inclusive
   a data de referência, sem acessar relógio, banco ou rede. Preservar o motor
   compartilhado API/navegador e o significado de datas civis, sem deslocá-las
   por conversão de fuso.
 - **DOC-04 — Ajuste documental não altera cadastro.** Ajustes de cálculo ou
-  conteúdo pertencem ao documento e não modificam sua fonte cadastral.
-  A edição explícita do cadastro local é uma operação distinta, permitida
-  conforme o perfil, com motivo, revisão e auditoria; não atualiza diretamente
-  o banco externo.
+  conteúdo pertencem ao documento e não modificam sua fonte cadastral. Não
+  há edição manual do cadastro: a correção acontece na origem e chega pela
+  importação única. Não reintroduzir edição do cadastro sem spec.
 - **DOC-05 — Emissão é atômica e idempotente.** Gravar número, snapshot e job
   de PDF atomicamente. Produzir PDF após o commit; falha posterior reprocessa
   o mesmo job e número, sem emitir novamente ou consumir nova numeração.
@@ -84,6 +91,11 @@ Referências: [Instalação](../INSTALACAO.md), decisões [035](../decisoes/infr
   de revisão, exigir a revisão atual e rejeitar conflito sem sobrescrita
   silenciosa. Não informar conclusão quando a operação falhou ou está
   pendente; retentativas preservam os contratos de idempotência.
+- **DOC-08 — Um documento, um vínculo.** Todo documento pertence a um único
+  vínculo (matrícula + número do vínculo) e usa só os registros desse
+  vínculo; nunca soma nem mistura vínculos ou matrículas sem declarar isso no
+  próprio documento. O cabeçalho mostra matrícula, número do vínculo e
+  situação.
 
 Referências: decisões [027](../decisoes/emissao-pdf-e-modelos.md#exclusao-fisica-de-documentos) e [029](../decisoes/emissao-pdf-e-modelos.md#modelos-oficiais-versionados).
 Cobertura representativa a consultar:
@@ -97,10 +109,10 @@ Cobertura representativa a consultar:
 - **SEG-01 — Autorização é no servidor.** Ocultar um botão não concede nem
   revoga permissão. O administrador de Informática pode consultar e operar
   documentos existentes, inclusive de terceiros; não pode criar DOF/DTC ou
-  reabrir emissões como cópia. Exclusão controlada e edição cadastral seguem
-  seus requisitos próprios. Os demais perfis mantêm seus limites.
+  reabrir emissões como cópia. Exclusão controlada, importação e pull manual
+  seguem seus requisitos próprios. Os demais perfis mantêm seus limites.
 - **SEG-02 — Visibilidade não amplia ações.** Dados de trabalho são exibidos
-  completos aos perfis autenticados conforme a decisão [028](../decisoes/dados-importacao-e-sincronizacao.md#conversao-do-legado), sem ampliar os
+  completos aos perfis autenticados conforme a decisão [028](../decisoes/fundacao-dados-e-seguranca.md#acesso-a-dados-pessoais), sem ampliar os
   limites de ações de cada perfil.
 - **SEG-03 — Auditoria é preservada.** Consultas e ações sensíveis são
   auditadas; a aplicação não altera nem apaga registros de auditoria.
@@ -115,7 +127,7 @@ Cobertura representativa a consultar:
   escapar HTML e impedir execução de scripts na prévia. Não guardar dados
   pessoais em `localStorage` ou `sessionStorage`.
 
-Referências: decisões [026](../decisoes/fundacao-dados-e-seguranca.md#perfis-e-autorizacao), [027](../decisoes/emissao-pdf-e-modelos.md#exclusao-fisica-de-documentos) e [028](../decisoes/dados-importacao-e-sincronizacao.md#conversao-do-legado).
+Referências: decisões [026](../decisoes/fundacao-dados-e-seguranca.md#perfis-e-autorizacao), [027](../decisoes/emissao-pdf-e-modelos.md#exclusao-fisica-de-documentos) e [028](../decisoes/fundacao-dados-e-seguranca.md#acesso-a-dados-pessoais).
 Cobertura representativa:
 [permissões](../../tests/permissoes.test.ts),
 [sessão e origem](../../tests/tokens.test.ts) e
@@ -130,7 +142,7 @@ Cobertura representativa:
   nem autoriza registrar payloads completos indiscriminadamente.
 - **DAD-02 — Cifra e pesquisa são preservadas.** Normalizar e cifrar CPF,
   pesquisando-o por HMAC; cifrar os demais identificadores exigidos. Proteger
-  também snapshots, áreas intermediárias de importação, relatórios e backups.
+  também snapshots, a imagem anterior das cargas, relatórios e backups.
   Chaves ficam fora do banco e do repositório.
 - **DAD-03 — Certificado público não é chave privada.** Arquivos operacionais
   TLS ficam fora do checkout, com ACLs adequadas. O certificado público da CA
@@ -145,17 +157,28 @@ Cobertura representativa:
 
 ## Importação, sincronização e fonte cadastral
 
-- **IMP-01 — Ausência não prova remoção.** Pessoas não são apagadas por
-  ausência na API; remoção lógica só ocorre após reconciliação completa
-  confiável. Importações e sincronizações são rastreáveis e idempotentes,
-  sem resolver duplicidades ou vínculos ambíguos em silêncio.
-- **IMP-02 — Legado não alimenta o Núcleo automaticamente.** Conversão exige
-  mapeamento validado e confirmação. Preservar dados existentes e edições
-  manuais, completar vazios e explicitar divergências sem sobrescrita
-  silenciosa. Vincular a validação à sessão e ao estado da fonte; não aplicar
-  uma prova de validação a arquivo ou estado diferente.
+- **IMP-01 — Ausência não prova remoção.** Nenhuma carga apaga registro por
+  ausência no arquivo ou na API: na carga completa, o que existe e não veio
+  no pacote vira ocorrência `removida` para conferência. Cargas são
+  rastreáveis e podem ser desfeitas pela imagem anterior, desde que nenhuma
+  carga posterior ainda gravada tenha alterado os mesmos registros. Não
+  resolver duplicidades ou vínculos ambíguos em silêncio.
+- **IMP-02 — A carga não corrige o dado.** Arquivo e pull são canais da
+  mesma importação única, com as mesmas validações: o que não se encaixa é
+  rejeitado com motivo e nada é corrigido, completado ou inferido.
+  Divergência vira ocorrência, sem sobrescrita silenciosa (o pull não
+  sobrescreve o que uma carga de arquivo alterou depois do último pull).
+  Em `/admin/cargas`, gravar exige a validação do mesmo pacote com as mesmas
+  opções; nunca há duas cargas gravando ao mesmo tempo (bloqueio consultivo
+  comum a arquivo e pull).
+- **IMP-03 — Sem campo de origem.** Nenhuma tabela registra de qual sistema
+  legado veio um registro, e nenhuma feature presume isso. O rastreio é feito
+  pela carga (`carga_id`, `importacao.carga`). A planilha legada não é
+  convertida pelo sistema; dossiês físicos não entram na importação.
 
-Referências: [Dados e importação](../DADOS_E_IMPORTACAO.md) e decisão [028](../decisoes/dados-importacao-e-sincronizacao.md#conversao-do-legado).
+Referências: [Dados do SisDoc](../DADOS_SISDOC.md),
+[Dados e importação](../DADOS_E_IMPORTACAO.md) e os contratos
+`specs/000-baseline/contracts/layout-carga.md` e `api-pull.md`.
 Cobertura representativa:
 [importação](../../tests/importacao.test.ts) e
 [sincronização](../../tests/sincronizacao.test.ts).

@@ -52,7 +52,6 @@ import { validarDestinos } from '../scripts/isolar-testes.cjs';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { inserirFonteSintetica } from './apoio/fonte-sintetica.js';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
-import { itBaseline } from './apoio/pendentes';
 import { gerarPacoteSintetico } from './apoio/modelo-sintetico';
 import { limiteTempo } from './apoio/tempo.js';
 
@@ -1624,7 +1623,7 @@ describe('fundação em recursos descartáveis', () => {
     }
   }, 600_000);
 
-  itBaseline('calcula DOF autorizada com mais de 41 anos sem alterar a fonte ou criar emissão', async () => {
+  it('calcula DOF autorizada com mais de 41 anos sem alterar a fonte ou criar emissão', async () => {
     const config = await carregarConfiguracao(arquivoConfig);
     const protetor = new ProtetorDados(config.chaves);
     const cliente = new Client({
@@ -2507,7 +2506,7 @@ describe('fundação em recursos descartáveis', () => {
     }
   });
 
-  itBaseline('encaminha, recolhe ou devolve DOF com acesso e concorrência controlados', async () => {
+  it('encaminha, recolhe ou devolve DOF com acesso e concorrência controlados', async () => {
     const config = await carregarConfiguracao(arquivoConfig);
     const protetor = new ProtetorDados(config.chaves);
     const cliente = new Client({
@@ -3483,7 +3482,7 @@ describe('fundação em recursos descartáveis', () => {
     }
   });
 
-  itBaseline('vincula a pré-conferência à revisão da fonte mostrada na prévia', async () => {
+  it('vincula a pré-conferência à revisão da fonte mostrada na prévia', async () => {
     const config = await carregarConfiguracao(arquivoConfig);
     const protetor = new ProtetorDados(config.chaves);
     const cliente = new Client({
@@ -3689,7 +3688,7 @@ describe('fundação em recursos descartáveis', () => {
     }
   });
 
-  itBaseline('confere e devolve DOF com fonte e relatório revalidados atomicamente', async () => {
+  it('confere e devolve DOF com fonte e relatório revalidados atomicamente', async () => {
     const config = await carregarConfiguracao(arquivoConfig);
     const protetor = new ProtetorDados(config.chaves);
     const cliente = new Client({

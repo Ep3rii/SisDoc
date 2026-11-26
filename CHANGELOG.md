@@ -5,6 +5,50 @@ de São Luís), em ordem cronológica inversa. Decisões e justificativas ficam 
 [docs/decisoes](docs/decisoes/); o planejamento das próximas etapas, em
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## 25/11/2026 — spec 000-baseline (implementada; troca na Produção pendente)
+
+Entrega da [spec 000-baseline](specs/000-baseline/spec.md), que leva o sistema ao
+[modelo de dados alvo](docs/DADOS_SISDOC.md) (frente H do roadmap). **Ainda não publicada:**
+a Produção segue no banco anterior até a troca (T065).
+
+- **Especificação** — spec, plano, decisões, dicionário de dados
+  ([data-model.md](specs/000-baseline/data-model.md)), contratos e 76 tarefas em 9 fases;
+  PB, PV e LIC/PRE passam a ser os tipos `INCORPORACAO_PUBLICA`, `INCORPORACAO_PRIVADA` e
+  `INCORPORACAO_LICENCA_PREMIO` do histórico funcional.
+- **Banco de dados** — banco novo no esquema único: pessoa (CPF) → matrícula → vínculo
+  (matrícula + número) → históricos funcional e financeiro (este por período: `SALARIO`,
+  `COMISSAO`, `VANTAGEM`), dependentes por pessoa e nenhum campo de origem (o rastreio é pela
+  carga). Esquema legado e planilha legada removidos.
+- **Instalação** — `npm run setup` cria o banco novo e recebe os usuários preservados por
+  `npm run exportar-usuarios`.
+- **Importação** — importação única de um pacote no
+  [layout do SisDoc](specs/000-baseline/contracts/layout-carga.md) (XLSX com uma aba por tabela,
+  ZIP ou CSV/XLSX de uma tabela), validada inteira antes de gravar, com ocorrências por carga e
+  desfazer carga; tipos de importação antigos, mapeamento de colunas, XML SisDoc v1, assistente
+  Legado → Núcleo e sincronização antiga removidos.
+- **Pull da API externa** — a cada 12 h (intervalo ou horários fixos configuráveis), pelo mesmo
+  caminho da importação; a API real ainda não existe e o pull é testado contra a API simulada.
+- **Consulta** — busca por CPF → matrícula → vínculo e ficha com pessoa, matrícula, vínculo,
+  dependentes e históricos do vínculo; busca ordenada pela chave do vínculo, usando o índice.
+- **Cadastro** — edição manual do cadastro, correção do cadastro dentro dos editores e sugestões
+  cadastrais removidas; os ajustes por declaração permanecem.
+- **Documentos** — DOF e DTC por matrícula + vínculo, com modelos v3 (`emissao-dof-3`,
+  `emissao-dtc-ipam-3`, `emissao-dtc-comissionado-3`, `emissao-dtc-inss-3`) aprovados pelo
+  responsável em 25/11/2026 ([decisão](docs/decisoes/emissao-pdf-e-modelos.md#aprovacao-formal));
+  a v2 sai sem ter sido emitida. O registro com `npm run aprovar-modelo` é feito no banco novo,
+  logo após a troca.
+- **Troca da Produção** — `npm run recriar-banco`: 9 passos com confirmação digitada nos
+  destrutivos, backup verificado por restauração num cluster temporário, cópia protegida do
+  backup e reversão guiada. Ensaio em ambiente descartável (roteiro completo em 47 s e reversões
+  forçadas depois dos passos 5 e 7) registrado em [ensaio-troca.md](specs/000-baseline/ensaio-troca.md);
+  roteiro do dia da troca em [docs/OPERACAO.md](docs/OPERACAO.md).
+- **Qualidade** — PostgreSQL 16 instalado no runner Linux do CI para o ensaio da troca; prazo
+  próprio para o teste do `npm run setup` interativo; erro de conexão ociosa do pool ao encerrar
+  o PostgreSQL de teste tratado.
+- **Pendências** — troca na Produção (T065), teste das regras da carga com amostra real
+  anonimizada (T072), conferência da DOF e de cada DTC v3 com dossiê real (T074) e divergências
+  do total IPAM e da SOMA DEDUÇÕES, que aguardam informação do responsável.
+
 ## 24/11/2026
 
 - **Plataforma** — o SisDoc passa a rodar em Linux e Windows com o mesmo código; serviços

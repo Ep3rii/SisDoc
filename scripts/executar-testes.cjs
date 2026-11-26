@@ -1,5 +1,4 @@
 const { execFileSync, spawnSync } = require('node:child_process');
-const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { ambientePowerShell } = require('./ambiente-powershell.cjs');
@@ -49,22 +48,9 @@ try {
   for (const nome of Object.keys(env)) {
     if (/^PG[A-Z_]/i.test(nome)) delete env[nome];
   }
-  // Migração para o modelo de dados alvo (spec 000-baseline): suítes ainda não adaptadas ficam
-  // listadas em tests/pendentes-baseline.json e são excluídas só enquanto estiverem na lista.
-  // Arquivos pedidos explicitamente na linha de comando rodam mesmo se estiverem listados.
-  const argumentos = process.argv.slice(2);
-  const arquivoPendentes = path.join(repositorio, 'tests', 'pendentes-baseline.json');
-  const pendentes = fs.existsSync(arquivoPendentes) ? JSON.parse(fs.readFileSync(arquivoPendentes, 'utf8')).suites : [];
-  const pedidos = new Set(argumentos.filter((a) => !a.startsWith('-')).map((a) => a.replace(/\\/g, '/')));
-  const excluidos = pendentes.filter((suite) => !pedidos.has(suite));
-  if (excluidos.length) {
-    process.stdout.write(`Suítes pendentes de migração (000-baseline), não executadas: ${excluidos.length}\n`);
-    for (const suite of excluidos) process.stdout.write(`  - ${suite}\n`);
-  }
   const resultado = spawnSync(
     process.execPath,
-    [path.join(repositorio, 'node_modules', 'vitest', 'vitest.mjs'), 'run', ...argumentos,
-      ...excluidos.flatMap((suite) => ['--exclude', suite])],
+    [path.join(repositorio, 'node_modules', 'vitest', 'vitest.mjs'), 'run', ...process.argv.slice(2)],
     {
       cwd: repositorio,
       env: {

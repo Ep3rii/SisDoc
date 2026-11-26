@@ -26,6 +26,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { limiteTempo } from './apoio/tempo.js';
+import { consultaReferenciaValida } from './apoio/consulta-referencia.js';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
 const vinculoId = '22222222-2222-4222-8222-222222222222';
@@ -176,6 +177,7 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         });
       }
       if (caminho === `/api/v1/servidores/${pessoaId}/referencias` && metodo === 'GET') {
+        if (!consultaReferenciaValida(requisicao.url())) return responder(rota, 400, { detail: 'Consulta de referências inválida.' });
         return responder(rota, 200, {
           pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
           cadastro: {
@@ -888,6 +890,7 @@ describe('interface de rascunhos com API sintética', () => {
         await rota.fallback();
         return;
       }
+      expect(consultaReferenciaValida(url.toString())).toBe(true);
       await responder(rota, 200, {
         pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
         cadastro: {
@@ -900,9 +903,8 @@ describe('interface de rascunhos com API sintética', () => {
         registros: [{
           id: '66666666-6666-4666-8666-666666666666',
           campos: {
-            tipo: 'progressao', data_evento: '2024-06-10', data_publicacao: '2024-06-15',
-            ato_tipo: 'Portaria', ato_numero: '123/2024', fonte: 'fixture',
-            removido_na_fonte_em: null, descricao_origem: 'Progressão fictícia registrada',
+            tipo: 'progressao', data_inicio: '2024-06-10', data_fim: null, portaria: 'Portaria 123/2024',
+            descricao: 'Progressão fictícia registrada', observacao: null,
           },
         }],
         proximoCursor: null,

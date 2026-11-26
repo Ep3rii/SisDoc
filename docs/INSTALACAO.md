@@ -1,7 +1,8 @@
 # Instalação e operação do servidor
 
-Guia único para instalar, ligar, atualizar e fazer backup do SisDoc em Linux
-ou Windows (x64, Node.js 24). O formato de instalação está registrado na
+Guia único para instalar, ligar, atualizar, fazer backup, preservar usuários,
+configurar o pull e trocar o banco do SisDoc em Linux ou Windows (x64,
+Node.js 24). O formato de instalação está registrado na
 decisão [036](decisoes/infraestrutura-e-implantacao.md#esquema-consolidado).
 
 ```text
@@ -14,8 +15,12 @@ navegador ──HTTPS──> Caddy (proxy.origemPublica) ──HTTP──> API 1
 - Os usuários acessam sempre o endereço do proxy (`proxy.origemPublica`, campo
   obrigatório), nunca a porta da API.
 - O banco é criado de uma vez pelo esquema consolidado
-  (`apps/api/src/esquema/esquema.sql`). Não há migrações nem `npm run migrar`;
+  (`apps/api/src/esquema/esquema.sql`), no modelo de
+  [DADOS_SISDOC.md](DADOS_SISDOC.md). Não há migrações nem `npm run migrar`;
   ao iniciar, a API apenas confirma que o banco contém o esquema do SisDoc.
+- O cadastro de servidores só entra pela importação do arquivo no layout
+  SisDoc e pelo pull da API externa (seção 11). Não há edição manual do
+  cadastro nem planilha legada.
 
 ## 1. Pré-requisitos
 
@@ -56,8 +61,8 @@ Prepare também:
 - A configuração, a lista de senhas, a credencial de sincronização e a pasta
   de PDFs precisam ficar **fora do repositório**; a API recusa caminhos
   dentro do checkout.
-- O provisionamento é usado só por `npm run aprovar-modelo` e pelo rollback
-  da CLI de importação. Formato: `host`, `porta`, `nome`,
+- O provisionamento é usado só por `npm run aprovar-modelo` e por
+  `npm run recriar-banco`. Formato: `host`, `porta`, `nome`,
   `proprietario{usuario,senha}` e `aplicativo{usuario,senha}` (a chave antiga
   `migracao` ainda é aceita no lugar de `proprietario`). O setup não cria esse
   arquivo; restrinja sua leitura ao administrador.
@@ -82,27 +87,36 @@ instalação de usuário único, com o próprio usuário como conta de serviço.
    O comando faz o build e pergunta: raiz (padrão sugerido), porta HTTP da API,
    porta do PostgreSQL, banco, papel proprietário e senha, papel do aplicativo
    e senha, **endereço HTTPS público do proxy** (ex.: `https://sisdoc.local`),
-   conta do serviço (SID no Windows, usuário no Linux), lista de senhas,
-   máscaras de processo opcionais e o administrador inicial; por fim exige
-   digitar `CRIAR`. Senhas não são aceitas por argumento e não aparecem no
-   terminal.
+   conta do serviço (SID no Windows, usuário no Linux), lista de senhas e
+   máscaras de processo opcionais. Em seguida pede o **arquivo de usuários**
+   exportado de outra instalação (seção 10): com arquivo, pede o SHA-256
+   impresso na exportação; com a resposta vazia, pede matrícula, nome e senha
+   do administrador inicial. Por fim exige digitar `CRIAR`. Senhas não são
+   aceitas por argumento e não aparecem no terminal.
 4. O setup recusa raiz existente, raiz dentro do checkout ou do perfil pessoal,
    banco não vazio, PostgreSQL diferente do 16 ou fora de loopback,
    autenticação sem senha e papel do aplicativo com privilégios. Numa única
-   transação ele aplica `esquema.sql`, cria o administrador (troca de senha
-   obrigatória no primeiro acesso) e grava `config/aplicacao.json` com chaves
-   novas de cifra e HMAC. Não instala PostgreSQL, Caddy, certificados ou
-   serviços, não importa dados e não registra aprovação de modelos. Se avisar
-   que o estado do banco é incerto, preserve a raiz e verifique o banco antes
-   de tentar de novo.
+   transação ele aplica `esquema.sql`, grava os usuários do arquivo ou cria o
+   administrador (troca de senha obrigatória no primeiro acesso) e grava
+   `config/aplicacao.json` com chaves novas de cifra e HMAC. Não instala
+   PostgreSQL, Caddy, certificados ou serviços, não importa servidores, não
+   configura o pull e não registra aprovação de modelos. Se avisar que o
+   estado do banco é incerto, preserve a raiz e verifique o banco antes de
+   tentar de novo.
 5. Configure o Caddy (seção 5) e registre os serviços (seção 4).
 6. Rode `npm run verificar-instalacao` com a conta do serviço (seção 7).
-7. Faça o primeiro login do administrador pelo endereço do proxy e troque a
-   senha.
-8. A emissão continua bloqueada até a aprovação formal por tipo
+7. Faça o primeiro login pelo endereço do proxy. O administrador criado no
+   setup troca a senha nesse acesso; usuários preservados entram com as
+   senhas que já tinham.
+8. O banco começa **sem servidores**. Faça a primeira carga do arquivo no
+   layout SisDoc (**Administração → Importação** ou `npm run importacao`;
+   ver [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md)) e, se houver API
+   externa, configure o pull (seção 11).
+9. A emissão continua bloqueada até a aprovação formal por tipo
    (`npm run aprovar-modelo`; ver [Operação](OPERACAO.md)).
 
-Nunca execute `npm run setup` sobre uma instalação existente.
+Nunca execute `npm run setup` sobre uma instalação existente. Para trocar o
+banco de uma instalação em uso, use `npm run recriar-banco` (seção 12).
 
 ## 4. Serviços
 
@@ -248,8 +262,8 @@ sudo systemctl start sisdoc caddy
 npm run verificar-instalacao
 ```
 
-Alterações em `aplicacao.json` (máscaras de processo, sincronização) exigem
-reiniciar a API. Não use `npm run setup` para atualizar.
+Alterações em `aplicacao.json` (máscaras de processo, bloco `sincronizacao`)
+exigem reiniciar a API. Não use `npm run setup` para atualizar.
 
 ## 9. Backup e restauração (manual)
 
@@ -273,11 +287,115 @@ Restauração (com os serviços parados):
    PDFs.
 4. Suba a API e o Caddy e confira health e `npm run verificar-instalacao`.
 
-Não rode setup sobre um banco restaurado, não reimporte planilhas para
-reconstruí-lo (usuários, aprovações, numeração e auditoria não estão nelas) e
-não faça ensaios de restauração no banco de Produção (invariante OP-02).
+Não rode setup sobre um banco restaurado, não reimporte o arquivo de carga
+para reconstruí-lo (usuários, aprovações, numeração, documentos e auditoria
+não estão nele) e não faça ensaios de restauração no banco de Produção
+(invariante OP-02).
 
-## 10. Instalação de Produção
+## 10. Usuários preservados (`npm run exportar-usuarios`)
+
+Para levar os usuários de uma instalação para um banco novo sem redefinir
+senhas (contrato
+[usuarios-e-instalacao.md](../specs/000-baseline/contracts/usuarios-e-instalacao.md)):
+
+1. Na instalação atual, com o código compilado e como administrador (Linux:
+   `sudo`), rode `npm run exportar-usuarios`. O comando só lê o banco, com a
+   configuração da instalação, e grava
+   `<raiz>/backup/usuarios-AAAAMMDD-HHMMSS.json`.
+2. Anote o **SHA-256** impresso no terminal: o setup o pede para aceitar o
+   arquivo.
+3. No `npm run setup` da instalação nova (seção 3), informe o caminho
+   absoluto do arquivo e o SHA-256.
+
+O arquivo (formato `sisdoc-usuarios/1`) traz, de cada usuário, matrícula,
+nome, e-mail, papel, hash da senha, se está ativo e se a troca de senha é
+obrigatória; não traz sessões, bloqueios de login nem auditoria. O setup
+recusa o arquivo se o SHA-256 não conferir, se houver matrícula repetida ou
+se não houver ao menos um administrador ativo; com o arquivo aceito, não cria
+o administrador interativo. O arquivo contém os hashes das senhas: guarde-o
+como o backup, fora do Git e fora do alcance da conta do serviço.
+
+## 11. Pull da API externa (bloco `sincronizacao`)
+
+O setup não configura o pull. Sem o bloco `sincronizacao` em
+`config/aplicacao.json`, a tela **Administração → Sincronização** avisa que o
+pull não está configurado, os botões de pull ficam desabilitados e não há
+agenda. Para ligar, acrescente o bloco e reinicie a API (seção 6):
+
+```json
+"sincronizacao": {
+  "url": "https://<api-externa>",
+  "credencialArquivo": "<caminho absoluto do arquivo do token>"
+}
+```
+
+| Campo | Padrão | Uso |
+|---|---|---|
+| `url` | — | endereço base da API (HTTP ou HTTPS), sem credenciais, parâmetros nem fragmento |
+| `credencialArquivo` | — | opcional; caminho absoluto, fora do repositório, do arquivo com o token *Bearer* (8 a 4096 caracteres ASCII visíveis), legível pela conta do serviço; sem ele, as requisições saem sem `Authorization` |
+| `intervaloMinutos` | 720 (12 h) | intervalo entre pulls incrementais (5 a 10080); ignorado quando há `horarios` |
+| `horarios` | — | horários fixos do dia no relógio do servidor, ex.: `["06:00", "18:00"]` |
+| `limitePagina` | 50 | itens por página pedidos à API (1 a 50) |
+| `timeoutMs` | 10000 | tempo-limite de cada requisição (100 a 60000) |
+| `pausaDisjuntorMinutos` | 15 | suspensão do pull depois de 5 falhas seguidas (1 a 1440) |
+| `esperaRepeticaoMs` | 1000 | espera entre repetições de falhas temporárias (10 a 60000) |
+
+- O primeiro pull, sem cursor guardado, é feito como completo: deixe-o cair
+  fora do horário de uso ou peça-o manualmente nesse horário. Se o serviço
+  estiver parado na hora prevista, a API faz um único pull de recuperação ao
+  subir.
+- Na mesma tela, o administrador pode pedir **Pull incremental agora** ou
+  **Pull completo agora**. Pulls com mudanças ou ocorrências viram uma carga
+  em **Administração → Importação**, com relatório e desfazer.
+- O contrato esperado da API está em
+  [api-pull.md](../specs/000-baseline/contracts/api-pull.md); o comportamento
+  e as ocorrências, em [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md).
+
+## 12. Troca do banco de uma instalação em uso (`npm run recriar-banco`)
+
+`npm run recriar-banco` substitui o banco de uma instalação existente por um
+banco novo no modelo de [DADOS_SISDOC.md](DADOS_SISDOC.md), preservando só os
+usuários e as senhas. Roda em terminal interativo, no checkout em `main` sem
+alterações locais e já compilado. Além das confirmações, pergunta só a
+conta do serviço (SID no Windows, usuário no Linux); o resto vem da
+configuração atual e do provisionamento. Ele faz o backup (`pg_dump -Fc`) e o verifica por
+restauração completa num PostgreSQL temporário, exporta os usuários no
+formato da seção 10, pede confirmação antes de cada passo destrutivo,
+esvazia o banco, arquiva a instalação atual como `<raiz>-anterior-<data>`
+(na raiz padrão do Windows, `instalacao-anterior-<data>`), roda o setup com
+o arquivo de usuários, sobe os serviços e confere health, usuários,
+estrutura e o login de um operador. Se algo falhar depois da parada dos
+serviços, oferece a reversão.
+
+Requisitos verificados antes de qualquer mudança:
+
+- serviços presentes (`SisDoc`, `SisDocCaddy` e `postgresql-x64-16` no
+  Windows; `sisdoc`, `caddy` e `postgresql` no Linux);
+- provisionamento (seção 2) legível e apontando para o mesmo banco e porta de
+  `aplicacao.json`;
+- `pg_dump`, `pg_restore`, `initdb` e `pg_ctl` do PostgreSQL 16, por padrão em
+  `C:\Program Files\PostgreSQL\16\bin` (Windows) ou
+  `/usr/lib/postgresql/16/bin` (Linux); `SISDOC_PG_BIN` sobrepõe;
+- Caddyfile em `C:\ProgramData\SisDoc\proxy\Caddyfile` (Windows) ou
+  `/etc/caddy/Caddyfile` (Linux); `SISDOC_CADDYFILE` sobrepõe;
+- espaço livre em disco de pelo menos 3 vezes o tamanho do banco.
+
+A configuração nova recebe chaves de cifra e HMAC novas e herda da anterior
+só a porta, o banco, o papel do aplicativo, `proxy.origemPublica`, a lista de
+senhas e as máscaras de processo. Depois da troca, reconfigure o pull (seção
+11) e, se existia, `pdf.diretorio`; faça a primeira carga e registre a
+aprovação de cada modelo (`npm run aprovar-modelo`).
+
+O roteiro completo (antes, durante, depois e reversão) está em
+[OPERACAO.md](OPERACAO.md#troca-do-banco-da-produção-npm-run-recriar-banco)
+e o contrato em
+[troca-producao.md](../specs/000-baseline/contracts/troca-producao.md). Use o
+comando só com autorização explícita do responsável e depois de o roteiro
+passar no ensaio em ambiente descartável
+([ensaio-troca.md](../specs/000-baseline/ensaio-troca.md)). A troca do banco
+da Produção ainda não foi executada.
+
+## 13. Instalação de Produção
 
 Há uma única instalação operacional, chamada Produção, em Windows: o checkout
 `C:\SisDoc` (branch `main`) é o código servido, com a raiz padrão

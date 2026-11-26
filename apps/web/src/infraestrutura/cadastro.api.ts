@@ -1,9 +1,7 @@
 import {
-  detalheServidorSchema,
   documentosServidorSchema,
   fichaServidorSchema,
   paginaBuscaServidoresSchema,
-  type DetalheServidor,
   type PaginaBuscaServidores,
   type TipoBuscaServidor,
 } from '@sisdoc/contratos';
@@ -24,9 +22,5 @@ export const cadastroApi = {
     if (tipo) consulta.set('tipo', tipo);
     if (cursor) consulta.set('cursor', cursor);
     return validar(paginaBuscaServidoresSchema, await requisitar(`servidores?${consulta.toString()}`));
-  },
-  /** Pessoa com suas matrículas e vínculos. */
-  async servidor(id: string): Promise<DetalheServidor> {
-    return validar(detalheServidorSchema, await requisitar(`servidores/${id}`));
   },
 };

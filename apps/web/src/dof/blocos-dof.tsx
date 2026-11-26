@@ -129,7 +129,7 @@ export function BlocosDof({
     setFalhaEventos(false);
     try {
       const consulta = new URLSearchParams({
-        vinculoId: rascunho.vinculoId, tipo: 'eventos_funcionais', limite: '50',
+        vinculoId: rascunho.vinculoId, tipo: 'historico_funcional', limite: '50',
         ...(cursor ? { cursor } : {}),
       });
       const dados = validar(referenciaServidorSchema, await requisitar(
@@ -139,7 +139,7 @@ export function BlocosDof({
         throw new ErroApi(409, 'Os eventos consultados não correspondem ao vínculo deste rascunho.');
       }
       if (!ativa.current || requisicao !== requisicaoEventos.current) return;
-      setEventos(dados.registros.filter((evento) => evento.campos.removido_na_fonte_em === null));
+      setEventos(dados.registros);
       setCursorEventos(cursor);
       setProximoCursorEventos(dados.proximoCursor);
       setCursorFalhaEventos(undefined);
@@ -165,14 +165,14 @@ export function BlocosDof({
       return;
     }
     const campo = (nome: string) => evento.campos[nome]?.replace(/\s+/g, ' ').trim() || null;
-    const ato = [campo('ato_tipo'), campo('ato_numero')].filter((valor): valor is string => valor !== null).join(' ');
     const linhas = [
       campo('tipo') ? `Tipo registrado: ${campo('tipo')}` : null,
-      campo('data_evento') ? `Data do evento: ${campo('data_evento')}` : null,
-      ato ? `Ato: ${ato}` : null,
-      campo('data_publicacao') ? `Data de publicação: ${campo('data_publicacao')}` : null,
-      campo('descricao_origem') ? `Descrição de origem: ${campo('descricao_origem')}` : null,
-      campo('fonte') ? `Fonte: ${campo('fonte')}` : null,
+      campo('data_inicio') ? `Início: ${campo('data_inicio')}` : null,
+      campo('data_fim') ? `Fim: ${campo('data_fim')}` : null,
+      campo('portaria') ? `Ato: ${campo('portaria')}` : null,
+      campo('codigo_ocorrencia') ? `Código da ocorrência: ${campo('codigo_ocorrencia')}` : null,
+      campo('descricao') ? `Descrição: ${campo('descricao')}` : null,
+      campo('observacao') ? `Observação: ${campo('observacao')}` : null,
     ].filter((linha): linha is string => linha !== null);
     const texto = linhas.join('\n');
     if (texto.length === 0 || texto.length > 8000) {
@@ -253,14 +253,13 @@ export function BlocosDof({
             </button>
           )}
           {eventos !== null && <>
-            <p role="status">{eventos.length} evento(s) ativo(s) nesta página do histórico funcional.</p>
-            {eventos.length === 0 && <p>Nenhum evento ativo nesta página.</p>}
+            <p role="status">{eventos.length} evento(s) nesta página do histórico funcional.</p>
+            {eventos.length === 0 && <p>Nenhum evento nesta página.</p>}
             {eventos.map((evento) => <section className="grupo-formulario" key={evento.id}>
               <h5>{evento.campos.tipo || 'Evento sem tipo informado'}</h5>
               <p>{[
-                evento.campos.data_evento,
-                [evento.campos.ato_tipo, evento.campos.ato_numero].filter(Boolean).join(' '),
-                evento.campos.data_publicacao ? `Publicação ${evento.campos.data_publicacao}` : null,
+                [evento.campos.data_inicio, evento.campos.data_fim].filter(Boolean).join(' a '),
+                evento.campos.portaria,
               ].filter(Boolean).join(' · ') || 'Sem data ou ato informado'}</p>
               <button type="button" className="secundario" disabled={!codigoSugestao}
                 onClick={() => adicionarSugestao(evento)}>Adicionar ao rascunho como bloco inativo</button>

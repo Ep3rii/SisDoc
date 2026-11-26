@@ -1,293 +1,305 @@
 # Dados e importação
 
-Contrato de dados entre o SisDoc e suas fontes: planilhas DOF/DTC, base
-legada em PostgreSQL e API externa (sincronização). Desenho: decisões [024](decisoes/dados-importacao-e-sincronizacao.md#importacao)
-(importação), 025 (sincronização), 027 e 028 (Legado).
+Como os dados funcionais chegam ao SisDoc. O banco segue o modelo de
+[DADOS_SISDOC.md](DADOS_SISDOC.md): pessoa (CPF) → matrícula → vínculo
+(matrícula + número do vínculo) → históricos funcional e financeiro, com os
+dependentes ligados à pessoa. O dicionário com tipos, tamanhos e
+obrigatoriedade é o [data-model.md](../specs/000-baseline/data-model.md).
+
+A importação é **um único processo com dois canais**, que passam pelas mesmas
+validações e gravam o mesmo tipo de carga (spec 000-baseline, FR-023 a FR-031):
+
+- **arquivo** no layout do SisDoc, enviado pelo administrador (contrato
+  [layout-carga.md](../specs/000-baseline/contracts/layout-carga.md));
+- **pull da API externa**, automático a cada 12 horas por padrão (contrato
+  [api-pull.md](../specs/000-baseline/contracts/api-pull.md)).
+
+Nenhuma tabela tem campo de origem. A conversão da planilha legada, o esquema
+`legado`, os tipos de importação antigos (`dados_funcionais`, `afastamentos`
+etc.), o XML SisDoc v1 e a exportação do Núcleo foram removidos. O cadastro não
+é editado na tela: a correção é feita na origem e chega pela próxima carga.
 
 > Arquivos reais ficam **somente** em `dados-reais/` (ignorada pelo Git);
 > nunca os anexe a issues, commits ou mensagens. Os modelos em
 > [`referencias/modelos-importacao/`](../referencias/modelos-importacao/) têm
-> só dados sintéticos (regenere com `npm run build` e
-> `node scripts/gerar-modelos-importacao.cjs`).
+> só dados fictícios, um CSV e um XLSX por tabela (regenere com
+> `npm run build` e `node scripts/gerar-modelos-importacao.cjs`).
 
-## Tipos de importação
+## Pacote de carga (canal arquivo)
 
-| Tipo (`--tipo`) | Chave de identificação | Destino |
+Um pacote traz de 1 a 6 tabelas: `pessoa`, `matricula`, `vinculo`,
+`dependente`, `historico_funcional` e `historico_financeiro`. Formas aceitas:
+
+- **XLSX com uma aba por tabela**, cada aba com o nome da tabela;
+- **ZIP com um arquivo por tabela**, nomeado pela tabela (`pessoa.csv`,
+  `vinculo.xlsx`…); vale o nome do arquivo, mesmo dentro de pasta (o mesmo
+  nome duas vezes recusa o pacote), e arquivos ocultos e `__MACOSX/` são
+  ignorados;
+- **um CSV ou XLSX de uma única tabela**, informada no envio (no XLSX, a
+  primeira aba ou a escolhida).
+
+As tabelas são aplicadas sempre na ordem acima, qualquer que seja a ordem de
+envio. O pacote inteiro é validado antes de gravar, e a gravação é tudo ou
+nada.
+
+### Formato
+
+- **CSV** em UTF-8 (com ou sem BOM), separador `;` ou `,` detectado no
+  cabeçalho, aspas no padrão RFC 4180.
+- **Cabeçalho** na primeira linha, com os nomes lógicos do dicionário
+  (maiúsculas e minúsculas tanto faz). Não há sinônimos. Linhas vazias são
+  ignoradas: no CSV, a linha sem nenhum caractere; no XLSX, a linha só com
+  células vazias. Uma linha de CSV só com separadores (`;;;`) não é vazia.
+- **Limites:** 64 MB por arquivo, 500 mil linhas por tabela e 256 MB
+  descompactados no XLSX ou no ZIP.
+
+| Tipo | Formato no arquivo |
+| --- | --- |
+| DATA | `AAAA-MM-DD` (no XLSX, célula de data também serve) |
+| HORA | `HH:MM` (no XLSX, célula de hora também serve) |
+| INTEIRO | só dígitos |
+| Valor | ponto decimal e duas casas (`1234.50`); no XLSX, célula numérica com até 2 casas |
+| CPF | 11 dígitos, sem pontuação, com dígitos verificadores válidos |
+| Vazio | célula vazia (nunca `0`, `-` ou `NULL` como texto) |
+
+O pacote inteiro é **recusado**, sem gravar nada, quando há coluna
+desconhecida ou repetida no cabeçalho, aba ou arquivo com nome fora da lista,
+tabela repetida, arquivo vazio, XML, CSV fora de UTF-8 ou limite excedido.
+Coluna opcional ausente do cabeçalho vale vazio em todas as linhas; coluna
+obrigatória ausente faz todas as linhas serem rejeitadas.
+
+### Colunas
+
+Obrigatórias em **negrito**.
+
+| Tabela | Colunas | Chave |
 | --- | --- | --- |
-| `dados_funcionais` (**primeiro**) | pessoa por CPF; vínculo por (origem, matrícula) | `nucleo.pessoa`, `nucleo.vinculo` |
-| `eventos_funcionais` | matrícula + tipo + data + ato | `nucleo.evento_funcional` |
-| `afastamentos` | matrícula + ano + tipo (ou intervalo) | `nucleo.afastamento` |
-| `incorporacoes` | matrícula + tipo + início | `nucleo.incorporacao` |
-| `periodos_ipam` | CPF + mês inicial | `nucleo.periodo_ipam` |
+| `pessoa` | **cpf**, **nome**, **data_nascimento**, sexo (`F`/`M`), estado_civil, nacionalidade, naturalidade, nome_mae, nome_pai, rg_numero, rg_orgao_emissor, rg_data_expedicao, titulo_eleitor, titulo_zona, titulo_secao, ctps_numero, ctps_serie, pis_pasep, habilitacao, end_logradouro, end_numero, end_bairro, end_cidade, end_uf, end_cep, forma_pagamento, banco, agencia, conta_corrente, sindicato | cpf |
+| `matricula` | **matricula**, **cpf**, matricula_2 | matricula |
+| `vinculo` | **matricula**, **numero_vinculo**, **situacao**, categoria, **regime_juridico**, tipo_vinculo, motivo, data_nomeacao, data_posse, data_exercicio, **data_admissao**, data_desligamento, **cargo_codigo**, **cargo_descricao**, cargo_cbo, classe, nivel, referencia, codigo_orgao, orgao, orgao_vinculacao, setor_sigla, setor, unidade_exercicio, turno, jornada_semanal, horario_inicio, horario_fim, vinculo_anterior, vinculo_posterior | matricula + numero_vinculo |
+| `dependente` | **cpf_titular**, **seq**, **nome**, cpf_dependente, **parentesco**, **data_nascimento** | cpf_titular + seq |
+| `historico_funcional` | **id**, **matricula**, **numero_vinculo**, **tipo**, **data_inicio**, data_fim, dias, descricao, codigo_ocorrencia, portaria, aquisitivo_inicio, aquisitivo_fim, situacao, terco_constitucional, evento_setor, evento_cargo, evento_referencia, evento_jornada_semanal, observacao | id |
+| `historico_financeiro` | **id**, **matricula**, **numero_vinculo**, **tipo**, **data_inicio**, data_fim, referencia, vigencia_tabela, codigo, simbolo, descricao, **valor**, observacao | id |
 
-- Tipos com matrícula exigem o vínculo já importado na mesma origem; senão a
-  linha é rejeitada ("Matrícula não encontrada; importe antes os dados
-  funcionais.").
-- **Origem** (`--origem`): até 63 caracteres em minúsculas, números, `.`,
-  `-` e `_` (ex.: `planilha-dof`, `legado`). Vínculo é único por (origem,
-  matrícula); pessoa é única por CPF, em qualquer origem.
+- `tipo` do histórico funcional: `LICENCA_PREMIO`, `LICENCA_SAUDE`,
+  `LICENCA_SEM_REMUNERACAO`, `LICENCA_CAPACITACAO`, `LICENCA_OUTRA`,
+  `INCORPORACAO_PUBLICA`, `INCORPORACAO_PRIVADA`,
+  `INCORPORACAO_LICENCA_PREMIO`, `FERIAS`, `FALTA`, `ABONO`, `PROMOCAO`,
+  `PROGRESSAO`, `EVENTO`, `REGISTRO_GERAL` e `OBSERVACAO`. Período aquisitivo,
+  `situacao` (`GOZADAS`, `PARCIAL`, `PROGRAMADA`) e `terco_constitucional`
+  (`S`/`N`) só valem para `FERIAS`; os campos `evento_*` só valem para
+  `EVENTO`.
+- `tipo` do histórico financeiro: `SALARIO`, `COMISSAO` ou `VANTAGEM`; `valor`
+  não pode ser negativo. Vigente é o registro com `data_fim` vazia.
+- Datas finais não podem ser anteriores às iniciais (inclusive desligamento
+  antes da admissão). O CPF do dependente não pode ser o do titular.
+- O `id` dos históricos é o identificador do registro na origem: a mesma
+  linha enviada de novo altera o registro, não cria outro.
+- Dados sensíveis são gravados cifrados: CPF, nome da mãe e do pai, números
+  de RG, título de eleitor, CTPS, PIS/PASEP e habilitação, logradouro,
+  número e CEP, agência e conta, nome e CPF do dependente, e descrição e
+  observação do histórico funcional. O CPF da pessoa e o do dependente têm
+  também um HMAC para busca e unicidade.
 
-## Formatos
+## Validação, ocorrências e gravação
 
-- **CSV UTF-8** (com ou sem BOM), separador `;` ou `,` detectado pelo
-  cabeçalho, aspas RFC 4180.
-- **XLSX**: primeira aba na CLI; na tela, escolha a aba antes de validar (aba
-  inexistente é erro, nunca leitura de outra). Datas seriais são convertidas.
-- **XML SisDoc v1** (ver abaixo); não é importador universal de XML.
-- Até **64 MB** por arquivo. Cabeçalho é a primeira linha não vazia; nomes
-  comparados sem acento, espaço, sublinhado ou caixa. Coluna desconhecida
-  gera aviso; repetida é erro (exceto `ADMISSAO`).
-- **Datas**: `AAAA-MM-DD`, `DD/MM/AAAA` ou serial do Excel; inválida em campo
-  opcional vira anomalia e fica vazia. **Meses**: `MM/AAAA`, `AAAA-MM` ou data.
-- Textos: espaços repetidos reduzidos e bordas removidas; acentos e caixa
-  preservados.
+O SisDoc não corrige, completa nem deduz dado: o que não se encaixa é
+rejeitado com o motivo, e a correção acontece na origem.
 
-### `dados_funcionais`
+Cada linha é comparada com o banco pela chave da tabela e vira **incluir**,
+**alterar** (a origem prevalece), **inalterada** ou uma ocorrência. As
+ocorrências ficam em `importacao.carga_ocorrencia`, com a tabela, a posição
+(linha do arquivo, com o cabeçalho como linha 1 e sem contar linhas em
+branco, ou item da API) e o motivo, nunca com CPF ou outro dado pessoal em
+claro.
 
-Aba `DadosFuncionais` (12 colunas no DOF, 18 nos DTCs). Obrigatórias:
-`MATRICULA`, `NOME`, `CPF`.
-
-| Coluna | Regras | Proteção |
+| Ocorrência | Efeito | Exemplos |
 | --- | --- | --- |
-| `MATRICULA` | até 40 caracteres; `matricula_norm` gerada | — |
-| `NOME` | até 200 caracteres | — |
-| `CPF` | 11 dígitos com DV; ausente/inválido = **quarentena** | cifrado + HMAC |
-| `NASCIMENTO`, `ADMISSAO`, `DESLIGAMENTO`, `EXPEDICAO` | data | — |
-| `MAE`, `PISPASEP`, `NUMRG`, `NUMTITEL`, `ENDERECO` | texto | cifrado |
-| `REGIMEJUR` | `ESTATUTARIO` ou `SERVICO PRESTADO` (outro = anomalia) | — |
-| `REFERENCIA` | sem hífen = anomalia | — |
-| `CARGO`, `SETOR`, `ORGAO`, `ORGAORG` | texto | — |
+| `rejeitada` | linha não gravada | campo obrigatório vazio, CPF inválido, tipo fora da lista, data final antes da inicial, chave repetida no pacote, matrícula sem pessoa, vínculo sem matrícula, histórico sem vínculo |
+| `divergente` | linha não gravada; conferir na origem | matrícula que já pertence a outra pessoa, `id` de histórico que já pertence a outro vínculo, registro alterado por arquivo depois do último pull |
+| `removida` | nada é apagado; só conferência | registro ausente de uma carga completa; pessoa marcada como removida pela API |
 
-Sinônimos: `MATR`; `NOMEMAE`/`NOME DA MAE`; `DATA NASCIMENTO`/`DT_NASCIMENTO`;
-`DATA ADMISSAO`/`DT_ADMISSAO`; `REGIME`/`REGIME JURIDICO`;
-`DATA DESLIGAMENTO`; `PIS`/`PASEP`; `RG`; `TITULO`/`TITULO ELEITOR`;
-`ORGAO EXPEDIDOR`; `DATA EXPEDICAO`.
+Referências entre tabelas valem dentro do pacote e no banco: uma matrícula
+pode apontar para uma pessoa enviada no mesmo pacote ou já existente. Se uma
+pessoa nova for rejeitada, as matrículas, vínculos, dependentes e históricos
+que dependem dela também são.
 
-- **`ADMISSAO` duplicada:** nas planilhas DTC, sem `EXPEDICAO` no cabeçalho, a
-  segunda `ADMISSAO` é tratada como `EXPEDICAO`, com aviso.
-- **Consolidação por CPF:** as planilhas DOF, DTC IPAM e Comissionado/INSS
-  formam uma pessoa por CPF. Com dados diferentes, prevalece a primeira linha,
-  vazios são completados pelas seguintes e a divergência é reportada
-  (colunas, nunca valores).
+**Modos:**
 
-### Demais tipos
+- `incremental` (padrão): inclui e altera; o que não está no pacote não é
+  tocado.
+- `completa`: além disso, registros do banco ausentes das tabelas enviadas
+  viram ocorrência `removida` para conferência. Nada é apagado.
 
-- **`afastamentos`** — anual: `MATRICULA, ANO, FALTAS, TS, PF, IP, OUTROS`
-  (0 a 366 dias; vazios ignorados); ou intervalo:
-  `MATRICULA, TIPO, DT_INICIO, DT_FIM`, `TIPO` em `FALTA`, `TS`, `PF`, `IP`,
-  `OUTRO` (aceita `LICENCA TS` etc.), fim ≥ início.
-- **`incorporacoes`** — `MATRICULA, TIPO, DT_INICIO, DT_FIM`, `TIPO` em `PB`,
-  `PV`, `LIC_PREMIO`, fim ≥ início.
-- **`periodos_ipam`** — `CPF, MES_INICIO, MES_FIM`; CPF inválido vai para
-  quarentena; mesmo CPF e mês inicial repetidos são rejeitados.
-- **`eventos_funcionais`** — `MATRICULA, TIPO, DATA, ATO_NUMERO,
-  DATA_PUBLICACAO, DESCRICAO` (obrigatórios `MATRICULA` e `TIPO`). Tipos
-  `contratacao`, `nomeacao`, `transposicao`, `enquadramento`,
-  `reenquadramento`, `progressao`, `designacao`, `exoneracao`,
-  `mudanca_matricula`, `outro` (desconhecido vira `outro` com anomalia).
-  `ATO_NUMERO` até 100 caracteres; `DESCRICAO` até 2.000.
+**Relatório da validação:** por tabela, linhas, a incluir, a alterar,
+inalteradas, rejeitadas e divergentes, e as ocorrências (até mil na
+resposta; todas ficam registradas na carga gravada).
 
-### XML SisDoc v1
+**Gravação:** cada gravação vira uma carga em `importacao.carga` (canal
+`arquivo` ou `api`, modo, responsável, SHA-256 do pacote, contagens e
+situação). Pacote sem nada a incluir ou alterar não grava carga. Para cada
+registro incluído ou alterado, `importacao.carga_alteracao` guarda a chave e,
+quando alterado, a imagem anterior cifrada; cada registro do núcleo aponta a
+última carga que o gravou (`carga_id`).
 
-Raiz `<sisdoc xmlns="urn:sisdoc:importacao:1" versao="1">` (namespace
-opcional) com elementos `<registro>` contendo campos simples e únicos com os
-nomes das colunas (ex.: `<MATRICULA>`, `<NOME>`); ausentes ficam vazios.
-Entidades padrão e CDATA viram texto. DTD, entidades externas, instruções de
-processamento, atributos e aninhamento são recusados; o parser não acessa
-rede nem arquivos. Limites: 64 MB, 100 mil registros, 256 campos,
-profundidade 3, 8.000 caracteres por campo. XML de fornecedor precisa ser
-convertido para este perfil ou ter adaptador versionado aprovado.
+- **Exclusão mútua:** um bloqueio consultivo impede duas cargas (arquivo,
+  pull ou desfazer) gravando ao mesmo tempo; a segunda espera a primeira.
+- **Não destrutivo:** documentos emitidos mantêm seu snapshot; carga nenhuma
+  apaga registro que não incluiu.
 
-## Ocorrências
+## Desfazer uma carga
 
-| Tipo | Efeito | Exemplos |
-| --- | --- | --- |
-| `quarentena` | não gravada | CPF ausente ou com DV inválido |
-| `rejeitada` | não gravada | matrícula/nome ausente, tipo inválido, intervalo invertido, matrícula inexistente |
-| `duplicada` | repetição não gravada | mesma matrícula ou registro repetido no arquivo |
-| `divergencia` | gravada com a primeira versão | mesmo CPF com dados diferentes |
-| `anomalia` | gravada e sinalizada | referência sem hífen, desligamento antes da admissão, regime desconhecido, nascimento improvável, mãe/endereço ausentes, data opcional inválida |
+Uma carga `gravada` pode ser desfeita: os registros que ela incluiu são
+removidos e os que alterou voltam à imagem anterior. A carga fica como
+`desfeita`, com a data. O desfazer é recusado quando:
 
-Na tela, o relatório mostra referências completas para conferência
-autenticada; a CLI mascara. Nenhum dado pessoal vai para logs.
+- uma carga posterior, ainda gravada, alterou os mesmos registros (desfaça
+  antes as mais recentes);
+- há documentos ou outros registros que dependem de dados incluídos pela
+  carga.
+
+Depois disso, corrija por nova carga. Desfazer é auditado (`carga_desfeita`).
+Desfazer uma carga do pull não volta o cursor da API: os dados desfeitos só
+voltam com um pull completo ou quando mudarem de novo na origem.
 
 ## Importação pela tela
 
-**Administração → Importação e exportação** (abas **Importar**,
-**Disponibilizar Legado**, **Exportar**, **Histórico**). Trocar de aba não
-grava nada; alterar o arquivo invalida a validação.
+**Administração → Importação**, aba **Importar**:
 
-- **Destino Núcleo:** formatos acima; os servidores entram na busca e nos
-  documentos. Mudanças cadastrais **não substituem valores preenchidos**:
-  completam vazios e reportam divergências.
-- **Destino Legado:** cópia fiel cifrada em `legado.planilha_lote` /
-  `planilha_linha`, sem normalização (cabeçalhos vazios ou repetidos e
-  valores sem cabeçalho são erros). Limites: 64 MB, 100 mil linhas, 256
-  colunas.
-- **Validar arquivo** simula e desfaz; **Gravar importação** só depois de
-  validar o mesmo arquivo, com confirmação.
+1. Escolha o arquivo (CSV, XLSX ou ZIP). Para um CSV, ou um XLSX de uma única
+   tabela, informe a tabela; no XLSX de uma tabela, **Consultar abas do
+   arquivo** permite escolher a aba (padrão: a primeira).
+2. Marque **Carga completa** só quando o pacote trouxer tudo da origem.
+3. **Validar pacote** mostra o relatório; nada é gravado.
+4. **Gravar carga** só fica disponível depois de validar o mesmo arquivo com
+   as mesmas opções e pede confirmação. Trocar arquivo, tabela, aba ou modo
+   exige validar de novo.
 
-**Disponibilizar Legado para DOF e DTC** (decisão [028](decisoes/dados-importacao-e-sincronizacao.md#conversao-do-legado)): selecione lote e
-tipo, confira a prévia (até 20 linhas completas) e o mapeamento sugerido (18
-colunas cadastrais; extras ficam no Legado), **Validar conversão** (até mil
-ocorrências na tela; o XLSX de ocorrências traz todas) e **Aplicar no
-Núcleo**. A aplicação exige a assinatura da validação, ligada à sessão, lote,
-mapeamento e estado das fontes; qualquer mudança exige nova validação.
-Valores existentes e edições manuais são preservados, vazios podem ser
-completados, divergências exigem revisão no cadastro com motivo. Repetir não
-duplica; quarentenas e rejeições não são aplicadas. As colunas cadastrais
-não trazem frequência nem períodos contributivos.
+A aba **Cargas** lista as cargas (arquivo e pull) com canal, modo, situação e
+responsável; **Ocorrências** mostra as ocorrências registradas (até 5 mil) e
+**Desfazer** aparece quando a carga ainda pode ser desfeita. Validação,
+gravação, consulta da lista e desfazer são auditados.
 
 ## Importação pela linha de comando
 
+Com a mesma configuração da aplicação (caminho padrão ou `SISDOC_CONFIG`) e o
+código compilado:
+
 ```sh
-npm run importacao -- --tipo <tipo> --arquivo dados-reais/dof.xlsx --origem planilha-dof --usuario <matrícula admin>   # valida
-npm run importacao -- ... --commit [--relatorio dados-reais/relatorio.json]                                            # grava
-npm run importacao -- --legado <mapeamento.json> --usuario <matrícula admin> [--commit]                               # base legada
-npm run importacao:conferir [-- --tipo <tipo> --arquivo <arquivo> --origem <origem> --amostra 20]
-npm run importacao -- --rollback <id do lote>
+npm run importacao -- --arquivo dados-reais/pacote.xlsx --usuario <matrícula admin>                 # valida
+npm run importacao -- --arquivo dados-reais/pacote.xlsx --usuario <matrícula admin> --commit        # grava
+npm run importacao -- --arquivo dados-reais/vinculo.csv --tabela vinculo --usuario <matrícula admin>
+npm run importacao -- --desfazer <id da carga> --usuario <matrícula admin>
 ```
 
-- `--usuario`: matrícula de administrador ativo, registrado no lote e na
-  auditoria.
-- A CLI lê a configuração da aplicação (caminho padrão ou `SISDOC_CONFIG`) e
-  usa o login do aplicativo; `--rollback` usa o papel proprietário do
-  provisionamento (o aplicativo não tem `DELETE` em dados pessoais).
-- Diferente da tela, a CLI atualiza campos alterados; não a use para
-  contornar a revisão operacional.
-- `importacao:conferir` sem arquivo mostra contagens por origem; com arquivo
-  compara origem × banco, lista amostra mascarada (0 a 500) e termina com
-  código 2 se houver ausentes ou divergentes.
+- `--usuario`: matrícula de administrador ativo, registrada na carga.
+- `--tabela` para um arquivo de uma tabela; `--aba` escolhe a aba de um XLSX
+  de uma tabela; `--completa` usa o modo completo.
+- Sem `--commit`, só valida. Com `--commit`, valida e grava na mesma
+  execução, sem a etapa de confirmação da tela.
+- O terminal mostra as contagens e até 50 ocorrências;
+  `--relatorio <arquivo.json>` grava o relatório (até mil ocorrências). Não
+  grave o relatório dentro do repositório.
+- `npm run importacao -- --ajuda` mostra as opções.
 
-## Garantias
+## Pull da API externa (canal api)
 
-- **Idempotência:** o lote guarda o SHA-256 do arquivo; com aba XLSX
-  escolhida, o SHA-256 de `sisdoc/aba/v1:` + nome da aba (JSON) + NUL +
-  arquivo. Repetir arquivo, tipo e origem não grava nada. Arquivos diferentes
-  comparam um `hash_conteudo` (HMAC) por registro.
-- **Transação por lote:** falha antes do commit reverte tudo e registra o
-  lote como `falhou`. Falha durante o `COMMIT` deixa o resultado incerto:
-  **confira o lote antes de repetir** a importação ou o rollback.
-- **Exclusão mútua:** bloqueio consultivo impede importações e rollbacks
-  simultâneos.
-- **Rastreabilidade:** `nucleo.importacao_lote` e `nucleo.importacao_registro`
-  (estado anterior, legível só pelo papel proprietário); auditoria
-  `importacao_concluida`.
-- **Não destrutivo:** ausentes do arquivo não são apagados; documentos
-  emitidos mantêm seu snapshot.
-- **Rollback (LIFO):** só o lote concluído mais recente. Recusado se houver
-  lote posterior, se algum servidor do lote tiver documento emitido ou se
-  auditorias/documentos já referenciarem os dados (ex.: consulta auditada).
-  Depois disso, corrija por nova importação.
+O SisDoc busca na API externa, só para leitura, o que mudou desde o último
+pull bem-sucedido e grava pela mesma importação, como carga de canal `api`.
+Enquanto a API real não existir, o contrato é atendido pela API simulada dos
+testes; exemplo fictício em
+[`referencias/api-simulada/`](../referencias/api-simulada/).
 
-## Base legada em PostgreSQL
+### Contrato esperado
 
-O esquema real ainda não foi recebido; o mapeamento é um JSON fora do
-repositório, e coluna ausente gera erro com tabela e coluna:
-
-```json
-{ "origem": "legado",
-  "conexao": { "host": "127.0.0.1", "porta": 5432, "banco": "folha",
-               "usuario": "leitura_sisdoc", "senhaVariavel": "SISDOC_LEGADO_SENHA" },
-  "consultas": { "dados_funcionais": { "tabela": "rh.servidor",
-    "colunas": { "MATRICULA": "matricula", "NOME": "nome", "CPF": "cpf", "ADMISSAO": "dt_admissao" } } } }
+```http
+GET {url}/v1/pessoas?alterado_desde={cursor}&limite={n}
+Authorization: Bearer {token}
 ```
 
-Chaves de `colunas` são campos canônicos; só os obrigatórios precisam ser
-mapeados. Senha por `senhaVariavel` ou `senhaArquivo` (caminho absoluto fora
-do repositório), nunca no JSON; use usuário somente leitura. A leitura é
-`REPEATABLE READ READ ONLY`, na ordem dados funcionais → eventos →
-afastamentos → incorporações → períodos IPAM, um lote por tipo.
+- Sem `alterado_desde`, a busca é completa. A resposta traz `itens`,
+  `proximo_cursor` (repete-se com ele até vir `null`) e `cursor_final`
+  (guardado como cursor do próximo pull).
+- Cada item é o pacote de uma pessoa: `pessoa`, `matriculas[]` (com
+  `vinculos[]` e, em cada vínculo, `historico_funcional[]` e
+  `historico_financeiro[]`), `dependentes[]` e `removido`. As colunas são as
+  mesmas do layout de arquivo.
+- Campo desconhecido rejeita o item ou a linha com motivo, sem mapeamento.
+  `removido: true` vira ocorrência `removida`; nada é apagado.
 
-## Histórico funcional e financeiro do vínculo
+### Configuração
 
-Todos os perfis consultam; só o administrador cria, corrige (com motivo),
-importa e exporta. Conteúdo cifrado, alterações append-only. Não há cálculo de
-folha, saldos ou direitos, nem entrada automática no cálculo DOF/DTC.
+Bloco `sincronizacao` em `aplicacao.json`. URL e token ficam fora do Git, e
+mudanças só valem depois de reiniciar o serviço. Sem o bloco, o pull fica
+desativado e a importação funciona só por arquivo.
 
-- **Funcional:** `ferias`, `licenca`, `abono_pecuniario`,
-  `abono_permanencia`, `outro`; situação `informado`, `concedido`, `gozado`,
-  `cancelado`. Férias exigem início/fim e período aquisitivo; licença exige
-  espécie e intervalo. Sobreposição gera aviso.
-- **Financeiro:** tipo `lancamento`; situação `previsto`, `informado`,
-  `pago`, `estornado`; competência `AAAA-MM`, rubrica, natureza
-  `provento|desconto`, folha `normal|complementar|retroativa`, valor com ponto
-  e duas casas (`1234.56`; sem vírgula, flutuante ou negativo). `pago` exige
-  data de pagamento; retroativo, competência de origem; estorno, pagamento
-  correspondente de mesmo valor e natureza.
-- **Importação:** por vínculo e por um único grupo (o outro é rejeitado);
-  cabeçalhos desconhecidos ou duplicados são erro; datas `AAAA-MM-DD`;
-  `idOrigem` obrigatório; origem da linha igual à do upload. Novos são
-  candidatos, idênticos ficam inalterados, divergentes são preservados para
-  correção manual; gravação atômica após confirmação, até 100 mil registros.
-  Modelos provisórios (exemplo:
-  `GRUPO;TIPO;SITUACAO;DESCRICAO;COMPETENCIA;RUBRICA;NATUREZA;VALOR;FOLHA;IDORIGEM`).
-- **Filtros** no servidor sobre todo o vínculo; totais (registros,
-  proventos/descontos pagos e estornados) independem da página.
-- **Exportação XLSX:** até 10 mil registros, não cifrada, com metadados (não
-  é modelo de reimportação).
-
-## Exportação do Núcleo
-
-Aba **Exportar**: tipo, origem, CSV UTF-8 ou XLSX e, para afastamentos,
-`anual` ou `intervalo` (exporte as duas quando existirem). Cabeçalhos iguais
-aos da importação; só registros ativos da origem. CSV com conteúdo
-interpretável como fórmula é recusado; XLSX grava texto. Incorporações anuais
-ou de convenção exclusiva não viram intervalo: a exportação é recusada.
-Limites: 100 mil linhas e 64 MB, sem truncamento. Auditoria sem valores
-pessoais. O arquivo **não é cifrado** e não substitui o backup do banco.
-
-## Sincronização com API externa
-
-Copia servidores e vínculos de uma API externa para o modelo canônico. É
-opcional e nunca é dependência de busca, cálculo, prévia ou emissão. Contrato
-e exemplo fictício: `referencias/api-simulada/`.
-
-Bloco `sincronizacao` em `aplicacao.json` (URL e token fora do Git;
-alterações exigem reiniciar a API):
-
-| Campo | Padrão | Descrição |
+| Campo | Padrão | Faixa e observação |
 | --- | --- | --- |
-| `origem` | obrigatório | identificador (`^[a-z0-9][a-z0-9_.-]{0,62}$`) |
-| `url` | obrigatório | `http`/`https`, sem usuário, senha ou fragmento |
-| `credencialArquivo` | — | caminho absoluto, fora do repositório, do token Bearer (8–4096 ASCII visíveis) |
-| `avisoHoras` | 24 | horas sem sincronização até o aviso |
-| `timeoutMs` | 10000 | por requisição (100–60000) |
-| `limitePagina` | 50 | 1–50 |
-| `intervaloMinutos` | — | incremental periódica (5–1440); sem ele, só manual |
-| `pausaDisjuntorMinutos` | 15 | pausa após abrir o disjuntor |
-| `esperaRepeticaoMs` | 1000 | espera inicial entre repetições (dobra) |
-| `mapeamento` | — | campo canônico → nome na API; parcial é aceito |
+| `url` | obrigatório | `http`/`https` (use HTTPS), sem usuário, senha, parâmetros ou fragmento |
+| `credencialArquivo` | — | caminho absoluto, fora do repositório, do token Bearer (8 a 4096 caracteres ASCII visíveis) |
+| `intervaloMinutos` | 720 (12 h) | 5 a 10080; ignorado se houver `horarios` |
+| `horarios` | — | lista `HH:MM` na hora local do servidor, ex.: `["06:00","18:00"]` |
+| `limitePagina` | 50 | 1 a 50 |
+| `timeoutMs` | 10000 | 100 a 60000, por requisição |
+| `pausaDisjuntorMinutos` | 15 | 1 a 1440 |
+| `esperaRepeticaoMs` | 1000 | 10 a 60000; espera inicial entre repetições (dobra a cada uma) |
 
-`SISDOC_SINCRONIZACAO_AGENDADA=desligado` desativa a execução periódica.
+Campo fora da tabela torna a configuração inválida e impede o serviço de
+subir. `SISDOC_SINCRONIZACAO_AGENDADA=desligado` desativa a execução
+automática; o pull manual continua disponível.
 
-- **Completa:** lê todas as páginas e só então reconcilia, marcando
-  `removido_na_fonte_em` (nada é apagado). Não marca remoção se houver itens
-  sem identificador, nenhum servidor, ou mais de 10 ausências **e** mais de
-  20% dos ativos. **Incremental:** envia `alterado_desde`, não remove e exige
-  uma completa anterior.
-- Itens ficam cifrados em `nucleo.staging_api`; inválidos viram erros com
-  posição e hash, sem CPF ou nome. A fonte prevalece; conteúdo igual não
-  grava. Lote com falha é retomado pela próxima execução do mesmo tipo em até
-  24 h; staging de lotes concluídos é expurgado após 30 dias.
-- **Repetições:** até 3 para rede, tempo limite, 5xx e 429 (respeita
-  `Retry-After` até 60 s); 401/403 e JSON fora do contrato não se repetem.
-- **Disjuntor:** 5 execuções seguidas com falha o abrem; novas execuções
-  recebem 409 com o horário de liberação; após a pausa, uma tentativa é
-  liberada (falha reabre, sucesso zera).
-- Após `avisoHoras` ou com disjuntor aberto, DOF/DTC exibem aviso de dados
-  possivelmente desatualizados, sem bloquear.
-- Não sincroniza afastamentos, incorporações, eventos nem períodos IPAM, nem
-  um servidor isolado. Mudança de matrícula ou de CPF já associado vira erro
-  do item.
+### Comportamento
 
-## O que as fontes precisam fornecer
+- **Agenda:** pull incremental no intervalo ou nos horários configurados. Na
+  primeira subida com o bloco configurado, o primeiro pull automático fica
+  para um intervalo depois (ou para o próximo horário fixo); faça o primeiro
+  pela tela. Se o serviço estava parado na hora prevista, há um único pull
+  de recuperação ao subir.
+- **Primeiro pull:** sem cursor guardado, é executado como completo.
+- **Manual:** o administrador dispara um pull incremental ou completo a
+  qualquer momento (`POST /api/v1/admin/sincronizacoes` com
+  `{ "tipo": "incremental" | "completa" }`); ele roda em segundo plano.
+- **Resultado:** pull sem mudanças e sem ocorrências não grava carga, só
+  atualiza a situação. Com mudanças ou ocorrências, grava uma carga `api`,
+  com relatório e desfazer, como as de arquivo. O pull completo também marca
+  como `removida` o que existe no banco e não veio da API.
+- **Proteção do arquivo:** registro gravado por carga de arquivo concluída
+  depois do último pull bem-sucedido não é sobrescrito pelo pull; a diferença
+  vira ocorrência `divergente`.
+- **Repetições:** até 3 para falha de rede, tempo limite, 5xx e 429 (respeita
+  `Retry-After` de até 60 s). 401/403, resposta fora do contrato e página
+  maior que 10 MB não se repetem.
+- **Disjuntor:** 5 falhas seguidas suspendem o pull por
+  `pausaDisjuntorMinutos`; o pull manual recebe 409 com o horário de
+  liberação. Depois da pausa, uma nova falha suspende de novo; um sucesso zera
+  a contagem.
+- **Situação** (`GET /api/v1/sincronizacao/situacao`, todos os perfis): último
+  pull concluído, última tentativa, próximo previsto, resultado, falhas
+  seguidas e suspensão, guardados em `importacao.pull_estado`. Quando nenhum
+  pull foi concluído, o último sucesso passa de duas vezes o período ou o
+  pull está suspenso, todas as telas mostram um aviso de dados possivelmente
+  desatualizados, sem bloquear o trabalho.
+- Pedido, conclusão e falha do pull são auditados (`pull_solicitado`,
+  `pull_concluido`, `pull_falhou`), sem dados pessoais.
 
-- **Obrigatório:** nome e CPF válido; por vínculo, matrícula estável,
-  admissão, regime, cargo, referência, órgão/setor, desligamento e indicação
-  de matrículas reaproveitadas.
-- **Para declarações completas:** eventos estruturados, faltas e licenças
-  por tipo, incorporações com início e fim, períodos IPAM e, na API, data de
-  alteração, paginação estável e exclusões/retificações.
-- Corte de 2019, matrículas reaproveitadas e totais anuais em períodos
-  parciais dependem de decisão da área responsável.
+## Idade dos dados nos documentos
+
+A pré-conferência da DOF usa a data da última carga que gravou o vínculo:
+sem carga registrada, com data futura ou com mais de 24 horas, ela gera um
+aviso, não um bloqueio. Como pull sem mudanças não grava carga, um vínculo
+que não muda na origem há mais de 24 horas também recebe esse aviso.
+
+## O que a origem precisa fornecer
+
+- **Obrigatório:** por pessoa, CPF válido, nome e nascimento; por matrícula,
+  o CPF da pessoa; por vínculo, número do vínculo, situação, regime jurídico,
+  admissão e cargo (código e descrição); nos históricos, um `id` estável por
+  registro, o vínculo, o tipo, a data inicial e, no financeiro, o valor.
+- **Para a DOF:** sem nome da mãe, referência ou órgão do vínculo (vindos
+  da origem ou de ajuste feito na própria declaração), a pré-conferência da
+  DOF fica bloqueada.
+- **Para documentos completos:** filiação, documentos, setor do vínculo e
+  os históricos de licenças, faltas, incorporações,
+  férias, salários, comissões e vantagens com início e fim.
+- **Na API:** cursor incremental estável, paginação até 50 itens e indicação
+  de pessoas removidas.

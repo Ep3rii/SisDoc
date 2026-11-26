@@ -1,26 +1,28 @@
 <!--
 Sync Impact Report
-- Versão: (template sem preenchimento) → 1.0.0 (ratificação inicial)
-- Princípios criados: I. Fonte única: o banco local; II. O sistema não corrige o dado;
-  III. O que é calculado não se armazena; IV. Matrícula + vínculo é a chave;
-  V. O documento reflete o banco e declara seus limites; VI. Dossiê físico fica fora das
-  três tabelas; VII. Dados pessoais com acesso mínimo
-- Seções criadas: Restrições de modelagem, Fluxo de desenvolvimento (SDD), Governança
-- Seções removidas: nenhuma (placeholders do template substituídos)
+- Versão: 1.0.0 → 1.0.1 (PATCH: só o relatório de pendências muda; nenhum princípio ou seção
+  foi alterado)
+- Alteração: resolvida a parte de TODO(SPECS_REFERENCIADAS) referente a 000-baseline.
+  specs/000-baseline/data-model.md agora existe e é o dicionário de dados citado em
+  "Restrições de modelagem". specs/001-registro-divergencias continua inexistente, e a
+  pendência fica restrita a ele.
+- Princípios alterados: nenhum
+- Seções acrescentadas ou removidas: nenhuma
 - Templates:
-  ✅ .specify/templates/plan-template.md: Constitution Check com os gates I a VII
-  ✅ .specify/templates/spec-template.md: seções condicionais "Documento emitido" e
-     "Dados e conformidade"
-  ✅ .specify/templates/tasks-template.md: tarefas obrigatórias da constituição na fase final
-  ✅ .claude/skills/speckit-*/SKILL.md: revisados, sem referências a ajustar
-  ✅ README.md e docs/: não citam princípios, nada a ajustar
+  ✅ .specify/templates/plan-template.md: sem mudança (o gate II continua citando
+     001-registro-divergencias, que segue pendente)
+  ✅ .specify/templates/spec-template.md e .specify/templates/tasks-template.md: sem mudança
+  ✅ README.md e docs/: sem mudança nesta emenda
+- Histórico: 1.0.0 (2026-11-24) foi a ratificação inicial, com os princípios I a VII, as
+  seções Restrições de modelagem, Fluxo de desenvolvimento (SDD) e Governança, e os
+  templates do spec-kit alinhados.
 - Pendências:
   TODO(RATIFICACAO_SEMAD): ratificação formal pela SEMAD; a data abaixo é a de adoção no
   repositório.
   TODO(PRINCIPIO_VII): o princípio VII foi acrescentado nesta constituição e não consta no
   documento de dados original; confirmar com a SEMAD.
-  TODO(SPECS_REFERENCIADAS): specs/000-baseline/data-model.md e
-  specs/001-registro-divergencias ainda não existem no repositório.
+  TODO(SPECS_REFERENCIADAS): specs/001-registro-divergencias ainda não existe no
+  repositório (specs/000-baseline/data-model.md já existe desde a spec 000-baseline).
 -->
 
 # Constituição do SisDOC
@@ -129,4 +131,4 @@ para o lado de sinalizar é recuperável; errar para o lado de corrigir não é.
   ou seção; PATCH ajusta redação.
 - Toda revisão de PR verifica a conformidade com esta constituição.
 
-**Versão**: 1.0.0 | **Ratificada**: 2026-11-24 | **Última emenda**: 2026-11-24
+**Versão**: 1.0.1 | **Ratificada**: 2026-11-24 | **Última emenda**: 2026-11-26

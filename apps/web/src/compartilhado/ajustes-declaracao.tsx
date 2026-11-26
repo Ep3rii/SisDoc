@@ -9,7 +9,7 @@ export function AjustesDeclaracao({ fonte, ajustes, onAlterar, bloqueado = false
 }) {
   return <section aria-label="Ajustar nesta declaração">
     <h3>Ajustar nesta declaração</h3>
-    <p>Não altera o cadastro nem a fonte externa. Ao salvar, os ajustes geram uma sugestão de correção no cadastro local.</p>
+    <p>Não altera o cadastro nem a fonte externa: os ajustes valem somente para esta declaração.</p>
     <fieldset disabled={bloqueado} className="dados-servidor">
       {CAMPOS_AJUSTE_CADASTRO.filter(([campo]) => campo in fonte).map(([campo, rotulo, tipo]) => {
         const original = Reflect.get(fonte, campo) as string | null;

@@ -3,16 +3,23 @@ import { useCallback, useEffect, useState } from 'react';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { api } from '../infraestrutura/api';
 
-function useSituacaoSincronizacao(versao = 0): SituacaoSincronizacao | null {
+/** Situação do pull; `falhou` indica que a última consulta não respondeu (sem dado anterior válido). */
+function useConsultaSincronizacao(versao = 0): { situacao: SituacaoSincronizacao | null; falhou: boolean } {
   const [situacao, setSituacao] = useState<SituacaoSincronizacao | null>(null);
+  const [falhou, setFalhou] = useState(false);
   useEffect(() => {
     let ativa = true;
+    setFalhou(false);
     api.situacaoSincronizacao().then((resultado) => {
       if (ativa) setSituacao(resultado);
-    }).catch(() => undefined);
+    }).catch(() => { if (ativa) setFalhou(true); });
     return () => { ativa = false; };
   }, [versao]);
-  return situacao;
+  return { situacao, falhou };
+}
+
+function useSituacaoSincronizacao(versao = 0): SituacaoSincronizacao | null {
+  return useConsultaSincronizacao(versao).situacao;
 }
 
 function agenda(situacao: SituacaoSincronizacao): string {
@@ -64,7 +71,7 @@ export function SincronizacaoAdmin({ csrf, onErro, onMensagem }: {
 }) {
   const [versao, setVersao] = useState(0);
   const [enviando, setEnviando] = useState(false);
-  const situacao = useSituacaoSincronizacao(versao);
+  const { situacao, falhou } = useConsultaSincronizacao(versao);
   const atualizar = useCallback(() => setVersao((atual) => atual + 1), []);
 
   const iniciar = async (tipo: 'completa' | 'incremental') => {
@@ -89,7 +96,11 @@ export function SincronizacaoAdmin({ csrf, onErro, onMensagem }: {
       <h2 id="sincronizacao-titulo">Pull da API externa</h2>
       <p>O pull traz as alterações da API externa para a importação única. Cada pull com mudanças vira uma carga
         (canal API) em Importação › Cargas, com relatório e desfazer. Pull sem mudanças não grava carga.</p>
-      {!situacao ? <p role="status">Carregando situação...</p> : (
+      {!situacao && falhou && <>
+        <p className="aviso erro" role="alert">Não foi possível consultar a situação do pull. A importação por arquivo continua funcionando.</p>
+        <button type="button" className="secundario" onClick={atualizar}>Tentar novamente</button>
+      </>}
+      {!situacao ? (!falhou && <p role="status">Carregando situação...</p>) : (
         <div className="painel">
           {!situacao.configurada ? (
             <p className="aviso atraso">O pull não está configurado. Preencha o bloco <code>sincronizacao</code> da configuração

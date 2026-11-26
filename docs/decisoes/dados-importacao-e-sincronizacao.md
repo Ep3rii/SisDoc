@@ -2,6 +2,13 @@
 
 Escopo: consulta de servidores, importação, sincronização com a API externa, exportação, recepção e conversão do legado, edição do cadastro local, ajuste contextual na declaração e histórico do servidor.
 
+> **Situação (26/11/2026).** A spec [000-baseline](../../specs/000-baseline/spec.md) substituiu parte destas decisões: o
+> modelo passou a ser pessoa (CPF) → matrícula → vínculo, sem campo de origem; a importação é única, no layout SisDoc,
+> com pull da API externa a cada 12 h; o esquema legado, a recepção de planilhas, a conversão do legado e a edição
+> manual do cadastro foram removidos (os ajustes por declaração continuam). As seções que tratam desses temas ficam
+> como registro histórico. O comportamento atual está em [DADOS_E_IMPORTACAO.md](../DADOS_E_IMPORTACAO.md) e
+> [DADOS_SISDOC.md](../DADOS_SISDOC.md).
+
 <a id="consulta-de-servidores"></a>
 
 ## Consulta de servidores

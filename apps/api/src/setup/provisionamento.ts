@@ -17,7 +17,7 @@ const credencialSchema = z.object({
 });
 
 /**
- * Credenciais do papel proprietário (usado pela aprovação de modelos e pelo rollback de importação)
+ * Credenciais do papel proprietário (usado pela aprovação de modelos e pela troca do banco, `recriar-banco`)
  * e do papel do aplicativo. A chave `migracao` dos arquivos existentes continua aceita.
  */
 export const provisionamentoSchema = z.preprocess((dados) => {

@@ -5,7 +5,7 @@ import { BANCO, CONFIGURACAO } from '../injecao';
 import { ImportacaoService } from './importacao';
 import { ImportacaoController } from './importacao.controller';
 
-/** Encapsula transferência por arquivos e promoção do Legado, sem agendar acesso externo. */
+/** Encapsula a importação única por arquivo (carga, ocorrências e desfazer), sem agendar acesso externo. */
 @Module({
   controllers: [ImportacaoController],
   providers: [{

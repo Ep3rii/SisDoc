@@ -255,33 +255,65 @@ permanente e auditada; nova versão de regra ou template exige nova aprovação.
 Não aprove para "destravar" a emissão nem aprove `DTC_INSS` sem os textos
 oficiais. `npm run verificar-instalacao` mostra quais tipos estão pendentes.
 
-## Importação, Legado e sincronização
+## Importação e pull da API
 
-O que o operador faz (detalhes em [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md)):
+Os dados funcionais entram por uma **importação única**, com dois canais que
+passam pelas mesmas validações: o arquivo no layout do SisDoc e o pull da API
+externa. Não há planilha legada, campo de origem nem edição manual do
+cadastro: o que estiver errado é corrigido na origem e chega na próxima carga.
+Formatos, regras e configuração estão em
+[DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md).
+
+Carga por arquivo (administrador):
 
 1. Guarde arquivos reais só em `dados-reais/` (fora do Git) e faça backup do
-   banco antes da primeira carga de cada origem.
-2. Em **Administração → Importação e exportação**, escolha o destino
-   **Núcleo** (formatos canônicos) ou **Legado** (planilha com cabeçalhos
-   originais) e **valide** antes de gravar. Revise quarentenas, rejeições,
-   duplicadas e divergências; corrija na fonte — o sistema não corrige dados.
-3. Importe primeiro os dados funcionais; depois eventos, afastamentos,
-   incorporações e períodos IPAM.
-4. Para o Legado, use **Disponibilizar Legado**: confira prévia e
-   mapeamento, **Validar conversão** e só então **Aplicar no Núcleo**.
-   Valores existentes e edições manuais não são sobrescritos.
-5. Confira com `npm run importacao:conferir`. Um lote pode ser desfeito
-   (`npm run importacao -- --rollback <lote>`) só se for o mais recente e
-   antes de os dados serem consultados ou usados em documentos.
-6. Exportações contêm dados pessoais completos e não são cifradas: proteja o
-   arquivo.
+   banco antes da primeira carga.
+2. Monte o pacote com as tabelas do layout (`pessoa`, `matricula`,
+   `vinculo`, `dependente`, `historico_funcional`, `historico_financeiro`):
+   um XLSX com uma aba por tabela, um ZIP com um arquivo por tabela ou um
+   arquivo de uma tabela só. Os modelos fictícios estão em
+   `referencias/modelos-importacao/`.
+3. Em **Administração → Importação**, aba **Importar**, escolha o arquivo
+   (e a tabela, se for um só) e use **Validar pacote**. Nada é gravado.
+   Marque **Carga completa** só quando o pacote trouxer tudo da origem: o que
+   faltar vira ocorrência para conferência, nunca exclusão.
+4. Revise o relatório: rejeitadas e divergentes não são gravadas e precisam
+   de correção na origem; o sistema não corrige nem completa dados.
+5. **Gravar carga** grava tudo ou nada. Pacote igual ao banco não grava
+   carga.
+6. Na aba **Cargas**, confira as ocorrências de cada carga. **Desfazer**
+   devolve os registros ao estado anterior enquanto nenhuma carga posterior
+   tiver alterado os mesmos registros e nenhum documento depender dos dados
+   incluídos.
 
-Sincronização (opcional, **Administração → Sincronização**): sem o bloco
-`sincronizacao` na configuração, aparece "não configurada". Rode a primeira
-carga completa fora do horário de uso. Observe lidos/inseridos/atualizados/
-removidos/erros de cada lote; com o disjuntor aberto, verifique URL, token e
-disponibilidade da API externa antes de tentar de novo. O aviso de dados
-desatualizados não bloqueia busca, cálculo, conferência ou emissão.
+Pela linha de comando, o equivalente é
+`npm run importacao -- --arquivo <pacote> --usuario <matrícula admin>`
+(valida) e o mesmo comando com `--commit` (valida e grava na mesma execução,
+sem a confirmação da tela); `--desfazer <id da carga> --usuario <matrícula
+admin>` desfaz.
+
+Pull da API externa (**Administração → Sincronização**):
+
+- Sem o bloco `sincronizacao` na configuração, o pull aparece como não
+  configurado e os dados chegam só por arquivo. Configurado, roda
+  automaticamente a cada 12 horas (ou no intervalo ou nos horários
+  definidos), em modo incremental; enquanto não houver cursor guardado, o
+  pull é executado como completo. Mudanças na configuração exigem reiniciar
+  o serviço.
+- Depois de configurar, use **Pull completo agora** para a primeira carga,
+  fora do horário de uso; os seguintes podem ser incrementais.
+- Cada pull com mudanças ou ocorrências aparece em **Importação → Cargas**
+  como carga do canal API, com ocorrências e desfazer. Pull sem mudanças e
+  sem ocorrências não grava carga. Desfazer uma carga do pull não volta o
+  cursor: para trazer os dados de novo, use **Pull completo agora**.
+- Registro alterado por carga de arquivo depois do último pull não é
+  sobrescrito pelo pull: a diferença aparece como divergente.
+- Após 5 falhas seguidas o pull fica suspenso por um tempo (padrão 15
+  minutos); verifique URL, arquivo de token e disponibilidade da API externa
+  antes de tentar de novo.
+- O aviso de dados possivelmente desatualizados (nenhum pull concluído,
+  último pull há mais de duas vezes o intervalo ou pull suspenso) não
+  bloqueia busca, cálculo, conferência ou emissão.
 
 ## Troca do banco da Produção (`npm run recriar-banco`)
 

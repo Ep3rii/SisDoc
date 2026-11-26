@@ -3,7 +3,9 @@
 > Contrato do banco conforme a constituição ("Restrições de modelagem"): mudança de
 > tabela, coluna, tipo, tamanho ou obrigatoriedade exige atualizar este arquivo no mesmo PR.
 > Referência de negócio: [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md). Decisões de
-> tradução física: [research.md](research.md) (R1 a R5).
+> tradução física: [research.md](research.md) (R1 a R6). Fonte física única:
+> `apps/api/src/esquema/esquema.sql`; o teste `tests/esquema-baseline.test.ts` lê as tabelas
+> deste arquivo e falha se as colunas, os tipos ou a obrigatoriedade divergirem do banco criado.
 
 **Legenda**: PK chave primária · FK chave estrangeira · OBR obrigatório (S/N) ·
 🔒 cifrado em repouso · # HMAC para busca/unicidade.
@@ -32,7 +34,7 @@
 | --- | --- | --- | --- |
 | id | UUID | S | PK (física; ver R1) |
 | cpf | TEXTO(11) 🔒 # | S | Único (pelo HMAC). Lógico: PK do DADOS_SISDOC.md |
-| nome | TEXTO(120) | S | Em claro para busca; também guardado normalizado para busca |
+| nome | TEXTO(120) | S | Em claro para busca; também guardado normalizado na coluna de apoio `nome_busca` (texto obrigatório, índice trigram), que não tem linha própria aqui |
 | data_nascimento | DATA | S | |
 | sexo | TEXTO(1) | N | `F` ou `M` |
 | estado_civil | TEXTO(20) | N | |
@@ -54,14 +56,14 @@
 | end_numero | TEXTO(10) 🔒 | N | |
 | end_bairro | TEXTO(60) | N | |
 | end_cidade | TEXTO(60) | N | |
-| end_uf | TEXTO(2) | N | |
+| end_uf | TEXTO(2) | N | Duas letras maiúsculas |
 | end_cep | TEXTO(8) 🔒 | N | Só números |
 | forma_pagamento | TEXTO(20) | N | |
 | banco | TEXTO(40) | N | |
 | agencia | TEXTO(10) 🔒 | N | |
 | conta_corrente | TEXTO(15) 🔒 | N | |
 | sindicato | TEXTO(60) | N | Exibição "Não filiado" quando vazio |
-| revisao_fonte | INTEIRO | S | Incrementa a cada gravação (prova de revisão de rascunhos) |
+| revisao_fonte | INTEIRO | S | Começa em 1 e incrementa a cada gravação (gatilho; prova de revisão de rascunhos) |
 | carga_id | UUID | N | FK → importacao.carga |
 | atualizado_em | MOMENTO | S | |
 
@@ -69,8 +71,8 @@
 
 | Coluna | Tipo | OBR | Observação |
 | --- | --- | --- | --- |
-| matricula | TEXTO(10) | S | PK |
-| pessoa_id | UUID | S | FK → pessoa.id (lógico: `cpf`). Uma pessoa, N matrículas |
+| matricula | TEXTO(10) | S | PK. Sem espaços nas pontas |
+| pessoa_id | UUID | S | FK → pessoa.id (lógico: `cpf`). Uma pessoa, N matrículas. (`matricula`, `pessoa_id`) é único, para a FK do vínculo |
 | matricula_2 | TEXTO(15) | N | Identificador alternativo; único quando informado |
 | carga_id | UUID | N | FK → importacao.carga |
 
@@ -81,7 +83,7 @@
 | matricula | TEXTO(10) | S | PK, FK → matricula |
 | numero_vinculo | INTEIRO | S | PK. ≥ 1 |
 | id | UUID | S | Identificador interno único, estável entre cargas; usado pelos documentos (FK de `documentos`) |
-| pessoa_id | UUID | S | Redundante e garantido por FK (`matricula`, `pessoa_id`) → matricula; permite aos documentos referenciar (`id`, `pessoa_id`) |
+| pessoa_id | UUID | S | Redundante e garantido por FK (`matricula`, `pessoa_id`) → matricula, com `ON UPDATE CASCADE`; (`id`, `pessoa_id`) é único e permite aos documentos referenciar o vínculo |
 | situacao | TEXTO(20) | S | |
 | categoria | TEXTO(40) | N | |
 | regime_juridico | TEXTO(30) | S | |
@@ -110,7 +112,7 @@
 | horario_fim | HORA | N | |
 | vinculo_anterior | TEXTO(30) | N | |
 | vinculo_posterior | TEXTO(30) | N | |
-| revisao_fonte | INTEIRO | S | Prova de revisão de rascunhos |
+| revisao_fonte | INTEIRO | S | Começa em 1; incrementa a cada gravação do vínculo e a cada inclusão, alteração ou exclusão de histórico dele (gatilhos). Prova de revisão de rascunhos |
 | carga_id | UUID | N | FK → importacao.carga |
 
 ### `dependente` (N por pessoa)
@@ -120,7 +122,7 @@
 | pessoa_id | UUID | S | PK, FK → pessoa.id (lógico: `cpf_titular`) |
 | seq | INTEIRO | S | PK. ≥ 1 |
 | nome | TEXTO(120) 🔒 | S | |
-| cpf_dependente | TEXTO(11) 🔒 # | N | Único por titular; ≠ CPF do titular |
+| cpf_dependente | TEXTO(11) 🔒 # | N | Único por titular (pelo HMAC); ≠ CPF do titular (gatilho) |
 | parentesco | TEXTO(20) | S | |
 | data_nascimento | DATA | S | |
 | carga_id | UUID | N | FK → importacao.carga |
@@ -129,7 +131,7 @@
 
 | Coluna | Tipo | OBR | Observação |
 | --- | --- | --- | --- |
-| id | INTEIRO | S | PK. Vem da carga (R3) |
+| id | INTEIRO | S | PK, ≥ 1. Vem da carga (R3) |
 | matricula | TEXTO(10) | S | FK → vinculo |
 | numero_vinculo | INTEIRO | S | FK → vinculo |
 | tipo | TEXTO(30) | S | Valores abaixo |
@@ -146,7 +148,7 @@
 | evento_setor | TEXTO(100) | N | Só `EVENTO` (R5) |
 | evento_cargo | TEXTO(100) | N | Só `EVENTO` |
 | evento_referencia | TEXTO(10) | N | Só `EVENTO` |
-| evento_jornada_semanal | INTEIRO | N | Só `EVENTO` |
+| evento_jornada_semanal | INTEIRO | N | Só `EVENTO`; horas, 1 a 168 |
 | observacao | TEXTO(255) 🔒 | N | |
 | carga_id | UUID | N | FK → importacao.carga |
 
@@ -161,7 +163,7 @@ contada como tempo),
 
 | Coluna | Tipo | OBR | Observação |
 | --- | --- | --- | --- |
-| id | INTEIRO | S | PK. Vem da carga (R3) |
+| id | INTEIRO | S | PK, ≥ 1. Vem da carga (R3) |
 | matricula | TEXTO(10) | S | FK → vinculo |
 | numero_vinculo | INTEIRO | S | FK → vinculo |
 | tipo | TEXTO(20) | S | `SALARIO`, `COMISSAO` ou `VANTAGEM`. Só muda por spec |
@@ -185,35 +187,39 @@ contada como tempo),
 | id | UUID | S | PK |
 | canal | TEXTO(10) | S | `arquivo` ou `api` |
 | modo | TEXTO(12) | S | `incremental` ou `completa` |
-| usuario_id | UUID | N | FK → seguranca.usuario; vazio quando automática (pull) |
-| hash_pacote | TEXTO(64) | N | SHA-256 do pacote recebido |
+| usuario_id | UUID | N | FK → seguranca.usuario; obrigatório quando `canal` = `arquivo`; vazio quando automática (pull) |
+| hash_pacote | TEXTO(64) | N | SHA-256 do pacote recebido, em 64 dígitos hexadecimais minúsculos |
 | situacao | TEXTO(12) | S | `validada`, `gravada`, `falhou`, `desfeita` |
-| contagens | JSON | S | Incluídos, alterados, inalterados, rejeitados, divergentes por tabela |
+| contagens | JSON | S | Incluídos, alterados, inalterados, rejeitados, divergentes por tabela. Padrão `{}` |
 | iniciada_em | MOMENTO | S | |
 | concluida_em | MOMENTO | N | |
-| desfeita_em | MOMENTO | N | |
+| desfeita_em | MOMENTO | N | Preenchido se e somente se `situacao` = `desfeita` |
 
 ### `carga_alteracao` (permite desfazer)
 
 | Coluna | Tipo | OBR | Observação |
 | --- | --- | --- | --- |
-| id | INTEIRO | S | PK |
+| id | INTEIRO | S | PK, gerado pelo banco |
 | carga_id | UUID | S | FK → carga |
-| tabela | TEXTO(30) | S | Tabela do esquema `nucleo` |
+| tabela | TEXTO(30) | S | Uma das seis tabelas do esquema `nucleo`: `pessoa`, `matricula`, `vinculo`, `dependente`, `historico_funcional`, `historico_financeiro` |
 | chave | JSON | S | Chave do registro (sem CPF em claro: usa `pessoa_id`) |
 | acao | TEXTO(10) | S | `incluido`, `alterado` |
-| anterior | BINÁRIO 🔒 | N | Imagem anterior completa, quando `alterado` |
+| anterior | BINÁRIO 🔒 | N | Imagem anterior completa: obrigatória quando `alterado`, vazia quando `incluido` |
+
+Imutável: gatilho recusa alteração e exclusão.
 
 ### `carga_ocorrencia`
 
 | Coluna | Tipo | OBR | Observação |
 | --- | --- | --- | --- |
-| id | INTEIRO | S | PK |
+| id | INTEIRO | S | PK, gerado pelo banco |
 | carga_id | UUID | S | FK → carga |
-| tabela | TEXTO(30) | S | |
-| posicao | INTEIRO | N | Linha do arquivo ou posição no lote da API |
+| tabela | TEXTO(30) | S | Uma das seis tabelas do esquema `nucleo` (mesma lista de `carga_alteracao`) |
+| posicao | INTEIRO | N | ≥ 1. Linha do arquivo ou posição no lote da API |
 | tipo | TEXTO(12) | S | `rejeitada`, `divergente`, `removida` (removida na API: só conferência) |
 | motivo | TEXTO(500) | S | Sem dado pessoal em claro |
+
+Imutável: gatilho recusa alteração e exclusão.
 
 ### `pull_estado` (linha única)
 
@@ -223,21 +229,37 @@ contada como tempo),
 | cursor | TEXTO(500) | N | Cursor incremental devolvido pela API |
 | ultimo_sucesso_em | MOMENTO | N | |
 | proximo_previsto_em | MOMENTO | N | |
-| falhas_consecutivas | INTEIRO | S | |
+| falhas_consecutivas | INTEIRO | S | ≥ 0; começa em 0 |
 | suspenso_ate | MOMENTO | N | Disjuntor |
 | ultima_tentativa_em | MOMENTO | N | Último pull iniciado (com ou sem sucesso) |
 | ultimo_resultado | TEXTO(300) | N | Resumo do último pull, sem dado pessoal |
 | ultima_carga_id | UUID | N | FK `carga`; carga gravada pelo último pull com mudanças |
 
+## Gatilhos dos esquemas `nucleo` e `importacao`
+
+- `nucleo.atualizar_revisao_fonte`: em `pessoa` e `vinculo`, põe `revisao_fonte` = 1 na
+  inclusão e soma 1 a cada alteração.
+- `nucleo.revisar_vinculo_do_historico`: inclusão, alteração ou exclusão em
+  `historico_funcional` ou `historico_financeiro` incrementa a `revisao_fonte` do vínculo.
+- `nucleo.validar_cpf_dependente`: recusa dependente cujo CPF seja o do titular (comparação
+  pelo HMAC).
+- `nucleo.bloquear_escrita_na_conferencia`: toda escrita em `pessoa`, `matricula`, `vinculo`,
+  `dependente` e nos dois históricos toma, em modo exclusivo, o bloqueio consultivo que a
+  leitura da fonte das DOFs e DTCs toma em modo compartilhado (`CHAVE_BLOQUEIO_FONTE_DOF`).
+- `seguranca.bloquear_mutacao`: torna `carga_alteracao` e `carga_ocorrencia` imutáveis.
+
 ## Esquemas mantidos
 
 - **`seguranca`** (usuários, sessões, limites de login, auditoria): estrutura mantida.
   Na troca da Produção, só `usuario` é preenchido a partir do arquivo exportado.
+  `auditoria.pessoa_id` continua com FK → `nucleo.pessoa(id)`.
 - **`documentos`** (rascunhos, conferências, emissões, modelos, regras, ajustes por
-  declaração): estrutura mantida. Os documentos continuam referenciando o vínculo por
+  declaração): estrutura mantida. Os documentos continuam referenciando a pessoa por
+  `pessoa_id` → `nucleo.pessoa(id)` e o vínculo por
   (`vinculo_id`, `pessoa_id`) → `nucleo.vinculo(id, pessoa_id)`; a chave contratual do vínculo
   continua sendo `matricula` + `numero_vinculo` (PK), e o `id` é só o identificador interno
-  (research.md R1). A função de bloqueio de períodos IPAM é removida (R6).
+  (research.md R1). A função de bloqueio de períodos IPAM (`documentos.bloquear_periodos_ipam`)
+  é removida (R6).
 
 ## Removidos em relação ao banco atual
 
@@ -246,7 +268,8 @@ contada como tempo),
 `nucleo.historico_servidor_revisao`, `nucleo.edicao_servidor_auditoria`,
 `nucleo.importacao_lote`, `nucleo.importacao_registro`, `nucleo.staging_api`,
 `nucleo.sincronizacao_lote`, `nucleo.sincronizacao_estado`, esquema `legado` inteiro,
-e as colunas de origem de todas as tabelas.
+as funções `nucleo.chave_matricula_natural` e `nucleo.validar_expurgo_staging`, e as colunas
+de origem de todas as tabelas.
 
 ## Validações de carga (rejeição com motivo; nada é corrigido)
 
