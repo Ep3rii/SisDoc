@@ -2,24 +2,16 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import type { ProtetorDados } from '../seguranca/protecao-dados';
 
-export type PeriodoFonteDtc = {
-  id: string;
-  versao: string;
-  inicio: string;
-  fim: string;
-  removido_em: string | null;
-  sincronizado_em: string | null;
-  hash_conteudo: string | null;
-};
+/**
+ * Período de contribuição IPAM vindo da base. No modelo de dados alvo (spec 000-baseline, R6)
+ * não há períodos IPAM na base: a DTC IPAM usa só os períodos informados no rascunho, e a lista
+ * é sempre vazia. O tipo fica para manter o formato da prova de revisão.
+ */
+export type PeriodoFonteDtc = { id: string; inicio: string; fim: string };
 
-export async function lerPeriodosFonteDtc(cliente: PoolClient, pessoaId: string): Promise<PeriodoFonteDtc[]> {
-  const consulta = await cliente.query<PeriodoFonteDtc>(`
-    SELECT id::text, xmin::text AS versao, to_char(mes_inicio, 'YYYY-MM-DD') AS inicio,
-      to_char(mes_fim, 'YYYY-MM-DD') AS fim, removido_na_fonte_em::text AS removido_em,
-      sincronizado_em::text, encode(hash_conteudo, 'hex') AS hash_conteudo
-    FROM nucleo.periodo_ipam WHERE pessoa_id = $1 ORDER BY id
-  `, [pessoaId]);
-  return consulta.rows;
+/** Sempre vazia no modelo novo (R6); a prova de revisão cobre pessoa e vínculo (o vínculo muda com seus históricos). */
+export async function lerPeriodosFonteDtc(_cliente: PoolClient, _pessoaId: string): Promise<PeriodoFonteDtc[]> {
+  return [];
 }
 
 export function assinarFonteDtc(
@@ -35,19 +27,4 @@ export function assinarFonteDtc(
 export function provasDtcIguais(recebida: string, esperada: Buffer): boolean {
   const prova = Buffer.from(recebida, 'hex');
   return prova.length === esperada.length && timingSafeEqual(prova, esperada);
-}
-
-// O bloqueio de pessoa/vínculo não cobre INSERT/DELETE/TRUNCATE de períodos IPAM.
-export async function tentarBloqueioPeriodosDtc(cliente: PoolClient): Promise<boolean> {
-  await cliente.query('SAVEPOINT bloqueio_periodos_dtc');
-  try {
-    await cliente.query('SELECT documentos.bloquear_periodos_ipam()');
-    await cliente.query('RELEASE SAVEPOINT bloqueio_periodos_dtc');
-    return true;
-  } catch (erro) {
-    await cliente.query('ROLLBACK TO SAVEPOINT bloqueio_periodos_dtc');
-    await cliente.query('RELEASE SAVEPOINT bloqueio_periodos_dtc');
-    if (erro instanceof Error && 'code' in erro && erro.code === '55P03') return false;
-    throw erro;
-  }
 }

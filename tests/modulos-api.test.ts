@@ -52,7 +52,7 @@ describe('Composição modular da API', () => {
         [...modulo.controllers.values()].map((controller) => controller.instance.constructor.name));
       expect(controllers.sort()).toEqual([
         'AdminDocumentosController', 'AutenticacaoController', 'CalculosController', 'DtcController',
-        'EmissoesController', 'HealthController', 'HistoricoServidorController', 'ImportacaoController',
+        'EmissoesController', 'HealthController', 'ImportacaoController',
         'InteracoesController', 'RascunhosController',
         'ServidoresController', 'SincronizacaoController', 'UsuariosController',
       ]);

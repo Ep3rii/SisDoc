@@ -1,0 +1,4 @@
+﻿id;matricula;numero_vinculo;tipo;data_inicio;data_fim;dias;descricao;codigo_ocorrencia;portaria;aquisitivo_inicio;aquisitivo_fim;situacao;terco_constitucional;evento_setor;evento_cargo;evento_referencia;evento_jornada_semanal;observacao
+1;90001;1;FERIAS;2020-01-02;2020-01-31;30;;;;2019-02-01;2020-01-31;GOZADAS;S;;;;;
+2;90001;1;INCORPORACAO_PUBLICA;1998-01-01;2004-12-31;2557;ORGAO PUBLICO FICTICIO;;12/2006;;;;;;;;;
+3;90001;1;EVENTO;2005-02-01;;;NOMEACAO;;1/2005;;;;;ESCOLA MODELO;PROFESSOR;I-A;20;

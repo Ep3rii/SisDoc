@@ -50,7 +50,7 @@ export function previaDofSintetica(): PreviaConferidaDof {
       nascimento: '1950-05-04', nomeMae: 'Mãe fictícia <script>fictício</script>',
       regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', nivel: 'A',
       avisoNivel: null, referencia: 'A-1', orgao: 'Órgão fictício',
-      admissao: '1980-01-01', removidoNaFonte: false,
+      admissao: '1980-01-01', numeroVinculo: 1, situacao: 'ATIVO',
     },
     fonteSelecionadaAlterada: false,
   });

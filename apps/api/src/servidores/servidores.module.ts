@@ -4,17 +4,11 @@ import type { Pool } from 'pg';
 import { BANCO, CONFIGURACAO } from '../injecao';
 import { ServidoresService } from './servidores';
 import { ServidoresController } from './servidores.controller';
-import { HistoricoServidorService } from './historico-servidor';
-import { HistoricoServidorController } from './historico-servidor.controller';
 
-/** Encapsula consulta e edição do cadastro local sem exportar serviços de escrita. */
+/** Consulta do cadastro local (pessoa, matrícula, vínculo); correção de dado acontece na origem (R7). */
 @Module({
-  controllers: [ServidoresController, HistoricoServidorController],
+  controllers: [ServidoresController],
   providers: [{
-    provide: HistoricoServidorService,
-    useFactory: (banco: Pool, configuracao: Configuracao) => new HistoricoServidorService(banco, configuracao),
-    inject: [BANCO, CONFIGURACAO],
-  }, {
     provide: ServidoresService,
     useFactory: (banco: Pool, configuracao: Configuracao) => new ServidoresService(banco, configuracao),
     inject: [BANCO, CONFIGURACAO],

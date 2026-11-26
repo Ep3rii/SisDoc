@@ -16,6 +16,7 @@ import { aplicarAjustesCadastro } from '@sisdoc/contratos';
 import { type PoolClient } from 'pg';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { ProtetorDados } from '../seguranca/protecao-dados';
+import { enderecoDe } from '../servidores/endereco';
 import { lerCpfDof, lerNomeMaeDof } from './identidade-fonte-dof';
 import { assinarFonteDtc, lerPeriodosFonteDtc, provasDtcIguais, type PeriodoFonteDtc } from './revisao-fonte-dtc';
 
@@ -30,6 +31,7 @@ export type LinhaDtc = {
   autor_nome: string;
   nome: string;
   matricula: string;
+  numero_vinculo: number;
   admissao: string | null;
   status: 'rascunho' | 'conferido';
   revisao: number;
@@ -138,8 +140,8 @@ export class ConsultasDtc {
     const acessoTerceiros = sessao.usuario.papel === 'admin'
       || (sessao.usuario.papel === 'coordenador' && !opcoes.somenteAutor);
     const consulta = await cliente.query<LinhaDtc>(`
-      SELECT d.id, d.tipo, d.pessoa_id, d.vinculo_id, d.criado_por, autor.nome AS autor_nome, p.nome, v.matricula,
-        to_char(v.admissao, 'YYYY-MM-DD') AS admissao, d.status, d.revisao, d.criado_em, d.atualizado_em,
+      SELECT d.id, d.tipo, d.pessoa_id, d.vinculo_id, d.criado_por, autor.nome AS autor_nome, p.nome, v.matricula, v.numero_vinculo,
+        to_char(v.data_admissao, 'YYYY-MM-DD') AS admissao, d.status, d.revisao, d.criado_em, d.atualizado_em,
         d.entrada_cifrada, d.resultado_calculo_cifrado, d.processo_cifrado,
         conferente.nome AS conferido_por_nome, d.conferido_em,
         r.codigo AS regra_codigo, r.versao AS regra_versao,
@@ -192,6 +194,7 @@ export class ConsultasDtc {
       vinculoId: linha.vinculo_id,
       nome: conteudo.ajustesCadastro?.nome ?? linha.nome,
       matricula: conteudo.ajustesCadastro?.matricula ?? linha.matricula,
+      numeroVinculo: linha.numero_vinculo,
       admissao,
       status: linha.status,
       revisao: linha.revisao,
@@ -213,15 +216,18 @@ export class ConsultasDtc {
       cpf_cifrado: Buffer; cpf_hash: Buffer; nascimento: string | null; nome_mae_cifrado: Buffer | null;
       nome_pai_cifrado: Buffer | null; pis_pasep_cifrado: Buffer | null; rg_numero_cifrado: Buffer | null;
       rg_orgao: string | null; rg_expedicao: string | null; titulo_eleitor_cifrado: Buffer | null;
-      endereco_cifrado: Buffer | null; regime_juridico: string | null; cargo: string | null; referencia: string | null;
-      orgao_nome: string | null; removido: boolean; consultado_em: Date; fonte_selecionada_alterada: boolean | null;
+      end_logradouro_cifrado: Buffer | null; end_numero_cifrado: Buffer | null; end_cep_cifrado: Buffer | null;
+      end_bairro: string | null; end_cidade: string | null; end_uf: string | null;
+      regime_juridico: string | null; cargo: string | null; referencia: string | null;
+      orgao_nome: string | null; numero_vinculo: number; situacao: string; consultado_em: Date; fonte_selecionada_alterada: boolean | null;
     }>(`
-      SELECT p.cpf_cifrado, p.cpf_hash, to_char(p.nascimento, 'YYYY-MM-DD') AS nascimento,
-        p.nome_mae_cifrado, p.nome_pai_cifrado, p.pis_pasep_cifrado, p.rg_numero_cifrado, p.rg_orgao,
-        to_char(p.rg_expedicao, 'YYYY-MM-DD') AS rg_expedicao, p.titulo_eleitor_cifrado, p.endereco_cifrado,
-        v.regime_juridico, v.cargo, v.referencia, v.orgao_nome,
+      SELECT p.cpf_cifrado, p.cpf_hash, to_char(p.data_nascimento, 'YYYY-MM-DD') AS nascimento,
+        p.nome_mae_cifrado, p.nome_pai_cifrado, p.pis_pasep_cifrado, p.rg_numero_cifrado, p.rg_orgao_emissor AS rg_orgao,
+        to_char(p.rg_data_expedicao, 'YYYY-MM-DD') AS rg_expedicao, p.titulo_eleitor_cifrado,
+        p.end_logradouro_cifrado, p.end_numero_cifrado, p.end_cep_cifrado, p.end_bairro, p.end_cidade, p.end_uf,
+        v.regime_juridico, v.cargo_descricao AS cargo, v.referencia, v.orgao AS orgao_nome,
         p.revisao_fonte::text AS pessoa_revisao, v.revisao_fonte::text AS vinculo_revisao,
-        v.removido_na_fonte_em IS NOT NULL AS removido, clock_timestamp() AS consultado_em,
+        v.numero_vinculo, v.situacao, clock_timestamp() AS consultado_em,
         (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_selecionada_alterada
       FROM nucleo.pessoa p JOIN nucleo.vinculo v ON v.pessoa_id = p.id
       LEFT JOIN documentos.conferencia_dtc c ON c.documento_id = $3 AND c.revisao_documento = $4
@@ -234,9 +240,8 @@ export class ConsultasDtc {
     }
     const periodos = await lerPeriodosFonteDtc(cliente, linha.pessoa_id);
     const revisoes = { ...origem, periodos };
-    const ipam = periodos.filter((periodo) => periodo.removido_em === null)
-      .sort((a, b) => a.inicio.localeCompare(b.inicio) || a.fim.localeCompare(b.fim) || a.id.localeCompare(b.id))
-      .map(({ inicio, fim }) => ({ inicio, fim }));
+    // Sem períodos IPAM na base (R6): a DTC IPAM usa os períodos informados no rascunho.
+    const ipam = periodos.map(({ inicio, fim }) => ({ inicio, fim }));
     const cpf = lerCpfDof(this.protetor, linha.pessoa_id, origem.cpf_cifrado, origem.cpf_hash);
     const nomeMae = lerNomeMaeDof(this.protetor, linha.pessoa_id, origem.nome_mae_cifrado);
     if ('erro' in cpf || 'erro' in nomeMae) return { erro: 'identidade' };
@@ -245,10 +250,12 @@ export class ConsultasDtc {
       pisPasep: this.lerTextoPessoa(linha.pessoa_id, 'pis_pasep_cifrado', origem.pis_pasep_cifrado),
       rg: this.lerTextoPessoa(linha.pessoa_id, 'rg_numero_cifrado', origem.rg_numero_cifrado),
       tituloEleitor: this.lerTextoPessoa(linha.pessoa_id, 'titulo_eleitor_cifrado', origem.titulo_eleitor_cifrado),
-      endereco: this.lerTextoPessoa(linha.pessoa_id, 'endereco_cifrado', origem.endereco_cifrado),
+      logradouro: this.lerTextoPessoa(linha.pessoa_id, 'end_logradouro_cifrado', origem.end_logradouro_cifrado),
+      numero: this.lerTextoPessoa(linha.pessoa_id, 'end_numero_cifrado', origem.end_numero_cifrado),
+      cep: this.lerTextoPessoa(linha.pessoa_id, 'end_cep_cifrado', origem.end_cep_cifrado),
     };
     const valores: Record<keyof typeof textos, string | null> = {
-      nomePai: null, pisPasep: null, rg: null, tituloEleitor: null, endereco: null,
+      nomePai: null, pisPasep: null, rg: null, tituloEleitor: null, logradouro: null, numero: null, cep: null,
     };
     for (const chave of Object.keys(textos) as Array<keyof typeof textos>) {
       const leitura = textos[chave];
@@ -266,7 +273,9 @@ export class ConsultasDtc {
       cpf: cpf.valor,
       nascimento: origem.nascimento,
       nomeMae: nomeMae.valor,
-      ...valores,
+      nomePai: valores.nomePai, pisPasep: valores.pisPasep, rg: valores.rg, tituloEleitor: valores.tituloEleitor,
+      endereco: enderecoDe({ logradouro: valores.logradouro, numero: valores.numero, bairro: origem.end_bairro,
+        cidade: origem.end_cidade, uf: origem.end_uf, cep: valores.cep }),
       rgOrgao: origem.rg_orgao,
       rgExpedicao: origem.rg_expedicao,
       regimeJuridico: origem.regime_juridico,
@@ -275,7 +284,8 @@ export class ConsultasDtc {
       orgao: origem.orgao_nome,
       admissao: linha.admissao,
       periodosIpam: ipam,
-      removidoNaFonte: origem.removido,
+      numeroVinculo: origem.numero_vinculo,
+      situacao: origem.situacao,
     }, entrada.ajustesCadastro));
     if (!fonte.success) return { erro: 'fonte' };
     return { fonte: fonte.data, fonteSelecionadaAlterada: linha.status === 'conferido'

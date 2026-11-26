@@ -10,6 +10,7 @@ import { configuracaoProcessosSchema, configuracaoSchema, type Configuracao } fr
 import { caminhoReal, estaDentro, raizRepositorio } from '../configuracao';
 import { aplicarEsquema } from '../esquema/esquema';
 import { ErroPoliticaSenha, gerarHashSenha, verificarSenha } from '../seguranca/senhas';
+import { type ArquivoUsuarios, ErroArquivoUsuarios, gravarUsuarios, lerArquivoUsuarios } from './arquivo-usuarios';
 
 const execFile = promisify(execFileCallback);
 const identificador = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(63);
@@ -32,12 +33,19 @@ const opcoesSchema = z.strictObject({
   contaServico: z.string().trim().min(1).max(256),
   listaSenhas: caminho,
   processos: configuracaoProcessosSchema.optional(),
+  /** Primeiro administrador; ausente quando os usuários vêm de um arquivo exportado. */
   administrador: z.strictObject({
     matricula: z.string().trim().min(1).max(100),
     nome: z.string().trim().min(3).max(200),
     senha: z.string().min(10).max(1024),
-  }),
-});
+  }).optional(),
+  /** Usuários preservados de outra instalação (``npm run exportar-usuarios``), com o SHA-256 conferido. */
+  usuarios: z.strictObject({
+    arquivo: caminho,
+    sha256: z.string().trim().regex(/^[0-9a-fA-F]{64}$/),
+  }).optional(),
+}).refine((opcoes) => (opcoes.administrador === undefined) !== (opcoes.usuarios === undefined),
+  'Informe o administrador ou o arquivo de usuários, e não os dois.');
 
 export type OpcoesInstalacao = z.input<typeof opcoesSchema>;
 
@@ -322,13 +330,24 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
   const repositorio = await raizRepositorio();
   const raiz = await validarRaiz(opcoes.raiz, repositorio);
   const listaSenhas = await caminhoExternoExistente(opcoes.listaSenhas, repositorio);
-  try {
-    await verificarSenha(opcoes.administrador.senha, listaSenhas);
-  } catch (erro) {
-    if (erro instanceof ErroPoliticaSenha) throw new ErroInstalacao(erro.message);
-    throw erro;
+  let senhaHash: string | null = null;
+  let usuariosPreservados: ArquivoUsuarios | null = null;
+  if (opcoes.administrador) {
+    try {
+      await verificarSenha(opcoes.administrador.senha, listaSenhas);
+    } catch (erro) {
+      if (erro instanceof ErroPoliticaSenha) throw new ErroInstalacao(erro.message);
+      throw erro;
+    }
+    senhaHash = await gerarHashSenha(opcoes.administrador.senha);
+  } else if (opcoes.usuarios) {
+    try {
+      usuariosPreservados = await lerArquivoUsuarios(opcoes.usuarios.arquivo, opcoes.usuarios.sha256);
+    } catch (erro) {
+      if (erro instanceof ErroArquivoUsuarios) throw new ErroInstalacao(erro.message);
+      throw erro;
+    }
   }
-  const senhaHash = await gerarHashSenha(opcoes.administrador.senha);
   await conectarAplicativo(opcoes);
 
   const cliente = new Client({
@@ -364,10 +383,14 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
     await cliente.query(`REVOKE ALL ON DATABASE ${banco} FROM PUBLIC`);
     await cliente.query(`GRANT CONNECT ON DATABASE ${banco} TO ${papel}`);
     await aplicarEsquema(cliente, opcoes.banco.usuario);
-    await cliente.query(
-      'INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel) VALUES ($1, $2, $3, $4, $5)',
-      [randomUUID(), opcoes.administrador.matricula, opcoes.administrador.nome, senhaHash, 'admin'],
-    );
+    if (usuariosPreservados) {
+      await gravarUsuarios(cliente, usuariosPreservados, randomUUID);
+    } else if (opcoes.administrador && senhaHash) {
+      await cliente.query(
+        'INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel) VALUES ($1, $2, $3, $4, $5)',
+        [randomUUID(), opcoes.administrador.matricula, opcoes.administrador.nome, senhaHash, 'admin'],
+      );
+    }
 
     const configuracao: Configuracao = configuracaoSchema.parse({
       porta: opcoes.porta,

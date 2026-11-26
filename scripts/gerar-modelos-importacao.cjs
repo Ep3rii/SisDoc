@@ -1,10 +1,13 @@
 'use strict';
-// Gera os modelos de importação (CSV e XLSX) com dados sintéticos. Requer `npm run build` antes.
-const { mkdirSync, writeFileSync } = require('node:fs');
+// Gera os modelos de carga do layout do SisDoc (spec 000-baseline, contracts/layout-carga.md):
+// um CSV e um XLSX por tabela, com cabeçalho exato e linhas inteiramente fictícias.
+// Requer `npm run build` antes.
+const { mkdirSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
+const { COLUNAS_CARGA } = require('@sisdoc/contratos');
 const { escreverCsv, escreverXlsx } = require('../apps/api/dist/importacao/planilhas.js');
 
-/** Calcula verificadores para os identificadores fictícios dos modelos; não consulta dados operacionais. */
+/** Calcula verificadores para os CPFs fictícios dos modelos; não consulta dados operacionais. */
 function cpf(indice) {
   const digitos = String(indice).padStart(9, '0').split('').map(Number);
   for (let posicao = 9; posicao <= 10; posicao += 1) {
@@ -15,43 +18,63 @@ function cpf(indice) {
   return digitos.join('');
 }
 
-const modelos = {
-  dados_funcionais: [
-    ['MATRICULA', 'NOME', 'CPF', 'NASCIMENTO', 'MAE', 'ADMISSAO', 'REGIMEJUR', 'CARGO', 'REFERENCIA', 'SETOR', 'ORGAO',
-      'DESLIGAMENTO', 'PISPASEP', 'NUMRG', 'NUMTITEL', 'ORGAORG', 'ENDERECO', 'EXPEDICAO'],
-    ['90001', 'SERVIDORA FICTICIA UM', cpf(900000001), '15/03/1980', 'MAE FICTICIA UM', '01/02/2005', 'ESTATUTARIO',
-      'PROFESSOR', 'A-01', 'ESCOLA MODELO', 'SECRETARIA DE EDUCACAO', '', '10000000001', '1000001', '100000000001', 'SSP/SP',
-      'RUA FICTICIA, 1', '10/05/1998'],
-    ['90002', 'SERVIDOR FICTICIO DOIS', cpf(900000002), '22/07/1975', 'MAE FICTICIA DOIS', '03/03/2010', 'SERVICO PRESTADO',
-      'AUXILIAR ADMINISTRATIVO', 'B-02', 'SETOR MODELO', 'SECRETARIA DE ADMINISTRACAO', '31/12/2015', '', '', '', '',
-      'AVENIDA FICTICIA, 200', ''],
+const titular = cpf(900000001);
+const outro = cpf(900000002);
+
+/** Registros fictícios por tabela; colunas ausentes ficam vazias. */
+const registros = {
+  pessoa: [
+    { cpf: titular, nome: 'SERVIDORA FICTICIA UM', data_nascimento: '1980-03-15', sexo: 'F', estado_civil: 'CASADA',
+      nacionalidade: 'BRASILEIRA', naturalidade: 'CIDADE FICTICIA/MA', nome_mae: 'MAE FICTICIA UM', rg_numero: '1000001',
+      rg_orgao_emissor: 'SSP/MA', rg_data_expedicao: '1998-05-10', pis_pasep: '10000000001', end_logradouro: 'RUA FICTICIA',
+      end_numero: '1', end_bairro: 'BAIRRO FICTICIO', end_cidade: 'CIDADE FICTICIA', end_uf: 'MA', end_cep: '65000000',
+      forma_pagamento: 'MENSALISTA', banco: 'BANCO FICTICIO', agencia: '0001', conta_corrente: '12345-6' },
+    { cpf: outro, nome: 'SERVIDOR FICTICIO DOIS', data_nascimento: '1975-07-22', sexo: 'M', nome_mae: 'MAE FICTICIA DOIS' },
   ],
-  afastamentos: [
-    ['MATRICULA', 'ANO', 'FALTAS', 'TS', 'PF', 'IP', 'OUTROS'],
-    ['90001', '2020', '2', '0', '', '', ''],
-    ['90001', '2021', '', '30', '', '', '1'],
+  matricula: [
+    { matricula: '90001', cpf: titular, matricula_2: 'A-90001' },
+    { matricula: '90002', cpf: outro },
   ],
-  incorporacoes: [
-    ['MATRICULA', 'TIPO', 'DT_INICIO', 'DT_FIM'],
-    ['90001', 'PB', '01/01/2010', '31/12/2014'],
-    ['90001', 'LIC_PREMIO', '01/02/2015', '01/05/2015'],
+  vinculo: [
+    { matricula: '90001', numero_vinculo: '1', situacao: 'ATIVO', categoria: 'CARGO EFETIVO', regime_juridico: 'ESTATUTARIO',
+      tipo_vinculo: 'EFETIVO', data_admissao: '2005-02-01', cargo_codigo: 'PROF', cargo_descricao: 'PROFESSOR', classe: 'A',
+      nivel: '1', referencia: 'I-A', codigo_orgao: '10', orgao: 'SECRETARIA FICTICIA DE EDUCACAO', setor_sigla: 'EM',
+      setor: 'ESCOLA MODELO', turno: 'MATUTINO', jornada_semanal: '20', horario_inicio: '07:00', horario_fim: '11:00' },
+    { matricula: '90001', numero_vinculo: '2', situacao: 'ATIVO', regime_juridico: 'ESTATUTARIO', data_admissao: '2012-03-01',
+      cargo_codigo: 'PROF', cargo_descricao: 'PROFESSOR', turno: 'VESPERTINO', jornada_semanal: '20', horario_inicio: '13:00',
+      horario_fim: '17:00' },
+    { matricula: '90002', numero_vinculo: '1', situacao: 'INATIVO', regime_juridico: 'SERVICO PRESTADO', data_admissao: '2010-03-03',
+      data_desligamento: '2015-12-31', cargo_codigo: 'AUX', cargo_descricao: 'AUXILIAR ADMINISTRATIVO' },
   ],
-  periodos_ipam: [
-    ['CPF', 'MES_INICIO', 'MES_FIM'],
-    [cpf(900000001), '02/2005', '12/2015'],
-    [cpf(900000002), '03/2010', '12/2015'],
+  dependente: [
+    { cpf_titular: titular, seq: '1', nome: 'DEPENDENTE FICTICIO', cpf_dependente: cpf(900000003), parentesco: 'FILHO',
+      data_nascimento: '2012-08-01' },
   ],
-  eventos_funcionais: [
-    ['MATRICULA', 'TIPO', 'DATA', 'ATO_NUMERO', 'DATA_PUBLICACAO', 'DESCRICAO'],
-    ['90001', 'NOMEACAO', '01/02/2005', 'PORTARIA 1/2005', '25/01/2005', 'NOMEACAO EM CARATER EFETIVO'],
-    ['90002', 'EXONERACAO', '31/12/2015', 'PORTARIA 99/2015', '30/12/2015', 'EXONERACAO A PEDIDO'],
+  historico_funcional: [
+    { id: '1', matricula: '90001', numero_vinculo: '1', tipo: 'FERIAS', data_inicio: '2020-01-02', data_fim: '2020-01-31',
+      dias: '30', aquisitivo_inicio: '2019-02-01', aquisitivo_fim: '2020-01-31', situacao: 'GOZADAS', terco_constitucional: 'S' },
+    { id: '2', matricula: '90001', numero_vinculo: '1', tipo: 'INCORPORACAO_PUBLICA', data_inicio: '1998-01-01',
+      data_fim: '2004-12-31', dias: '2557', portaria: '12/2006', descricao: 'ORGAO PUBLICO FICTICIO' },
+    { id: '3', matricula: '90001', numero_vinculo: '1', tipo: 'EVENTO', data_inicio: '2005-02-01', descricao: 'NOMEACAO',
+      portaria: '1/2005', evento_setor: 'ESCOLA MODELO', evento_cargo: 'PROFESSOR', evento_referencia: 'I-A',
+      evento_jornada_semanal: '20' },
+  ],
+  historico_financeiro: [
+    { id: '1', matricula: '90001', numero_vinculo: '1', tipo: 'SALARIO', data_inicio: '2005-02-01', data_fim: '2019-12-31',
+      referencia: 'I-A', vigencia_tabela: '2005-01-01', valor: '1500.00' },
+    { id: '2', matricula: '90001', numero_vinculo: '1', tipo: 'SALARIO', data_inicio: '2020-01-01', referencia: 'I-B',
+      vigencia_tabela: '2020-01-01', valor: '2350.75' },
+    { id: '3', matricula: '90001', numero_vinculo: '1', tipo: 'COMISSAO', data_inicio: '2021-03-01', data_fim: '2022-02-28',
+      codigo: 'DAS-3', simbolo: 'DAS', valor: '800.00' },
   ],
 };
 
 const destino = path.resolve(__dirname, '..', 'referencias', 'modelos-importacao');
 mkdirSync(destino, { recursive: true });
-for (const [tipo, linhas] of Object.entries(modelos)) {
-  writeFileSync(path.join(destino, `${tipo}.csv`), escreverCsv(linhas));
-  writeFileSync(path.join(destino, `${tipo}.xlsx`), escreverXlsx(linhas, tipo.slice(0, 31)));
+for (const arquivo of readdirSync(destino)) if (/\.(csv|xlsx)$/.test(arquivo)) rmSync(path.join(destino, arquivo));
+for (const [tabela, colunas] of Object.entries(COLUNAS_CARGA)) {
+  const linhas = [[...colunas], ...registros[tabela].map((registro) => colunas.map((coluna) => registro[coluna] ?? ''))];
+  writeFileSync(path.join(destino, `${tabela}.csv`), escreverCsv(linhas));
+  writeFileSync(path.join(destino, `${tabela}.xlsx`), escreverXlsx(linhas, tabela));
 }
 process.stdout.write(`Modelos gravados em ${destino}\n`);

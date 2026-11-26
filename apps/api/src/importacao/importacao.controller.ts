@@ -1,14 +1,28 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query, Req, Res } from '@nestjs/common';
-import { consultaPreviaLegadoSchema, promoverLegadoSchema, enviarImportacaoQuerySchema, exportarDadosSchema, paginaLotesImportacaoQuerySchema } from '@sisdoc/contratos';
-import type { ServerResponse } from 'node:http';
+import { BadRequestException, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
+import { tabelaCargaSchema } from '@sisdoc/contratos';
 import { z } from 'zod';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
-import { ImportacaoService } from './importacao';
 import { lerCorpoBruto } from './corpo-arquivo';
+import { ImportacaoService } from './importacao';
 
-@Controller('admin/importacoes')
+const envioSchema = z.strictObject({
+  modo: z.enum(['validar', 'gravar']),
+  modoCarga: z.enum(['incremental', 'completa']).default('incremental'),
+  tabela: tabelaCargaSchema.optional(),
+  aba: z.string().min(1).max(200).optional(),
+  validacao: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+});
+
+const paginaSchema = z.strictObject({
+  limite: z.coerce.number().int().min(1).max(50).default(20),
+  cursor: z.iso.datetime().optional(),
+});
+
+/** Importação única pelo canal arquivo (spec 000-baseline). */
+@Controller('admin/cargas')
 export class ImportacaoController {
   constructor(private readonly importacao: ImportacaoService) {}
+
   @ExigirAcao('administrar_importacao')
   @Post('abas')
   @HttpCode(200)
@@ -17,92 +31,34 @@ export class ImportacaoController {
   }
 
   @ExigirAcao('administrar_importacao')
-  @Get('legado')
-  legado(@Req() req: RequisicaoAutenticada) {
-    return this.importacao.listarLegado(exigirSessao(req), ipRequisicao(req));
-  }
-
-  @ExigirAcao('administrar_importacao')
-  @Post('legado/previa')
-  @HttpCode(200)
-  previaLegado(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
-    const dados = consultaPreviaLegadoSchema.safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Informe o lote legado e o tipo de dado para conferir.');
-    return this.importacao.previaLegado(exigirSessao(req), ipRequisicao(req), dados.data.loteId, dados.data.tipo);
-  }
-
-  @ExigirAcao('administrar_importacao')
-  @Post('legado/promover')
-  @HttpCode(200)
-  promoverLegado(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
-    const dados = promoverLegadoSchema.safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Confira lote, tipo, mapeamento e validação antes de aplicar no núcleo.');
-    return this.importacao.promoverLegado(exigirSessao(req), ipRequisicao(req), dados.data);
-  }
-
-  @ExigirAcao('administrar_importacao')
-  @Post('legado/ocorrencias')
-  @HttpCode(200)
-  async ocorrenciasLegado(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
-    const dados = promoverLegadoSchema.safeParse(corpo);
-    if (!dados.success || dados.data.modo !== 'validar') throw new BadRequestException('Informe lote e mapeamento para exportar as ocorrências sem gravar.');
-    const arquivo = await this.importacao.exportarOcorrenciasLegado(exigirSessao(req), ipRequisicao(req), dados.data);
-    resposta.setHeader('Cache-Control', 'no-store');
-    resposta.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    resposta.setHeader('Content-Disposition', `attachment; filename="ocorrencias-legado-${dados.data.loteId}.xlsx"`);
-    resposta.statusCode = 200;
-    resposta.end(arquivo);
-  }
-
-  @ExigirAcao('administrar_importacao')
-  @Post('legado/exportar')
-  @HttpCode(200)
-  async exportarLegado(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
-    const dados = z.strictObject({ loteId: z.uuid(), formato: z.enum(['csv', 'xlsx']) }).safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Informe o lote legado e o formato csv/xlsx.');
-    const arquivo = await this.importacao.exportarLegado(exigirSessao(req), ipRequisicao(req), dados.data.loteId, dados.data.formato);
-    resposta.setHeader('Cache-Control', 'no-store');
-    resposta.setHeader('Content-Type', dados.data.formato === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    resposta.setHeader('Content-Disposition', `attachment; filename="legado-${dados.data.loteId}.${dados.data.formato}"`);
-    resposta.statusCode = 200;
-    resposta.end(arquivo);
-  }
-
-  @ExigirAcao('administrar_importacao')
-  @Post('exportar')
-  @HttpCode(200)
-  async exportar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
-    const dados = exportarDadosSchema.safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Informe tipo, origem, formato csv/xlsx e modalidade dos afastamentos.');
-    const arquivo = await this.importacao.exportar(exigirSessao(req), ipRequisicao(req), dados.data);
-    resposta.setHeader('Cache-Control', 'no-store');
-    resposta.setHeader('Content-Type', dados.data.formato === 'csv' ? 'text/csv; charset=utf-8' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
-    resposta.setHeader('Content-Disposition', `attachment; filename="${dados.data.tipo}-${dados.data.origem}.${dados.data.formato}"`);
-    resposta.statusCode = 200;
-    resposta.end(arquivo);
-  }
-
-  @ExigirAcao('administrar_importacao')
   @Post()
   @HttpCode(200)
   async enviar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
-    const dados = enviarImportacaoQuerySchema.safeParse(consulta);
-    if (!dados.success) throw new BadRequestException('Informe tipo, origem (letras minúsculas, números, ponto, hífen ou sublinhado) e modo validar ou gravar.');
-    const conteudo = await lerCorpoBruto(req);
-    return this.importacao.enviar(exigirSessao(req), ipRequisicao(req), dados.data, conteudo);
+    const dados = envioSchema.safeParse(consulta);
+    if (!dados.success) throw new BadRequestException('Informe modo validar ou gravar, modo da carga e, se for um único arquivo, a tabela.');
+    return this.importacao.enviar(exigirSessao(req), ipRequisicao(req), dados.data, await lerCorpoBruto(req));
   }
 
   @ExigirAcao('administrar_importacao')
   @Get()
   listar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
-    const dados = paginaLotesImportacaoQuerySchema.safeParse(consulta);
+    const dados = paginaSchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
     return this.importacao.listar(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
   }
 
   @ExigirAcao('administrar_importacao')
-  @Get('conferencia')
-  conferencia(@Req() req: RequisicaoAutenticada) {
-    return this.importacao.conferencia(exigirSessao(req), ipRequisicao(req));
+  @Get(':id/ocorrencias')
+  ocorrencias(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+    if (!z.uuid().safeParse(id).success) throw new BadRequestException('Carga inválida.');
+    return this.importacao.ocorrencias(exigirSessao(req), id);
+  }
+
+  @ExigirAcao('administrar_importacao')
+  @Post(':id/desfazer')
+  @HttpCode(200)
+  desfazer(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+    if (!z.uuid().safeParse(id).success) throw new BadRequestException('Carga inválida.');
+    return this.importacao.desfazer(exigirSessao(req), ipRequisicao(req), id);
   }
 }

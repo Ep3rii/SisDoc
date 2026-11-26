@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { spawnSync } from 'node:child_process';
-import { mkdtemp, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
 import http from 'node:http';
 import net from 'node:net';
@@ -24,8 +23,7 @@ import {
   resultadoTransicaoDtcSchema,
   situacaoEmissaoSchema,
   snapshotEmissaoDtcSchema,
-  registroHistoricoSchema, resultadoHistoricoServidorSchema, revisoesHistoricoSchema,
-  relatorioImportacaoHistoricoSchema, sugestoesCadastroSchema, notificacoesDeclaracoesSchema,
+  notificacoesDeclaracoesSchema,
   type Configuracao,
   type SituacaoEmissao,
   type TipoDtc,
@@ -38,13 +36,14 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarAplicacao } from '../apps/api/dist/aplicacao.js';
 import { carregarConfiguracao } from '../apps/api/dist/configuracao.js';
 import { MENSAGEM_SEM_APROVACAO } from '../apps/api/dist/documentos/emissoes.js';
-import { tentarBloqueioPeriodosDtc } from '../apps/api/dist/documentos/revisao-fonte-dtc.js';
+import { CHAVE_BLOQUEIO_FONTE_DOF } from '../apps/api/dist/esquema/constantes.js';
 import { WorkerPdfEmissao } from '../apps/api/dist/documentos/worker-pdf-emissao.js';
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
 import { consultarModeloVigente, registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { inserirFonteSintetica } from './apoio/fonte-sintetica.js';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
 
 const senhaMigrador = 'MigracaoDtcFicticia!12345';
@@ -252,27 +251,10 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
   }
 
   async function criarFonte(nome: string): Promise<{ pessoaId: string; vinculoId: string }> {
-    const pessoaId = randomUUID();
-    const vinculoId = randomUUID();
     contadorCpf += 1;
-    const cpf = cpfSintetico(920000000 + contadorCpf);
-    const matricula = `DTC-FICTICIA-${contadorCpf}`;
-    await banco().query(`
-      INSERT INTO nucleo.pessoa (id, cpf_cifrado, cpf_hash, nome, nome_busca, nascimento, nome_mae_cifrado, nome_pai_cifrado)
-      VALUES ($1, $2, $3, $4, lower($4), '1958-03-02', $5, $6)
-    `, [pessoaId, protetor.cifrar(Buffer.from(cpf, 'ascii'), {
-      schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'cpf_cifrado',
-    }), protetor.hashCpf(cpf), nome, protetor.cifrar(Buffer.from('Filiação materna fictícia', 'utf8'), {
-      schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'nome_mae_cifrado',
-    }), protetor.cifrar(Buffer.from('Filiação paterna fictícia', 'utf8'), {
-      schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo: 'nome_pai_cifrado',
-    })]);
-    await banco().query(`
-      INSERT INTO nucleo.vinculo
-        (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem, admissao, cargo, referencia, regime_juridico, orgao_nome)
-      VALUES ($1, $2, $3, $3, 'fonte-dtc-sintetica', $4, '1980-01-01', 'Cargo fictício', 'PNS-A',
-        'Regime fictício', 'Órgão fictício')
-    `, [vinculoId, pessoaId, matricula, randomUUID()]);
+    const { pessoaId, vinculoId } = await inserirFonteSintetica(banco(), protetor, {
+      nome, cpf: cpfSintetico(920000000 + contadorCpf), matricula: `D${contadorCpf}`,
+    });
     return { pessoaId, vinculoId };
   }
 
@@ -849,28 +831,41 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     }
   });
 
-  it.each(['insercao', 'alteracao', 'remocao', 'exclusao_logica'] as const)(
-    '%s de período IPAM invalida prova antiga e emissão mesmo com prévia nova',
+  /** Chave natural do vínculo da DTC, para escrever no histórico como a carga escreveria. */
+  async function chaveVinculo(vinculoId: string): Promise<{ matricula: string; numero: number }> {
+    const linha = await banco().query<{ matricula: string; numero_vinculo: number }>(
+      'SELECT matricula, numero_vinculo FROM nucleo.vinculo WHERE id = $1', [vinculoId]);
+    return { matricula: linha.rows[0].matricula, numero: linha.rows[0].numero_vinculo };
+  }
+  let proximoHistorico = 9_000_000;
+  async function inserirHistorico(executor: { query: Client['query'] }, vinculoId: string, inicio: string): Promise<number> {
+    const { matricula, numero } = await chaveVinculo(vinculoId);
+    proximoHistorico += 1;
+    await executor.query(`
+      INSERT INTO nucleo.historico_funcional (id, matricula, numero_vinculo, tipo, data_inicio)
+      VALUES ($1, $2, $3, 'FERIAS', $4)
+    `, [proximoHistorico, matricula, numero, inicio]);
+    return proximoHistorico;
+  }
+
+  // R6: a DTC IPAM não lê períodos da base; a prova da fonte cobre pessoa e vínculo, e o vínculo
+  // muda de revisão sempre que um registro do seu histórico entra, muda ou sai.
+  it.each(['insercao', 'alteracao', 'remocao', 'pessoa'] as const)(
+    '%s na fonte invalida prova antiga e emissão mesmo com prévia nova',
     async (mudanca) => {
-      const criado = await criarDtc('DTC_IPAM', `Pessoa revisão IPAM ${mudanca} fictícia`, 1);
-      const periodoId = randomUUID();
-      await banco().query(`
-        INSERT INTO nucleo.periodo_ipam (id, pessoa_id, mes_inicio, mes_fim, fonte)
-        VALUES ($1, $2, '1980-01-01', '1984-12-01', 'Fonte fictícia')
-      `, [periodoId, criado.pessoaId]);
+      const criado = await criarDtc('DTC_IPAM', `Pessoa revisão fonte ${mudanca} fictícia`, 1);
+      const historicoId = await inserirHistorico(banco(), criado.vinculoId, '1990-01-01');
       const antiga = await previa(criado.id);
-      expect(antiga.fonte.periodosIpam).toEqual([{ inicio: '1980-01-01', fim: '1984-12-01' }]);
+      expect(antiga.fonte.periodosIpam).toEqual([]);
       if (mudanca === 'insercao') {
-        await banco().query(`
-          INSERT INTO nucleo.periodo_ipam (pessoa_id, mes_inicio, mes_fim, fonte)
-          VALUES ($1, '1986-01-01', '1990-12-01', 'Fonte fictícia')
-        `, [criado.pessoaId]);
+        await inserirHistorico(banco(), criado.vinculoId, '1991-01-01');
       } else if (mudanca === 'alteracao') {
-        await banco().query("UPDATE nucleo.periodo_ipam SET mes_fim = '1983-12-01' WHERE id = $1", [periodoId]);
+        await banco().query("UPDATE nucleo.historico_funcional SET data_fim = '1990-01-30' WHERE id = $1", [historicoId]);
       } else if (mudanca === 'remocao') {
-        await banco().query('DELETE FROM nucleo.periodo_ipam WHERE id = $1', [periodoId]);
+        await banco().query('DELETE FROM nucleo.historico_funcional WHERE id = $1', [historicoId]);
       } else {
-        await banco().query('UPDATE nucleo.periodo_ipam SET removido_na_fonte_em = now() WHERE id = $1', [periodoId]);
+        await banco().query("UPDATE nucleo.pessoa SET end_bairro = 'Bairro fictício', revisao_fonte = revisao_fonte + 1 WHERE id = $1",
+          [criado.pessoaId]);
       }
       const atual = await previa(criado.id);
       expect(atual.fonte.provaFonte).not.toBe(antiga.fonte.provaFonte);
@@ -883,10 +878,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       await conferir(criado.id);
       const conferida = await previa(criado.id);
       expect(conferida.fonteSelecionadaAlterada).toBe(false);
-      await banco().query(`
-        INSERT INTO nucleo.periodo_ipam (pessoa_id, mes_inicio, mes_fim, fonte)
-        VALUES ($1, '1992-01-01', '1996-12-01', 'Nova fonte fictícia')
-      `, [criado.pessoaId]);
+      await inserirHistorico(banco(), criado.vinculoId, '1992-01-01');
       const renovada = await previa(criado.id);
       expect(renovada.fonteSelecionadaAlterada).toBe(true);
       for (const provaFonte of [conferida.fonte.provaFonte, renovada.fonte.provaFonte]) {
@@ -900,7 +892,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
         [criado.id])).rows[0].total).toBe(0);
       const devolvida = await requisitar({
         metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('admin'),
-        corpo: { revisao: renovada.documento.revisao, motivo: 'Reconferência dos períodos IPAM fictícios' },
+        corpo: { revisao: renovada.documento.revisao, motivo: 'Reconferência da fonte fictícia alterada' },
       });
       expect(devolvida.status, devolvida.corpo).toBe(200);
       await conferir(criado.id, 'admin');
@@ -912,19 +904,17 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       const snapshot = snapshotEmissaoDtcSchema.parse(JSON.parse(protetor.decifrar(gravado.rows[0].snapshot_cifrado, {
         schema: 'documentos', tabela: 'emissao', registroId: resultado.emissaoId, campo: 'snapshot_cifrado',
       }).toString('utf8')));
-      expect(snapshot.fonte.periodosIpam).toEqual(renovada.fonte.periodosIpam);
+      expect(snapshot.fonte.periodosIpam).toEqual([]);
+      expect(snapshot.fonte).toMatchObject({ numeroVinculo: 1, situacao: 'ATIVO' });
     },
   );
 
   it.each(['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE'] as const)(
-    'retorna conflito na conferência e emissão durante %s concorrente de períodos IPAM',
+    'retorna conflito na conferência e emissão durante %s concorrente no histórico do vínculo',
     async (operacao) => {
       const rascunho = await criarDtc('DTC_IPAM', `Pessoa concorrência ${operacao} fictícia`, 1);
       const alvo = await criarDtc('DTC_IPAM', `Pessoa emissão concorrência ${operacao} fictícia`, 1);
-      await banco().query(`
-        INSERT INTO nucleo.periodo_ipam (pessoa_id, mes_inicio, mes_fim, fonte)
-        VALUES ($1, '1980-01-01', '1984-12-01', 'Fonte fictícia')
-      `, [rascunho.pessoaId]);
+      await inserirHistorico(banco(), rascunho.vinculoId, '1990-01-01');
       const antiga = await previa(rascunho.id);
       await conferir(alvo.id);
       const conferida = await previa(alvo.id);
@@ -932,19 +922,18 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
         host: '127.0.0.1', port: portaBanco, database: 'sisdoc_dtc', user: 'sisdoc_migrador', password: senhaMigrador,
       });
       await escritor.connect();
+      const { matricula, numero } = await chaveVinculo(rascunho.vinculoId);
       try {
         await escritor.query('BEGIN');
         if (operacao === 'INSERT') {
-          await escritor.query(`
-            INSERT INTO nucleo.periodo_ipam (pessoa_id, mes_inicio, mes_fim, fonte)
-            VALUES ($1, '1986-01-01', '1990-12-01', 'Fonte fictícia')
-          `, [rascunho.pessoaId]);
+          await inserirHistorico(escritor, rascunho.vinculoId, '1991-01-01');
         } else if (operacao === 'UPDATE') {
-          await escritor.query("UPDATE nucleo.periodo_ipam SET mes_fim = '1983-12-01' WHERE pessoa_id = $1", [rascunho.pessoaId]);
+          await escritor.query("UPDATE nucleo.historico_funcional SET data_fim = '1990-01-30' WHERE matricula = $1 AND numero_vinculo = $2",
+            [matricula, numero]);
         } else if (operacao === 'DELETE') {
-          await escritor.query('DELETE FROM nucleo.periodo_ipam WHERE pessoa_id = $1', [rascunho.pessoaId]);
+          await escritor.query('DELETE FROM nucleo.historico_funcional WHERE matricula = $1 AND numero_vinculo = $2', [matricula, numero]);
         } else {
-          await escritor.query('TRUNCATE nucleo.periodo_ipam');
+          await escritor.query('TRUNCATE nucleo.historico_funcional');
         }
         const conflito = await requisitar({
           metodo: 'POST', rota: `dtc/${rascunho.id}/conferir`, sessao: sessao('coordenador'),
@@ -965,21 +954,10 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     },
   );
 
-  it('mantém bloqueio dos períodos até o commit com privilégios reais da aplicação', async () => {
+  it('mantém a escrita no histórico em espera até o commit da conferência feita pela conexão da aplicação', async () => {
     if (!poolAplicativo) throw new Error('Conexão da aplicação indisponível.');
-    const protecao = await banco().query<{
-      definidor: boolean; configuracao: string[]; retorno: string; publico: boolean; aplicativo: boolean; update_amplo: boolean;
-    }>(`
-      SELECT p.prosecdef AS definidor, p.proconfig AS configuracao, p.prorettype::regtype::text AS retorno,
-        EXISTS (SELECT 1 FROM aclexplode(p.proacl) a WHERE a.grantee = 0 AND a.privilege_type = 'EXECUTE') AS publico,
-        has_function_privilege($1, p.oid, 'EXECUTE') AS aplicativo,
-        has_table_privilege($1, 'nucleo.periodo_ipam', 'UPDATE') AS update_amplo
-      FROM pg_proc p WHERE p.oid = 'documentos.bloquear_periodos_ipam()'::regprocedure
-    `, [config.banco.usuario]);
-    expect(protecao.rows[0]).toEqual({
-      definidor: true, configuracao: ['search_path=pg_catalog'], retorno: 'void',
-      publico: false, aplicativo: true, update_amplo: false,
-    });
+    const criado = await criarDtc('DTC_IPAM', 'Pessoa bloqueio até o commit fictícia', 1);
+    const historicoId = await inserirHistorico(banco(), criado.vinculoId, '1990-01-01');
     const leitor = await poolAplicativo.connect();
     const escritor = new Client({
       host: '127.0.0.1', port: portaBanco, database: 'sisdoc_dtc', user: 'sisdoc_migrador', password: senhaMigrador,
@@ -988,9 +966,10 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     let alteracao: Promise<unknown> | undefined;
     try {
       await leitor.query('BEGIN');
-      expect(await tentarBloqueioPeriodosDtc(leitor)).toBe(true);
+      expect((await leitor.query<{ obtido: boolean }>(
+        'SELECT pg_try_advisory_xact_lock_shared($1, $2) AS obtido', [...CHAVE_BLOQUEIO_FONTE_DOF])).rows[0].obtido).toBe(true);
       const pid = (await escritor.query<{ pid: number }>('SELECT pg_backend_pid() AS pid')).rows[0].pid;
-      alteracao = escritor.query("UPDATE nucleo.periodo_ipam SET fonte = fonte WHERE false");
+      alteracao = escritor.query("UPDATE nucleo.historico_funcional SET data_fim = '1990-01-30' WHERE id = $1", [historicoId]);
       let aguardando = false;
       for (let tentativa = 0; tentativa < 100; tentativa += 1) {
         aguardando = (await banco().query<{ esperando: boolean }>(
@@ -1009,7 +988,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       await escritor.end();
     }
   });
-  it('mantém ajustes exclusivos, sugestões, prévia, conferência e retorno DTC coerentes', async () => {
+  it('mantém ajustes exclusivos, prévia, conferência e retorno DTC coerentes', async () => {
     const fonte = await criarFonte('Pessoa do ajuste sintético');
     const pedido = { ...corpoDtc('DTC_IPAM', fonte, 1),
       ajustesCadastro: { nome: 'Nome ajustado somente na declaração', cargo: 'Cargo ajustado fictício', admissao: '1980-02-01' },
@@ -1023,8 +1002,6 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     expect(dados.fonte).toMatchObject({ nome: pedido.ajustesCadastro.nome, cargo: pedido.ajustesCadastro.cargo, admissao: '1980-02-01' });
     const cadastro = await requisitar({ metodo: 'GET', rota: `servidores/${fonte.pessoaId}/referencias?vinculoId=${fonte.vinculoId}`, sessao: sessao('analista') });
     expect(JSON.parse(cadastro.corpo).cadastro.nome).toBe('Pessoa do ajuste sintético');
-    const sugestoes = await requisitar({ metodo: 'GET', rota: `servidores/${fonte.pessoaId}/sugestoes`, sessao: sessao('admin') });
-    expect(sugestoesCadastroSchema.parse(JSON.parse(sugestoes.corpo)).itens[0].ajustes).toEqual(pedido.ajustesCadastro);
     const conferido = await conferir(criado.id, 'analista');
     const devolvido = await requisitar({ metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('admin'),
       corpo: { revisao: conferido.revisao, motivo: 'Revisão fictícia para retorno ao autor' } });
@@ -1042,69 +1019,6 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     expect(documentoDtcSchema.parse(JSON.parse(removido.corpo)).nome).toBe('Pessoa do ajuste sintético');
     const depois = await requisitar({ metodo: 'GET', rota: 'notificacoes/retornos', sessao: sessao('analista') });
     expect(JSON.parse(depois.corpo).itens.some((item: { id: string }) => item.id === criado.id)).toBe(false);
-  });
-  it('protege histórico cifrado, revisões, estornos, exportação e importação idempotente por vínculo', async () => {
-    const fonte = await criarFonte('Pessoa do histórico sintético');
-    const rota = `servidores/${fonte.pessoaId}/historico`;
-    const registro = registroHistoricoSchema.parse({
-      grupo: 'financeiro', tipo: 'lancamento', situacao: 'pago', descricao: 'Pagamento inteiramente sintético',
-      inicio: null, fim: null, aquisitivoInicio: null, aquisitivoFim: null, diasInformados: null, especieLicenca: null, ato: null,
-      efeitoTempo: 'nao_informado', efeitoRemuneracao: 'nao_informado', competencia: '2024-01', competenciaOrigem: null,
-      pagamento: '2024-01-31', rubrica: 'RUBRICA-FICTICIA', natureza: 'provento', valor: '1234.56', folha: 'normal',
-      origem: 'fixture', idOrigem: 'PAGAMENTO-FICTICIO', eventoId: null, relacionadoId: null,
-    });
-    const corpo = { vinculoId: fonte.vinculoId, registro, motivo: 'Registro de pagamento inteiramente fictício' };
-    expect((await requisitar({ metodo: 'POST', rota, sessao: sessao('analista'), corpo })).status).toBe(403);
-    const criado = await requisitar({ metodo: 'POST', rota, sessao: sessao('admin'), corpo });
-    expect(criado.status, criado.corpo).toBe(201);
-    const item = resultadoHistoricoServidorSchema.parse(JSON.parse(criado.corpo)).item;
-    const cifrado = await banco().query<{ conteudo_cifrado: Buffer }>('SELECT conteudo_cifrado FROM nucleo.historico_servidor WHERE id = $1', [item.id]);
-    expect(cifrado.rows[0].conteudo_cifrado.includes(Buffer.from(registro.descricao))).toBe(false);
-    expect((await requisitar({ metodo: 'POST', rota, sessao: sessao('admin'), corpo })).status).toBe(409);
-    const estorno = { ...corpo, registro: { ...registro, situacao: 'estornado', relacionadoId: item.id, idOrigem: 'ESTORNO-FICTICIO' } };
-    const estornado = await requisitar({ metodo: 'POST', rota, sessao: sessao('admin'), corpo: estorno });
-    expect(estornado.status, estornado.corpo).toBe(201);
-    const consultaGlobal = await requisitar({ metodo: 'GET', rota: `${rota}?${new URLSearchParams({
-      vinculoId: fonte.vinculoId, grupo: 'financeiro', limite: '1', competenciaInicio: '2024-01', competenciaFim: '2024-01', rubrica: 'ficticia',
-    })}`, sessao: sessao('analista') });
-    expect(consultaGlobal.status, consultaGlobal.corpo).toBe(200);
-    const paginaGlobal = JSON.parse(consultaGlobal.corpo);
-    expect(paginaGlobal.itens).toHaveLength(1);
-    expect(paginaGlobal.proximoCursor).not.toBeNull();
-    expect(paginaGlobal.totais).toEqual({ registros: 2, proventosPagos: '1234.56', descontosPagos: '0.00',
-      proventosEstornados: '1234.56', descontosEstornados: '0.00' });
-    const paginaSeguinte = await requisitar({ metodo: 'GET', rota: `${rota}?${new URLSearchParams({
-      vinculoId: fonte.vinculoId, grupo: 'financeiro', limite: '1', cursor: paginaGlobal.proximoCursor,
-    })}`, sessao: sessao('analista') });
-    expect(JSON.parse(paginaSeguinte.corpo).itens[0].id).not.toBe(paginaGlobal.itens[0].id);
-    expect(JSON.parse(paginaSeguinte.corpo).totais).toEqual(paginaGlobal.totais);
-    expect((await requisitar({ metodo: 'POST', rota, sessao: sessao('admin'), corpo: { ...estorno, registro: { ...estorno.registro, idOrigem: 'OUTRO-ESTORNO' } } })).status).toBe(409);
-    const mudar = await requisitar({ metodo: 'PATCH', rota: `${rota}/${item.id}`, sessao: sessao('admin'),
-      corpo: { ...corpo, revisao: 1, registro: { ...registro, valor: '1.00' } } });
-    expect(mudar.status).toBe(409);
-    const revisoes = await requisitar({ metodo: 'GET', rota: `${rota}/${item.id}/revisoes`, sessao: sessao('analista') });
-    expect(revisoes.status, revisoes.corpo).toBe(200);
-    expect(revisoesHistoricoSchema.parse(JSON.parse(revisoes.corpo)).itens[0].alteracao.novo).toEqual(registro);
-    expect((await requisitar({ metodo: 'POST', rota: `${rota}/exportar`, sessao: sessao('analista'), corpo: { vinculoId: fonte.vinculoId } })).status).toBe(403);
-    const exportado = await requisitar({ metodo: 'POST', rota: `${rota}/exportar`, sessao: sessao('admin'), corpo: { vinculoId: fonte.vinculoId } });
-    expect(exportado.status).toBe(200);
-    expect(exportado.bruto.subarray(0, 2).toString()).toBe('PK');
-    const arquivo = Buffer.from('GRUPO;TIPO;SITUACAO;DESCRICAO;COMPETENCIA;RUBRICA;NATUREZA;VALOR;FOLHA;IDORIGEM\nfinanceiro;lancamento;informado;Sintético;2024-01;FICTICIA;provento;0.10;normal;IMPORT-1\n');
-    const importar = async (modo: string, validacao?: string) => requisitar({ metodo: 'POST', rota: `${rota}/importar?${new URLSearchParams({
-      vinculoId: fonte.vinculoId, grupo: 'financeiro', origem: 'fixture-import', modo, ...(validacao ? { validacao } : {}),
-    })}`, sessao: sessao('admin'), arquivo });
-    const validado = await importar('validar');
-    expect(validado.status, validado.corpo).toBe(201);
-    const prova = relatorioImportacaoHistoricoSchema.parse(JSON.parse(validado.corpo));
-    expect(prova).toMatchObject({ inseridos: 1, rejeitados: 0 });
-    const aplicado = await importar('gravar', prova.validacao);
-    expect(aplicado.status, aplicado.corpo).toBe(201);
-    expect(relatorioImportacaoHistoricoSchema.parse(JSON.parse(aplicado.corpo)).loteId).not.toBeNull();
-    expect((await importar('gravar', prova.validacao)).status).toBe(409);
-    const repetir = relatorioImportacaoHistoricoSchema.parse(JSON.parse((await importar('validar')).corpo));
-    expect(repetir).toMatchObject({ inseridos: 0, inalterados: 1 });
-    const outraFonte = await criarFonte('Outra pessoa sintética do histórico');
-    expect((await requisitar({ metodo: 'GET', rota: `servidores/${outraFonte.pessoaId}/historico/${item.id}/revisoes`, sessao: sessao('admin') })).status).toBe(404);
   });
   it('lista documentos por abas com contagens globais, ordenação, tipos e escopo de autoria', async () => {
     const consultar = async (quem: string, parametros = 'grupo=DTC&tipo=DTC_INSS') => {
@@ -1191,33 +1105,19 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
   it('consulta ficha e documentos por pessoa com contagens totais, paginação e visibilidade vigente', async () => {
     const fonte = await criarFonte('Pessoa da ficha fictícia');
     await banco().query(`
-      INSERT INTO nucleo.vinculo (id, pessoa_id, matricula, matricula_norm, sistema_origem, id_origem)
-      SELECT gen_random_uuid(), $1, 'FICHA-' || n, 'FICHA-' || n, 'fixture-ficha', n::text
+      INSERT INTO nucleo.matricula (matricula, pessoa_id) SELECT 'FICHA-' || n, $1 FROM generate_series(1, 51) n
+    `, [fonte.pessoaId]);
+    await banco().query(`
+      INSERT INTO nucleo.vinculo (matricula, numero_vinculo, pessoa_id, situacao, regime_juridico, data_admissao, cargo_codigo, cargo_descricao)
+      SELECT 'FICHA-' || n, 1, $1, 'ATIVO', 'Regime fictício', '1990-01-01', 'C1', 'Cargo fictício'
       FROM generate_series(1, 51) n
     `, [fonte.pessoaId]);
-    const funcional = registroHistoricoSchema.parse({
-      grupo: 'funcional', tipo: 'outro', situacao: 'informado', descricao: 'Registro da ficha fictício',
-      inicio: null, fim: null, aquisitivoInicio: null, aquisitivoFim: null, diasInformados: null, especieLicenca: null,
-      ato: null, efeitoTempo: 'nao_informado', efeitoRemuneracao: 'nao_informado', competencia: null, competenciaOrigem: null,
-      pagamento: null, rubrica: null, natureza: null, valor: null, folha: null, origem: 'fixture', idOrigem: null,
-      eventoId: null, relacionadoId: null,
-    });
-    for (let i = 0; i < 3; i += 1) {
-      const id = randomUUID();
-      await banco().query(`
-        INSERT INTO nucleo.historico_servidor (id, pessoa_id, vinculo_id, grupo, origem, revisao, conteudo_cifrado, criado_por, atualizado_por)
-        VALUES ($1, $2, $3, 'funcional', 'fixture', 1, $4, $5, $5)
-      `, [id, fonte.pessoaId, fonte.vinculoId, protetor.cifrar(Buffer.from(JSON.stringify(funcional)), {
-        schema: 'nucleo', tabela: 'historico_servidor', registroId: id, campo: 'conteudo_cifrado',
-      }), idUsuario('admin')]);
-    }
     for (const quem of ['analista', 'coordenador', 'admin']) {
       const resposta = await requisitar({ metodo: 'GET', rota: `servidores/${fonte.pessoaId}/ficha`, sessao: sessao(quem) });
       expect(resposta.status, resposta.corpo).toBe(200);
       const ficha = fichaServidorSchema.parse(JSON.parse(resposta.corpo));
-      expect(ficha).toMatchObject({ totalVinculos: 52, totalHistoricoFuncional: 3 });
-      expect(ficha.vinculos).toHaveLength(50);
-      expect(ficha.proximoCursor).not.toBeNull();
+      expect(ficha).toMatchObject({ totalVinculos: 52, totalHistoricoFuncional: 0 });
+      expect(ficha.matriculas.flatMap((m) => m.vinculos)).toHaveLength(52);
     }
     const criar = async (quem: string) => {
       const resposta = await requisitar({ metodo: 'POST', rota: 'dtc', sessao: sessao(quem), corpo: corpoDtc('DTC_IPAM', fonte, 1) });

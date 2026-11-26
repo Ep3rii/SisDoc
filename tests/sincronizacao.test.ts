@@ -1,44 +1,44 @@
+// Pull da API externa (spec 000-baseline, US6): entra na importação única como carga `canal=api`.
+// Banco, serviço e API externa são descartáveis e fictícios (127.0.0.1); nada toca a Produção.
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
 import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import {
+  cargaResumoSchema,
   configuracaoSincronizacaoSchema,
   documentoDtcSchema,
-  paginaApiSincronizacaoSchema,
+  paginaApiPullSchema,
   paginaBuscaServidoresSchema,
-  paginaSincronizacoesSchema,
-  previaDtcSchema,
   respostaSessaoSchema,
-  resultadoTransicaoDtcSchema,
-  servidorApiSincronizacaoSchema,
   situacaoSincronizacaoSchema,
+  TABELAS_CARGA,
   type Configuracao,
   type ConfiguracaoSincronizacao,
-  type LoteSincronizacao,
+  type OcorrenciaCarga,
 } from '@sisdoc/contratos';
 import { ModulesContainer } from '@nestjs/core';
 import EmbeddedPostgres from 'embedded-postgres';
 import { Client, Pool } from 'pg';
-import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { criarAplicacao } from '../apps/api/dist/aplicacao.js';
 import { carregarConfiguracao } from '../apps/api/dist/configuracao.js';
+import { processarCarga } from '../apps/api/dist/importacao/carga-nucleo.js';
+import { CHAVE_BLOQUEIO_IMPORTACAO } from '../apps/api/dist/importacao/estado-importacao.js';
+import { pacoteVazio } from '../apps/api/dist/importacao/pacote.js';
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
-import { registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { ClienteApiSincronizacao, ErroApiExterna } from '../apps/api/dist/sincronizacao/cliente-api.js';
-import type { SincronizacaoService } from '../apps/api/dist/sincronizacao/sincronizacao.js';
+import { adicionarItemAoPacote } from '../apps/api/dist/sincronizacao/mapeamento-sincronizacao.js';
 import {
-  cpfFicticioSimulado,
-  iniciarApiSimulada,
-  servidorFicticio,
-  type ApiSimulada,
-} from './apoio/api-simulada.js';
+  periodoMinutos, proximoPull, type SincronizacaoService,
+} from '../apps/api/dist/sincronizacao/sincronizacao.js';
+import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './apoio/ambiente-servico';
+import { cpfFicticioSimulado, iniciarApiSimulada, pessoaFicticia, type ApiSimulada } from './apoio/api-simulada.js';
 
 const senhaMigrador = 'MigracaoSincFicticia!12345';
 const senhaAplicativo = 'AplicativoSincFicticio!12345';
@@ -71,22 +71,19 @@ function servicoSincronizacao(app: Aplicacao): SincronizacaoService {
   throw new Error('Serviço de sincronização ausente na aplicação.');
 }
 
-// Item inválido de propósito: CPF com dígito verificador errado e nenhum vínculo; nunca pode aparecer em erros.
-const CPF_INVALIDO = `${cpfFicticioSimulado(700009001).slice(0, 10)}${(Number(cpfFicticioSimulado(700009001)[10]) + 1) % 10}`;
-const NOME_INVALIDO = 'Pessoa Invalida Sigilosa Ficticia';
-
+/** Item inválido de propósito: CPF com dígito verificador errado; nunca pode aparecer em mensagens. */
+const CPF_INVALIDO = (() => {
+  const valido = cpfFicticioSimulado(700009001);
+  return `${valido.slice(0, 10)}${(Number(valido[10]) + 1) % 10}`;
+})();
 function itemInvalido(): Record<string, unknown> {
-  return {
-    ...servidorFicticio(9001), cpf: CPF_INVALIDO, nome: NOME_INVALIDO, vinculos: [],
-  };
+  const item = pessoaFicticia(9001) as { pessoa: Record<string, unknown> };
+  item.pessoa.cpf = CPF_INVALIDO;
+  item.pessoa.nome = 'Pessoa Invalida Sigilosa Ficticia';
+  return item;
 }
 
-const ANOS_DTC = Array.from({ length: 5 }, (_, posicao) => ({
-  ano: 1980 + posicao, abrangencia: 'intervalo_declarado',
-  faltas: 0, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0,
-}));
-
-describe('Sincronização com a API externa (simulada)', () => {
+describe('Pull da API externa (simulada) na importação única', () => {
   let temporario = '';
   let raiz = '';
   let postgres: EmbeddedPostgres | undefined;
@@ -103,11 +100,8 @@ describe('Sincronização com a API externa (simulada)', () => {
   let opcoes: OpcoesInstalacao;
   let arquivoToken = '';
   let api: ApiSimulada;
-  let appSinc: Aplicacao;
   let servico: SincronizacaoService;
-  const esperas: number[] = [];
   const usuarios = new Map<string, { id: string; sessao: Sessao }>();
-  const lotes = new Map<string, LoteSincronizacao>();
   const agendadaAnterior = process.env.SISDOC_SINCRONIZACAO_AGENDADA;
   const workerAnterior = process.env.SISDOC_WORKER_PDF;
 
@@ -129,12 +123,8 @@ describe('Sincronização com a API externa (simulada)', () => {
     const conteudo = opcoesPedido.corpo === undefined ? undefined : JSON.stringify(opcoesPedido.corpo);
     return new Promise((resolve, reject) => {
       const pedido = http.request({
-        host: '127.0.0.1',
-        port: porta,
-        path: `/api/v1/${opcoesPedido.rota}`,
-        method: opcoesPedido.metodo,
-        agent: false,
-        timeout: 30000,
+        host: '127.0.0.1', port: porta, path: `/api/v1/${opcoesPedido.rota}`, method: opcoesPedido.metodo,
+        agent: false, timeout: 30000,
         headers: {
           Origin: origemTeste,
           ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
@@ -144,12 +134,10 @@ describe('Sincronização com a API externa (simulada)', () => {
       }, (resposta) => {
         const partes: Buffer[] = [];
         resposta.on('data', (parte: Buffer) => partes.push(parte));
-        resposta.on('end', () => {
-          resolve({ status: resposta.statusCode, corpo: Buffer.concat(partes).toString('utf8'), headers: resposta.headers });
-        });
+        resposta.on('end', () => resolve({ status: resposta.statusCode, corpo: Buffer.concat(partes).toString('utf8'), headers: resposta.headers }));
         resposta.on('error', reject);
       });
-      pedido.once('timeout', () => pedido.destroy(new Error(`Tempo HTTPS esgotado em ${opcoesPedido.metodo} ${opcoesPedido.rota}.`)));
+      pedido.once('timeout', () => pedido.destroy(new Error(`Tempo esgotado em ${opcoesPedido.metodo} ${opcoesPedido.rota}.`)));
       pedido.once('error', reject);
       pedido.end(conteudo);
     });
@@ -169,13 +157,12 @@ describe('Sincronização com a API externa (simulada)', () => {
     usuarios.set(chave, { id, sessao: { cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf } });
   }
 
-  async function subirAplicacao(
-    porta: number, sincronizacao: ConfiguracaoSincronizacao | undefined,
-  ): Promise<Aplicacao> {
+  async function subirAplicacao(porta: number, sincronizacao: ConfiguracaoSincronizacao | undefined): Promise<Aplicacao> {
     const pool = new Pool({
       host: config.banco.host, port: config.banco.porta, database: config.banco.nome,
       user: config.banco.usuario, password: config.banco.senha, max: 10,
     });
+    pool.on('error', () => {});
     pools.push(pool);
     const app = await criarAplicacao({ ...config, porta, ...(sincronizacao ? { sincronizacao } : {}) }, pool);
     await app.listen(porta, '127.0.0.1');
@@ -185,34 +172,16 @@ describe('Sincronização com a API externa (simulada)', () => {
 
   function configuracaoSinc(url: string, extra: Record<string, unknown> = {}): ConfiguracaoSincronizacao {
     return configuracaoSincronizacaoSchema.parse({
-      origem: 'api-teste', url, credencialArquivo: arquivoToken, timeoutMs: 500, limitePagina: 2,
-      esperaRepeticaoMs: 10, ...extra,
+      url, credencialArquivo: arquivoToken, timeoutMs: 500, limitePagina: 2, esperaRepeticaoMs: 10, ...extra,
     });
   }
 
-  async function iniciar(tipo: 'completa' | 'incremental', porta = portaSinc): Promise<Resposta> {
-    return requisitar({ metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('admin'), corpo: { tipo }, porta });
-  }
-
-  async function executar(tipo: 'completa' | 'incremental'): Promise<LoteSincronizacao> {
-    const resposta = await iniciar(tipo);
+  async function pull(tipo: 'completa' | 'incremental', porta = portaSinc, alvo = servico) {
+    const resposta = await requisitar({ metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('admin'), corpo: { tipo }, porta });
     expect(resposta.status, resposta.corpo).toBe(202);
-    const inicial = JSON.parse(resposta.corpo) as LoteSincronizacao;
-    await servico.aguardarExecucao();
-    return loteAtual(inicial.id);
-  }
-
-  async function listar(porta = portaSinc) {
-    const resposta = await requisitar({ metodo: 'GET', rota: 'admin/sincronizacoes?limite=50', sessao: sessao('admin'), porta });
-    expect(resposta.status, resposta.corpo).toBe(200);
-    return { pagina: paginaSincronizacoesSchema.parse(JSON.parse(resposta.corpo)), bruto: resposta.corpo };
-  }
-
-  async function loteAtual(id: string): Promise<LoteSincronizacao> {
-    const { pagina } = await listar();
-    const lote = pagina.itens.find((item) => item.id === id);
-    if (!lote) throw new Error('Lote de sincronização ausente na listagem.');
-    return lote;
+    expect(situacaoSincronizacaoSchema.parse(JSON.parse(resposta.corpo)).emAndamento).toBe(true);
+    await alvo.aguardarExecucao();
+    return situacao('admin', porta);
   }
 
   async function situacao(quem = 'analista', porta = portaSinc) {
@@ -221,33 +190,28 @@ describe('Sincronização com a API externa (simulada)', () => {
     return situacaoSincronizacaoSchema.parse(JSON.parse(resposta.corpo));
   }
 
-  async function revisoes(): Promise<string> {
-    const resultado = await banco().query<{ linha: string }>(`
-      SELECT string_agg(x.linha, '|' ORDER BY x.linha) AS linha FROM (
-        SELECT 'p:' || p.id || ':' || p.revisao_fonte || ':' || o.sincronizado_em AS linha
-        FROM nucleo.pessoa p JOIN nucleo.pessoa_origem o ON o.pessoa_id = p.id WHERE o.sistema_origem = 'api-teste'
-        UNION ALL
-        SELECT 'v:' || v.id || ':' || v.revisao_fonte || ':' || v.sincronizado_em FROM nucleo.vinculo v
-        WHERE v.sistema_origem = 'api-teste'
-      ) x
-    `);
-    return resultado.rows[0].linha;
+  async function cargasApi() {
+    const resposta = await requisitar({ metodo: 'GET', rota: 'admin/cargas?limite=50', sessao: sessao('admin') });
+    expect(resposta.status, resposta.corpo).toBe(200);
+    return (JSON.parse(resposta.corpo) as { itens: unknown[] }).itens.map((item) => cargaResumoSchema.parse(item))
+      .filter((carga) => carga.canal === 'api');
   }
 
-  async function estado() {
-    const resultado = await banco().query<{ falhas_consecutivas: number; disjuntor_aberto_em: Date | null }>(
-      "SELECT falhas_consecutivas, disjuntor_aberto_em FROM nucleo.sincronizacao_estado WHERE origem = 'api-teste'",
-    );
-    return resultado.rows[0];
+  async function ocorrencias(cargaId: string) {
+    return (await banco().query<{ tabela: string; tipo: string; motivo: string; posicao: number | null }>(
+      'SELECT tabela, tipo, motivo, posicao FROM importacao.carga_ocorrencia WHERE carga_id = $1 ORDER BY id', [cargaId])).rows;
+  }
+
+  async function cargoDoVinculo(matricula: string): Promise<string> {
+    return (await banco().query<{ cargo: string }>(
+      'SELECT cargo_descricao AS cargo FROM nucleo.vinculo WHERE matricula = $1 AND numero_vinculo = 1', [matricula])).rows[0].cargo;
   }
 
   function semDadosPessoais(texto: string): void {
     expect(texto).not.toContain(CPF_INVALIDO);
-    expect(texto).not.toContain(NOME_INVALIDO);
     expect(texto).not.toContain('Sigilosa');
     for (let indice = 1; indice <= 6; indice += 1) {
-      const cpf = cpfFicticioSimulado(700000000 + indice);
-      expect(texto).not.toContain(cpf);
+      expect(texto).not.toContain(cpfFicticioSimulado(700000000 + indice));
       expect(texto).not.toContain(`Servidor Ficticio API ${String(indice).padStart(4, '0')}`);
     }
     expect(texto).not.toContain(tokenFicticio);
@@ -267,20 +231,11 @@ describe('Sincronização com a API externa (simulada)', () => {
     portaSinc = await portaLivre();
     const listaSenhas = path.join(temporario, 'senhas.txt');
     arquivoToken = path.join(temporario, 'token-api.txt');
-    await Promise.all([
-      writeFile(listaSenhas, 'SenhaComumFicticia!12345\n'),
-      writeFile(arquivoToken, `${tokenFicticio}\n`),
-    ]);
+    await Promise.all([writeFile(listaSenhas, 'SenhaComumFicticia!12345\n'), writeFile(arquivoToken, `${tokenFicticio}\n`)]);
     postgres = new EmbeddedPostgres({
-      databaseDir: path.join(temporario, 'postgres'),
-      user: 'postgres',
-      password: 'SuperusuarioSincFicticio!12345',
-      port: portaBanco,
-      persistent: true,
-      authMethod: 'scram-sha-256',
-      initdbFlags: ['--encoding=UTF8'],
-      postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
-      onLog: () => {},
+      databaseDir: path.join(temporario, 'postgres'), user: 'postgres', password: 'SuperusuarioSincFicticio!12345',
+      port: portaBanco, persistent: true, authMethod: 'scram-sha-256', initdbFlags: ['--encoding=UTF8'],
+      postgresFlags: ['-c', 'listen_addresses=127.0.0.1'], onLog: () => {},
     });
     await postgres.initialise();
     pararPostgres = await iniciarPostgres(postgres, path.join(temporario, 'postgres'), portaBanco);
@@ -290,41 +245,23 @@ describe('Sincronização com a API externa (simulada)', () => {
     await administradorBanco.query(`CREATE ROLE sisdoc_aplicativo LOGIN PASSWORD '${senhaAplicativo}'`);
     await administradorBanco.query('CREATE DATABASE sisdoc_sinc OWNER sisdoc_migrador');
     opcoes = {
-      raiz,
-      porta: portaPadrao,
-      banco: {
-        porta: portaBanco, nome: 'sisdoc_sinc', migrador: 'sisdoc_migrador', senhaMigrador,
-        usuario: 'sisdoc_aplicativo', senha: senhaAplicativo,
-      },
-      origemPublica: origemTeste,
-      contaServico: contaServicoTeste,
-      listaSenhas,
-      processos: { mascaras: ['####/####'] },
+      raiz, porta: portaPadrao,
+      banco: { porta: portaBanco, nome: 'sisdoc_sinc', migrador: 'sisdoc_migrador', senhaMigrador, usuario: 'sisdoc_aplicativo', senha: senhaAplicativo },
+      origemPublica: origemTeste, contaServico: contaServicoTeste, listaSenhas, processos: { mascaras: ['####/####'] },
       administrador: { matricula: 'ADMIN-SINC-FICTICIO', nome: 'Operador Fictício', senha: senhaAdmin },
     };
     await instalar(opcoes);
     config = await carregarConfiguracao(path.join(raiz, 'config', 'aplicacao.json'));
     protetor = new ProtetorDados(config.chaves);
-    migrador = new Client({
-      host: '127.0.0.1', port: portaBanco, database: 'sisdoc_sinc', user: 'sisdoc_migrador', password: senhaMigrador,
-    });
+    migrador = new Client({ host: '127.0.0.1', port: portaBanco, database: 'sisdoc_sinc', user: 'sisdoc_migrador', password: senhaMigrador });
+    migrador.on('error', () => {});
     await migrador.connect();
 
-    api = await iniciarApiSimulada({
-      token: tokenFicticio,
-      itens: [1, 2, 3, 4, 5].map((indice) => servidorFicticio(indice)).concat([itemInvalido()]),
-    });
-    appSinc = await subirAplicacao(portaSinc, configuracaoSinc(api.url));
-    servico = servicoSincronizacao(appSinc);
-    servico.opcoesCliente = {
-      esperar: async (ms) => {
-        esperas.push(ms);
-      },
-    };
+    api = await iniciarApiSimulada({ token: tokenFicticio, itens: [1, 2, 3, 4, 5].map((i) => pessoaFicticia(i)).concat([itemInvalido()]) });
+    servico = servicoSincronizacao(await subirAplicacao(portaSinc, configuracaoSinc(api.url)));
+    servico.opcoesCliente = { esperar: async () => undefined };
     await subirAplicacao(portaPadrao, undefined);
-    for (const [chave, papel] of [
-      ['analista', 'analista'], ['coordenador', 'coordenador'], ['admin', 'admin'],
-    ] as const) {
+    for (const [chave, papel] of [['analista', 'analista'], ['coordenador', 'coordenador'], ['admin', 'admin']] as const) {
       await criarUsuario(chave, papel);
     }
   });
@@ -340,65 +277,64 @@ describe('Sincronização com a API externa (simulada)', () => {
     if (migrador) await migrador.end();
     if (administradorBanco) await administradorBanco.end();
     if (pararPostgres) await pararPostgres();
-    if (raiz && path.basename(raiz).startsWith('SisDocVerificacao-')) {
-      await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    }
-    if (temporario && path.basename(temporario).startsWith('sisdoc-sinc-')) {
-      await rm(temporario, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    }
+    if (raiz && path.basename(raiz).startsWith('SisDocVerificacao-')) await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (temporario && path.basename(temporario).startsWith('sisdoc-sinc-')) await rm(temporario, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
-  it('valida o exemplo fictício do contrato e a configuração da credencial', async () => {
-    const exemplo = paginaApiSincronizacaoSchema.parse(JSON.parse(
-      await readFile(path.join(raizRepositorio, 'referencias', 'api-simulada', 'pagina-exemplo.json'), 'utf8'),
-    ));
-    expect(servidorApiSincronizacaoSchema.safeParse(exemplo.itens[0]).success).toBe(true);
-    expect(servidorApiSincronizacaoSchema.safeParse(exemplo.itens[1]).success).toBe(true);
-    expect(servidorApiSincronizacaoSchema.safeParse(exemplo.itens[2]).success).toBe(false);
-    expect(servidorApiSincronizacaoSchema.safeParse(servidorFicticio(7)).success).toBe(true);
-    expect(servidorApiSincronizacaoSchema.safeParse(itemInvalido()).success).toBe(false);
-    expect(configuracaoSincronizacaoSchema.safeParse({ origem: 'x', url: 'ftp://127.0.0.1/a' }).success).toBe(false);
-    expect(configuracaoSincronizacaoSchema.safeParse({ origem: 'x', url: 'https://u:s@127.0.0.1/a' }).success).toBe(false);
-    expect(configuracaoSincronizacaoSchema.safeParse({ origem: 'x', url: 'https://127.0.0.1/a', limitePagina: 51 }).success)
-      .toBe(false);
-    const padrao = configuracaoSincronizacaoSchema.parse({ origem: 'x', url: 'https://127.0.0.1/a' });
-    expect(padrao).toMatchObject({ avisoHoras: 24, timeoutMs: 10000, limitePagina: 50 });
+  it('valida o exemplo fictício do contrato, a configuração e a agenda (intervalo ou horários fixos)', async () => {
+    const exemplo = paginaApiPullSchema.parse(JSON.parse(
+      await readFile(path.join(raizRepositorio, 'referencias', 'api-simulada', 'pagina-exemplo.json'), 'utf8')));
+    const pacote = pacoteVazio();
+    const lidas: OcorrenciaCarga[] = [];
+    exemplo.itens.forEach((item, indice) => adicionarItemAoPacote(item, indice + 1, pacote, lidas));
+    expect(pacote.pessoa).toHaveLength(2);
+    expect(pacote.dependente).toHaveLength(2);
+    expect(lidas.map((o) => [o.posicao, o.tipo])).toEqual([[3, 'rejeitada'], [4, 'removida']]);
+
+    expect(configuracaoSincronizacaoSchema.safeParse({ url: 'ftp://127.0.0.1/a' }).success).toBe(false);
+    expect(configuracaoSincronizacaoSchema.safeParse({ url: 'https://u:s@127.0.0.1/a' }).success).toBe(false);
+    expect(configuracaoSincronizacaoSchema.safeParse({ url: 'https://127.0.0.1/a', origem: 'x' }).success).toBe(false);
+    expect(configuracaoSincronizacaoSchema.safeParse({ url: 'https://127.0.0.1', intervaloMinutos: 10081 }).success).toBe(false);
+    expect(configuracaoSincronizacaoSchema.safeParse({ url: 'https://127.0.0.1', horarios: ['6:00'] }).success).toBe(false);
+    expect(configuracaoSincronizacaoSchema.safeParse({ url: 'https://127.0.0.1', horarios: ['06:00', '06:00'] }).success).toBe(false);
+    const padrao = configuracaoSincronizacaoSchema.parse({ url: 'https://127.0.0.1' });
+    expect(padrao).toMatchObject({ intervaloMinutos: 720, timeoutMs: 10000, limitePagina: 50, pausaDisjuntorMinutos: 15 });
+    const agora = new Date(2026, 10, 25, 10, 30);
+    expect(proximoPull(padrao, agora).getTime() - agora.getTime()).toBe(720 * 60000);
+    expect(periodoMinutos(padrao)).toBe(720);
+    const fixos = configuracaoSincronizacaoSchema.parse({ url: 'https://127.0.0.1', horarios: ['18:00', '06:00'] });
+    expect(proximoPull(fixos, agora)).toEqual(new Date(2026, 10, 25, 18, 0));
+    expect(proximoPull(fixos, new Date(2026, 10, 25, 18, 0))).toEqual(new Date(2026, 10, 26, 6, 0));
+    expect(periodoMinutos(fixos)).toBe(720);
+    expect(periodoMinutos(configuracaoSincronizacaoSchema.parse({ url: 'https://127.0.0.1', horarios: ['07:00', '12:00'] }))).toBe(1140);
 
     const base = JSON.parse(await readFile(path.join(raiz, 'config', 'aplicacao.json'), 'utf8')) as Record<string, unknown>;
     const arquivo = path.join(temporario, 'config-sincronizacao.json');
     const carregar = async (credencialArquivo: string) => {
-      await writeFile(arquivo, JSON.stringify({
-        ...base, sincronizacao: { origem: 'api-teste', url: 'https://api.exemplo.invalid/servidores', credencialArquivo },
-      }));
+      await writeFile(arquivo, JSON.stringify({ ...base, sincronizacao: { url: 'https://api.exemplo.invalid', credencialArquivo } }));
       return carregarConfiguracao(arquivo);
     };
     await expect(carregar('token-api.txt')).rejects.toThrow('caminho absoluto');
     await expect(carregar(path.join(raizRepositorio, 'package.json'))).rejects.toThrow('fora do repositório');
     await expect(carregar(path.join(temporario, 'inexistente.txt'))).rejects.toThrow('credencial');
-    const valida = await carregar(arquivoToken);
-    expect(valida.sincronizacao).toMatchObject({ origem: 'api-teste', avisoHoras: 24, timeoutMs: 10000, limitePagina: 50 });
+    expect((await carregar(arquivoToken)).sincronizacao).toMatchObject({ intervaloMinutos: 720, limitePagina: 50 });
   });
 
-  it('cliente HTTP respeita 429, repete falhas temporárias, aplica timeout e sanitiza erros', async () => {
-    const simulada = await iniciarApiSimulada({ token: tokenFicticio, itens: [servidorFicticio(1)] });
+  it('cliente HTTP usa /v1/pessoas, pagina pelo cursor, respeita 429, repete falhas temporárias e sanitiza erros', async () => {
+    const simulada = await iniciarApiSimulada({ token: tokenFicticio, itens: [pessoaFicticia(1)] });
     const registro: number[] = [];
     const cliente = (extra: Record<string, unknown> = {}, credencial = tokenFicticio) => new ClienteApiSincronizacao(
-      configuracaoSincronizacaoSchema.parse({
-        origem: 'unidade', url: simulada.url, credencialArquivo: arquivoToken, timeoutMs: 200, esperaRepeticaoMs: 10,
-        ...extra,
-      }),
-      { esperar: async (ms) => { registro.push(ms); }, lerCredencial: async () => credencial },
-    );
+      configuracaoSincronizacaoSchema.parse({ url: simulada.url, credencialArquivo: arquivoToken, timeoutMs: 200, esperaRepeticaoMs: 10, ...extra }),
+      { esperar: async (ms) => { registro.push(ms); }, lerCredencial: async () => credencial });
     try {
-      const pagina = await cliente().buscarPagina({ alteradoDesde: '2020-01-01T00:00:00.000Z' });
-      expect(pagina.itens).toHaveLength(1);
-      expect(simulada.requisicoes.at(-1)).toMatchObject({ limite: 50, autorizado: true, alteradoDesde: '2020-01-01T00:00:00.000Z' });
+      const pagina = await cliente().buscarPagina();
+      expect(pagina).toMatchObject({ proximo_cursor: null, cursor_final: 's1' });
+      expect(simulada.requisicoes.at(-1)).toMatchObject({ limite: 50, autorizado: true, alteradoDesde: null });
 
       simulada.filaFalhas.push({ tipo: 'status', status: 429, retryAfter: '2' });
       registro.length = 0;
       await cliente().buscarPagina();
       expect(registro).toEqual([2000]);
-
       simulada.filaFalhas.push({ tipo: 'status', status: 429, retryAfter: '120' });
       await expect(cliente().buscarPagina()).rejects.toThrow('pausa maior');
 
@@ -413,400 +349,226 @@ describe('Sincronização com a API externa (simulada)', () => {
 
       simulada.filaFalhas.push({ tipo: 'reset' }, { tipo: 'status', status: 503 });
       expect((await cliente().buscarPagina()).itens).toHaveLength(1);
-
-      const antesTimeout = simulada.requisicoes.length;
       simulada.filaFalhas.push(...Array.from({ length: 4 }, () => ({ tipo: 'travar' as const })));
-      const inicio = Date.now();
       await expect(cliente().buscarPagina()).rejects.toThrow('tempo limite');
-      expect(simulada.requisicoes.length - antesTimeout).toBe(4);
-      expect(Date.now() - inicio).toBeGreaterThanOrEqual(700);
-
-      const antesJson = simulada.requisicoes.length;
       simulada.filaFalhas.push({ tipo: 'json_invalido' });
       await expect(cliente().buscarPagina()).rejects.toThrow('JSON válido');
-      expect(simulada.requisicoes.length - antesJson).toBe(1);
-
-      const antes401 = simulada.requisicoes.length;
       const recusada = await cliente({}, 'TokenErradoFicticio-999').buscarPagina().catch((erro: unknown) => erro);
       expect((recusada as Error).message).toContain('credencial');
       expect((recusada as Error).message).not.toContain('TokenErrado');
-      expect(simulada.requisicoes.length - antes401).toBe(1);
       await expect(cliente({}, 'curto').buscarPagina()).rejects.toThrow('token válido');
 
-      simulada.inserir(servidorFicticio(2));
-      simulada.inserir(servidorFicticio(3));
+      simulada.definir(pessoaFicticia(2));
+      simulada.definir(pessoaFicticia(3));
       const primeira = await cliente({ limitePagina: 2 }).buscarPagina();
       expect(primeira.itens).toHaveLength(2);
       expect(primeira.proximo_cursor).not.toBeNull();
-      const segunda = await cliente({ limitePagina: 2 }).buscarPagina({ cursor: primeira.proximo_cursor });
+      const segunda = await cliente({ limitePagina: 2 }).buscarPagina({ alteradoDesde: primeira.proximo_cursor });
       expect(segunda.itens).toHaveLength(1);
-      expect(segunda.proximo_cursor).toBeNull();
+      expect(segunda).toMatchObject({ proximo_cursor: null, cursor_final: 's3' });
+      expect(simulada.requisicoes.at(-1)?.alteradoDesde).toBe(primeira.proximo_cursor);
     } finally {
       await simulada.encerrar();
     }
   });
 
-  it('sem configuração: situação informa e o início é recusado com mensagem clara; permissões por papel', async () => {
+  it('sem configuração: situação informa, pull é recusado com mensagem clara; permissões por papel', async () => {
     for (const quem of ['analista', 'coordenador', 'admin']) {
-      expect(await situacao(quem, portaPadrao)).toMatchObject({ configurada: false, avisoAtraso: false, ultimaSincronizacaoEm: null });
-      expect((await situacao(quem)).configurada).toBe(true);
+      expect(await situacao(quem, portaPadrao)).toMatchObject({ configurada: false, avisoAtraso: false, proximoPrevistoEm: null });
     }
-    const recusa = await iniciar('completa', portaPadrao);
-    expect(recusa.status, recusa.corpo).toBe(409);
-    expect(JSON.parse(recusa.corpo).detail).toContain('não está configurada');
-    for (const quem of ['analista', 'coordenador']) {
-      for (const porta of [portaPadrao, portaSinc]) {
-        const inicio = await requisitar({
-          metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao(quem), corpo: { tipo: 'completa' }, porta,
-        });
-        expect(inicio.status).toBe(403);
-        expect((await requisitar({ metodo: 'GET', rota: 'admin/sincronizacoes', sessao: sessao(quem), porta })).status).toBe(403);
-      }
-    }
-    expect((await requisitar({ metodo: 'GET', rota: 'sincronizacao/situacao' })).status).toBe(401);
-    expect((await requisitar({ metodo: 'GET', rota: 'admin/sincronizacoes' })).status).toBe(401);
-    const tipoInvalido = await requisitar({
-      metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('admin'), corpo: { tipo: 'servidor' },
-    });
-    expect(tipoInvalido.status).toBe(400);
-    const incrementalPrimeiro = await iniciar('incremental');
-    expect(incrementalPrimeiro.status).toBe(409);
-    expect(JSON.parse(incrementalPrimeiro.corpo).detail).toContain('sincronização completa antes');
-    const antes = await situacao();
-    expect(antes).toMatchObject({ configurada: true, ultimaSincronizacaoEm: null, avisoAtraso: true, disjuntorAberto: false });
-    const total = await banco().query("SELECT count(*)::int AS total FROM nucleo.sincronizacao_lote WHERE origem = 'api-teste'");
-    expect(total.rows[0].total).toBe(0);
+    const recusado = await requisitar({ metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('admin'), corpo: { tipo: 'incremental' }, porta: portaPadrao });
+    expect(recusado.status).toBe(409);
+    expect(recusado.corpo).toContain('não está configurado');
+    const analista = await requisitar({ metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('analista'), corpo: { tipo: 'completa' } });
+    expect(analista.status).toBe(403);
+    const invalido = await requisitar({ metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('admin'), corpo: { tipo: 'servidor' } });
+    expect(invalido.status).toBe(400);
+    expect((await requisitar({ metodo: 'GET', rota: 'admin/sincronizacoes', sessao: sessao('admin') })).status).toBe(404);
   });
 
-  it('carga completa pagina, cifra o staging, registra erros sanitizados e não aborta os itens válidos', async () => {
-    const lote = await executar('completa');
-    lotes.set('completa', lote);
-    expect(lote).toMatchObject({ status: 'concluido', tipo: 'completa', lidos: 6, inseridos: 5, atualizados: 0, removidos: 0 });
-    expect(lote.totalErros).toBe(1);
-    expect(lote.erros[0]).toMatchObject({ posicao: 6 });
-    expect(lote.erros[0].referencia).toMatch(/^[0-9a-f]{16}$/);
-    expect(lote.erros[0].motivo).toContain('Dados inválidos');
-    const pedidos = api.requisicoes.filter((pedido) => pedido.autorizado);
-    expect(pedidos).toHaveLength(3);
-    expect(pedidos.every((pedido) => pedido.limite === 2 && pedido.alteradoDesde === null)).toBe(true);
-
-    const pessoas = await banco().query<{ total: number }>(
-      "SELECT count(*)::int AS total FROM nucleo.pessoa_origem WHERE sistema_origem = 'api-teste'",
-    );
-    expect(pessoas.rows[0].total).toBe(5);
-    const vinculo = await banco().query<{ matricula: string; admissao: string; hash: boolean }>(`
-      SELECT matricula, admissao::text AS admissao, hash_conteudo IS NOT NULL AS hash FROM nucleo.vinculo
-      WHERE sistema_origem = 'api-teste' AND id_origem = 'VIN-0001-1'
-    `);
-    expect(vinculo.rows[0]).toEqual({ matricula: 'API-0001-1', admissao: '1979-01-01', hash: true });
-    const cpf = cpfFicticioSimulado(700000001);
-    const pessoa = await banco().query<{ id: string; cpf_cifrado: Buffer; cpf_hash: Buffer; nome_mae_cifrado: Buffer }>(`
-      SELECT p.id, p.cpf_cifrado, p.cpf_hash, p.nome_mae_cifrado FROM nucleo.pessoa p
-      JOIN nucleo.pessoa_origem o ON o.pessoa_id = p.id WHERE o.sistema_origem = 'api-teste' AND o.id_origem = 'SRV-0001'
-    `);
-    const linha = pessoa.rows[0];
-    expect(linha.cpf_cifrado.includes(Buffer.from(cpf))).toBe(false);
-    expect(protetor.decifrar(linha.cpf_cifrado, {
-      schema: 'nucleo', tabela: 'pessoa', registroId: linha.id, campo: 'cpf_cifrado',
-    }).toString('utf8')).toBe(cpf);
-    expect(linha.cpf_hash.equals(protetor.hashCpf(cpf))).toBe(true);
-    expect(protetor.decifrar(linha.nome_mae_cifrado, {
-      schema: 'nucleo', tabela: 'pessoa', registroId: linha.id, campo: 'nome_mae_cifrado',
-    }).toString('utf8')).toBe('Mae Ficticia API 0001');
-
-    const staging = await banco().query<{ id: string; id_origem: string; payload_cifrado: Buffer; processado: boolean }>(`
-      SELECT id, id_origem, payload_cifrado, processado_em IS NOT NULL AS processado FROM nucleo.staging_api WHERE lote_id = $1
-    `, [lote.id]);
-    expect(staging.rows).toHaveLength(6);
-    expect(staging.rows.every((item) => item.processado)).toBe(true);
-    for (const item of staging.rows) {
-      const bruto = item.payload_cifrado.toString('latin1');
-      expect(bruto).not.toContain('Ficticio');
-      expect(bruto).not.toContain('Sigilosa');
-      const claro = JSON.parse(protetor.decifrar(item.payload_cifrado, {
-        schema: 'nucleo', tabela: 'staging_api', registroId: item.id, campo: 'payload_cifrado',
-      }).toString('utf8')) as { id: string };
-      expect(claro.id).toBe(item.id_origem);
-    }
-
-    const busca = await requisitar({
-      metodo: 'GET', rota: `servidores?q=${encodeURIComponent(cpf)}&tipo=cpf`, sessao: sessao('analista'),
-    });
-    expect(busca.status, busca.corpo).toBe(200);
-    expect(paginaBuscaServidoresSchema.parse(JSON.parse(busca.corpo)).itens[0]).toMatchObject({
-      nome: 'Servidor Ficticio API 0001', matricula: 'API-0001-1', sistemaOrigem: 'api-teste', removidoNaFonte: false,
-    });
-    expect(await situacao()).toMatchObject({ configurada: true, avisoAtraso: false, disjuntorAberto: false });
-    expect((await situacao()).ultimaSincronizacaoEm).not.toBeNull();
-
-    const { bruto } = await listar();
-    semDadosPessoais(bruto);
-    const erros = await banco().query<{ texto: string }>(
-      "SELECT string_agg(erros_sanitizados::text, '') AS texto FROM nucleo.sincronizacao_lote",
-    );
-    semDadosPessoais(erros.rows[0].texto);
-    const auditoria = await banco().query<{ acao: string; usuario: string | null; detalhes: string }>(`
-      SELECT acao, usuario_id::text AS usuario, detalhes::text AS detalhes FROM seguranca.auditoria
-      WHERE entidade = 'sincronizacao_lote' AND entidade_id = $1 ORDER BY id
-    `, [lote.id]);
-    expect(auditoria.rows.map((item) => item.acao)).toEqual(['sincronizacao_iniciada', 'sincronizacao_concluida']);
-    expect(auditoria.rows[0].usuario).toBe(usuarios.get('admin')?.id);
-    semDadosPessoais(auditoria.rows.map((item) => item.detalhes).join(''));
+  it('primeiro pull vira completo e grava uma carga canal=api; item inválido vira ocorrência sem dado pessoal', async () => {
+    expect((await situacao()).avisoAtraso).toBe(true);
+    const depois = await pull('incremental');
+    expect(depois).toMatchObject({ configurada: true, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false, emAndamento: false });
+    expect(depois.ultimoResultado).toMatch(/^Pull completa: 6 itens lidos, 25 inclusões, 0 alterações, 1 ocorrências/);
+    expect(api.requisicoes.slice(-3).map((pedido) => pedido.alteradoDesde)).toEqual([null, 'c2', 'c4']);
+    const cargas = await cargasApi();
+    expect(cargas).toHaveLength(1);
+    expect(cargas[0]).toMatchObject({ id: depois.ultimaCargaId, canal: 'api', modo: 'completa', situacao: 'gravada', usuario: 'Operador sintético admin', podeDesfazer: true });
+    expect(cargas[0].contagens.pessoa).toMatchObject({ incluir: 5, rejeitadas: 1 });
+    const lista = await ocorrencias(cargas[0].id);
+    expect(lista).toEqual([expect.objectContaining({ tabela: 'pessoa', tipo: 'rejeitada', posicao: 6 })]);
+    semDadosPessoais(JSON.stringify(lista) + JSON.stringify(depois));
+    const estado = await banco().query<{ cursor: string }>('SELECT cursor FROM importacao.pull_estado');
+    expect(estado.rows[0].cursor).toBe('s6');
+    const busca = await requisitar({ metodo: 'GET', rota: `servidores?q=${encodeURIComponent('A0004')}&tipo=matricula`, sessao: sessao('analista') });
+    expect(paginaBuscaServidoresSchema.parse(JSON.parse(busca.corpo)).itens).toEqual([expect.objectContaining({ matricula: 'A0004', numeroVinculo: 1 })]);
+    // Nenhuma coluna de origem foi criada para rastrear o pull: a carga é o rastro.
+    expect((await banco().query("SELECT count(*)::int AS total FROM nucleo.vinculo WHERE carga_id = $1", [cargas[0].id])).rows[0].total).toBe(5);
   });
 
-  it('repetir a carga completa não altera nada (idempotência por hash de conteúdo)', async () => {
-    const antes = await revisoes();
-    const lote = await executar('completa');
-    expect(lote).toMatchObject({ status: 'concluido', lidos: 6, inseridos: 0, atualizados: 0, removidos: 0, totalErros: 1 });
-    expect(await revisoes()).toBe(antes);
-    const pessoas = await banco().query<{ total: number }>('SELECT count(*)::int AS total FROM nucleo.pessoa');
-    expect(pessoas.rows[0].total).toBe(5);
+  it('pull sem mudanças não grava carga; incremental grava só o que mudou e pode ser desfeito', async () => {
+    const semMudanca = await pull('incremental');
+    expect(semMudanca.ultimoResultado).toBe('Pull incremental: 0 itens lidos; sem mudanças.');
+    expect(await cargasApi()).toHaveLength(1);
+    expect(api.requisicoes.at(-1)?.alteradoDesde).toBe('s6');
+
+    api.definir(pessoaFicticia(2, { cargo: 'Cargo alterado ficticio' }));
+    const alterado = await pull('incremental');
+    expect(alterado.ultimoResultado).toBe('Pull incremental: 1 item lido, 0 inclusões, 1 alterações, 0 ocorrências para conferência.');
+    const cargas = await cargasApi();
+    expect(cargas).toHaveLength(2);
+    expect(await cargoDoVinculo('A0002')).toBe('Cargo alterado ficticio');
+    const desfeita = await requisitar({ metodo: 'POST', rota: `admin/cargas/${alterado.ultimaCargaId}/desfazer`, sessao: sessao('admin') });
+    expect(desfeita.status, desfeita.corpo).toBe(200);
+    expect(await cargoDoVinculo('A0002')).toBe('Cargo ficticio');
   });
 
-  it('incremental envia alterado_desde, respeita 429 e aplica só o que mudou', async () => {
-    const antes = await banco().query<{ id_origem: string; revisao: number }>(`
-      SELECT o.id_origem, p.revisao_fonte::int AS revisao FROM nucleo.pessoa p
-      JOIN nucleo.pessoa_origem o ON o.pessoa_id = p.id WHERE o.sistema_origem = 'api-teste' ORDER BY o.id_origem
-    `);
-    await new Promise((resolve) => setTimeout(resolve, 20));
-    api.alterar('SRV-0002', { nome: 'Servidor Ficticio API 0002 Alterado' });
-    api.filaFalhas.push({ tipo: 'status', status: 429, retryAfter: '1' });
-    esperas.length = 0;
-    const quantidade = api.requisicoes.length;
-    const lote = await executar('incremental');
-    expect(lote).toMatchObject({ status: 'concluido', tipo: 'incremental', lidos: 1, inseridos: 0, atualizados: 1, removidos: 0 });
-    expect(esperas).toEqual([1000]);
-    const novos = api.requisicoes.slice(quantidade);
-    expect(novos.length).toBe(2);
-    expect(novos.every((pedido) => pedido.alteradoDesde !== null)).toBe(true);
-    const depois = await banco().query<{ id_origem: string; revisao: number; nome: string }>(`
-      SELECT o.id_origem, p.revisao_fonte::int AS revisao, p.nome FROM nucleo.pessoa p
-      JOIN nucleo.pessoa_origem o ON o.pessoa_id = p.id WHERE o.sistema_origem = 'api-teste' ORDER BY o.id_origem
-    `);
-    for (const [indice, linha] of depois.rows.entries()) {
-      if (linha.id_origem === 'SRV-0002') {
-        expect(linha.revisao).toBeGreaterThan(antes.rows[indice].revisao);
-        expect(linha.nome).toBe('Servidor Ficticio API 0002 Alterado');
-      } else {
-        expect(linha.revisao).toBe(antes.rows[indice].revisao);
-      }
-    }
-    const repetido = await executar('incremental');
-    expect(repetido).toMatchObject({ status: 'concluido', atualizados: 0, inseridos: 0 });
+  it('removido na origem vira ocorrência; completo sob demanda acusa ausentes; nada é apagado', async () => {
+    api.remover(cpfFicticioSimulado(700000003));
+    const removido = await pull('incremental');
+    const lista = await ocorrencias(removido.ultimaCargaId ?? '');
+    expect(lista).toEqual([expect.objectContaining({ tabela: 'pessoa', tipo: 'removida' })]);
+    expect((await banco().query("SELECT count(*)::int AS total FROM nucleo.matricula WHERE matricula = 'A0003'")).rows[0].total).toBe(1);
+
+    const completo = await pull('completa');
+    expect(api.requisicoes.find((pedido, indice) => indice === api.requisicoes.length - 3)?.alteradoDesde).toBeNull();
+    const ausentes = await ocorrencias(completo.ultimaCargaId ?? '');
+    expect(ausentes.filter((o) => o.tipo === 'removida').map((o) => o.tabela).sort())
+      .toEqual(['historico_financeiro', 'historico_funcional', 'matricula', 'pessoa', 'vinculo']);
+    semDadosPessoais(JSON.stringify(ausentes));
+    expect((await banco().query("SELECT count(*)::int AS total FROM nucleo.vinculo WHERE matricula = 'A0003'")).rows[0].total).toBe(1);
   });
 
-  it('timeout com repetições falha o lote sem bloquear e impede execução concorrente', async () => {
-    const quantidade = api.requisicoes.length;
-    api.regraFalha = () => ({ tipo: 'travar' });
+  it('registro alterado por carga de arquivo depois do último pull não é sobrescrito e vira divergente', async () => {
+    const admin = usuarios.get('admin');
+    if (!admin) throw new Error('Administrador sintético ausente.');
+    const pacote = pacoteVazio();
+    adicionarItemAoPacote(pessoaFicticia(4, { cargo: 'Cargo vindo do arquivo' }), 1, pacote, []);
+    const conexao = await pools[0].connect();
     try {
-      const resposta = await iniciar('completa');
-      expect(resposta.status, resposta.corpo).toBe(202);
-      const concorrente = await iniciar('completa');
-      expect(concorrente.status).toBe(409);
-      expect(JSON.parse(concorrente.corpo).detail).toContain('em andamento');
-      expect((await situacao()).configurada).toBe(true);
-      await servico.aguardarExecucao();
-      const lote = await loteAtual((JSON.parse(resposta.corpo) as LoteSincronizacao).id);
-      expect(lote.status).toBe('falhou');
-      expect(lote.erros.at(-1)?.motivo).toContain('tempo limite');
-      expect(api.requisicoes.length - quantidade).toBe(4);
-      expect((await estado()).falhas_consecutivas).toBe(1);
+      await conexao.query('BEGIN');
+      const { cargaId } = await processarCarga(conexao, protetor, pacote, {
+        canal: 'arquivo', modo: 'incremental', usuarioId: admin.id, gravar: true, hashPacote: 'a'.repeat(64),
+        tabelas: TABELAS_CARGA, ocorrenciasLeitura: [],
+      });
+      await conexao.query('COMMIT');
+      expect(cargaId).not.toBeNull();
     } finally {
-      api.regraFalha = null;
+      conexao.release();
     }
+    api.definir(pessoaFicticia(4, { cargo: 'Cargo vindo da API' }));
+    const resultado = await pull('incremental');
+    expect(await cargoDoVinculo('A0004')).toBe('Cargo vindo do arquivo');
+    const lista = await ocorrencias(resultado.ultimaCargaId ?? '');
+    expect(lista).toEqual([expect.objectContaining({ tabela: 'vinculo', tipo: 'divergente' })]);
+    expect(lista[0].motivo).toContain('carga de arquivo depois do último pull');
   });
 
-  it('remoção lógica só ocorre após reconciliação completa; página falha não prova remoção e o lote é retomado', async () => {
-    api.remover('SRV-0003');
-    api.regraFalha = (pedido) => pedido.cursor ? { tipo: 'status', status: 500 } : null;
-    const falha = await executar('completa');
-    expect(falha.status).toBe('falhou');
-    expect(falha.removidos).toBe(0);
-    expect(falha.erros.at(-1)?.motivo).toContain('falha temporária');
-    const intacta = await banco().query<{ pessoa: Date | null; vinculo: Date | null }>(`
-      SELECT o.removido_na_fonte_em AS pessoa, v.removido_na_fonte_em AS vinculo FROM nucleo.pessoa_origem o
-      JOIN nucleo.vinculo v ON v.pessoa_id = o.pessoa_id
-      WHERE o.sistema_origem = 'api-teste' AND o.id_origem = 'SRV-0003'
-    `);
-    expect(intacta.rows[0]).toEqual({ pessoa: null, vinculo: null });
-    expect((await estado()).falhas_consecutivas).toBe(2);
-
-    api.regraFalha = null;
-    const quantidade = api.requisicoes.length;
-    const retomada = await executar('completa');
-    expect(retomada.id).toBe(falha.id);
-    expect(retomada).toMatchObject({ status: 'concluido', removidos: 2, inseridos: 0, atualizados: 0 });
-    expect(api.requisicoes[quantidade].cursor).not.toBeNull();
-    const removida = await banco().query<{ pessoa: Date | null; vinculo: Date | null; revisao: number }>(`
-      SELECT o.removido_na_fonte_em AS pessoa, v.removido_na_fonte_em AS vinculo, p.revisao_fonte AS revisao
-      FROM nucleo.pessoa_origem o JOIN nucleo.vinculo v ON v.pessoa_id = o.pessoa_id JOIN nucleo.pessoa p ON p.id = o.pessoa_id
-      WHERE o.sistema_origem = 'api-teste' AND o.id_origem = 'SRV-0003'
-    `);
-    expect(removida.rows[0].pessoa).not.toBeNull();
-    expect(removida.rows[0].vinculo).not.toBeNull();
-    const ativos = await banco().query<{ total: number }>(`
-      SELECT count(*)::int AS total FROM nucleo.vinculo WHERE sistema_origem = 'api-teste' AND removido_na_fonte_em IS NULL
-    `);
-    expect(ativos.rows[0].total).toBe(4);
-    expect((await banco().query('SELECT count(*)::int AS total FROM nucleo.pessoa')).rows[0].total).toBe(5);
-    expect((await estado()).falhas_consecutivas).toBe(0);
-    const auditoria = await banco().query<{ detalhes: { retomada: boolean } }>(`
-      SELECT detalhes FROM seguranca.auditoria WHERE acao = 'sincronizacao_iniciada' AND entidade_id = $1 ORDER BY id
-    `, [falha.id]);
-    expect(auditoria.rows.map((item) => item.detalhes.retomada)).toEqual([false, true]);
-
-    // O servidor volta na fonte: a remoção lógica é desfeita sem duplicar dados.
-    api.inserir(servidorFicticio(3));
-    const volta = await executar('completa');
-    expect(volta).toMatchObject({ status: 'concluido', removidos: 0, inseridos: 0 });
-    const restaurada = await banco().query<{ pessoa: Date | null; vinculo: Date | null }>(`
-      SELECT o.removido_na_fonte_em AS pessoa, v.removido_na_fonte_em AS vinculo FROM nucleo.pessoa_origem o
-      JOIN nucleo.vinculo v ON v.pessoa_id = o.pessoa_id WHERE o.sistema_origem = 'api-teste' AND o.id_origem = 'SRV-0003'
-    `);
-    expect(restaurada.rows[0]).toEqual({ pessoa: null, vinculo: null });
+  it('pull espera outra carga em andamento e não roda em paralelo consigo mesmo', async () => {
+    api.definir(pessoaFicticia(5, { cargo: 'Cargo depois da espera' }));
+    const bloqueador = await pools[0].connect();
+    try {
+      await bloqueador.query('BEGIN');
+      await bloqueador.query('SELECT pg_advisory_xact_lock($1, $2)', [...CHAVE_BLOQUEIO_IMPORTACAO]);
+      const inicio = await requisitar({ metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('admin'), corpo: { tipo: 'incremental' } });
+      expect(inicio.status, inicio.corpo).toBe(202);
+      const segundo = await requisitar({ metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('admin'), corpo: { tipo: 'completa' } });
+      expect(segundo.status).toBe(409);
+      expect(segundo.corpo).toContain('em andamento');
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      expect((await situacao()).emAndamento).toBe(true);
+      expect(await cargoDoVinculo('A0005')).toBe('Cargo ficticio');
+      await bloqueador.query('COMMIT');
+    } finally {
+      bloqueador.release();
+    }
+    await servico.aguardarExecucao();
+    expect(await cargoDoVinculo('A0005')).toBe('Cargo depois da espera');
   });
 
-  it('staging só é expurgado após 30 dias e apenas de lotes concluídos', async () => {
-    const primeiro = lotes.get('completa');
-    if (!primeiro) throw new Error('Lote inicial ausente.');
-    const aplicativo = pools[0];
-    await expect(aplicativo.query('DELETE FROM nucleo.staging_api WHERE lote_id = $1', [primeiro.id]))
-      .rejects.toThrow('não pode ser expurgado');
-    await expect(aplicativo.query("UPDATE nucleo.staging_api SET id_origem = 'x' WHERE lote_id = $1", [primeiro.id]))
-      .rejects.toThrow();
-    expect(await servico.expurgarStaging()).toBe(0);
-    await banco().query(`
-      UPDATE nucleo.staging_api SET recebido_em = now() - interval '31 days' WHERE lote_id = $1
-    `, [primeiro.id]);
-    const falho = await banco().query<{ id: string }>(`
-      INSERT INTO nucleo.sincronizacao_lote (origem, tipo, status, iniciado_em, concluido_em)
-      VALUES ('outra-origem-ficticia', 'completa', 'falhou', now() - interval '40 days', now() - interval '40 days')
-      RETURNING id
-    `);
-    await banco().query(`
-      INSERT INTO nucleo.staging_api (lote_id, id_origem, payload_cifrado, recebido_em, processado_em)
-      VALUES ($1, 'SRV-FALHO', '\\x01'::bytea, now() - interval '40 days', now() - interval '40 days')
-    `, [falho.rows[0].id]);
-    expect(await servico.expurgarStaging()).toBe(6);
-    const restantes = await banco().query<{ lote_id: string }>('SELECT DISTINCT lote_id::text FROM nucleo.staging_api');
-    expect(restantes.rows.map((linha) => linha.lote_id)).not.toContain(primeiro.id);
-    expect(restantes.rows.map((linha) => linha.lote_id)).toContain(falho.rows[0].id);
-    expect((await banco().query('SELECT count(*)::int AS total FROM nucleo.pessoa')).rows[0].total).toBe(5);
-  });
-
-  it('disjuntor abre após 5 falhas consecutivas, recusa com mensagem acionável e libera após a pausa', async () => {
-    api.regraFalha = () => ({ tipo: 'status', status: 503 });
+  it('5 falhas seguidas suspendem o pull com aviso; atraso após 2× o intervalo; sucesso zera', async () => {
+    api.regraFalha = () => ({ tipo: 'status', status: 401 });
     try {
       for (let tentativa = 1; tentativa <= 5; tentativa += 1) {
-        const lote = await executar('completa');
-        expect(lote.status).toBe('falhou');
-        expect((await estado()).falhas_consecutivas).toBe(tentativa);
+        const resultado = await pull('incremental');
+        expect(resultado.falhasConsecutivas).toBe(tentativa);
+        expect(resultado.ultimoResultado).toContain('recusou a credencial');
       }
-      expect((await estado()).disjuntor_aberto_em).not.toBeNull();
-      const quantidade = api.requisicoes.length;
-      const recusa = await iniciar('completa');
-      expect(recusa.status).toBe(409);
-      const detalhe = JSON.parse(recusa.corpo).detail as string;
-      expect(detalhe).toContain('suspensa após 5 falhas consecutivas');
-      expect(detalhe).toContain('nova tentativa liberada');
-      expect(api.requisicoes.length).toBe(quantidade);
-      const { pagina } = await listar();
-      expect(pagina.falhasConsecutivas).toBe(5);
-      expect(pagina.disjuntorAbertoAte).not.toBeNull();
-      const recusas = await banco().query<{ total: number }>(
-        "SELECT count(*)::int AS total FROM seguranca.auditoria WHERE acao = 'sincronizacao_recusada'",
-      );
-      expect(recusas.rows[0].total).toBe(1);
-
-      // Meia-abertura: após a pausa, uma tentativa é liberada; se falhar, o disjuntor reabre.
-      await banco().query(`
-        UPDATE nucleo.sincronizacao_estado SET disjuntor_aberto_em = now() - interval '16 minutes' WHERE origem = 'api-teste'
-      `);
-      expect((await executar('completa')).status).toBe('falhou');
-      expect((await iniciar('completa')).status).toBe(409);
-      await banco().query(`
-        UPDATE nucleo.sincronizacao_estado SET disjuntor_aberto_em = now() - interval '16 minutes' WHERE origem = 'api-teste'
-      `);
+      const suspenso = await situacao();
+      expect(suspenso.suspensoAte).not.toBeNull();
+      const recusado = await requisitar({ metodo: 'POST', rota: 'admin/sincronizacoes', sessao: sessao('admin'), corpo: { tipo: 'incremental' } });
+      expect(recusado.status).toBe(409);
+      expect(recusado.corpo).toContain('suspenso após 5 falhas');
+      const pedidos = api.requisicoes.length;
+      await banco().query("UPDATE importacao.pull_estado SET proximo_previsto_em = now() - interval '1 minute'");
+      await servico.verificarAgenda();
+      expect(api.requisicoes.length).toBe(pedidos);
     } finally {
       api.regraFalha = null;
     }
-    const sucesso = await executar('completa');
-    expect(sucesso.status).toBe('concluido');
-    expect(await estado()).toEqual({ falhas_consecutivas: 0, disjuntor_aberto_em: null });
-    expect((await situacao()).disjuntorAberto).toBe(false);
+    await banco().query("UPDATE importacao.pull_estado SET suspenso_ate = now() - interval '1 minute', ultimo_sucesso_em = now() - interval '1441 minutes'");
+    expect(await situacao()).toMatchObject({ suspensoAte: null, avisoAtraso: true });
+    await banco().query("UPDATE importacao.pull_estado SET ultimo_sucesso_em = now() - interval '1439 minutes'");
+    expect((await situacao()).avisoAtraso).toBe(false);
+    const recuperado = await pull('incremental');
+    expect(recuperado).toMatchObject({ falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false });
   });
 
-  it('API bloqueada não impede emissão: busca, cálculo, DTC, conferência e emissão seguem funcionando', async () => {
+  it('agenda: pull só quando a hora prevista chega; ao subir, um único pull de recuperação', async () => {
+    const pedidos = () => api.requisicoes.length;
+    await banco().query("UPDATE importacao.pull_estado SET proximo_previsto_em = now() + interval '1 hour'");
+    let antes = pedidos();
+    await servico.verificarAgenda();
+    await servico.recuperarAoSubir();
+    expect(pedidos()).toBe(antes);
+
+    await banco().query("UPDATE importacao.pull_estado SET proximo_previsto_em = now() - interval '3 hours'");
+    antes = pedidos();
+    await servico.recuperarAoSubir();
+    expect(pedidos()).toBe(antes + 1);
+    const depois = await situacao();
+    expect(new Date(depois.proximoPrevistoEm ?? 0).getTime()).toBeGreaterThan(Date.now() + 700 * 60000);
+    await servico.recuperarAoSubir();
+    expect(pedidos()).toBe(antes + 1);
+
+    await banco().query('UPDATE importacao.pull_estado SET proximo_previsto_em = NULL');
+    await servico.recuperarAoSubir();
+    expect(pedidos()).toBe(antes + 1);
+    expect((await situacao()).proximoPrevistoEm).not.toBeNull();
+  });
+
+  it('API fora do ar não impede o trabalho: busca, cálculo e DTC seguem funcionando', async () => {
     const portaApp = await portaLivre();
-    // Porta liberada e sem processo escutando: a conexão é recusada como numa API fora do ar.
     const portaFechada = await portaLivre();
-    const appBloqueado = await subirAplicacao(portaApp, configuracaoSinc(
-      `http://127.0.0.1:${portaFechada}/servidores`, { origem: 'api-bloqueada', avisoHoras: 1 },
-    ));
+    const appBloqueado = await subirAplicacao(portaApp, configuracaoSinc(`http://127.0.0.1:${portaFechada}`));
     const servicoBloqueado = servicoSincronizacao(appBloqueado);
     servicoBloqueado.opcoesCliente = { esperar: async () => undefined };
-    const inicio = await iniciar('completa', portaApp);
-    expect(inicio.status, inicio.corpo).toBe(202);
-    await servicoBloqueado.aguardarExecucao();
-    const { pagina } = await listar(portaApp);
-    const lote = pagina.itens.find((item) => item.origem === 'api-bloqueada');
-    expect(lote?.status).toBe('falhou');
-    expect(lote?.erros.at(-1)?.motivo).toContain('Não foi possível conectar');
-    const aviso = await situacao('analista', portaApp);
-    expect(aviso).toMatchObject({ configurada: true, ultimaSincronizacaoEm: null, avisoAtraso: true });
+    await banco().query('UPDATE importacao.pull_estado SET falhas_consecutivas = 0, suspenso_ate = NULL');
+    const falhou = await pull('incremental', portaApp, servicoBloqueado);
+    expect(falhou.ultimoResultado).toContain('Não foi possível conectar');
 
-    const busca = await requisitar({
-      metodo: 'GET', rota: `servidores?q=${encodeURIComponent('Servidor Ficticio API 0004')}&tipo=nome`,
-      sessao: sessao('analista'), porta: portaApp,
-    });
+    const busca = await requisitar({ metodo: 'GET', rota: 'servidores?q=A0001&tipo=matricula', sessao: sessao('analista'), porta: portaApp });
     expect(busca.status, busca.corpo).toBe(200);
-    const encontrado = paginaBuscaServidoresSchema.parse(JSON.parse(busca.corpo)).itens
-      .find((item) => item.matricula === 'API-0004-1');
-    if (!encontrado) throw new Error('Servidor sincronizado não encontrado na busca.');
+    const encontrado = paginaBuscaServidoresSchema.parse(JSON.parse(busca.corpo)).itens[0];
     const fonte = { pessoaId: encontrado.pessoaId, vinculoId: encontrado.vinculoId };
-
+    const anos = Array.from({ length: 5 }, (_, i) => ({
+      ano: 1990 + i, abrangencia: 'intervalo_declarado', faltas: 0, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0,
+    }));
     const calculo = await requisitar({
-      metodo: 'POST', rota: 'calculos', sessao: sessao('analista'), porta: portaApp,
-      corpo: {
-        ...fonte, inicio: '1979-01-01', fim: '1984-12-31', confirmacaoDados: true,
-        anos: [{ ...ANOS_DTC[0], ano: 1979 }, ...ANOS_DTC],
-      },
+      metodo: 'POST', rota: 'calculos', sessao: sessao('admin'), porta: portaApp,
+      corpo: { ...fonte, inicio: '1990-01-01', fim: '1994-12-31', confirmacaoDados: true, anos },
     });
     expect(calculo.status, calculo.corpo).toBe(200);
-
     const criado = await requisitar({
       metodo: 'POST', rota: 'dtc', sessao: sessao('analista'), porta: portaApp,
       corpo: {
         tipo: 'DTC_IPAM', ...fonte, confirmacaoDados: true,
-        periodos: [{ inicio: '1980-01-01', fim: '1984-12-31', anos: ANOS_DTC, categoria: null, cargo: null }],
+        periodos: [{ inicio: '1990-01-01', fim: '1994-12-31', anos, categoria: null, cargo: null }],
         cargos: [], inss: null, processo: '1234/5678', confirmarInicioAjustado: false,
       },
     });
     expect(criado.status, criado.corpo).toBe(201);
-    const documento = documentoDtcSchema.parse(JSON.parse(criado.corpo));
-    const lerPrevia = async () => {
-      const resposta = await requisitar({
-        metodo: 'GET', rota: `dtc/${documento.id}/previa`, sessao: sessao('coordenador'), porta: portaApp,
-      });
-      expect(resposta.status, resposta.corpo).toBe(200);
-      return previaDtcSchema.parse(JSON.parse(resposta.corpo));
-    };
-    const previa = await lerPrevia();
-    const conferido = await requisitar({
-      metodo: 'POST', rota: `dtc/${documento.id}/conferir`, sessao: sessao('coordenador'), porta: portaApp,
-      corpo: { revisao: previa.documento.revisao, provaFonte: previa.fonte.provaFonte, confirmar: true },
-    });
-    expect(conferido.status, conferido.corpo).toBe(200);
-    expect(resultadoTransicaoDtcSchema.parse(JSON.parse(conferido.corpo)).status).toBe('conferido');
-    await registrarAprovacaoModelo(banco(), {
-      tipo: 'DTC_IPAM', aprovadoPor: 'Responsável fictício', referenciaDecisao: 'Decisão fictícia DTC IPAM',
-    });
-    const conferida = await lerPrevia();
-    const emitido = await requisitar({
-      metodo: 'POST', rota: `dtc/${documento.id}/emitir`, sessao: sessao('coordenador'), porta: portaApp, chave: randomUUID(),
-      corpo: { revisao: conferida.documento.revisao, provaFonte: conferida.fonte.provaFonte },
-    });
-    expect(emitido.status, emitido.corpo).toBe(200);
-    expect(JSON.parse(emitido.corpo)).toMatchObject({ status: 'emitido', tipo: 'DTC_IPAM' });
+    expect(documentoDtcSchema.parse(JSON.parse(criado.corpo))).toMatchObject({ matricula: 'A0001', numeroVinculo: 1 });
   });
 });

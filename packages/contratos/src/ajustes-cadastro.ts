@@ -37,13 +37,6 @@ export function aplicarAjustesCadastro<T extends { nome: string; matricula: stri
   return { ...fonte, ...Object.fromEntries(Object.entries(ajustes ?? {}).filter(([campo]) => campo in fonte)) };
 }
 
-export const sugestoesCadastroSchema = z.strictObject({
-  itens: z.array(z.strictObject({
-    documentoId: z.uuid(), tipo: z.string(), revisao: z.number().int().positive(),
-    vinculoId: z.uuid(), atualizadoEm: z.iso.datetime(), ajustes: ajustesCadastroSchema,
-  })),
-  proximoCursor: z.uuid().nullable(),
-});
 export const notificacoesDeclaracoesSchema = z.strictObject({
   encaminhados: z.number().int().nonnegative(),
   retornos: z.number().int().nonnegative(),

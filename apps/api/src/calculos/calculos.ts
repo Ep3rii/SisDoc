@@ -21,7 +21,7 @@ export async function calcularDofNaTransacao(
 ): Promise<{ resultado: ResultadoCalculoDof } | { erro: string } | { conflito: string }> {
   await confirmarSessao(cliente, sessao, papeisPermitidos('calcular'));
   const consulta = await cliente.query<{ admissao: string | null }>(`
-    SELECT to_char(admissao, 'YYYY-MM-DD') AS admissao
+    SELECT to_char(data_admissao, 'YYYY-MM-DD') AS admissao
     FROM nucleo.vinculo WHERE id = $1 AND pessoa_id = $2
   `, [dados.vinculoId, dados.pessoaId]);
   const vinculo = consulta.rows[0];

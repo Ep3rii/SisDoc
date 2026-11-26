@@ -73,7 +73,7 @@ export function snapshotDtcModelo(tipo: TipoDtc): SnapshotEmissaoDtc {
       nascimento: '1980-01-01', nomeMae: 'Mãe fictícia', nomePai: 'Pai fictício', rg: 'RG FICTICIO',
       rgOrgao: 'Órgão fictício', rgExpedicao: '2000-01-01', pisPasep: null, tituloEleitor: null, endereco: 'Endereço fictício',
       regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', referencia: 'A', orgao: 'Órgão fictício',
-      admissao: '2020-01-01', periodosIpam: [{ inicio: '2020-01-01', fim: '2021-12-31' }], removidoNaFonte: false,
+      admissao: '2020-01-01', periodosIpam: [{ inicio: '2020-01-01', fim: '2021-12-31' }], numeroVinculo: 1, situacao: 'ATIVO',
     },
     template: { id: randomUUID(), versao: TEMPLATES_OFICIAIS[tipo] },
   });

@@ -33,7 +33,6 @@ button:disabled { cursor: not-allowed; color: #414b53; background: #e5e9ec; bord
 .identidade > span:last-child { color: #a6b6c4; font-size: .8125rem; }
 .marca { font-family: Georgia, serif; font-weight: 700; font-size: 1.4rem; }
 .barra-lateral nav { flex: 1; min-height: 0; overflow-y: auto; padding-top: .5rem; }
-.grupo-menu { margin: 1.2rem .65rem .5rem; color: #a6b6c4; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
 .barra-lateral nav button {
   display: block;
   width: 100%;
@@ -194,7 +193,6 @@ th { background: #e7eef2; }
 .tabela .exclusao-documento { min-width: 10rem; }
 .tabela .exclusao-documento form { min-width: 15rem; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
-.previa-conferida { display: block; width: 100%; min-height: 36rem; margin-top: 1rem; border: 1px solid #627988; background: #fff; }
 .bloco { margin-top: 1rem; padding: 1rem; border: 1px solid #b8cbd5; }
 .bloco h5 { margin: 0 0 .75rem; }
 .estudio-dof { padding-bottom: 14rem; }
@@ -219,27 +217,14 @@ th { background: #e7eef2; }
 .painel-previa > p, .previa-documento p { font-size: .8125rem; }
 .previa-documento iframe { display: block; width: 100%; height: calc(100dvh - 330px); min-height: 16rem; margin-top: .75rem; border: 1px solid #d5dde4; background: #fff; }
 .visualizador-previa { min-width: 0; }
-.categoria-menu { margin: .4rem 0; }
-.categoria-menu > summary { cursor: pointer; color: #b8cbd5; padding: .6rem .5rem; font-size: .8125rem; text-transform: uppercase; }
-.etapas-importacao { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; padding: 0; margin: 0 0 1rem; }
-.etapas-importacao li { display: flex; flex: 1 1 10rem; align-items: center; gap: .55rem; min-width: 0; padding: .55rem .7rem; color: #526775; background: #fff; border: 1px solid #b8cbd5; border-radius: .4rem; }
-.etapas-importacao li[aria-current="step"] { color: #0d4b6a; background: #edf5f8; border-color: #0d4b6a; font-weight: 700; }
-.etapas-importacao li[data-concluida] { color: #14532d; background: #eaf7ed; border-color: #a7d2b0; }
-.numero-etapa { display: inline-grid; flex: 0 0 1.65rem; width: 1.65rem; height: 1.65rem; place-items: center; border: 1px solid currentColor; border-radius: 50%; font-size: .8125rem; font-weight: 700; }
 .fluxo-importacao { display: grid; gap: 1rem; }
 .etapa-formulario { min-width: 0; padding: 1rem; border: 1px solid #c7d4dc; border-radius: .4rem; }
 .etapa-formulario legend { padding: 0 .35rem; color: #193b50; font-weight: 700; }
 .campos-importacao { grid-template-columns: repeat(auto-fit, minmax(min(100%, 19rem), 1fr)); gap: 0 1rem; }
-.opcao-mapeamento { padding: .75rem; background: #f3f7f9; border-radius: .35rem; }
-.opcao-mapeamento .marcador { margin: 0; }
-.opcao-mapeamento p { margin: .35rem 0 0 1.6rem; color: #526775; font-size: .85rem; }
 .orientacao-formato { margin: 0; }
 .orientacao-formato p { margin-bottom: 0; }
-.estado-validacao { margin: 0; padding: .65rem .8rem; color: #14532d; background: #eaf7ed; border-left: .3rem solid #18753a; }
 .importacao-acoes { margin: 0; padding-top: 1rem; border-top: 1px solid #d5dde4; }
 .importacao-acoes > button { flex: 0 1 auto; }
-.comparacao-cadastro { width: 100%; border-collapse: collapse; }
-.comparacao-cadastro th, .comparacao-cadastro td { text-align: left; padding: .5rem; border-bottom: 1px solid #d5dde4; overflow-wrap: anywhere; }
 .janela-previa { width: 100%; overflow: auto; }
 .janela-previa iframe { display: block; min-height: 0; border: 0; }
 .controles-previa { flex-wrap: wrap; gap: .4rem; margin: .5rem 0; }
@@ -300,11 +285,6 @@ th { background: #e7eef2; }
 .situacao-sincronizacao { margin: 0 0 1rem; font-size: .8125rem; }
 
 .relatorio-importacao { margin-top: 1rem; }
-.relatorio-importacao .contagens { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: .5rem; margin: 0 0 1rem; }
-.relatorio-importacao .contagens div { padding: .5rem .75rem; background: #eef3f6; border-radius: .35rem; }
-.relatorio-importacao .contagens dt { font-size: .8125rem; color: #526775; }
-.relatorio-importacao .contagens dd { margin: 0; font-size: 1.2rem; font-weight: 700; }
-.relatorio-importacao .discreta { color: #526775; font-size: .8125rem; }
 .exclusao-documento {
   min-width: 15rem;
   text-align: left;

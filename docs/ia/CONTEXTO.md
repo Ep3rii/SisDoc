@@ -29,20 +29,32 @@ usam somente o banco local; só o módulo de sincronização acessa fonte extern
 O motor de cálculo é puro e compartilhado entre API e navegador.
 
 - Usuários: setor de Cadastro (analista, coordenador). O administrador é da
-  Informática: opera documentos existentes e administra cadastro, importação,
-  sincronização e usuários, mas não cria DOF/DTC (decisões [026](../decisoes/fundacao-dados-e-seguranca.md#perfis-e-autorizacao), [027](../decisoes/emissao-pdf-e-modelos.md#exclusao-fisica-de-documentos), [030](../decisoes/fundacao-dados-e-seguranca.md#perfis-e-autorizacao)).
+  Informática: opera documentos existentes e administra importação, pull da
+  API externa e usuários, mas não cria DOF/DTC (decisões [026](../decisoes/fundacao-dados-e-seguranca.md#perfis-e-autorizacao), [027](../decisoes/emissao-pdf-e-modelos.md#exclusao-fisica-de-documentos), [030](../decisoes/fundacao-dados-e-seguranca.md#perfis-e-autorizacao)).
 - Há uma única instalação operacional (Produção, Windows). Testes usam apenas
   recursos descartáveis e dados fictícios.
-- Emissão exige aprovação formal por tipo da regra e do template vigentes; os
-  templates v2 aguardam aprovação própria (decisão [029](../decisoes/emissao-pdf-e-modelos.md#modelos-oficiais-versionados)). Inferências e perfis
+- Emissão exige aprovação formal por tipo da regra e do template vigentes,
+  registrada em `documentos.aprovacao_modelo`. Os templates v3 dos quatro
+  tipos foram aprovados pelo responsável em 25/11/2026; o registro é feito no
+  banco novo, logo após a troca da Produção, com `npm run aprovar-modelo`
+  (decisão [029](../decisoes/emissao-pdf-e-modelos.md#aprovacao-formal)). Inferências e perfis
   provisórios não são aprovação administrativa. Texto oficial ausente não é
   inventado; recursos ausentes são sinalizados, não simulados.
-- Ajustes na declaração não alteram o cadastro; a correção do cadastro local
-  é ação separada do administrador (decisão [033](../decisoes/dados-importacao-e-sincronizacao.md#ajuste-nesta-declaracao)).
+- O sistema não corrige o dado: não há edição manual do cadastro. A correção
+  acontece na origem e chega pela importação única. Ajustes na declaração
+  continuam possíveis e não alteram o cadastro (decisão [033](../decisoes/dados-importacao-e-sincronizacao.md#ajuste-nesta-declaracao)).
+- O banco da Produção ainda está no modelo antigo: a troca pelo banco novo
+  (`npm run recriar-banco`, tarefa T065 da spec 000-baseline) está pendente
+  e só é executada com a confirmação do responsável, no momento, do dia e da
+  janela de manutenção. O banco novo começa sem servidores e os usuários são
+  preservados.
 
 Arquitetura, módulos e segurança: [ARQUITETURA.md](../ARQUITETURA.md).
 Instalação: [INSTALACAO.md](../INSTALACAO.md). Operação:
-[OPERACAO.md](../OPERACAO.md). Dados: [DADOS_E_IMPORTACAO.md](../DADOS_E_IMPORTACAO.md).
+[OPERACAO.md](../OPERACAO.md). Dados: [DADOS_SISDOC.md](../DADOS_SISDOC.md)
+(modelo de dados alvo), `specs/000-baseline/data-model.md` (dicionário que
+vale como contrato) e [DADOS_E_IMPORTACAO.md](../DADOS_E_IMPORTACAO.md).
+Spec ativa: `specs/000-baseline`.
 
 ## Convenções
 
@@ -59,9 +71,11 @@ Instalação: [INSTALACAO.md](../INSTALACAO.md). Operação:
 - **Banco:** estado completo em `apps/api/src/esquema/esquema.sql`; não há
   migrações. Mudança de estrutura = script SQL revisado + `esquema.sql` no
   mesmo commit (OP-03).
-- **Dados:** datas funcionais sem hora; timestamps operacionais com fuso.
-  Preservar matrícula original, normalizada, sufixo e origem. Não inventar
-  datas ou campos ausentes.
+- **Dados:** datas funcionais sem hora; timestamps operacionais com fuso;
+  valores monetários `numeric(15,2)`. Nenhuma tabela tem campo de origem e
+  nenhuma feature presume de qual sistema veio um registro. Não armazenar
+  valores derivados (idade, tempo de serviço, vigência). Não corrigir,
+  completar nem inferir dado; não inventar datas ou campos ausentes.
 - **Mensagens** explícitas e acionáveis em português; não ocultar dados
   ausentes, falhas de infraestrutura ou regras indefinidas.
 - **Versionamento de conteúdo:** templates, regras e blocos são versionados;
@@ -85,42 +99,62 @@ Instalação: [INSTALACAO.md](../INSTALACAO.md). Operação:
 - **DTC INSS:** até quatro períodos, categoria funcional, afastamentos,
   documentação e observações; textos oficiais dependem de modelo aprovado.
 - **Pessoa:** identidade consolidada por CPF, sem inferir ligações ambíguas.
-- **Vínculo:** relação funcional identificada por origem e matrícula; uma
-  pessoa pode ter vários.
+- **Matrícula:** pertence a uma única pessoa; uma pessoa pode ter várias.
+- **Vínculo:** relação funcional identificada por matrícula + número do
+  vínculo; uma matrícula pode ter vários. Históricos e documentos pertencem a
+  um único vínculo.
 - **T/S, P/F, I/P:** licenças para tratamento de saúde, por doença em pessoa
   da família e para interesse particular.
-- **PB, PV, licença-prêmio:** incorporações, informadas com convenção e
-  origem explícitas.
+- **PB, PV, LIC/PRE:** incorporações de tempo público, privado e de
+  licença-prêmio, registradas no histórico funcional do vínculo com os tipos
+  `INCORPORACAO_PUBLICA`, `INCORPORACAO_PRIVADA` e
+  `INCORPORACAO_LICENCA_PREMIO`.
 - **Efetivo exercício:** dias do período após deduções integrais e excessos
   de T/S e P/F.
 - **Contribuição:** dias após faltas, I/P e outros, sem deduzir excessos de
   T/S e P/F.
 - **Rascunho / conferido / emitido / cancelado:** estados do documento; a
   emissão grava snapshot imutável.
-- **Núcleo / Legado:** schema canônico usado pelas declarações / cópia fiel
-  das planilhas importadas, sem conversão automática.
+- **Núcleo:** schema com o cadastro usado pelas declarações (pessoa,
+  matrícula, vínculo, dependente, históricos).
 - **Regra provisória:** perfil de cálculo de referência, sujeito à aprovação
   da área responsável.
-- **Lote:** unidade rastreável de importação ou sincronização, com
-  contagens, estado e erros minimizados.
+- **Importação única / carga:** processo único de entrada de dados, com dois
+  canais (arquivo no layout do SisDoc e pull da API externa). Cada carga é
+  validada antes de gravar, registra contagens e ocorrências (rejeitadas,
+  divergentes, removidas na origem) e pode ser desfeita.
+- **Pull:** leitura periódica da API externa (padrão: a cada 12 horas,
+  configurável) que entra como carga `canal=api`.
 
 ## Modelo de dados
 
-O modelo canônico separa pessoa, vínculo e eventos, com UUID nas entidades.
+Hierarquia: pessoa (CPF) → matrícula → vínculo (matrícula +
+`numero_vinculo`) → históricos funcional e financeiro do vínculo;
+dependentes pertencem à pessoa. Dicionário em
+[DADOS_SISDOC.md](../DADOS_SISDOC.md) e `specs/000-baseline/data-model.md`.
 
-- `nucleo`: pessoa, vínculo, evento funcional, afastamento, incorporação,
-  período IPAM, histórico funcional/financeiro, lotes de importação e
-  sincronização, staging da API. Dados sincronizados preservam origem,
-  identificador, hash, instante e remoção na fonte.
-- `documentos`: documento, períodos (com `categoria` e `cargo` da DTC INSS),
-  cargos comissionados, blocos e versões, ajustes justificados,
-  encaminhamento, conferências (`conferencia_dof`, `conferencia_dtc`) e
-  devoluções, versões de regra e template, aprovação de modelo e numeração
-  por tipo, emissão, job e artefato de PDF.
+- `nucleo`: `pessoa`, `matricula`, `vinculo` (com `id` UUID referenciado
+  pelos documentos), `dependente`, `historico_funcional` (licenças,
+  incorporações, férias, faltas, eventos e outros tipos fixos) e
+  `historico_financeiro` (períodos `SALARIO`, `COMISSAO` ou `VANTAGEM`). Cada
+  registro guarda o `carga_id` da última carga que o gravou; não há campo de
+  origem.
+- `importacao`: `carga`, `carga_alteracao` (imagem anterior cifrada, para
+  desfazer), `carga_ocorrencia` e `pull_estado`.
+- `documentos`: documento (por pessoa e vínculo), períodos (com `categoria`
+  e `cargo` da DTC INSS), cargos comissionados, blocos e versões, ajustes
+  justificados, encaminhamento, conferências (`conferencia_dof`,
+  `conferencia_dtc`) e devoluções, versões de regra e template, aprovação de
+  modelo e numeração por tipo, emissão, job e artefato de PDF.
 - `seguranca`: usuário, sessão (só o hash do token), auditoria append-only e
   limites de login.
-- `legado`: lotes e linhas das planilhas, cifrados.
 
-CPF normalizado é cifrado e seu HMAC é único. Chaves de vínculo incluem a
-origem. Documento emitido conserva dados e versões no snapshot mesmo após
-mudanças na fonte. Detalhes em [ARQUITETURA.md](../ARQUITETURA.md#banco-de-dados).
+O esquema antigo (afastamentos, incorporações e períodos IPAM em tabelas
+próprias, origem do vínculo, staging da API e planilha legada) foi removido.
+Afastamentos e incorporações vêm do histórico funcional do vínculo; os
+períodos IPAM da DTC IPAM vêm só do que o analista informa no rascunho.
+
+CPF (só números) é cifrado e seu HMAC é único; o CPF do dependente usa o
+mesmo HMAC e não pode ser o do titular. Documento emitido conserva dados e
+versões no snapshot mesmo após mudanças na fonte. Detalhes em
+[ARQUITETURA.md](../ARQUITETURA.md#banco-de-dados).

@@ -43,12 +43,14 @@ export function BuscaServidor({ onSelecionar, onRegistrarBusca, onErro }: {
       <p>Use a busca do topo por nome ou matrícula e pressione Enter. Selecione o vínculo para preparar a DTC.</p>
       {ocupado && <p role="status">Buscando servidores...</p>}
       {resultado && (resultado.itens.length === 0 ? <p>Nenhum servidor encontrado.</p> : <div className="tabela"><table>
-        <thead><tr><th scope="col">Nome</th><th scope="col">Matrícula</th><th scope="col">Órgão</th><th scope="col">Ação</th></tr></thead>
+        <thead><tr><th scope="col">Nome</th><th scope="col">Matrícula</th><th scope="col">Vínculo</th><th scope="col">Situação</th>
+          <th scope="col">Órgão</th><th scope="col">Ação</th></tr></thead>
         <tbody>{resultado.itens.map((item) => (
-          <tr key={item.vinculoId}><td>{item.nome}</td><td>{item.matricula}</td><td>{item.orgao ?? '—'}</td>
-            <td><button type="button" className="secundario" disabled={item.removidoNaFonte}
+          <tr key={item.vinculoId}><td>{item.nome}</td><td>{item.matricula}</td><td>{item.numeroVinculo}</td><td>{item.situacao}</td>
+            <td>{item.orgao ?? '—'}</td>
+            <td><button type="button" className="secundario"
               onClick={() => onSelecionar({ pessoaId: item.pessoaId, vinculoId: item.vinculoId, nome: item.nome, matricula: item.matricula })}>
-              Selecionar <span className="sr-only">{item.nome}</span></button></td></tr>
+              Selecionar <span className="sr-only">{item.nome}, matrícula {item.matricula}, vínculo {item.numeroVinculo}</span></button></td></tr>
         ))}</tbody>
       </table></div>)}
     </section>

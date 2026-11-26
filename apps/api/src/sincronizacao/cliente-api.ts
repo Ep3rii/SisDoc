@@ -1,8 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import {
-  paginaApiSincronizacaoSchema,
+  paginaApiPullSchema,
   type ConfiguracaoSincronizacao,
-  type PaginaApiSincronizacao,
+  type PaginaApiPull,
 } from '@sisdoc/contratos';
 
 export const MAXIMO_REPETICOES_API = 3;
@@ -22,8 +22,8 @@ export interface OpcoesClienteApi {
   lerCredencial?: (arquivo: string) => Promise<string>;
 }
 
+/** `alteradoDesde` ausente = busca completa; nas páginas seguintes é o `proximo_cursor` recebido. */
 export interface PedidoPagina {
-  cursor?: string | null;
   alteradoDesde?: string | null;
 }
 
@@ -88,14 +88,14 @@ export class ClienteApiSincronizacao {
   }
 
   private endereco(pedido: PedidoPagina): URL {
-    const endereco = new URL(this.configuracao.url);
-    endereco.searchParams.set('limite', String(Math.min(this.configuracao.limitePagina, 50)));
-    if (pedido.cursor) endereco.searchParams.set('cursor', pedido.cursor);
+    const base = this.configuracao.url.endsWith('/') ? this.configuracao.url : `${this.configuracao.url}/`;
+    const endereco = new URL('v1/pessoas', base);
     if (pedido.alteradoDesde) endereco.searchParams.set('alterado_desde', pedido.alteradoDesde);
+    endereco.searchParams.set('limite', String(Math.min(this.configuracao.limitePagina, 50)));
     return endereco;
   }
 
-  private async tentar(pedido: PedidoPagina): Promise<PaginaApiSincronizacao> {
+  private async tentar(pedido: PedidoPagina): Promise<PaginaApiPull> {
     const token = await this.credencial();
     const cabecalhos: Record<string, string> = { Accept: 'application/json' };
     if (token) cabecalhos.Authorization = `Bearer ${token}`;
@@ -132,7 +132,7 @@ export class ClienteApiSincronizacao {
     } catch {
       throw new ErroApiExterna('A API externa devolveu uma página que não é JSON válido.', false);
     }
-    const pagina = paginaApiSincronizacaoSchema.safeParse(dados);
+    const pagina = paginaApiPullSchema.safeParse(dados);
     if (!pagina.success) {
       throw new ErroApiExterna('A API externa devolveu uma página fora do contrato esperado.', false);
     }
@@ -142,7 +142,7 @@ export class ClienteApiSincronizacao {
     return pagina.data;
   }
 
-  async buscarPagina(pedido: PedidoPagina = {}): Promise<PaginaApiSincronizacao> {
+  async buscarPagina(pedido: PedidoPagina = {}): Promise<PaginaApiPull> {
     for (let tentativa = 0; ; tentativa += 1) {
       try {
         return await this.tentar(pedido);

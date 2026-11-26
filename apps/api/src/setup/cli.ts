@@ -31,11 +31,21 @@ async function executar(): Promise<void> {
       : 'Usuário do sistema que executará o serviço (sem privilégios): ');
     const listaSenhas = await perguntar('Caminho absoluto da lista local de senhas comuns: ');
     const mascarasProcesso = await perguntar('Máscaras de processo separadas por vírgula (vazio para não configurar): ');
-    const matricula = await perguntar('Matrícula do administrador inicial: ');
-    const nome = await perguntar('Nome do administrador inicial: ');
-    const senha = await segredo('Senha inicial do administrador (mínimo 10 caracteres): ');
-    const confirmacaoSenha = await segredo('Confirme a senha inicial: ');
-    if (senha !== confirmacaoSenha) throw new Error('As senhas informadas não coincidem.');
+    const arquivoUsuarios = (await perguntar(
+      'Arquivo de usuários exportado (npm run exportar-usuarios) — caminho absoluto, ou vazio para criar o administrador: ',
+    )).trim();
+    let usuariosOuAdministrador: Pick<OpcoesInstalacao, 'administrador' | 'usuarios'>;
+    if (arquivoUsuarios) {
+      const sha256 = await perguntar('SHA-256 do arquivo de usuários (impresso na exportação): ');
+      usuariosOuAdministrador = { usuarios: { arquivo: arquivoUsuarios, sha256 } };
+    } else {
+      const matricula = await perguntar('Matrícula do administrador inicial: ');
+      const nome = await perguntar('Nome do administrador inicial: ');
+      const senha = await segredo('Senha inicial do administrador (mínimo 10 caracteres): ');
+      const confirmacaoSenha = await segredo('Confirme a senha inicial: ');
+      if (senha !== confirmacaoSenha) throw new Error('As senhas informadas não coincidem.');
+      usuariosOuAdministrador = { administrador: { matricula, nome, senha } };
+    }
     const confirmacao = await perguntar('Digite CRIAR para confirmar a inicialização do banco vazio e da nova raiz: ');
     if (confirmacao !== 'CRIAR') throw new Error('Instalação cancelada; nenhuma alteração foi feita.');
 
@@ -47,7 +57,7 @@ async function executar(): Promise<void> {
       contaServico,
       listaSenhas,
       ...(mascarasProcesso.trim() ? { processos: { mascaras: mascarasProcesso.split(',').map((item) => item.trim()) } } : {}),
-      administrador: { matricula, nome, senha },
+      ...usuariosOuAdministrador,
     };
     const arquivo = await instalar(opcoes);
     process.stdout.write(`Configuração criada em: ${arquivo}\n`);

@@ -26,6 +26,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { limiteTempo } from './apoio/tempo.js';
+import { consultaReferenciaValida } from './apoio/consulta-referencia.js';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
 const vinculoId = '22222222-2222-4222-8222-222222222222';
@@ -105,7 +106,7 @@ function fonteSintetica(rascunho: RascunhoDof, admissao: string | null, revisaoF
     nome: rascunho.nome, matricula: rascunho.matricula, cpf: cpfSintetico(),
     nascimento: '1960-05-04', nomeMae: 'Mãe fictícia <img src=x>', regimeJuridico: 'ESTATUTARIO',
     cargo: 'Cargo fictício', nivel: null, avisoNivel: 'Referência sem hífen; confira o nível.',
-    referencia: 'UNICA', orgao: 'Órgão fictício', admissao, removidoNaFonte: false,
+    referencia: 'UNICA', orgao: 'Órgão fictício', admissao, numeroVinculo: 1, situacao: 'ATIVO',
   };
 }
 
@@ -152,18 +153,12 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         return responder(rota, 200, { itens: [], proximoCursor: null,
           totais: { registros: 0, proventosPagos: '0.00', descontosPagos: '0.00', proventosEstornados: '0.00', descontosEstornados: '0.00' } });
       }
-      if (caminho === `/api/v1/servidores/${pessoaId}/sugestoes`) {
-        return responder(rota, 200, { itens: [], proximoCursor: null });
-      }
       if (caminho === '/api/v1/sincronizacao/situacao') {
-        return responder(rota, 200, {
-          configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null, limiteHoras: 24,
-          avisoAtraso: false, disjuntorAberto: false,
-        });
+        return responder(rota, 200, { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false });
       }
       if (caminho === '/api/v1/servidores') {
         return responder(rota, 200, {
-          itens: [{ pessoaId, vinculoId, nome, cpf: cpfSintetico(), matricula, orgao: 'Órgão fictício', sistemaOrigem: 'fixture', removidoNaFonte: false }],
+          itens: [{ pessoaId, vinculoId, nome, cpf: cpfSintetico(), matricula, numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: 'Órgão fictício' }],
           proximoCursor: null,
         });
       }
@@ -173,23 +168,22 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
       if (caminho === `/api/v1/servidores/${pessoaId}` || caminho === `/api/v1/servidores/${pessoaId}/ficha`) {
         return responder(rota, 200, {
           pessoa: { id: pessoaId, nome, cpf: cpfSintetico() },
-          vinculos: [{
-            id: vinculoId, matricula, sistemaOrigem: 'fixture', matriculaAnteriorId: null,
-            regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', classe: null, nivel: null,
-            referencia: 'UNICA', setor: null, orgao: 'Órgão fictício', admissao: estado.admissao,
-            desligamento: null, removidoNaFonte: false,
-          }],
-          proximoCursor: null,
-          ...(caminho.endsWith('/ficha') ? { totalVinculos: 1, totalHistoricoFuncional: 2 } : {}),
+          matriculas: [{ matricula, matricula2: null, vinculos: [{
+            id: vinculoId, numeroVinculo: 1, situacao: 'ATIVO', categoria: null, regimeJuridico: 'ESTATUTARIO', tipoVinculo: null,
+            cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'UNICA', setor: null, orgao: 'Órgão fictício',
+            unidadeExercicio: null, turno: null, jornadaSemanal: null, admissao: estado.admissao ?? '1980-01-01', desligamento: null,
+          }] }],
+          ...(caminho.endsWith('/ficha') ? { dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 2 } : {}),
         });
       }
       if (caminho === `/api/v1/servidores/${pessoaId}/referencias` && metodo === 'GET') {
+        if (!consultaReferenciaValida(requisicao.url())) return responder(rota, 400, { detail: 'Consulta de referências inválida.' });
         return responder(rota, 200, {
-          pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1', removidoNaFonte: false,
+          pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
           cadastro: {
             nome, cpf: cpfSintetico(), nascimento: '1960-05-04', nomeMae: 'Mãe fictícia <img src=x>', nomePai: null,
             pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-            matricula, regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'UNICA',
+            matricula, numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'UNICA',
             setor: null, orgaoCodigo: null, orgao: 'Órgão fictício', admissao: estado.admissao, desligamento: null,
           },
           pessoa: { Nome: nome }, registros: [], proximoCursor: null,
@@ -227,10 +221,10 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(indice + 1).padStart(12, '0')}`,
           pessoaId, vinculoId, nome: `Pessoa fictícia ${String(indice + 1).padStart(2, '0')}`, matricula,
           revisao: 1, atualizadoEm: new Date(Date.UTC(2026, 0, 1, 12, indice)).toISOString(),
-          tipo: 'DOF', autorNome: 'Analista Ficticio', situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null,
+          tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null,
         }));
         const todos = endereco.searchParams.get('grupo') === 'DOF' ? [
-          ...(rascunho && visivel ? [{ ...resumo(rascunho), tipo: 'DOF', autorNome: 'Analista Ficticio', situacao, conferenciaDof,
+          ...(rascunho && visivel ? [{ ...resumo(rascunho), tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao, conferenciaDof,
             somenteLeitura: situacao === 'encaminhadas' && estado.autorId !== usuarioAtual() && estado.papel !== 'admin' }] : []),
           ...extras,
         ] : [];
@@ -697,92 +691,6 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: /Ver vínculos/ }).waitFor();
   });
 
-  it('usa filtro único no backend, preserva paginação e mantém ações secundárias no topo do histórico', async () => {
-    estado.papel = 'admin';
-    const consultas: URLSearchParams[] = [];
-    const registro = {
-      grupo: 'financeiro', tipo: 'lancamento', situacao: 'pago',
-      inicio: null, fim: null, aquisitivoInicio: null, aquisitivoFim: null, diasInformados: null,
-      especieLicenca: null, ato: null, descricao: 'Pagamento fictício', efeitoTempo: 'nao_informado',
-      efeitoRemuneracao: 'nao_informado', competencia: '2026-01', competenciaOrigem: null,
-      pagamento: '2026-01-30', rubrica: 'ABONO', natureza: 'provento', valor: '25.00', folha: 'normal',
-      origem: 'manual-local', idOrigem: null, eventoId: null, relacionadoId: null,
-    };
-    await pagina.route(`**/api/v1/servidores/${pessoaId}/historico?*`, async (rota) => {
-      const consulta = new URL(rota.request().url()).searchParams;
-      consultas.push(consulta);
-      const segunda = consulta.has('cursor');
-      const apenasAlvo = consulta.get('rubrica') === 'ALVO';
-      const itens = consulta.get('grupo') === 'funcional' ? [] : [{
-        id: segunda || apenasAlvo ? coordenadorId : documentoId, pessoaId, vinculoId, revisao: 1,
-        registro: { ...registro, descricao: segunda || apenasAlvo ? 'Pagamento página seguinte' : registro.descricao },
-        atualizadoEm: '2026-01-30T12:00:00.000Z', loteId: null, linhaOrigem: null,
-      }];
-      await responder(rota, 200, { itens, proximoCursor: segunda || apenasAlvo || !itens.length ? null : documentoId,
-        totais: { registros: itens.length ? apenasAlvo ? 1 : 2 : 0, proventosPagos: apenasAlvo ? '25.00' : '50.00', descontosPagos: '0.00',
-          proventosEstornados: '0.00', descontosEstornados: '0.00' } });
-    });
-    await pagina.goto(endereco);
-    await pagina.getByRole('button', { name: 'Início', exact: true }).click();
-    await pagina.getByRole('button', { name: /Ver vínculos/ }).click();
-    await pagina.getByRole('button', { name: /^Histórico funcional/ }).click();
-    const secao = pagina.getByRole('region', { name: 'Histórico funcional e financeiro do vínculo', exact: true });
-    expect(await secao.getByRole('form', { name: 'Filtrar histórico', exact: true }).count()).toBe(1);
-    expect(await secao.getByLabel(/^Filtrar registros carregados/).count()).toBe(0);
-    const adicionar = secao.getByRole('button', { name: 'Adicionar registro funcional', exact: true });
-    const importar = secao.getByRole('button', { name: 'Importar CSV/XLSX/XML', exact: true });
-    expect(await adicionar.getAttribute('class')).toBe('secundario');
-    expect(await importar.getAttribute('class')).toBe('secundario');
-    expect(await adicionar.evaluate((botao) => !!(botao.compareDocumentPosition(
-      botao.closest('section')!.querySelector('form')!) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-    await importar.click();
-    expect(await secao.getByLabel('Arquivo', { exact: true }).getAttribute('accept')).toBe('.csv,.xlsx,.xml');
-    await importar.click();
-    await pagina.getByRole('button', { name: 'Financeiro', exact: true }).click();
-    await pagina.getByText('2 registros em todo o vínculo', { exact: false }).waitFor();
-    await pagina.getByLabel('Competência inicial', { exact: true }).fill('2026-01');
-    await pagina.getByLabel('Competência final', { exact: true }).fill('2026-02');
-    await pagina.getByLabel('Período inicial', { exact: true }).fill('2026-01-01');
-    await pagina.getByLabel('Período final', { exact: true }).fill('2026-02-28');
-    await pagina.getByLabel('Rubrica contém').fill('ABONO');
-    await pagina.getByRole('button', { name: 'Aplicar filtro', exact: true }).click();
-    await expect.poll(() => consultas.some((c) => c.get('competenciaInicio') === '2026-01' && c.get('rubrica') === 'ABONO')).toBe(true);
-    await pagina.getByText('Totais brutos filtrados', { exact: false }).waitFor();
-    await pagina.getByRole('button', { name: 'Próxima página de histórico' }).click();
-    await pagina.locator('p').filter({ hasText: /^Pagamento página seguinte$/ }).waitFor({ state: 'attached' });
-    await pagina.locator('summary').filter({ hasText: /^Lançamento financeiro ·/ }).click();
-    expect(await pagina.locator('p').filter({ hasText: /^Pagamento página seguinte$/ }).isVisible()).toBe(true);
-    expect(await pagina.getByText('2 registros em todo o vínculo', { exact: false }).count()).toBe(1);
-    const ultima = consultas.at(-1)!;
-    expect(Object.fromEntries(ultima)).toMatchObject({ competenciaInicio: '2026-01', competenciaFim: '2026-02',
-      inicio: '2026-01-01', fim: '2026-02-28', rubrica: 'ABONO', cursor: documentoId });
-    await pagina.getByLabel('Rubrica contém').fill('ALVO');
-    await pagina.getByLabel('Rubrica contém').press('Enter');
-    await pagina.getByText('1 registros em todo o vínculo', { exact: false }).waitFor();
-    expect(consultas.at(-1)?.has('cursor')).toBe(false);
-    expect(await secao.locator('summary').filter({ hasText: /^Lançamento financeiro ·/ }).count()).toBe(1);
-    expect(await secao.locator('p').filter({ hasText: /^Pagamento página seguinte$/ }).count()).toBe(1);
-    expect(await secao.getByText('A busca textual acima', { exact: false }).count()).toBe(0);
-    await secao.getByRole('button', { name: 'Limpar filtro', exact: true }).click();
-    await pagina.getByText('2 registros em todo o vínculo', { exact: false }).waitFor();
-    for (const campo of ['competenciaInicio', 'competenciaFim', 'inicio', 'fim', 'rubrica']) {
-      expect(consultas.at(-1)?.has(campo)).toBe(false);
-    }
-    for (const largura of [1366, 768, 390]) {
-      await pagina.setViewportSize({ width: largura, height: 900 });
-      expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-      const captura = path.join(process.env.SISDOC_TEST_TEMP!, `sisdoc-filtro-historico-${largura}-${process.pid}.png`);
-      await secao.screenshot({ path: captura });
-      process.stdout.write(`Filtro único fictício ${largura}px: ${captura}\n`);
-    }
-    await pagina.setViewportSize({ width: 1366, height: 900 });
-    await pagina.getByRole('button', { name: 'Adicionar registro financeiro' }).click();
-    await expect.poll(() => pagina.getByLabel('Registro histórico relacionado').isEnabled()).toBe(true);
-    expect(await pagina.getByLabel('Registro histórico relacionado').locator('option').allTextContents())
-      .toEqual(expect.arrayContaining([expect.stringContaining('Pagamento página seguinte'), expect.stringContaining('Pagamento fictício')]));
-    expect(consultas.filter((c) => c.get('limite') === '100')).toHaveLength(2);
-  });
-
   it('mantém o layout em duas colunas, navega por teclado e protege a edição na busca global', async () => {
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
@@ -982,21 +890,21 @@ describe('interface de rascunhos com API sintética', () => {
         await rota.fallback();
         return;
       }
+      expect(consultaReferenciaValida(url.toString())).toBe(true);
       await responder(rota, 200, {
-        pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1', removidoNaFonte: false,
+        pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
         cadastro: {
           nome, cpf: cpfSintetico(), nascimento: '1960-05-04', nomeMae: 'Mãe fictícia', nomePai: null,
           pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-          matricula, regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'UNICA',
+          matricula, numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'UNICA',
           setor: null, orgaoCodigo: null, orgao: 'Órgão fictício', admissao: estado.admissao, desligamento: null,
         },
         pessoa: { Nome: nome },
         registros: [{
           id: '66666666-6666-4666-8666-666666666666',
           campos: {
-            tipo: 'progressao', data_evento: '2024-06-10', data_publicacao: '2024-06-15',
-            ato_tipo: 'Portaria', ato_numero: '123/2024', fonte: 'fixture',
-            removido_na_fonte_em: null, descricao_origem: 'Progressão fictícia registrada',
+            tipo: 'progressao', data_inicio: '2024-06-10', data_fim: null, portaria: 'Portaria 123/2024',
+            descricao: 'Progressão fictícia registrada', observacao: null,
           },
         }],
         proximoCursor: null,

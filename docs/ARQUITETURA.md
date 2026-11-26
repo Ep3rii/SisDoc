@@ -13,7 +13,7 @@ navegador ──HTTPS──> Caddy ──HTTP──> API NestJS (127.0.0.1:<port
                                         ├─ serve apps/web/dist (React)
                                         ├─ worker de PDF (Playwright/Chromium)
                                         ├─ worker de exclusão controlada
-                                        └─ agendador de sincronização (opcional)
+                                        └─ agendador do pull da API externa (opcional)
 ```
 
 1. O Caddy termina o TLS, acrescenta o IP do cliente em `X-Forwarded-For` e
@@ -39,13 +39,21 @@ serviços: [INSTALACAO.md](INSTALACAO.md).
 | `main.ts`, `aplicacao.ts`, `app.module.ts`, `injecao.ts` | inicialização, cabeçalhos/CSP, assets e composição dos módulos |
 | `infraestrutura/` | recursos globais únicos (pool `BANCO`, `CONFIGURACAO`), health e encerramento |
 | `seguranca/` | autenticação, sessões, guarda, permissões, usuários, auditoria, cifragem, CLI `usuario` |
-| `servidores/` | busca, ficha, referências, edição do cadastro local, histórico funcional/financeiro |
+| `servidores/` | consulta somente leitura do cadastro (`/servidores`): busca por nome, CPF ou matrícula; ficha da pessoa com matrículas, vínculos e dependentes; referências de um vínculo (histórico funcional, histórico financeiro, dependentes); documentos da pessoa |
 | `calculos/` | cálculo DOF/DTC pela API com o motor compartilhado |
-| `documentos/` | rascunhos DOF, DTC, encaminhamento, pré-conferência, conferência, emissão, histórico, exclusão, workers |
-| `importacao/` | importação/exportação CSV/XLSX/XML, Legado e promoção para o Núcleo, CLIs |
-| `sincronizacao/` | cliente da API externa, staging, disjuntor e agendamento |
+| `documentos/` | rascunhos DOF, DTC, encaminhamento, pré-conferência, conferência, emissão, histórico de emissões, exclusão, workers |
+| `importacao/` | importação única no layout do SisDoc (`/admin/cargas`): leitura do pacote (`pacote.ts`, `planilhas.ts`), validação e gravação da carga (`carga-nucleo.ts`), desfazer (`rollback-importacao.ts`) e CLI `npm run importacao` |
+| `sincronizacao/` | pull da API externa: cliente HTTP, conversão de cada item no pacote da importação única (`mapeamento-sincronizacao.ts`), disjuntor, agenda e pull manual (`/admin/sincronizacoes`, `/sincronizacao/situacao`) |
 | `esquema/` | `esquema.sql` (estado completo do banco), `aplicarEsquema()` e constantes fixas |
-| `setup/` | instalador (`npm run setup`), provisionamento e aprovação de modelos |
+| `setup/` | instalador (`npm run setup`), provisionamento, exportação dos usuários (`npm run exportar-usuarios`), troca do banco da Produção (`npm run recriar-banco`) e aprovação de modelos (`npm run aprovar-modelo`) |
+
+Removidos pela spec 000-baseline, junto com o esquema antigo: a edição manual
+do cadastro e o histórico do servidor importado à parte (`servidores/`), a
+importação/exportação CSV/XLSX/XML no formato antigo, a planilha legada e
+sua promoção para o Núcleo, a conferência de importação (`importacao/`) e a
+área de staging da sincronização (`sincronizacao/`). Dado errado é corrigido
+na origem e chega pela importação única; ajustes continuam possíveis só
+dentro de cada declaração.
 
 Regras de composição:
 
@@ -55,9 +63,12 @@ Regras de composição:
 - A guarda é registrada por `APP_GUARD` no módulo de segurança.
 - DOF, DTC, emissões e workers ficam juntos em `documentos/` porque
   compartilham fronteiras transacionais. Unidades auxiliares (`consulta-*`,
-  `escrita-dof`, `calculo-dtc`, persistência da sincronização, gravação da
+  `escrita-dof`, `calculo-dtc`, `processarCarga` e `desfazerCarga` da
   importação) recebem o cliente da operação e não abrem conexão nem
   transação próprias.
+- Arquivo e pull são dois canais da mesma importação: `sincronizacao/` grava
+  pelo `processarCarga` de `importacao/` (canal `api`), com o mesmo bloqueio
+  consultivo, relatório e desfazer das cargas de arquivo.
 - Hooks `onModuleDestroy` dos workers terminam antes de
   `onApplicationShutdown` fechar o pool.
 - `configuracao.ts` resolve a raiz do repositório a partir de `__dirname`;
@@ -73,12 +84,12 @@ React + Vite, roteamento por hash (`/#/inicio`, `/#/dofs/<aba>`,
 | `aplicacao/` | sessão, menu, rotas e proteção de saída com edição pendente |
 | `autenticacao/` | login e troca obrigatória de senha |
 | `infraestrutura/` | transporte HTTP (cookies, CSRF, erros, validação de respostas) e clientes tipados por domínio |
-| `cadastro/` | busca global, ficha, referências, eventos, histórico, editor e sugestões de cadastro |
+| `cadastro/` | busca global, ficha da pessoa, referências por vínculo e documentos da pessoa (somente leitura) |
 | `dof/`, `dtc/` | editores, cálculo, blocos, processo, encaminhamento, conferência |
 | `documentos/` | listas, histórico, emissão (inclusive em lote) e exclusão |
-| `transferencia/` | importação/exportação, promoção do Legado e sincronização |
+| `transferencia/` | importação única (envio, validação, gravação, ocorrências e desfazer de cargas), situação do pull e pull manual |
 | `administracao/` | usuários e auditoria |
-| `compartilhado/` | abas, filtros, prévia, pendências e estilos |
+| `compartilhado/` | abas, filtros, prévia, pendências, ajustes da declaração, aviso de aprovação de modelo e estilos |
 
 A interface não guarda dados pessoais em `localStorage`/`sessionStorage`.
 As prévias são renderizadas em iframe sandbox sem execução de scripts.
@@ -87,9 +98,9 @@ As prévias são renderizadas em iframe sandbox sem execução de scripts.
 
 | Pacote | Papel |
 |---|---|
-| `@sisdoc/contratos` | schemas Zod e tipos compartilhados (configuração, domínio, DOF/DTC, importação, sincronização) |
+| `@sisdoc/contratos` | schemas Zod e tipos compartilhados (configuração, domínio, servidores, DOF/DTC, emissão, carga da importação única, pull) |
 | `@sisdoc/calculo` | motor puro de cálculo DOF/DTC, calendário e texto; sem relógio, banco, rede ou HTTP; usado pela API e pelo navegador |
-| `@sisdoc/templates` | HTML das prévias e emissões; versões v1 (históricas) e v2, selecionadas pela versão gravada no snapshot (`TEMPLATES_OFICIAIS`) |
+| `@sisdoc/templates` | HTML das prévias e emissões; versões v3 vigentes (`TEMPLATES_OFICIAIS`: `emissao-dof-3`, `emissao-dtc-ipam-3`, `emissao-dtc-comissionado-3`, `emissao-dtc-inss-3`, com matrícula, número do vínculo e situação) e renderizadores v1 para snapshots antigos; o layout é escolhido pela versão gravada no snapshot. A v2 foi removida sem ter sido emitida |
 
 Pacotes não importam aplicações. Os estilos fixos dos templates entram na CSP
 por hash: frontend, API e templates são publicados juntos.
@@ -102,24 +113,66 @@ numa única transação com o papel proprietário (o marcador
 com LF). Não há migrações. Alterações de estrutura numa instalação existente
 seguem a invariante OP-03, com `esquema.sql` atualizado no mesmo commit.
 
+O núcleo segue o modelo de dados alvo ([DADOS_SISDOC.md](DADOS_SISDOC.md));
+o dicionário que vale como contrato é
+`specs/000-baseline/data-model.md`. A hierarquia é pessoa (CPF) → matrícula
+→ vínculo (matrícula + `numero_vinculo`) → históricos do vínculo. Nenhuma
+tabela tem campo de origem: o rastreio de cada registro é o `carga_id` da
+carga que o gravou por último.
+
 | Schema | Conteúdo principal |
 |---|---|
 | `seguranca` | `usuario`, `sessao` (hash do token), `auditoria` (append-only), `limite_login` |
-| `nucleo` | `pessoa`, `pessoa_origem`, `vinculo`, `evento_funcional`, `afastamento`, `incorporacao`, `periodo_ipam`, `historico_servidor` e revisões, auditoria da edição do cadastro, lotes de importação e sincronização, `staging_api` |
-| `documentos` | `documento`, períodos, cargos, blocos e versões, ajustes, encaminhamento, conferências e devoluções, `regra_versao`, `template_versao`, `aprovacao_modelo`, `numeracao`, `emissao`, `job_pdf`, `artefato_pdf`, exclusão controlada |
-| `legado` | `planilha_lote` e `planilha_linha` (cópia fiel cifrada das planilhas) |
-| `extensoes` | extensões do PostgreSQL |
+| `nucleo` | `pessoa` (uma por CPF: dados pessoais, documentos, endereço e pagamento), `matricula` (chave `matricula`, com `matricula_2` opcional), `vinculo` (chave `matricula` + `numero_vinculo`, com `id` UUID usado pelos documentos), `dependente` (pessoa + `seq`), `historico_funcional` e `historico_financeiro` (por vínculo e período; tipos fixos por `CHECK`, financeiro `SALARIO`, `COMISSAO` ou `VANTAGEM`) |
+| `importacao` | `carga` (canal `arquivo` ou `api`, modo `incremental` ou `completa`, situação e contagens), `carga_alteracao` (imagem anterior cifrada, para desfazer), `carga_ocorrencia` (linhas `rejeitada`, `divergente` ou `removida`) e `pull_estado` (cursor, agenda e disjuntor do pull) |
+| `documentos` | `documento` (por `pessoa_id` + `vinculo_id`), períodos, cargos, blocos e versões, ajustes, encaminhamento, conferências e devoluções, `regra_versao`, `template_versao`, `aprovacao_modelo`, `numeracao`, `emissao`, `job_pdf`, `artefato_pdf`, exclusão controlada |
+| `extensoes` | extensões do PostgreSQL (`pg_trgm`, para a busca por nome) |
+
+Gatilhos do núcleo: `revisao_fonte` de pessoa e vínculo sobe a cada
+alteração, e a alteração de um histórico sobe a revisão do vínculo (prova de
+revisão dos rascunhos e conferências); toda escrita no núcleo toma o bloqueio
+consultivo da conferência (`CHAVE_BLOQUEIO_FONTE_DOF`); o CPF do dependente
+não pode ser o do titular; `carga_alteracao` e `carga_ocorrencia` são
+imutáveis.
 
 O login do aplicativo tem só os privilégios necessários (por exemplo, sem
-`DELETE` em dados pessoais e sem gravar aprovações). Operações privilegiadas —
-aprovação de modelo e rollback de importação — usam o papel proprietário do
-provisionamento, pelas CLIs.
+gravar aprovações). No núcleo ele tem `INSERT`, `UPDATE` e `DELETE`, usados
+somente pela importação única: o `DELETE` remove o que uma carga incluiu
+quando ela é desfeita. Ausência na carga nunca apaga registro. Operações
+privilegiadas — criação do esquema, troca do banco e aprovação de modelo —
+usam o papel proprietário do provisionamento, pelas CLIs.
+
+### Instalação e troca do banco
+
+- `npm run setup` cria o banco a partir de `esquema.sql` e só aceita um banco
+  vazio (recusa qualquer banco que já tenha esquemas ou objetos). Pode importar os usuários de outra instalação a partir
+  do arquivo de `npm run exportar-usuarios` (SHA-256 conferido) em vez de
+  criar o administrador.
+- `npm run recriar-banco` troca o banco da Produção pelo esquema novo em 9
+  passos: backup com `pg_dump` verificado por restauração num cluster
+  PostgreSQL temporário, cópia da configuração e do Caddyfile, exportação
+  dos usuários, parada dos serviços, esvaziamento do banco, arquivamento da
+  instalação atual, setup oficial com os usuários preservados, serviços de
+  volta e verificação final com login de teste. Cada passo destrutivo pede
+  confirmação digitada; falha a partir da parada oferece reversão a partir do
+  backup. O banco novo
+  começa sem servidores; os dados entram pela importação única. Contrato em
+  [troca-producao.md](../specs/000-baseline/contracts/troca-producao.md),
+  ensaio em [ensaio-troca.md](../specs/000-baseline/ensaio-troca.md) e
+  roteiro do dia em [OPERACAO.md](OPERACAO.md).
+- **A troca na Produção (T065) ainda não foi feita.** Ela depende da
+  confirmação do responsável, no momento, do dia e da janela de manutenção.
+  Depois dela, a aprovação dos modelos v3 é registrada no banco novo com
+  `npm run aprovar-modelo` para cada tipo.
 
 ## Segurança
 
-- **Cifragem:** AES-256-GCM para CPF, documentos pessoais, endereço, nome da
-  mãe, snapshots, lotes e conteúdo do histórico. CPF é pesquisado por
-  HMAC-SHA-256 com separação de domínio. Chaves de 32 bytes em
+- **Cifragem:** AES-256-GCM para CPF, nomes da mãe e do pai, RG, título de
+  eleitor, CTPS, PIS/PASEP, habilitação, logradouro, número e CEP, agência e
+  conta, nome e CPF do dependente, descrição e observação do histórico
+  funcional, imagem anterior das cargas e dados dos documentos (entrada,
+  ajustes, cálculo e snapshots). CPF do titular e do dependente é pesquisado
+  por HMAC-SHA-256 com separação de domínio. Chaves de 32 bytes em
   `aplicacao.json`, fora do banco e do repositório.
 - **Senhas:** Argon2id, 10 a 1024 caracteres, rejeição pela lista local de
   senhas comuns. Bloqueio após 5 falhas por matrícula ou 20 por IP em 15
@@ -146,8 +199,13 @@ provisionamento, pelas CLIs.
 - **Exclusão controlada:** processa solicitações pendentes de exclusão física
   (remove PDF e registros, preserva auditoria e numeração).
   `SISDOC_WORKER_EXCLUSAO=desligado` desativa.
-- **Sincronização agendada:** só com `sincronizacao.intervaloMinutos`;
-  `SISDOC_SINCRONIZACAO_AGENDADA=desligado` desativa.
+- **Pull agendado da API externa:** só quando o bloco `sincronizacao` está em
+  `aplicacao.json`. Roda a cada `intervaloMinutos` (padrão 720, ou seja,
+  12 horas) ou nos `horarios` fixos, se informados; ao subir, faz no máximo
+  um pull de recuperação. Cada pull com mudanças ou ocorrências vira uma
+  carga `canal=api`; falhas seguidas suspendem as tentativas por
+  `pausaDisjuntorMinutos`. `SISDOC_SINCRONIZACAO_AGENDADA=desligado`
+  desativa a agenda; o pull manual do administrador continua disponível.
 
 ## Testes
 
@@ -162,6 +220,11 @@ provisionamento, pelas CLIs.
   gera `tests/visual/{screenshots,resultados,evidencias}` e `relatorio.html`,
   que não são versionados. A baseline (`tests/visual/baseline.json`) é a do
   Windows de Produção.
+- O ensaio da troca do banco (`tests/troca-producao.test.ts`) roda o
+  `recriar-banco` de ponta a ponta em recursos descartáveis e exige os
+  binários do PostgreSQL 16 (`SISDOC_PG_BIN` ou o local padrão); sem eles, a
+  suíte é pulada.
 - A CI (`.github/workflows/ci.yml`) roda tipos, build e testes em Linux e
-  Windows, sem a auditoria visual.
+  Windows, sem a auditoria visual. No Linux ela instala o PostgreSQL 16 para
+  o ensaio da troca; no Windows o ensaio é pulado.
 - `npm run typecheck` verifica os tipos de todos os workspaces e dos testes.

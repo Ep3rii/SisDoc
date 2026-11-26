@@ -7,6 +7,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { calcularDtc } from '../apps/api/dist/calculos/calculo-dtc.js';
 import { anosDoPeriodo } from '../apps/web/src/dtc/anos-dtc.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { consultaReferenciaValida } from './apoio/consulta-referencia.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
@@ -44,7 +45,7 @@ function documentoSintetico(tipo: TipoDtc, conteudo: ConteudoDtc, revisao = 1) {
   const calculo = calcularDtc(tipo, conteudo, '2020-01-01', '2026-10-31');
   if ('erro' in calculo) throw new Error(calculo.erro);
   return documentoDtcSchema.parse({
-    id: documentoId, tipo, pessoaId, vinculoId, nome: conteudo.ajustesCadastro?.nome ?? nome, matricula, admissao: '2020-01-01',
+    id: documentoId, tipo, pessoaId, vinculoId, nome: conteudo.ajustesCadastro?.nome ?? nome, matricula, numeroVinculo: 1, admissao: '2020-01-01',
     status: 'rascunho', revisao, criadoEm: '2026-10-31T12:00:00.000Z', atualizadoEm: '2026-10-31T12:00:00.000Z',
     autorNome: 'Autor fictício', conferidoPorNome: null, conferidoEm: null,
     conteudo, resultado: calculo.resultado, mascarasProcesso: ['####/####'], pendencias: [],
@@ -57,7 +58,7 @@ function listaSintetica(documentos: ReturnType<typeof documentoSintetico>[], url
   const itens = todos.filter((item) => (item.status === 'conferido' ? 'conferidas' : 'rascunhos') === aba);
   return { itens: itens.map((item) => ({
     id: item.id, pessoaId: item.pessoaId, vinculoId: item.vinculoId, tipo: item.tipo, nome: item.nome, matricula: item.matricula,
-    autorNome: item.autorNome, situacao: item.status === 'conferido' ? 'conferidas' : 'rascunhos',
+    numeroVinculo: 1, autorNome: item.autorNome, situacao: item.status === 'conferido' ? 'conferidas' : 'rascunhos',
     revisao: item.revisao, atualizadoEm: item.atualizadoEm, somenteLeitura: false, conferenciaDof: null,
   })), total: itens.length, totalPaginas: itens.length ? 1 : 0, pagina: 1,
   contagens: { rascunhos: todos.filter((item) => item.status === 'rascunho').length, encaminhadas: 0, devolvidas: 0,
@@ -107,12 +108,11 @@ describe('Editor DTC', () => {
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-        resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-          limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
         resposta = { itens: [pessoaId, '99999999-9999-4999-8999-999999999999'].map((id) => ({
           pessoaId: id, vinculoId: id === pessoaId ? vinculoId : id, nome, matricula: '15-1', cpf: cpfSintetico(920000011),
-          orgao: 'Órgão fictício', sistemaOrigem: 'fixture', removidoNaFonte: false })), proximoCursor: null };
+          orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' })), proximoCursor: null };
       } else if (url.pathname === '/api/v1/documentos/lista') {
         resposta = listaSintetica([], url);
       } else {
@@ -182,11 +182,11 @@ describe('Editor DTC', () => {
     let ambigua = false;
     pagina.on('pageerror', (erro) => erros.push(erro.message));
     const vinculo = {
-      id: vinculoId, matricula: '15-1', sistemaOrigem: 'fixture', matriculaAnteriorId: null,
-      regimeJuridico: 'Estatutário', cargo: 'Cargo fictício', classe: 'A', nivel: '1', referencia: 'PNS-A',
-      setor: 'Setor fictício', orgao: 'Órgão fictício', admissao: '2020-01-01', desligamento: null, removidoNaFonte: false,
+      id: vinculoId, numeroVinculo: 1, situacao: 'ATIVO', categoria: null, regimeJuridico: 'Estatutário', tipoVinculo: null,
+      cargo: 'Cargo fictício', classe: 'A', nivel: '1', referencia: 'PNS-A', setor: 'Setor fictício', orgao: 'Órgão fictício',
+      unidadeExercicio: null, turno: null, jornadaSemanal: null, admissao: '2020-01-01', desligamento: null,
     };
-    const segundo = { ...vinculo, id: '66666666-6666-4666-8666-666666666666', matricula: '15-2', admissao: null };
+    const segundo = { ...vinculo, id: '66666666-6666-4666-8666-666666666666', numeroVinculo: 2, admissao: '2021-01-01' };
     await pagina.route('**/api/v1/**', async (rota) => {
       const url = new URL(rota.request().url());
       leituras.push(url.pathname);
@@ -197,33 +197,33 @@ describe('Editor DTC', () => {
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-        resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-          limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
         const segundaPagina = url.searchParams.has('cursor');
         resposta = { itens: [{ pessoaId: segundaPagina && ambigua ? segundo.id : pessoaId, vinculoId, nome,
-          matricula: '15-1', cpf: cpfSintetico(920000011), orgao: 'Órgão fictício', sistemaOrigem: 'fixture', removidoNaFonte: false }],
+          matricula: '15-1', cpf: cpfSintetico(920000011), orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }],
           proximoCursor: paginaExtra && url.searchParams.has('q') && !segundaPagina ? segundo.id : null };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/ficha`) {
-        resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, vinculos: [vinculo],
-          proximoCursor: segundo.id, totalVinculos: 2, totalHistoricoFuncional: 73 };
+        resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [{ matricula: '15', matricula2: null,
+          vinculos: [vinculo, segundo] }], dependentes: [], totalVinculos: 2, totalHistoricoFuncional: 73 };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}`) {
-        resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, vinculos: [segundo], proximoCursor: null };
+        resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [{ matricula: '15', matricula2: null, vinculos: [vinculo, segundo] }] };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/documentos`) {
         resposta = { itens: ['rascunho', 'emitido'].map((situacao, i) => ({
-          id: i ? segundo.id : documentoId, vinculoId, matricula: '15-1', tipo: 'DOF', situacao,
+          id: i ? segundo.id : documentoId, vinculoId, matricula: '15-1', numeroVinculo: 1, tipo: 'DOF', situacao,
           atualizadoEm: '2026-10-31T12:00:00.000Z', numero: i ? 'DOF/2026/1' : null, emissaoId: i ? segundo.id : null,
         })), proximoCursor: null };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/historico`) {
         resposta = { itens: [], proximoCursor: null, totais: { registros: 73, proventosPagos: '0.00',
           descontosPagos: '0.00', proventosEstornados: '0.00', descontosEstornados: '0.00' } };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
+        if (!consultaReferenciaValida(url.toString())) erros.push(`consulta de referências inválida: ${url.search}`);
         resposta = {
-          pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1', removidoNaFonte: false,
+          pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
           cadastro: {
             nome, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
             pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-            matricula: '15-1', regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null,
+            matricula: '15-1', numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null,
             setor: null, orgaoCodigo: null, orgao: null, admissao: '2020-01-01', desligamento: null,
           },
           pessoa: { nome }, registros: [], proximoCursor: null,
@@ -244,12 +244,12 @@ describe('Editor DTC', () => {
         // As únicas três interações após o login: digitar, Enter e calcular.
         await busca.fill('15-1');
         await busca.press('Enter');
-        const calcular = pagina.getByRole('button', { name: 'Calcular DOF da matrícula 15-1', exact: true });
+        const calcular = pagina.getByRole('button', { name: 'Calcular DOF da matrícula 15, vínculo 1', exact: true });
         await calcular.waitFor();
-        expect(await pagina.getByRole('button', { name: 'Calcular DOF da matrícula 15-2', exact: true }).isDisabled()).toBe(true);
+        expect(await pagina.getByRole('button', { name: 'Calcular DOF da matrícula 15, vínculo 2', exact: true }).count()).toBe(1);
         await pagina.getByRole('cell', { name: 'DOF/2026/1', exact: true }).waitFor();
         expect(await pagina.getByText('01/01/2020', { exact: false }).count()).toBeGreaterThan(0);
-        expect(await pagina.getByRole('button', { name: 'Histórico funcional (73 registros)' }).getAttribute('aria-expanded')).toBe('false');
+        expect(await pagina.getByRole('heading', { name: /73 registros funcionais/ }).count()).toBe(1);
         expect(await pagina.locator('body').evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(true);
         const captura = path.join(process.env.SISDOC_TEST_TEMP ?? os.tmpdir(), `sisdoc-ficha-${largura}-${process.pid}.png`);
         await pagina.screenshot({ path: captura, fullPage: true });
@@ -262,10 +262,8 @@ describe('Editor DTC', () => {
       await pagina.getByRole('button', { name: 'Início', exact: true }).click();
       const busca = pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
       await busca.fill('15-1'); await busca.press('Enter');
-      await pagina.getByRole('button', { name: 'Histórico funcional (73 registros)' }).waitFor();
+      await pagina.getByRole('heading', { name: /73 registros funcionais/ }).waitFor();
       expect(leituras.filter((rota) => rota.endsWith('/historico'))).toHaveLength(0);
-      await pagina.getByRole('button', { name: 'Histórico funcional (73 registros)' }).click();
-      await pagina.getByText('73 registros em todo o vínculo', { exact: false }).waitFor();
       for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
         if (tipo !== 'DTC_IPAM') {
           await pagina.getByRole('button', { name: 'Início', exact: true }).click();
@@ -279,12 +277,11 @@ describe('Editor DTC', () => {
       paginaExtra = true; ambigua = true;
       await pagina.getByRole('button', { name: 'Início', exact: true }).click();
       await busca.fill('15-1');
-      const segundaPagina = pagina.waitForResponse((r) => new URL(r.url()).pathname === '/api/v1/servidores'
-        && new URL(r.url()).searchParams.has('cursor'));
-      await busca.press('Enter'); await segundaPagina;
+      // Resultado com mais de uma página: mostra a lista em vez de abrir uma ficha direto.
+      await busca.press('Enter');
       await pagina.getByRole('heading', { name: 'Resultados', exact: true }).waitFor();
       expect(await pagina.getByRole('heading', { name: 'Ficha do servidor' }).count()).toBe(0);
-      ambigua = false;
+      ambigua = false; paginaExtra = false;
       await pagina.getByRole('button', { name: 'Início', exact: true }).click();
       await busca.fill('15-1'); await busca.press('Enter');
       await pagina.getByRole('heading', { name: 'Ficha do servidor' }).waitFor();
@@ -321,20 +318,20 @@ describe('Editor DTC', () => {
         } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
           resposta = { encaminhados: 0, retornos: 0 };
         } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-          resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-            limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+          resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
         } else if (url.pathname === '/api/v1/servidores') {
           resposta = { itens: [{ pessoaId, vinculoId, nome, matricula, cpf: cpfSintetico(920000011),
-            orgao: 'Órgão fictício', sistemaOrigem: 'fixture', removidoNaFonte: false }], proximoCursor: null };
+            orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }], proximoCursor: null };
         } else if (url.pathname === `/api/v1/servidores/${pessoaId}`) {
-          resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, vinculos: [], proximoCursor: null };
+          resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [] };
         } else if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
+          if (!consultaReferenciaValida(url.toString())) erros.push(`consulta de referências inválida: ${url.search}`);
           resposta = {
-            pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1', removidoNaFonte: false,
+            pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
             cadastro: {
               nome, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
               pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-              matricula, regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null,
+              matricula, numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null,
               setor: null, orgaoCodigo: null, orgao: null, admissao: '2020-01-01', desligamento: null,
             },
             pessoa: { Nome: nome }, registros: [], proximoCursor: null,
@@ -347,7 +344,7 @@ describe('Editor DTC', () => {
             nome, matricula, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
             rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null, tituloEleitor: null, endereco: null,
             regimeJuridico: null, cargo: null, referencia: null, orgao: null, admissao: '2020-01-01',
-            periodosIpam: [], removidoNaFonte: false,
+            periodosIpam: [], numeroVinculo: 1, situacao: 'ATIVO',
           }, fonteSelecionadaAlterada: null };
         } else if (url.pathname === `/api/v1/dtc/${documentoId}` && rota.request().method() === 'PATCH') {
           enviado = rota.request().postDataJSON() as Record<string, unknown>;
@@ -471,8 +468,7 @@ describe('Editor DTC', () => {
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-        resposta = { configurada: false, ultimaSincronizacaoEm: null, horasDesdeUltima: null,
-          limiteHoras: 24, avisoAtraso: false, disjuntorAberto: false };
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
         resposta = { itens: [], proximoCursor: null };
       } else if (url.pathname === '/api/v1/documentos/lista') {
@@ -491,7 +487,7 @@ describe('Editor DTC', () => {
               cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null, rg: null,
               rgOrgao: null, rgExpedicao: null, pisPasep: null, tituloEleitor: null, endereco: null,
               regimeJuridico: null, cargo: null, referencia: null, orgao: null, admissao: '2020-01-01',
-              periodosIpam: [], removidoNaFonte: false,
+              periodosIpam: [], numeroVinculo: 1, situacao: 'ATIVO',
             },
             fonteSelecionadaAlterada: fontePorDocumento.get(documento.id),
           };

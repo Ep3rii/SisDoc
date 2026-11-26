@@ -124,7 +124,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     documento={null} servidor={novo} csrf={csrf} onSalvo={(documento) => {
       setNovo(null);
       setSelecionado({ id: documento.id, tipo: documento.tipo, pessoaId: documento.pessoaId, vinculoId: documento.vinculoId,
-        nome: documento.nome, matricula: documento.matricula, autorNome: documento.autorNome, revisao: documento.revisao,
+        nome: documento.nome, matricula: documento.matricula, numeroVinculo: documento.numeroVinculo, autorNome: documento.autorNome, revisao: documento.revisao,
         atualizadoEm: documento.atualizadoEm, situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null });
     }} onCancelar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} /></div>;
   if (selecionado?.tipo !== 'DOF' && selecionado) return <Documento id={selecionado.id} tipo={selecionado.tipo}
@@ -216,7 +216,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
           <td><button type="button" className="secundario abrir-documento" disabled={abrindo}
             onClick={(e) => { e.stopPropagation(); void abrir(item); }} aria-label={`Abrir ${item.tipo} de ${item.nome}`}>
             {item.nome}</button>{item.tipo !== 'DOF' && <small>{ROTULOS_DTC[item.tipo]}</small>}</td>
-          <td>{item.matricula}</td><td>{item.autorNome}</td>
+          <td>{item.matricula} · vínculo {item.numeroVinculo}</td><td>{item.autorNome}</td>
           <td>{abasDocumentos.find(([codigo]) => codigo === item.situacao)?.[1]}</td><td>{dataTabela(item.atualizadoEm)}</td>
           {papel === 'admin' && <td className="menu-acoes-documento" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="secundario" aria-label={`Ações de ${item.nome}`}

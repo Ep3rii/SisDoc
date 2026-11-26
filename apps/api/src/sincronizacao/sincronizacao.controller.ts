@@ -1,8 +1,10 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post, Query, Req } from '@nestjs/common';
-import { iniciarSincronizacaoSchema, paginaUuidQuerySchema } from '@sisdoc/contratos';
+import { BadRequestException, Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import { iniciarSincronizacaoSchema } from '@sisdoc/contratos';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { SincronizacaoService } from './sincronizacao';
 
+/** Pull da API externa: situação (todos os perfis) e pull manual (administrador). O resultado de cada pull
+ * com mudanças aparece como carga `canal=api` em /admin/cargas, com relatório e desfazer. */
 @Controller()
 export class SincronizacaoController {
   constructor(private readonly sincronizacao: SincronizacaoService) {}
@@ -12,16 +14,8 @@ export class SincronizacaoController {
   @HttpCode(202)
   iniciar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = iniciarSincronizacaoSchema.safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Informe o tipo da sincronização: completa ou incremental.');
+    if (!dados.success) throw new BadRequestException('Informe o tipo do pull: completa ou incremental.');
     return this.sincronizacao.iniciar(exigirSessao(req), ipRequisicao(req), dados.data.tipo);
-  }
-
-  @ExigirAcao('administrar_sincronizacao')
-  @Get('admin/sincronizacoes')
-  listar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
-    const dados = paginaUuidQuerySchema.safeParse(consulta);
-    if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
-    return this.sincronizacao.listar(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
   }
 
   @ExigirAcao('consultar_situacao_sincronizacao')

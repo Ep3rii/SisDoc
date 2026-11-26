@@ -16,10 +16,11 @@
     "start": "node apps/api/dist/main.js",
     "dev": "node scripts/dev.cjs",
     "usuario": "node apps/api/dist/seguranca/usuarios.cli.js",
+    "exportar-usuarios": "node apps/api/dist/setup/exportar-usuarios.cli.js",
+    "recriar-banco": "node apps/api/dist/setup/recriar-banco.cli.js",
     "verificar-instalacao": "node scripts/verificar-instalacao.cjs",
     "aprovar-modelo": "node apps/api/dist/setup/aprovar-modelo.cli.js",
     "importacao": "node apps/api/dist/importacao/importacao.cli.js",
-    "importacao:conferir": "node apps/api/dist/importacao/conferir.cli.js",
     "test:visual": "npm run build && tsc -p tsconfig.tests.json --noEmit && node scripts/executar-testes.cjs tests/visual/auditoria.test.ts tests/modelos-oficiais.test.ts tests/nome-pdf.test.ts tests/interface-usuarios.test.ts tests/interface-rascunhos.test.ts tests/interface-dtc.test.ts tests/interface-ajustes-visuais.test.ts",
     "test": "npm run build && node scripts/executar-testes.cjs --exclude \"tests/visual/**\""
   },

@@ -9,7 +9,8 @@ class ErroVerificacao extends Error {}
 /** Tabelas que o esquema consolidado sempre cria; ausência indica banco não instalado pelo SisDoc. */
 const TABELAS_ESSENCIAIS = Object.freeze([
   'seguranca.usuario', 'seguranca.sessao', 'seguranca.auditoria',
-  'nucleo.pessoa', 'nucleo.vinculo', 'nucleo.historico_servidor',
+  'nucleo.pessoa', 'nucleo.matricula', 'nucleo.vinculo', 'nucleo.historico_funcional', 'nucleo.historico_financeiro',
+  'importacao.carga',
   'documentos.documento', 'documentos.emissao', 'documentos.job_pdf',
   'documentos.template_versao', 'documentos.aprovacao_modelo',
 ]);
@@ -51,7 +52,7 @@ async function verificarBanco(cliente) {
   verificarPapel(papeis.rows[0]);
   const tabelas = await cliente.query(`
     SELECT n.nspname || '.' || c.relname AS tabela FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
-    WHERE c.relkind = 'r' AND n.nspname IN ('seguranca', 'nucleo', 'documentos')
+    WHERE c.relkind = 'r' AND n.nspname IN ('seguranca', 'nucleo', 'documentos', 'importacao')
   `);
   return verificarEstrutura(tabelas.rows.map((item) => item.tabela));
 }

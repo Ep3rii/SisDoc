@@ -1,89 +1,172 @@
 {
   "itens": [
     {
-      "id": "SRV-0001",
-      "alterado_em": "2024-01-01T00:00:00.000Z",
-      "cpf": "700.000.001-59",
-      "nome": "Servidor Ficticio API 0001",
-      "nascimento": "1960-01-01",
-      "nome_mae": "Mae Ficticia API 0001",
-      "nome_pai": null,
-      "pis_pasep": null,
-      "rg_numero": "RG-FIC-0001",
-      "rg_orgao": "SSP-FIC",
-      "rg_expedicao": null,
-      "titulo_eleitor": null,
-      "endereco": "Rua Ficticia 0001",
-      "vinculos": [
+      "pessoa": {
+        "cpf": "70000000159",
+        "nome": "Servidor Ficticio API 0001",
+        "data_nascimento": "1960-01-01",
+        "nome_mae": "Mae Ficticia",
+        "end_cidade": "Cidade Ficticia"
+      },
+      "matriculas": [
         {
-          "id": "VIN-0001-1",
-          "matricula": "API-0001-1",
-          "regime_juridico": "ESTATUTARIO",
-          "cargo": "Cargo ficticio",
-          "classe": null,
-          "nivel": null,
-          "referencia": "UNICA",
-          "setor": "Setor ficticio",
-          "orgao_codigo": "ORG-FIC",
-          "orgao_nome": "Orgao ficticio",
-          "admissao": "1979-01-01",
-          "desligamento": null
+          "matricula": "A0001",
+          "matricula_2": null,
+          "vinculos": [
+            {
+              "numero_vinculo": 1,
+              "situacao": "ATIVO",
+              "regime_juridico": "ESTATUTARIO",
+              "data_admissao": "1990-01-01",
+              "cargo_codigo": "C1",
+              "cargo_descricao": "Cargo ficticio",
+              "orgao": "Orgao ficticio",
+              "historico_funcional": [
+                {
+                  "id": 800001,
+                  "tipo": "FERIAS",
+                  "data_inicio": "2020-01-02",
+                  "data_fim": "2020-01-31",
+                  "dias": 30
+                }
+              ],
+              "historico_financeiro": [
+                {
+                  "id": 900001,
+                  "tipo": "SALARIO",
+                  "data_inicio": "2020-01-01",
+                  "valor": "1234.50"
+                }
+              ]
+            }
+          ]
         }
-      ]
+      ],
+      "dependentes": [
+        {
+          "seq": 1,
+          "nome": "Dependente Ficticio",
+          "cpf_dependente": null,
+          "parentesco": "FILHO",
+          "data_nascimento": "2010-05-01"
+        }
+      ],
+      "removido": false
     },
     {
-      "id": "SRV-0002",
-      "alterado_em": "2024-02-01T12:00:00.000-03:00",
-      "cpf": "70000000230",
-      "nome": "Servidora Ficticia API 0002",
-      "nascimento": "1965-07-15",
-      "nome_mae": "Mae Ficticia API 0002",
-      "nome_pai": "Pai Ficticio API 0002",
-      "pis_pasep": "000.00000.00-0",
-      "rg_numero": "RG-FIC-0002",
-      "rg_orgao": "SSP-FIC",
-      "rg_expedicao": "1985-03-10",
-      "titulo_eleitor": null,
-      "endereco": "Avenida Ficticia 0002",
-      "vinculos": [
+      "pessoa": {
+        "cpf": "70000000230",
+        "nome": "Servidor Ficticio API 0002",
+        "data_nascimento": "1960-01-01",
+        "nome_mae": "Mae Ficticia",
+        "end_cidade": "Cidade Ficticia"
+      },
+      "matriculas": [
         {
-          "id": "VIN-0002-1",
-          "matricula": "API-0002-1",
-          "regime_juridico": "ESTATUTARIO",
-          "cargo": "Cargo ficticio",
-          "classe": "A",
-          "nivel": "I",
-          "referencia": "A-I",
-          "setor": "Setor ficticio",
-          "orgao_codigo": "ORG-FIC",
-          "orgao_nome": "Orgao ficticio",
-          "admissao": "1985-04-01",
-          "desligamento": "1999-12-31"
-        },
-        {
-          "id": "VIN-0002-2",
-          "matricula": "API-0002-2",
-          "regime_juridico": "CELETISTA",
-          "cargo": "Cargo ficticio",
-          "classe": null,
-          "nivel": null,
-          "referencia": null,
-          "setor": null,
-          "orgao_codigo": "ORG-FIC",
-          "orgao_nome": "Orgao ficticio",
-          "admissao": "2000-01-03",
-          "desligamento": null
+          "matricula": "A0002",
+          "matricula_2": null,
+          "vinculos": [
+            {
+              "numero_vinculo": 1,
+              "situacao": "ATIVO",
+              "regime_juridico": "ESTATUTARIO",
+              "data_admissao": "1990-01-01",
+              "cargo_codigo": "C1",
+              "cargo_descricao": "Cargo ficticio",
+              "orgao": "Orgao ficticio",
+              "historico_funcional": [
+                {
+                  "id": 800002,
+                  "tipo": "FERIAS",
+                  "data_inicio": "2020-01-02",
+                  "data_fim": "2020-01-31",
+                  "dias": 30
+                }
+              ],
+              "historico_financeiro": [
+                {
+                  "id": 900002,
+                  "tipo": "SALARIO",
+                  "data_inicio": "2020-01-01",
+                  "valor": "1234.50"
+                }
+              ]
+            }
+          ]
         }
-      ]
+      ],
+      "dependentes": [
+        {
+          "seq": 1,
+          "nome": "Dependente Ficticio",
+          "cpf_dependente": null,
+          "parentesco": "FILHO",
+          "data_nascimento": "2010-05-01"
+        }
+      ],
+      "removido": false
     },
     {
-      "id": "SRV-0003",
-      "alterado_em": "2024-03-01T00:00:00.000Z",
-      "cpf": "70000000311",
-      "nome": "Item Ficticio Invalido 0003",
-      "vinculos": []
+      "pessoa": {
+        "cpf": "70000000311",
+        "nome": "Servidor Ficticio API 0003",
+        "data_nascimento": "1960-01-01",
+        "nome_mae": "Mae Ficticia",
+        "end_cidade": "Cidade Ficticia",
+        "apelido": "campo fora do dicionario"
+      },
+      "matriculas": [
+        {
+          "matricula": "A0003",
+          "matricula_2": null,
+          "vinculos": [
+            {
+              "numero_vinculo": 1,
+              "situacao": "ATIVO",
+              "regime_juridico": "ESTATUTARIO",
+              "data_admissao": "1990-01-01",
+              "cargo_codigo": "C1",
+              "cargo_descricao": "Cargo ficticio",
+              "orgao": "Orgao ficticio",
+              "historico_funcional": [
+                {
+                  "id": 800003,
+                  "tipo": "FERIAS",
+                  "data_inicio": "2020-01-02",
+                  "data_fim": "2020-01-31",
+                  "dias": 30
+                }
+              ],
+              "historico_financeiro": [
+                {
+                  "id": 900003,
+                  "tipo": "SALARIO",
+                  "data_inicio": "2020-01-01",
+                  "valor": "1234.50"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "dependentes": [
+        {
+          "seq": 1,
+          "nome": "Dependente Ficticio",
+          "cpf_dependente": null,
+          "parentesco": "FILHO",
+          "data_nascimento": "2010-05-01"
+        }
+      ],
+      "removido": false
+    },
+    {
+      "pessoa": {
+        "cpf": "70000000400"
+      },
+      "removido": true
     }
   ],
-  "proximo_cursor": "U1JWLTAwMDM",
-  "gerado_em": "2024-03-02T00:00:00.000Z"
+  "proximo_cursor": null,
+  "cursor_final": "s42"
 }

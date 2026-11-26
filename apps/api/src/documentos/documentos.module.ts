@@ -19,7 +19,7 @@ import { ListaDocumentosService } from './lista-documentos';
   controllers: [RascunhosController, EmissoesController, DtcController, AdminDocumentosController, InteracoesController],
   providers: [
     { provide: ListaDocumentosService, useFactory: (banco: Pool) => new ListaDocumentosService(banco), inject: [BANCO] },
-    { provide: InteracoesService, useFactory: (banco: Pool, configuracao: Configuracao) => new InteracoesService(banco, configuracao), inject: [BANCO, CONFIGURACAO] },
+    { provide: InteracoesService, useFactory: (banco: Pool) => new InteracoesService(banco), inject: [BANCO] },
     {
       provide: RascunhosService,
       useFactory: (banco: Pool, configuracao: Configuracao) => new RascunhosService(banco, configuracao),

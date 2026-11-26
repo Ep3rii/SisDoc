@@ -27,7 +27,7 @@ function pessoais(dados: DadosDocumentoDtc): string {
   const cpf = campo(f.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4'));
   const inss = dados.tipo === 'DTC_INSS';
   return `<h2 class="secao-titulo">DADOS PESSOAIS</h2><table class="dados-modelo"><tbody>
-<tr>${celula('Nome do servidor', campo(f.nome), 4)}${celula('Matrícula nº', campo(f.matricula), 2)}</tr>
+<tr>${celula('Nome do servidor', campo(f.nome), 3)}${celula('Matrícula nº', campo(f.matricula))}${celula('Vínculo', campo(String(f.numeroVinculo)))}${celula('Situação', campo(f.situacao))}</tr>
 ${inss ? `<tr>${celula('Documento de identificação/Órgão expedidor', campo([f.rg, f.rgOrgao].filter(Boolean).join(' / ')), 3)}${celula('CPF', cpf)}${celula('PIS/PASEP', campo(f.pisPasep), 2)}</tr>
 <tr>${celula('Nome do pai / Nome da mãe', campo([f.nomePai, f.nomeMae].map(v => v ?? 'Não informado').join('\n')), 4)}${celula('Data de nascimento', dataCampo(f.nascimento), 2)}</tr>`
     : `<tr>${celula('RG', campo(f.rg), 2)}${celula('Órgão expedidor', campo(f.rgOrgao), 2)}${celula('Data de expedição', dataCampo(f.rgExpedicao), 2)}</tr>

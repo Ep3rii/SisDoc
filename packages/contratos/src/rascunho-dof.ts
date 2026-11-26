@@ -173,7 +173,9 @@ export const dadosFontePreviaDofSchema = z.strictObject({
   referencia: z.string().nullable(),
   orgao: z.string().nullable(),
   admissao: dataFuncionalSchema.nullable(),
-  removidoNaFonte: z.boolean(),
+  /** Número do vínculo dentro da matrícula (modelo novo; cabeçalho v3). */
+  numeroVinculo: z.number().int().min(1),
+  situacao: z.string().nullable(),
 });
 
 export const previaConferidaDofSchema = z.strictObject({

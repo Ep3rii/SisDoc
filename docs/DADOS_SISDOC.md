@@ -293,7 +293,7 @@ Tipos genéricos: TEXTO(n), DATA, INTEIRO, DECIMAL(15,2), HORA.
 | terco_constitucional | TEXTO(1) | N | FERIAS: S/N (1/3 pago) |
 | observacao | TEXTO(255) | N | Recadastramento etc. |
 
-**Valores de `tipo`:** `LICENCA_PREMIO`, `LICENCA_SAUDE`, `LICENCA_SEM_REMUNERACAO`, `LICENCA_CAPACITACAO`, `LICENCA_OUTRA`, `FERIAS`, `FALTA`, `ABONO`, `PROMOCAO`, `PROGRESSAO`, `EVENTO` (nomeação, designação), `REGISTRO_GERAL`, `OBSERVACAO`.
+**Valores de `tipo`:** `LICENCA_PREMIO`, `LICENCA_SAUDE`, `LICENCA_SEM_REMUNERACAO`, `INCORPORACAO_PUBLICA` (PB: tempo de serviço público averbado), `INCORPORACAO_PRIVADA` (PV: tempo de serviço privado averbado), `INCORPORACAO_LICENCA_PREMIO` (LIC/PRE: licença-prêmio contada como tempo), `LICENCA_CAPACITACAO`, `LICENCA_OUTRA`, `FERIAS`, `FALTA`, `ABONO`, `PROMOCAO`, `PROGRESSAO`, `EVENTO` (nomeação, designação), `REGISTRO_GERAL`, `OBSERVACAO`.
 
 Os eventos do vínculo (tipo `EVENTO`) usam também setor, cargo, referência e jornada. Para não alargar a tabela, guardar em `descricao` ou criar a tabela `evento_vinculo` (decidir ao modelar).
 

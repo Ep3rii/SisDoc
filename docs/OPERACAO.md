@@ -255,33 +255,157 @@ permanente e auditada; nova versão de regra ou template exige nova aprovação.
 Não aprove para "destravar" a emissão nem aprove `DTC_INSS` sem os textos
 oficiais. `npm run verificar-instalacao` mostra quais tipos estão pendentes.
 
-## Importação, Legado e sincronização
+## Importação e pull da API
 
-O que o operador faz (detalhes em [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md)):
+Os dados funcionais entram por uma **importação única**, com dois canais que
+passam pelas mesmas validações: o arquivo no layout do SisDoc e o pull da API
+externa. Não há planilha legada, campo de origem nem edição manual do
+cadastro: o que estiver errado é corrigido na origem e chega na próxima carga.
+Formatos, regras e configuração estão em
+[DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md).
+
+Carga por arquivo (administrador):
 
 1. Guarde arquivos reais só em `dados-reais/` (fora do Git) e faça backup do
-   banco antes da primeira carga de cada origem.
-2. Em **Administração → Importação e exportação**, escolha o destino
-   **Núcleo** (formatos canônicos) ou **Legado** (planilha com cabeçalhos
-   originais) e **valide** antes de gravar. Revise quarentenas, rejeições,
-   duplicadas e divergências; corrija na fonte — o sistema não corrige dados.
-3. Importe primeiro os dados funcionais; depois eventos, afastamentos,
-   incorporações e períodos IPAM.
-4. Para o Legado, use **Disponibilizar Legado**: confira prévia e
-   mapeamento, **Validar conversão** e só então **Aplicar no Núcleo**.
-   Valores existentes e edições manuais não são sobrescritos.
-5. Confira com `npm run importacao:conferir`. Um lote pode ser desfeito
-   (`npm run importacao -- --rollback <lote>`) só se for o mais recente e
-   antes de os dados serem consultados ou usados em documentos.
-6. Exportações contêm dados pessoais completos e não são cifradas: proteja o
-   arquivo.
+   banco antes da primeira carga.
+2. Monte o pacote com as tabelas do layout (`pessoa`, `matricula`,
+   `vinculo`, `dependente`, `historico_funcional`, `historico_financeiro`):
+   um XLSX com uma aba por tabela, um ZIP com um arquivo por tabela ou um
+   arquivo de uma tabela só. Os modelos fictícios estão em
+   `referencias/modelos-importacao/`.
+3. Em **Administração → Importação**, aba **Importar**, escolha o arquivo
+   (e a tabela, se for um só) e use **Validar pacote**. Nada é gravado.
+   Marque **Carga completa** só quando o pacote trouxer tudo da origem: o que
+   faltar vira ocorrência para conferência, nunca exclusão.
+4. Revise o relatório: rejeitadas e divergentes não são gravadas e precisam
+   de correção na origem; o sistema não corrige nem completa dados.
+5. **Gravar carga** grava tudo ou nada. Pacote igual ao banco não grava
+   carga.
+6. Na aba **Cargas**, confira as ocorrências de cada carga. **Desfazer**
+   devolve os registros ao estado anterior enquanto nenhuma carga posterior
+   tiver alterado os mesmos registros e nenhum documento depender dos dados
+   incluídos.
 
-Sincronização (opcional, **Administração → Sincronização**): sem o bloco
-`sincronizacao` na configuração, aparece "não configurada". Rode a primeira
-carga completa fora do horário de uso. Observe lidos/inseridos/atualizados/
-removidos/erros de cada lote; com o disjuntor aberto, verifique URL, token e
-disponibilidade da API externa antes de tentar de novo. O aviso de dados
-desatualizados não bloqueia busca, cálculo, conferência ou emissão.
+Pela linha de comando, o equivalente é
+`npm run importacao -- --arquivo <pacote> --usuario <matrícula admin>`
+(valida) e o mesmo comando com `--commit` (valida e grava na mesma execução,
+sem a confirmação da tela); `--desfazer <id da carga> --usuario <matrícula
+admin>` desfaz.
+
+Pull da API externa (**Administração → Sincronização**):
+
+- Sem o bloco `sincronizacao` na configuração, o pull aparece como não
+  configurado e os dados chegam só por arquivo. Configurado, roda
+  automaticamente a cada 12 horas (ou no intervalo ou nos horários
+  definidos), em modo incremental; enquanto não houver cursor guardado, o
+  pull é executado como completo. Mudanças na configuração exigem reiniciar
+  o serviço.
+- Depois de configurar, use **Pull completo agora** para a primeira carga,
+  fora do horário de uso; os seguintes podem ser incrementais.
+- Cada pull com mudanças ou ocorrências aparece em **Importação → Cargas**
+  como carga do canal API, com ocorrências e desfazer. Pull sem mudanças e
+  sem ocorrências não grava carga. Desfazer uma carga do pull não volta o
+  cursor: para trazer os dados de novo, use **Pull completo agora**.
+- Registro alterado por carga de arquivo depois do último pull não é
+  sobrescrito pelo pull: a diferença aparece como divergente.
+- Após 5 falhas seguidas o pull fica suspenso por um tempo (padrão 15
+  minutos); verifique URL, arquivo de token e disponibilidade da API externa
+  antes de tentar de novo.
+- O aviso de dados possivelmente desatualizados (nenhum pull concluído,
+  último pull há mais de duas vezes o intervalo ou pull suspenso) não
+  bloqueia busca, cálculo, conferência ou emissão.
+
+## Troca do banco da Produção (`npm run recriar-banco`)
+
+Procedimento único da spec 000-baseline: o banco atual é substituído por um
+banco novo no modelo de [DADOS_SISDOC.md](DADOS_SISDOC.md). O banco novo
+**começa sem servidores** e mantém só os usuários e as senhas. Cadastro,
+planilha legada, rascunhos, auditoria e aprovações antigas são descartados,
+depois de um backup verificado. Contrato:
+[troca-producao.md](../specs/000-baseline/contracts/troca-producao.md).
+
+Executar somente com autorização explícita do responsável e depois de o
+mesmo roteiro passar no ensaio em ambiente descartável
+([ensaio-troca.md](../specs/000-baseline/ensaio-troca.md)). Tempo-alvo: até
+30 minutos de indisponibilidade.
+
+### Antes (dia anterior)
+
+1. Avise os operadores sobre a janela de manutenção e sobre o que muda:
+   - o banco volta vazio e só recebe servidores na primeira carga da nova
+     exportação da origem;
+   - a **edição manual do cadastro deixa de existir**: correções de dados são
+     feitas na origem e chegam pela carga ou pelo pull, e na declaração só
+     cabem os ajustes por declaração;
+   - DOF e DTC passam a ser emitidas por matrícula + vínculo (modelos v3).
+2. Confira que o PostgreSQL 16 tem `pg_dump`, `pg_restore`, `initdb` e
+   `pg_ctl` em `C:\Program Files\PostgreSQL\16\bin` (ou defina
+   `SISDOC_PG_BIN`) e que o disco tem pelo menos 3 vezes o tamanho do banco
+   livre.
+3. Confira o provisionamento (`C:\ProgramData\SisDoc\provisionamento\banco.json`)
+   e o Caddyfile (`C:\ProgramData\SisDoc\proxy\Caddyfile`, ou
+   `SISDOC_CADDYFILE`).
+
+### Durante (PowerShell como administrador, no checkout `C:\SisDoc`)
+
+1. Anote o commit atual (`git rev-parse --short HEAD`): ele é o ponto de
+   retorno da reversão.
+2. Pare os serviços: `Stop-Service SisDocCaddy; Stop-Service SisDoc`.
+3. Atualize e compile: `git pull`, `npm ci`, `npm run build`.
+4. Rode `npm run recriar-banco` e siga o terminal. O comando:
+   1. verifica as pré-condições (main limpo e compilado, serviços, espaço,
+      ferramentas do PostgreSQL 16, credencial) e encerra sem mudar nada se
+      alguma falhar;
+   2. faz o backup (`pg_dump -Fc`), restaura-o por completo num PostgreSQL
+      temporário, compara a contagem de linhas de cada tabela e grava a cópia
+      cifrada com DPAPI (`sisdoc.dump.dpapi`);
+   3. copia `config` e o Caddyfile e exporta os usuários, com SHA-256;
+   4. pede `PARAR`, `APAGAR <banco>` e `ARQUIVAR` antes dos passos
+      destrutivos: parar os serviços, esvaziar o banco (o banco, o dono e o
+      papel do aplicativo ficam) e renomear a instalação atual para
+      `instalacao-anterior-<data>`;
+   5. roda o setup oficial com o arquivo de usuários, sobe os serviços e
+      confere o `/api/v1/health` em loopback e no HTTPS;
+   6. confere 0 servidores, todos os usuários e a estrutura igual ao esquema,
+      e pede que você entre no SisDoc com seu usuário e senha e digite `OK`.
+5. Tudo fica em `instalacao-anterior-<data>\backup\recriar-banco-<data>`:
+   dump, cópia cifrada, configuração anterior, arquivo de usuários e o log.
+   O log (sem dados pessoais) também é copiado para `instalacao\logs`. Guarde
+   a pasta até o responsável decidir o descarte.
+
+### Depois
+
+1. Registre a aprovação de cada modelo v3 no banco novo (seção anterior):
+   `npm run aprovar-modelo -- DOF`, `DTC_IPAM`, `DTC_COMISSIONADO` e
+   `DTC_INSS`, citando a
+   [decisão de 25/11/2026](decisoes/emissao-pdf-e-modelos.md#aprovacao-formal).
+2. As chaves de cifra e HMAC são novas: guarde o `config\aplicacao.json` novo
+   junto com o próximo backup.
+3. Configure o pull (bloco `sincronizacao`) e faça a primeira carga da nova
+   exportação ([DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md)).
+4. Rode `npm run verificar-instalacao` com a conta do serviço.
+5. Registre o resultado em
+   [ensaio-troca.md](../specs/000-baseline/ensaio-troca.md).
+
+### Reversão
+
+Se qualquer passo falhar depois da parada, o comando oferece a reversão
+(digite `REVERTER`). Ela:
+
+1. para os serviços;
+2. esvazia o banco novo e restaura o dump do passo 1 (`pg_restore
+   --single-transaction`), conferindo a contagem de linhas;
+3. renomeia a instalação nova para `instalacao-falha-<data>` e devolve
+   `instalacao-anterior-<data>` ao lugar; restaura o Caddyfile se ele mudou.
+
+Os serviços ficam parados. Para religar: `git checkout <commit anotado>`,
+`npm ci`, `npm run build`, `Start-Service SisDoc; Start-Service SisDocCaddy`,
+e confira o health e o login.
+
+Se a reversão automática parar ou for recusada, faça o mesmo à mão:
+restaure o dump conforme [INSTALACAO.md](INSTALACAO.md) (seção 9), com o banco
+esvaziado pelo papel proprietário, devolva a pasta arquivada ao nome
+`instalacao` e siga os passos acima para religar.
 
 ## Falhas comuns
 

@@ -16,10 +16,11 @@ pendências operacionais conhecidas. O que já foi entregue está no
 
 **Objetivo:** concluir a aplicação — fichas financeiras, histórico funcional,
 tratamento dos dossiês antigos, regras de cálculo homologadas e importação do
-Núcleo organizada por finalidade — sobre a base já existente (cadastro local,
-DOF e três DTCs, motor compartilhado, ajustes por declaração, sugestões
-cadastrais, importação mapeada CSV/XLSX/XML SisDoc v1 e histórico
-funcional/financeiro genérico por vínculo). Essa base é reutilizável, mas
+Núcleo organizada por finalidade — sobre a base já existente (banco no
+modelo de dados alvo pessoa → matrícula → vínculo, DOF e três DTCs por
+vínculo, motor compartilhado, ajustes por declaração, importação única por
+arquivo no layout do SisDoc, pull da API externa e históricos funcional e
+financeiro por vínculo — spec `000-baseline`). Essa base é reutilizável, mas
 **não comprova** que fichas financeiras, histórico definitivo ou dossiês
 estejam completos.
 
@@ -34,7 +35,7 @@ Critérios de conclusão válidos para todas as frentes:
 - O sistema não corrige nem infere dado funcional/financeiro: validações
   apenas sinalizam e geram pendência (princípio II).
 - Valores exatos (DECIMAL(15,2)), datas como DATA, ausência distinta de zero,
-  origem e revisões rastreáveis; valores derivados (idade, tempo de serviço,
+  carga e revisões rastreáveis (sem campo de origem); valores derivados (idade, tempo de serviço,
   vigência) não são armazenados (princípio III).
 - Documento reflete o banco e declara seus limites; nenhum modelo vai para
   produção sem spec com lista de campos, fonte de cada campo e regras de
@@ -57,8 +58,7 @@ Critérios de conclusão válidos para todas as frentes:
 
 **Fora do escopo presumido** (exige definição e autorização próprias):
 processar folha ou tributos, conceder direitos, integração bancária, nova
-integração externa, OCR automático, excluir o legado ou reescrever documentos
-emitidos.
+integração externa, OCR automático ou reescrever documentos emitidos.
 
 ## 2. Frentes futuras
 
@@ -66,10 +66,10 @@ emitidos.
 
 - **Objetivo:** registrar, consultar e reconciliar a ficha financeira por
   vínculo/exercício/competência, sem processar folha.
-- **Já existe:** histórico financeiro genérico por vínculo (competência,
-  rubrica, valores exatos em centavos, estornos vinculados, cifragem,
-  revisões, importação idempotente, filtros e totais globais no servidor,
-  exportação XLSX).
+- **Já existe:** `nucleo.historico_financeiro` por vínculo, organizado por
+  **período** (`SALARIO`, `COMISSAO`, `VANTAGEM`, com referência, vigência da
+  tabela, código, símbolo e valor), alimentado pela carga e pelo pull
+  (spec `000-baseline`). Não há lançamento mensal por competência/rubrica.
 - **Falta:**
   1. Identificar as tabelas/arquivos que compõem a ficha, dicionário de campos
      e chaves, e como se relacionam com pessoa, matrícula e vínculo.
@@ -91,7 +91,8 @@ emitidos.
 - **Aceite:** lançamentos e totais explicáveis até a origem; complementares e
   retroativos não viram duplicatas; ausência de dado não vira zero; direitos
   informados não aparecem como valores pagos.
-- **Dependências:** dicionário de dados (spec `000-baseline`), estrutura das
+- **Dependências:** dicionário de dados
+  ([`data-model.md`](../specs/000-baseline/data-model.md)), estrutura das
   fontes fornecida pela área responsável.
 - **Ponto de retomada:** obter com o responsável a estrutura/dicionário das
   tabelas financeiras e exemplos sintéticos ou anonimizados, por canal institucional protegido.
@@ -100,10 +101,12 @@ emitidos.
 
 - **Objetivo:** linha do tempo consultável por pessoa e vínculo, preservando
   origem e revisões.
-- **Já existe:** histórico funcional genérico por vínculo (férias, licenças,
-  abonos, eventos, afastamentos, incorporações), ficha do servidor com
-  histórico recolhido e contagem; não há linha do tempo unificada de todas as
-  fontes nem reconciliação automática.
+- **Já existe:** `nucleo.historico_funcional` por vínculo com tipos fechados
+  (licenças, incorporações PB/PV/LIC-PRE, férias com período aquisitivo e
+  terço constitucional, faltas, abonos, promoção, progressão, eventos,
+  registro geral e observação), alimentado pela carga e pelo pull, e ficha do
+  servidor com os históricos do vínculo (spec `000-baseline`); não há linha
+  do tempo unificada nem reconciliação automática.
 - **Falta:**
   1. Apurar quais tabelas contêm o histórico e se há tabela consolidada ou
      composição de várias fontes.
@@ -191,8 +194,8 @@ emitidos.
        (saem com `*`);
      - linhas de PB, PV, PB/PV e licença-prêmio sempre provisórias nas DTCs;
      - classificação automática dos eventos para os quatro tipos de bloco da
-       página 2 da DOF e fórmulas desses blocos (tipos de evento importados são
-       texto livre; não há mapeamento aprovado);
+       página 2 da DOF e fórmulas desses blocos (não há mapeamento aprovado
+       dos tipos do histórico funcional para esses blocos);
      - confronto automático de afastamentos e incorporações da fonte com os
        lançamentos na pré-conferência DOF (não implementado);
      - campo **Classe** da DOF sem fonte contratada (fica vazio; não inferir);
@@ -212,15 +215,18 @@ emitidos.
 
 - **Objetivo:** o operador escolhe o tipo de importação pela finalidade, com
   destino e efeitos claros antes de gravar.
-- **Já existe:** recepção protegida, seleção de aba XLSX, mapeamento de
-  colunas, XML SisDoc v1, validação, diferenças, confirmação e relatórios; o
-  importador administrativo ainda apresenta os tipos de origem Dados
-  Funcionais, Afastamentos, Incorporações, Períodos IPAM e Eventos
-  Funcionais; o histórico por vínculo já separa Funcional/Financeiro. Os
-  modelos genéricos atuais são provisórios.
+- **Já existe (spec `000-baseline`):** importação única de um pacote no
+  [layout do SisDoc](../specs/000-baseline/contracts/layout-carga.md) (até
+  seis tabelas — pessoa, matrícula, vínculo, dependente, históricos funcional
+  e financeiro — em XLSX com uma aba por tabela, ZIP ou CSV/XLSX de uma
+  tabela; XML recusado), validada inteira antes de gravar, com registro em
+  `importacao.carga`, ocorrências em `importacao.carga_ocorrencia` e desfazer
+  carga; o mesmo caminho recebe o pull da API externa. Os tipos de importação
+  antigos e o mapeamento de colunas na tela foram removidos.
 - **Falta:**
-  1. Inventariar os tipos atuais e sua correspondência com entidades
-     canônicas; separar na interface destino, tipo de dado e formato.
+  1. Avaliar se a importação única basta para as novas fontes (A, B e C) ou
+     se precisa de tipos por finalidade; separar na interface destino, tipo
+     de dado e formato.
   2. Revisar rótulos, ajuda e agrupamentos após a apuração de A/B/C —
      agrupamento a avaliar: cadastro/vínculos; histórico funcional; fichas
      financeiras; dossiês somente quando houver tratamento definido.
@@ -240,8 +246,9 @@ emitidos.
   disponível; nada é sobrescrito silenciosamente.
 - **Dependências:** apuração de A/B (o layout pode ser prototipado cedo, mas
   contratos especializados só fecham depois de conhecer os dados).
-- **Ponto de retomada:** definir quais tipos devem permanecer, ser renomeados,
-  agrupados ou acrescentados.
+- **Ponto de retomada:** definir, a partir da apuração de A/B, se as novas
+  fontes entram como tabelas do layout do SisDoc ou como tipos de importação
+  próprios.
 
 ### F. Operação, backup e endurecimento (antigas fatias 8–9)
 
@@ -251,12 +258,14 @@ emitidos.
 - **Falta:**
   1. Rotina periódica de backup (banco + configuração/chaves + PDFs) com
      retenção definida e cópia fora da máquina — hoje só há backups manuais,
-     locais e vinculados à conta/máquina.
+     locais e vinculados à conta/máquina (o backup do `npm run recriar-banco`
+     é verificado por restauração, mas vale só para a troca).
   2. Ensaio de restauração em banco isolado que recupere emissão, PDF e hash.
   3. Endurecimento: testes negativos de segurança, falhas de disco/worker,
      `npm audit`, varredura de segredos, sem crítico/alto aberto.
-  4. Sincronização com a API externa real (hoje só simulada; só servidores e
-     vínculos) — depende de definição e spec própria (princípio I).
+  4. Ligar o pull à API externa real: o pull a cada 12 h (configurável) está
+     implementado contra o [contrato esperado](../specs/000-baseline/contracts/api-pull.md),
+     mas a API real ainda não existe e só a API simulada dos testes o atende.
   5. Concluir a revisão integral do código (serviços/helpers, componentes
      DOF/transferência, telas, setup/ferramentas e funções das suítes) — a confirmar o estado após a limpeza de 24/11.
 - **Dependências:** autorização do responsável (o pacote de fatias 8–9 foi
@@ -272,75 +281,86 @@ Itens da avaliação de UI/UX e da auditoria visual ainda não implementados:
 - Histórico de emissões: filtros globais por matrícula, número, tipo, situação
   e datas; Baixar PDF como ação direta e demais ações em menu.
 - Usuários: busca por nome/matrícula no servidor e edição em painel contextual (a confirmar).
-- Prévia do Legado/ocorrências: cabeçalho e matrícula congelados, filtros por
-  tipo de ocorrência e busca por linha (a confirmar).
-- Sincronização: cartão de situação com última execução e próximo passo (a confirmar).
+- Prévia e ocorrências da carga: cabeçalho congelado, filtros por tabela e
+  tipo de ocorrência e busca por posição (a confirmar).
 - DOF conferida: área de decisão com Emitir como ação principal e devolução separada (a confirmar).
-- Decisões pendentes: consolidar os dois pontos de acesso ao histórico na
-  ficha; nome de download com servidor + tipo + data (altera contrato do
-  backend); fonte mínima de 13 px nos modelos de PDF (exige nova versão e
-  aprovação dos modelos).
+- Decisões pendentes: nome de download com servidor + tipo + data (altera
+  contrato do backend); fonte mínima de 13 px nos modelos de PDF (exige nova
+  versão e aprovação dos modelos).
 - Verificações manuais nunca feitas: zoom nativo 100/125/150/200%, leitor de
   tela, Firefox/WebKit, comparação visual integral prévia × PDF aprovado por
   tipo e versão. Não declarar conformidade WCAG completa.
-- Aceite com operadores: localizar vínculo, ajustar só a declaração, tratar
-  sugestão cadastral, corrigir cadastro com motivo, tratar retorno, conferir e
-  emitir — medindo passos, tempo e erros sem registrar dados pessoais.
+- Aceite com operadores: localizar pessoa, matrícula e vínculo, ajustar só a
+  declaração, tratar retorno, conferir e emitir — medindo passos, tempo e erros sem registrar dados pessoais.
 
-### H. Adequação ao modelo de dados alvo
+### H. Adequação ao modelo de dados alvo — implementada pela spec `000-baseline`
 
 - **Objetivo:** levar o banco, a importação e os documentos ao modelo de
   [DADOS_SISDOC.md](DADOS_SISDOC.md), aprovado em 25/11/2026: hierarquia
   pessoa (CPF) → matrícula → vínculo (nº) → históricos, documentos por vínculo
   e **sem campo de origem**.
-- **Já está de acordo:** pessoa identificada por CPF com os dados pessoais num
-  só lugar; documentos emitidos por vínculo, sem misturar vínculos; busca por
-  nome, CPF e matrícula; dados do vínculo sempre do titular.
-- **Diferenças apuradas em 25/11/2026** (estrutura e contagens, sem ler dados pessoais):
-  1. **Matrícula e nº do vínculo juntos:** `nucleo.vinculo.matricula` vem como
-     `NÚMERO-N` em 100% das linhas (N de 1 a 5; o número-base nunca se repete
-     entre pessoas). Separar em matrícula + `numero_vinculo` não exige
-     reimportação. Não há tabela/nível `matricula` nem `matricula_2`; a busca
-     por CPF lista vínculos, não matrículas.
-  2. **Campo de origem:** o banco tem `sistema_origem`/`fonte`/`origem` em
-     quase todas as tabelas, e a chave do vínculo é (origem, matrícula). A
-     remoção afeta a importação, o desfazer importação, a sincronização e o
-     Legado — tratar na spec com alternativa de rastreio (por exemplo, só o lote).
-  3. **Campos ausentes na pessoa:** sexo, estado civil, nacionalidade,
-     naturalidade, zona/seção do título, CTPS, habilitação, endereço em partes
-     (hoje um campo único cifrado), forma de pagamento, banco, agência, conta,
-     sindicato. `nome_pai` existe mas está vazio (não veio na planilha).
-  4. **Campos ausentes no vínculo:** situação, categoria, tipo de vínculo,
-     motivo, nomeação/posse/exercício, código do cargo e CBO, órgão de
-     vinculação, sigla do setor, unidade de exercício, turno, jornada,
-     horários, vínculo anterior/posterior. `classe` e `nivel` existem mas estão vazios.
-  5. **Dependentes:** não há tabela (alvo: chave `cpf_titular` + `seq`,
-     `cpf_dependente` opcional).
-  6. **Histórico funcional:** quatro tabelas (afastamento, evento_funcional,
-     incorporacao, historico_servidor) com 0 registros; faltam código de
-     ocorrência, mapa anual (derivado), terço constitucional, promoção e
-     observação como tipos. Mudança de `tipo` só por spec.
-  7. **Histórico financeiro:** modelado como lançamento mensal (competência,
-     rubrica, provento/desconto); o alvo é por **período** (SALARIO, COMISSAO,
-     VANTAGEM, com referência, vigência da tabela, código e símbolo). 0 registros.
-  8. **Cabeçalho dos documentos:** os modelos mostram só "CPF" e a matrícula
-     junta (`NÚMERO-N`); faltam os campos Vínculo e Situação e o bloco do
-     dependente. Exige nova versão de modelo e aprovação formal.
-  9. **Conflito de carga horária:** sem dados de turno/horário não há como
-     exibir ou sinalizar (definição pendente no próprio documento).
-- **Dependências:** cabeçalhos/layout da exportação da origem (quais campos
-  novos existem de fato); spec `000-baseline` a partir de DADOS_SISDOC.md;
-  frentes A, B e E.
-- **Ponto de retomada:** obter os cabeçalhos da exportação da origem e abrir a
-  spec do modelo (itens 1, 2 e 5 primeiro, por mexerem em chaves).
+- **Situação:** implementada e testada na spec
+  [`000-baseline`](../specs/000-baseline/spec.md) (fases 1–8 de
+  [tasks.md](../specs/000-baseline/tasks.md)); **ainda não publicada**: a
+  Produção continua no banco antigo até a troca (T065).
+- **Entregue** (dicionário em [data-model.md](../specs/000-baseline/data-model.md)):
+  1. Banco novo no esquema único: `nucleo.pessoa` (CPF cifrado + HMAC) →
+     `nucleo.matricula` → `nucleo.vinculo` (matrícula + `numero_vinculo`) →
+     `nucleo.historico_funcional` e `nucleo.historico_financeiro` (por período
+     `SALARIO`/`COMISSAO`/`VANTAGEM`); `nucleo.dependente` por pessoa; campos
+     novos da pessoa e do vínculo do modelo alvo.
+  2. Nenhuma coluna de origem: o rastreio é feito pela carga
+     (`importacao.carga`, com `carga_id` nos registros). Esquema legado,
+     planilha legada, assistente Legado → Núcleo e sincronização antiga removidos.
+  3. Importação única por arquivo no
+     [layout do SisDoc](../specs/000-baseline/contracts/layout-carga.md), com
+     ocorrências em `importacao.carga_ocorrencia` e desfazer carga, mais pull
+     da API externa a cada 12 h (configurável) pelo mesmo caminho de gravação.
+  4. Busca por CPF → matrícula → vínculo e ficha com pessoa, matrícula,
+     vínculo, dependentes e históricos do vínculo.
+  5. Edição manual do cadastro e sugestões cadastrais removidas; os ajustes
+     por declaração permanecem.
+  6. DOF e DTC por matrícula + vínculo, com modelos v3 (`emissao-dof-3`,
+     `emissao-dtc-ipam-3`, `emissao-dtc-comissionado-3`, `emissao-dtc-inss-3`),
+     aprovados pelo responsável em 25/11/2026
+     ([decisão](decisoes/emissao-pdf-e-modelos.md#aprovacao-formal)).
+  7. `npm run setup` cria o banco novo com os usuários preservados
+     (`npm run exportar-usuarios`) e `npm run recriar-banco` faz a troca da
+     Produção em 9 passos, com backup verificado por restauração num cluster
+     temporário e reversão; ensaio em ambiente descartável registrado em
+     [ensaio-troca.md](../specs/000-baseline/ensaio-troca.md).
+- **Pendências restantes:**
+  1. **T065 — troca na Produção** (`npm run recriar-banco`, roteiro em
+     [OPERACAO.md](OPERACAO.md)): não executada; só com confirmação do
+     responsável no momento, com dia e janela de manutenção definidos. Logo
+     após a troca, registrar no banco novo a aprovação de cada modelo v3 com
+     `npm run aprovar-modelo <TIPO>` (DOF, DTC_IPAM, DTC_COMISSIONADO, DTC_INSS).
+  2. **T072 — amostra real da carga:** testar cada regra de validação contra
+     uma amostra real anonimizada da nova exportação da origem antes de
+     ativar a carga na Produção (gate da constituição; a área precisa
+     fornecer a amostra por canal protegido).
+  3. **T074 — conferência com dossiê real:** conferir a DOF e cada DTC v3,
+     campo a campo, contra pelo menos um dossiê real (gate da constituição).
+  4. **Divergências de cálculo** do total IPAM e da linha SOMA DEDUÇÕES:
+     seguem aguardando informação do responsável (frente D); a spec não
+     alterou os resultados dos cálculos.
+  5. **Conflito de carga horária:** definição pendente no próprio
+     [DADOS_SISDOC.md](DADOS_SISDOC.md).
+  6. Fase 9 de [tasks.md](../specs/000-baseline/tasks.md) (documentação e
+     verificações finais, T066–T076) em andamento.
+- **Ponto de retomada:** combinar com o responsável o dia e a janela da troca
+  (T065) e pedir a amostra anonimizada da nova exportação (T072).
 
 ## 3. Specs previstas pela constituição
 
 O fluxo SDD (`/speckit-specify` → clarify → plan → tasks → analyze →
-implement) se aplica às novas frentes. Ainda não existem no repositório:
+implement) se aplica às novas frentes. A spec
+[`000-baseline`](../specs/000-baseline/spec.md) já existe e implementou a
+frente H; seu [`data-model.md`](../specs/000-baseline/data-model.md) é o
+dicionário de dados e contrato do banco (mudança de
+coluna/tipo/tamanho/obrigatoriedade exige atualizá-lo no mesmo PR). Ainda não
+existem no repositório:
 
-- `specs/000-baseline/data-model.md` — dicionário de dados, contrato do
-  banco, partindo de [DADOS_SISDOC.md](DADOS_SISDOC.md); mudança de coluna/tipo/tamanho/obrigatoriedade exige atualizá-lo no mesmo PR.
 - `specs/001-registro-divergencias` — registro de pendências: toda
   divergência detectada vira pendência com referência ao registro de origem (princípio II).
 - Specs de documento (princípio V) com lista exata de campos, fonte e regras
@@ -352,20 +372,35 @@ Pendências da própria constituição: ratificação formal pela SEMAD
 (`TODO(RATIFICACAO_SEMAD)`); confirmar o princípio VII com a SEMAD
 (`TODO(PRINCIPIO_VII)`); verificar a conformidade do sistema atual com os
 princípios. **Decidido em 25/11/2026:** vale o princípio I — não haverá campo
-de origem; o sistema atual (vínculo identificado por origem + matrícula,
-importação rastreando origem/lote) será ajustado pela frente H, sem emenda.
+de origem; o sistema (vínculo identificado por origem + matrícula, importação
+rastreando origem/lote) foi ajustado pela spec `000-baseline` (frente H), sem
+emenda; na Produção, o ajuste só vale depois da troca (T065).
 
 ## 4. Pendências operacionais conhecidas
 
-- **Aprovação formal dos templates v2** de DOF, DTC_IPAM, DTC_COMISSIONADO e
-  DTC_INSS ainda pendente (`npm run aprovar-modelo <TIPO>`, interativo, após
-  validação da área responsável). A aprovação v1 não autoriza a v2.
-- **DTC INSS:** textos oficiais do INSS pendentes; o modelo é provisório
-  (títulos, cabeçalho, ordem dos blocos, rótulos e assinaturas inferidos).
+- **Troca do banco da Produção (T065):** pendente. `npm run recriar-banco`
+  segue o roteiro de [OPERACAO.md](OPERACAO.md) e só roda com confirmação do
+  responsável no momento, com dia e janela de manutenção definidos. Até lá, a
+  Produção continua no banco anterior à spec `000-baseline`.
+- **Registro da aprovação dos modelos v3:** o responsável aprovou os templates
+  v3 dos quatro tipos em 25/11/2026 (a v2 foi removida sem ter sido emitida);
+  o registro em `documentos.aprovacao_modelo` com
+  `npm run aprovar-modelo <TIPO>` (DOF, DTC_IPAM, DTC_COMISSIONADO, DTC_INSS)
+  é feito no banco novo, logo após a troca.
+- **Amostra real da carga (T072):** regras de validação ainda não testadas
+  contra amostra real anonimizada da nova exportação da origem; a carga não
+  é ativada na Produção antes disso.
+- **Conferência com dossiê real (T074):** DOF e cada DTC v3 ainda não
+  conferidas campo a campo contra pelo menos um dossiê real.
+- **DTC INSS:** os textos oficiais do INSS não foram extraídos das
+  referências; títulos, cabeçalho, ordem dos blocos, rótulos e assinaturas
+  foram inferidos. O template v3 foi aprovado pelo responsável em 25/11/2026,
+  mas esses pontos ainda entram na conferência com dossiê real (T074).
 - **Divergências de cálculo** do total IPAM e da linha SOMA DEDUÇÕES:
-  aguardando validação/informações da área de negócio; não alterar antes disso.
+  aguardando informação do responsável; não alterar antes disso.
 - **Backup:** não há rotina periódica de backup nem política de retenção;
-  só backups manuais. Restauração nunca ensaiada.
+  só backups manuais. Fora da troca (cujo backup é conferido por restauração
+  num cluster temporário), a restauração nunca foi ensaiada.
 - **CI:** verde em Linux e Windows desde 25/11/2026. Nos runners, os limites
   de tempo dos testes de desempenho têm folga (`tests/apoio/tempo.ts`); os
   limites reais só são conferidos localmente.
@@ -378,9 +413,9 @@ importação rastreando origem/lote) será ajustado pela frente H, sem emenda.
 ## 5. Sequência sugerida
 
 | Etapa | Trabalho | Condição para avançar |
-|---|---|---|
-| 0 | Pendências operacionais: backup periódico, baseline visual; acompanhar aprovações v2 e respostas sobre IPAM/SOMA DEDUÇÕES | Rotina de backup definida e ensaiada |
-| 1 | Specs `000-baseline` (a partir de DADOS_SISDOC.md) e `001-registro-divergencias`; chaves da frente H; apuração de A/B; inventário inicial de C; inventário de campos/regras de D e tipos atuais de E | Fontes, responsáveis e lacunas registrados |
+| --- | --- | --- |
+| 0 | Concluir a spec `000-baseline`: troca na Produção (T065) e registro da aprovação dos modelos v3, amostra real da carga (T072), conferência com dossiê real (T074) e fase 9; pendências operacionais: backup periódico, baseline visual; acompanhar respostas sobre IPAM/SOMA DEDUÇÕES | Troca feita e verificada; rotina de backup definida e ensaiada |
+| 1 | Spec `001-registro-divergencias`; apuração de A/B; inventário inicial de C; inventário de campos/regras de D e revisão de E sobre a importação única | Fontes, responsáveis e lacunas registrados |
 | 2 | Proposta de modelo A/B e matriz campo–fonte–regra D (specs por documento); protocolo C quando houver material | Revisão do responsável, sem definir tabelas por suposição |
 | 3 | Protótipo do layout E e contratos/modelos de importação por tipo conhecido | Modelo e dependências do tipo aprovados |
 | 4 | Implementação em fatias completas: persistência, contratos, API, importação, tela e testes | Autorização específica e aceite da fatia anterior |
@@ -391,8 +426,9 @@ O levantamento dos cálculos pode começar sem aguardar os dossiês; a
 indefinição de C não bloqueia A/B/D/E. A frente G pode avançar em paralelo,
 em lotes pequenos. Não há prazo estimado antes da apuração.
 
-**Próxima ação:** confirmar com o responsável a frente prioritária e iniciar
-a etapa 1, pedindo apenas estrutura/dicionário e exemplos sintéticos ou
+**Próxima ação:** combinar com o responsável o dia e a janela de manutenção
+da troca (T065) e pedir a amostra anonimizada da nova exportação (T072); em
+seguida, confirmar a frente prioritária e iniciar a etapa 1, pedindo apenas estrutura/dicionário e exemplos sintéticos ou
 anonimizados por canal institucional protegido — nunca credenciais ou dados
 pessoais no chat. Registrar antes de implementar: fontes/tabelas e quem valida
 seu significado; exercícios e vínculos a cobrir; como distinguir lançamentos
