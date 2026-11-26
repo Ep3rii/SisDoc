@@ -12,6 +12,22 @@ const titulos: Record<number, string> = {
   503: 'Serviço indisponível',
 };
 
+/**
+ * Diagnóstico sem dado pessoal: só o nome da classe e o código (SQLSTATE do PostgreSQL ou errno do sistema)
+ * de cada erro da cadeia (`cause` e `AggregateError`). Mensagens e detalhes nunca entram no log, porque
+ * podem conter valores de linhas do banco.
+ */
+export function diagnosticoErro(erro: unknown, profundidade = 0): string[] {
+  if (!(erro instanceof Error) || profundidade > 4) return [];
+  const codigo = (erro as { code?: unknown }).code;
+  const codigoSeguro = typeof codigo === 'string' && /^([0-9A-Z]{5}|E[A-Z_]{2,30})$/.test(codigo) ? ` ${codigo}` : '';
+  // Única mensagem conhecida e sem dados: o pool do pg esgota o tempo de espera por conexão.
+  const espera = erro.message.startsWith('timeout exceeded when trying to connect') ? ' (espera por conexão do pool)' : '';
+  const internos = erro instanceof AggregateError ? erro.errors : [];
+  return [`${erro.constructor.name}${codigoSeguro}${espera}`,
+    ...[erro.cause, ...internos].flatMap((interno) => diagnosticoErro(interno, profundidade + 1))];
+}
+
 @Catch()
 export class FiltroProblemas implements ExceptionFilter {
   private readonly logger = new Logger('HTTP');
@@ -20,7 +36,9 @@ export class FiltroProblemas implements ExceptionFilter {
   catch(erro: unknown, contexto: ArgumentsHost): void {
     const resposta = contexto.switchToHttp().getResponse<ServerResponse>();
     const status = erro instanceof HttpException ? erro.getStatus() : 500;
-    if (status >= 500) this.logger.error('Falha interna ou de infraestrutura; consulte o responsável.');
+    if (status >= 500) {
+      this.logger.error(`Falha interna ou de infraestrutura [${diagnosticoErro(erro).join(' <- ') || 'desconhecida'}]; consulte o responsável.`);
+    }
     if (resposta.headersSent) {
       resposta.destroy();
       return;
