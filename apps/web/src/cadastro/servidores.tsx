@@ -36,7 +36,7 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
       const unicaPessoa = !!primeiro && !resultado.proximoCursor && resultado.itens.every((item) => item.pessoaId === primeiro.pessoaId);
       if (ativa) {
         setPagina(resultado);
-        if (!cursor && (consulta?.tipo === 'matricula' || consulta?.tipo === 'cpf') && primeiro && unicaPessoa) {
+        if (!cursor && consulta && consulta.tipo !== 'nome' && primeiro && unicaPessoa) {
           setPessoaId(primeiro.pessoaId);
           setVinculoInicial(primeiro.vinculoId);
         }

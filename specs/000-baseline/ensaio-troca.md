@@ -75,5 +75,22 @@ tempo e acontece antes da parada.
 
 ## Produção (T065)
 
-Pendente: só com autorização explícita do responsável, seguindo
+Executada em 26/11/2026, com autorização do responsável, seguindo
 [docs/OPERACAO.md](../../docs/OPERACAO.md#troca-do-banco-da-produção-npm-run-recriar-banco).
+Código: main `199d68cd` (merge do PR #2). Ponto de retorno anotado: `7b55c93c`.
+
+| Passo | Resultado (horário UTC) |
+| --- | --- |
+| 1 | 18:26:07 — backup de 37,7 MB, 44 tabelas e 255.727 linhas conferidas por restauração temporária; cópia protegida `sisdoc.dump.dpapi` |
+| 2 | 18:26:07 — configuração e Caddyfile copiados, com SHA-256 |
+| 3 | 18:26:07 — 3 usuários exportados |
+| 4 | 18:26:12 — serviços parados |
+| 5 | 18:26:19 — banco vazio; dono e papel do aplicativo preservados |
+| 6 | 18:26:32 — instalação anterior arquivada em `instalacao-anterior-20261126-152554` |
+| 7 | 18:26:33 — instalação nova com os usuários preservados e chaves novas |
+| 8 | 18:27:47 — serviços no ar; indisponibilidade de 95 s |
+| 9 | 18:28:05 — 0 servidores, 3 usuários, estrutura igual ao esquema, login confirmado |
+
+Health em loopback: HTTP 200. Sem reversão. Pendentes do "Depois": registro da aprovação dos
+modelos v3 (`npm run aprovar-modelo`), configuração do pull, primeira carga e
+`npm run verificar-instalacao`.

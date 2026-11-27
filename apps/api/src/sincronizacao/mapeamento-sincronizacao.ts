@@ -3,7 +3,7 @@
 // Campos desconhecidos rejeitam a linha com motivo; nada é renomeado, completado ou inferido.
 // Campo ausente é tratado como vazio (`null`), a mesma representação do arquivo.
 import { COLUNAS_CARGA, type OcorrenciaCarga, type TabelaCarga } from '@sisdoc/contratos';
-import { validarRegistro, type PacoteInterno } from '../importacao/pacote';
+import { guardarChaveRecusada, validarRegistro, type PacoteInterno } from '../importacao/pacote';
 
 type Objeto = Record<string, unknown>;
 
@@ -36,6 +36,29 @@ export type ResultadoItem = {
   removido: boolean;
 };
 
+const objetos = (valor: unknown): Objeto[] => (Array.isArray(valor) ? valor.filter(ehObjeto) : []);
+
+/**
+ * Guarda as chaves de todas as linhas de um item que teve linha recusada: no modo completa, o que veio
+ * no envio não é acusado como ausente, mesmo quando a linha (ou a pessoa do item) não pôde ser lida.
+ */
+function guardarChavesDoItem(item: Objeto, pacote: PacoteInterno): void {
+  const pessoa = ehObjeto(item.pessoa) ? item.pessoa : {};
+  guardarChaveRecusada('pessoa', pessoa, pacote);
+  for (const matricula of objetos(item.matriculas)) {
+    guardarChaveRecusada('matricula', matricula, pacote);
+    for (const vinculo of objetos(matricula.vinculos)) {
+      guardarChaveRecusada('vinculo', { ...vinculo, matricula: matricula.matricula }, pacote);
+      for (const tabela of ['historico_funcional', 'historico_financeiro'] as const) {
+        for (const linha of objetos(vinculo[tabela])) {
+          guardarChaveRecusada(tabela, { ...linha, matricula: matricula.matricula, numero_vinculo: vinculo.numero_vinculo }, pacote);
+        }
+      }
+    }
+  }
+  for (const dependente of objetos(item.dependentes)) guardarChaveRecusada('dependente', { ...dependente, cpf_titular: pessoa.cpf }, pacote);
+}
+
 /**
  * Acrescenta ao pacote as linhas de um item. `posicao` é o número do item no pull e identifica
  * todas as suas linhas nas ocorrências (sem dado pessoal).
@@ -43,6 +66,13 @@ export type ResultadoItem = {
 export function adicionarItemAoPacote(
   item: unknown, posicao: number, pacote: PacoteInterno, ocorrencias: OcorrenciaCarga[],
 ): ResultadoItem {
+  const antes = ocorrencias.length;
+  const resultado = lerItem(item, posicao, pacote, ocorrencias);
+  if (!resultado.removido && ocorrencias.length > antes && ehObjeto(item)) guardarChavesDoItem(item, pacote);
+  return resultado;
+}
+
+function lerItem(item: unknown, posicao: number, pacote: PacoteInterno, ocorrencias: OcorrenciaCarga[]): ResultadoItem {
   const prefixo = `Item ${posicao} do pull: `;
   const registrar = (ocorrencia: OcorrenciaCarga) => ocorrencias.push({ ...ocorrencia, motivo: `${prefixo}${ocorrencia.motivo}`.slice(0, 500) });
   const rejeitar = (tabela: TabelaCarga, motivo: string): ResultadoItem => {
@@ -67,7 +97,9 @@ export function adicionarItemAoPacote(
   const dependentes = item.dependentes ?? [];
   if (!Array.isArray(matriculas) || !Array.isArray(dependentes)) return rejeitar('pessoa', 'matriculas e dependentes devem ser listas.');
 
-  const pessoa = validarRegistro('pessoa', posicao, completar('pessoa', item.pessoa));
+  // O motivo recebe o prefixo do item: a validação já o monta no espaço que sobra dos 500 caracteres.
+  const limite = 500 - prefixo.length;
+  const pessoa = validarRegistro('pessoa', posicao, completar('pessoa', item.pessoa), limite);
   if ('ocorrencia' in pessoa) { registrar(pessoa.ocorrencia); return { cpf: null, removido: false }; }
   pacote.pessoa.push(pessoa.registro);
   const cpf = pessoa.registro.dado.cpf;
@@ -82,7 +114,7 @@ export function adicionarItemAoPacote(
     if (!ehObjeto(bruto)) { rejeitar(tabela, `linha de ${tabela} não é um objeto.`); return; }
     const linha = herdar(bruto, herdadas);
     if (typeof linha === 'string') { rejeitar(tabela, linha); return; }
-    const resultado = validarRegistro(tabela, posicao, completar(tabela, linha));
+    const resultado = validarRegistro(tabela, posicao, completar(tabela, linha), limite);
     if ('ocorrencia' in resultado) { registrar(resultado.ocorrencia); return; }
     (pacote[tabela] as unknown[]).push(resultado.registro);
   };

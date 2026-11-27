@@ -5,6 +5,8 @@ import {
   dependenteModeloSchema, historicoFinanceiroModeloSchema, historicoFuncionalModeloSchema, matriculaModeloSchema,
   pessoaModeloSchema, vinculoModeloSchema,
 } from './modelo';
+import { descreverProblemas, mapaErrosValidacao } from './mensagens-validacao';
+import { rotuloColunaCarga } from './rotulos-carga';
 
 /** Tabelas na ordem fixa de aplicação dentro de um pacote. */
 export const TABELAS_CARGA = ['pessoa', 'matricula', 'vinculo', 'dependente', 'historico_funcional', 'historico_financeiro'] as const;
@@ -20,6 +22,18 @@ export const linhaCargaSchemas = {
   historico_funcional: historicoFuncionalModeloSchema,
   historico_financeiro: historicoFinanceiroModeloSchema,
 } as const;
+
+/**
+ * Valida uma linha lógica de uma tabela da carga. Na recusa, devolve o motivo em português, com o
+ * rótulo legível de cada coluna com problema e sem o valor recebido (ex.: "Data de admissão: campo
+ * obrigatório não preenchido."), cabendo nos 500 caracteres da ocorrência.
+ */
+export function validarLinhaCarga<T extends TabelaCarga>(tabela: T, bruto: unknown, limite = 500):
+  { success: true; data: z.infer<(typeof linhaCargaSchemas)[T]> } | { success: false; motivo: string } {
+  const resultado = linhaCargaSchemas[tabela].safeParse(bruto, { error: mapaErrosValidacao });
+  if (resultado.success) return { success: true, data: resultado.data as z.infer<(typeof linhaCargaSchemas)[T]> };
+  return { success: false, motivo: descreverProblemas(resultado.error.issues, (coluna) => rotuloColunaCarga(tabela, coluna), limite) };
+}
 
 /** Colunas aceitas no cabeçalho de cada arquivo, na ordem do dicionário. */
 export const COLUNAS_CARGA: Record<TabelaCarga, readonly string[]> = {

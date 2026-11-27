@@ -53,6 +53,10 @@ export async function desfazerCarga(cliente: ClientBase, protetor: ProtetorDados
     if (erro instanceof Error && 'code' in erro && erro.code === '23503') {
       throw new ErroImportacao('Não é possível desfazer: há documentos ou registros que dependem de dados desta carga.');
     }
+    // Valor único (ex.: matrícula 2) que esta carga liberou e uma carga posterior passou a usar.
+    if (erro instanceof Error && 'code' in erro && erro.code === '23505') {
+      throw new ErroImportacao('Não é possível desfazer: um valor que esta carga alterou (por exemplo, a matrícula 2) já está em uso em outro registro. Desfaça antes a carga mais recente ou corrija na origem.');
+    }
     throw erro;
   }
   await cliente.query("UPDATE importacao.carga SET situacao = 'desfeita', desfeita_em = now() WHERE id = $1", [cargaId]);

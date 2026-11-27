@@ -121,6 +121,9 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
           if (config.estado !== 'erro') expect(await page.locator('.conteudo > p[role="alert"]').count()).toBe(0);
           if (fase !== 'baseline' && cenario.id === 'importacao-cargas' && config.estado === 'erro') {
             expect(await page.getByRole('status').filter({ hasText: 'Carregando cargas' }).count()).toBe(0);
+            // A falha da lista não pode esconder a nova tentativa.
+            expect(await page.getByRole('tabpanel').filter({ visible: true })
+              .getByRole('button', { name: 'Atualizar', exact: true }).isVisible()).toBe(true);
           }
           await page.screenshot({ path: path.join(pasta, `${nome}.png`), animations: 'disabled' });
           await page.evaluate(axe.source);

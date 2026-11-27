@@ -17,6 +17,8 @@ export * from './ajustes-cadastro';
 export * from './lista-documentos';
 export * from './modelo';
 export * from './carga';
+export * from './mensagens-validacao';
+export * from './rotulos-carga';
 
 const porta = z.number().int().min(1).max(65535);
 const chave = z.string().regex(/^[A-Za-z0-9+/]{43}=$/);

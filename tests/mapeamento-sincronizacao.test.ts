@@ -63,6 +63,8 @@ describe('item da API do pull → pacote interno', () => {
     expect(pacote.vinculo).toHaveLength(1);
     expect(pacote.historico_financeiro).toHaveLength(0);
     expect(ocorrencias[0]).toMatchObject({ tabela: 'historico_financeiro', tipo: 'rejeitada' });
-    expect(ocorrencias[0].motivo).toContain('valor');
+    // Motivo em português com o rótulo legível da coluna (antes: nome técnico "valor: ...").
+    expect(ocorrencias[0].motivo).toBe('Item 7 do pull: Valor: use ponto decimal e duas casas (ex.: 1234.50).');
+    expect(ocorrencias[0].motivo).not.toContain('1.234,50');
   });
 });

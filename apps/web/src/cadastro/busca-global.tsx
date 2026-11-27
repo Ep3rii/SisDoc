@@ -1,9 +1,27 @@
 import {
-  buscarServidoresQuerySchema
+  buscarServidoresQuerySchema, cpfSchema
 } from '@sisdoc/contratos';
 import { useId, type FormEvent } from 'react';
 import { ErroApi } from '../infraestrutura/api';
 import type { Consulta } from './contexto';
+
+const CPF_PONTUADO = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/;
+const SO_DIGITOS_OU_MATRICULA = /^\d+(?:-\d+)*$/;
+
+/**
+ * Infere o critério pelo termo digitado. CPF pontuado é sempre tratado como CPF (válido ou não, para a
+ * recusa dizer que o CPF está errado em vez de buscar por nome); 11 dígitos sem pontuação vão sem tipo,
+ * porque podem ser CPF ou matrícula 2 (a matrícula tem no máximo 10 caracteres) e a API procura pelos dois;
+ * demais números ou matrículas com sufixo são matrícula exata; o resto é nome.
+ */
+function inferirConsulta(q: string): Consulta {
+  if (CPF_PONTUADO.test(q)) {
+    const cpf = cpfSchema.safeParse(q);
+    return { q: cpf.success ? cpf.data : q, tipo: 'cpf' };
+  }
+  if (/^\d{11}$/.test(q)) return { q };
+  return { q, tipo: SO_DIGITOS_OU_MATRICULA.test(q) ? 'matricula' : 'nome' };
+}
 
 /** Valida critério e termo antes de solicitar navegação para a busca local. */
 export function BuscaGlobal({ onBuscar, onErro, inicio = false }: {
@@ -15,23 +33,24 @@ export function BuscaGlobal({ onBuscar, onErro, inicio = false }: {
     evento.preventDefault();
     const valores = new FormData(evento.currentTarget);
     const termo = valores.get('q');
-    const q = typeof termo === 'string' ? termo.trim() : '';
-    const tipo = /^\d+(?:-\d+)*$/.test(q) ? 'matricula' : 'nome';
-    const resultado = buscarServidoresQuerySchema.safeParse({ q, tipo });
-    if (!resultado.success || !resultado.data.tipo || !resultado.data.q) {
-      onErro(new ErroApi(400, 'Informe nome com ao menos três caracteres ou matrícula exata, como 15-1.'));
+    const consulta = inferirConsulta(typeof termo === 'string' ? termo.trim() : '');
+    const resultado = buscarServidoresQuerySchema.safeParse(consulta);
+    if (!resultado.success || (consulta.tipo && !resultado.data.tipo) || !resultado.data.q) {
+      onErro(new ErroApi(400, consulta.tipo === 'cpf'
+        ? 'Informe um CPF válido: confira os dígitos verificadores.'
+        : 'Informe nome com ao menos três caracteres, CPF ou matrícula exata, como 15-1.'));
       return;
     }
-    onBuscar({ q: resultado.data.q, tipo: resultado.data.tipo });
+    onBuscar(resultado.data.tipo ? { q: resultado.data.q, tipo: resultado.data.tipo } : { q: resultado.data.q });
   }
   return (
     <form className={`busca-global${inicio ? ' busca-inicio' : ''}`} onSubmit={buscar} aria-label={inicio ? 'Busca de servidores no Início' : 'Busca de servidores no topo'}>
       <label><span className="sr-only">{inicio ? 'Buscar servidor no Início' : 'Termo de busca'}</span>
         <input name="q" maxLength={200} required autoComplete="off" autoFocus={inicio}
-          placeholder="Nome ou matrícula do servidor" aria-describedby={orientacaoId} aria-keyshortcuts="/" />
+          placeholder="Nome, CPF ou matrícula do servidor" aria-describedby={orientacaoId} aria-keyshortcuts="/" />
       </label>
       <button type="submit" className={inicio ? undefined : 'secundario'}>Buscar</button>
-      <span className="sr-only" id={orientacaoId}>Nome: mínimo de três caracteres. Números ou matrícula com sufixo, como 15-1: matrícula exata. Enter busca; barra foca a busca.</span>
+      <span className="sr-only" id={orientacaoId}>Nome: mínimo de três caracteres. CPF: 11 dígitos, com ou sem pontuação. Números ou matrícula com sufixo, como 15-1: matrícula exata. Enter busca; barra foca a busca.</span>
     </form>
   );
 }

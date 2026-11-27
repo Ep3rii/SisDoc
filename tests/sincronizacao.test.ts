@@ -571,4 +571,56 @@ describe('Pull da API externa (simulada) na importação única', () => {
     expect(criado.status, criado.corpo).toBe(201);
     expect(documentoDtcSchema.parse(JSON.parse(criado.corpo))).toMatchObject({ matricula: 'A0001', numeroVinculo: 1 });
   });
+
+  it('matrícula 2 repetida no pull ou já usada por outra matrícula vira divergência sem perder o pull', async () => {
+    await banco().query('UPDATE importacao.pull_estado SET falhas_consecutivas = 0, suspenso_ate = NULL');
+    const comMatricula2 = (indice: number, matricula2: string) => {
+      const item = pessoaFicticia(indice) as { matriculas: Record<string, unknown>[] };
+      item.matriculas[0].matricula_2 = matricula2;
+      return item;
+    };
+    api.definir(comMatricula2(1, 'M2-A0001'));
+    expect(await pull('incremental')).toMatchObject({ falhasConsecutivas: 0 });
+
+    api.definir(comMatricula2(21, 'M2-A0001'));
+    api.definir(comMatricula2(22, 'M2-REPETIDA'));
+    api.definir(comMatricula2(23, 'M2-REPETIDA'));
+    api.definir(comMatricula2(24, 'M2-A0024'));
+    const depois = await pull('incremental');
+    expect(depois).toMatchObject({ falhasConsecutivas: 0, suspensoAte: null });
+    expect(depois.ultimoResultado).toMatch(/^Pull incremental: 4 itens lidos, /);
+    const lista = await ocorrencias(depois.ultimaCargaId ?? '');
+    expect(lista.filter((o) => o.tabela === 'matricula' && o.tipo === 'divergente').map((o) => o.posicao)).toEqual([1, 2, 3]);
+    expect(lista.filter((o) => o.tabela === 'vinculo' && o.tipo === 'rejeitada').map((o) => o.posicao)).toEqual([1, 2, 3]);
+    expect(lista.filter((o) => o.tabela === 'historico_funcional' && o.tipo === 'rejeitada')).toHaveLength(3);
+    const texto = JSON.stringify(lista) + JSON.stringify(depois);
+    semDadosPessoais(texto);
+    for (const indice of [21, 22, 23, 24]) expect(texto).not.toContain(cpfFicticioSimulado(700000000 + indice));
+    const matriculas = (await banco().query<{ matricula: string; matricula_2: string | null }>(
+      "SELECT matricula, matricula_2 FROM nucleo.matricula WHERE matricula IN ('A0001', 'A0021', 'A0022', 'A0023', 'A0024') ORDER BY matricula")).rows;
+    expect(matriculas).toEqual([{ matricula: 'A0001', matricula_2: 'M2-A0001' }, { matricula: 'A0024', matricula_2: 'M2-A0024' }]);
+  });
+
+  it('pull completo não acusa como ausente o registro que veio no envio em linha recusada', async () => {
+    // Pessoa existente com a própria linha inválida (nada do item é lido) e outra com só o vínculo inválido.
+    const pessoaInvalida = pessoaFicticia(24) as { pessoa: Record<string, unknown> };
+    pessoaInvalida.pessoa.data_nascimento = '1960-02-30';
+    api.definir(pessoaInvalida);
+    const vinculoInvalido = pessoaFicticia(5) as { matriculas: { vinculos: Record<string, unknown>[] }[] };
+    vinculoInvalido.matriculas[0].vinculos[0].data_desligamento = '1900-01-01';
+    api.definir(vinculoInvalido);
+    const completo = await pull('completa');
+    expect(completo).toMatchObject({ falhasConsecutivas: 0 });
+    const lista = await ocorrencias(completo.ultimaCargaId ?? '');
+    expect(lista.filter((o) => o.tipo === 'rejeitada').map((o) => o.tabela)).toEqual(expect.arrayContaining(['pessoa', 'vinculo']));
+    const removidas = lista.filter((o) => o.tipo === 'removida');
+    // A0003 foi removida na origem e não vem no completo: continua acusada.
+    expect(removidas.some((o) => o.tabela === 'matricula' && o.motivo.includes('A0003'))).toBe(true);
+    const pessoa24 = (await banco().query<{ id: string }>('SELECT id::text FROM nucleo.pessoa WHERE cpf_hash = $1',
+      [protetor.hashCpf(cpfFicticioSimulado(700000024))])).rows[0].id;
+    const acusadas = removidas.map((o) => o.motivo);
+    expect(acusadas.filter((m) => m.includes(pessoa24))).toEqual([]);
+    expect(acusadas.filter((m) => m.includes('A0024') || m.includes('A0005'))).toEqual([]);
+    expect(acusadas.filter((m) => /Histórico (800024|900024|800005|900005) /.test(m))).toEqual([]);
+  });
 });
