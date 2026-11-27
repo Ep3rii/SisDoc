@@ -148,9 +148,11 @@ export async function processarCarga(
   const contagens: Partial<Record<TabelaCarga, Contagem>> = {};
   for (const tabela of opcoes.tabelas) {
     const contagem = contagemVazia();
-    const rejeitadasNaLeitura = opcoes.ocorrenciasLeitura.filter((o) => o.tabela === tabela && o.tipo === 'rejeitada').length;
-    contagem.linhas = pacote[tabela].length + rejeitadasNaLeitura;
-    contagem.rejeitadas = rejeitadasNaLeitura;
+    // Linhas recusadas ou divergentes já na leitura não estão no pacote, mas são linhas do envio.
+    const daLeitura = opcoes.ocorrenciasLeitura.filter((o) => o.tabela === tabela);
+    contagem.rejeitadas = daLeitura.filter((o) => o.tipo === 'rejeitada').length;
+    contagem.divergentes = daLeitura.filter((o) => o.tipo === 'divergente').length;
+    contagem.linhas = pacote[tabela].length + contagem.rejeitadas + contagem.divergentes;
     contagens[tabela] = contagem;
   }
   const planos = Object.fromEntries(TABELAS_CARGA.map((tabela) => [tabela, { incluir: [], alterar: [] }])) as unknown as Record<TabelaCarga, Plano>;
@@ -183,10 +185,31 @@ export async function processarCarga(
     contar(tabela, 'alterar');
   };
   const incluir = (tabela: TabelaCarga, nova: Linha) => { planos[tabela].incluir.push(nova); contar(tabela, 'incluir'); };
+  const chaveVinculo = (matricula: string, numero: number) => `${matricula}/${numero}`;
+
+  // Chaves de linhas recusadas na leitura: vieram no envio, então o modo completa não as acusa como ausentes.
+  const recusadas = {
+    pessoa: [] as string[], matricula: [] as string[], vinculo: [] as string[], dependente: [] as [string, number][],
+    historico_funcional: [] as number[], historico_financeiro: [] as number[],
+  };
+  for (const r of pacote.recusadas ?? []) {
+    switch (r.tabela) {
+      case 'pessoa': if (r.chave.cpf !== undefined) recusadas.pessoa.push(r.chave.cpf); break;
+      case 'matricula': if (r.chave.matricula !== undefined) recusadas.matricula.push(r.chave.matricula); break;
+      case 'vinculo':
+        if (r.chave.matricula !== undefined && r.chave.numero_vinculo !== undefined) recusadas.vinculo.push(chaveVinculo(r.chave.matricula, r.chave.numero_vinculo));
+        break;
+      case 'dependente':
+        if (r.chave.cpf_titular !== undefined && r.chave.seq !== undefined) recusadas.dependente.push([r.chave.cpf_titular, r.chave.seq]);
+        break;
+      default: if (r.chave.id !== undefined) recusadas[r.tabela].push(r.chave.id);
+    }
+  }
 
   // ---- pessoa -------------------------------------------------------------------------------
   const cpfsReferenciados = new Set<string>([
     ...pacote.pessoa.map((r) => r.dado.cpf), ...pacote.matricula.map((r) => r.dado.cpf), ...pacote.dependente.map((r) => r.dado.cpf_titular),
+    ...recusadas.pessoa, ...recusadas.dependente.map(([cpf]) => cpf),
   ]);
   const hashPorCpf = new Map([...cpfsReferenciados].map((cpf) => [cpf, protetor.hashCpf(cpf)] as const));
   const pessoasExistentes = new Map<string, Linha>();
@@ -224,6 +247,25 @@ export async function processarCarga(
     matriculasExistentes.set(String(linha.matricula), linha);
   }
   const pessoaPorMatricula = new Map<string, string>([...matriculasExistentes].map(([m, l]) => [m, String(l.pessoa_id)]));
+  // A matrícula 2 é única no cadastro: conferida antes de gravar, para que a repetição vire divergência
+  // da matrícula e não uma falha que derruba a carga inteira.
+  const matriculasPorMatricula2 = new Map<string, Set<string>>();
+  const vistas = new Set<string>();
+  for (const { dado } of pacote.matricula) {
+    if (vistas.has(dado.matricula)) continue;
+    vistas.add(dado.matricula);
+    if (dado.matricula_2 === null) continue;
+    const matriculas = matriculasPorMatricula2.get(dado.matricula_2) ?? new Set<string>();
+    matriculas.add(dado.matricula);
+    matriculasPorMatricula2.set(dado.matricula_2, matriculas);
+  }
+  const donoMatricula2 = new Map<string, string>();
+  for (const linha of (await cliente.query<{ matricula: string; matricula_2: string }>(
+    'SELECT matricula, matricula_2 FROM nucleo.matricula WHERE matricula_2 = ANY($1::text[])', [[...matriculasPorMatricula2.keys()]])).rows) {
+    donoMatricula2.set(linha.matricula_2, linha.matricula);
+  }
+  /** Matrículas do envio que ficaram para conferência: nem elas nem seus vínculos e históricos são gravados. */
+  const matriculasDivergentes = new Set<string>();
   const matriculasNoPacote = new Set<string>();
   for (const { posicao, dado } of pacote.matricula) {
     if (matriculasNoPacote.has(dado.matricula)) { rejeitar('matricula', posicao, 'Matrícula repetida no pacote.'); continue; }
@@ -235,6 +277,22 @@ export async function processarCarga(
       divergir('matricula', posicao, 'A matrícula já pertence a outra pessoa; confira na origem.');
       continue;
     }
+    if (dado.matricula_2 !== null) {
+      // Quem já tem a matrícula 2 no cadastro e a mantém não diverge; outra matrícula que a reivindique, sim.
+      const dono = donoMatricula2.get(dado.matricula_2);
+      const motivo = dono !== undefined
+        ? dono === dado.matricula ? null
+          : 'A matrícula 2 já pertence a outra matrícula no cadastro; a matrícula, seus vínculos e históricos não foram gravados. Confira na origem.'
+        : (matriculasPorMatricula2.get(dado.matricula_2)?.size ?? 0) > 1
+          ? 'A mesma matrícula 2 aparece em mais de uma matrícula do envio; a matrícula, seus vínculos e históricos não foram gravados. Confira na origem.'
+          : null;
+      if (motivo) {
+        divergir('matricula', posicao, motivo);
+        matriculasDivergentes.add(dado.matricula);
+        pessoaPorMatricula.delete(dado.matricula);
+        continue;
+      }
+    }
     const nova: Linha = { matricula: dado.matricula, pessoa_id: pessoaId, ...fisicoDe(protetor, 'matricula', dado, dado.matricula), carga_id: cargaId };
     pessoaPorMatricula.set(dado.matricula, pessoaId);
     if (!existente) { incluir('matricula', nova); continue; }
@@ -242,7 +300,6 @@ export async function processarCarga(
   }
 
   // ---- vínculo ------------------------------------------------------------------------------
-  const chaveVinculo = (matricula: string, numero: number) => `${matricula}/${numero}`;
   const paresVinculo = new Map<string, [string, number]>();
   for (const r of [...pacote.vinculo, ...pacote.historico_funcional, ...pacote.historico_financeiro]) {
     paresVinculo.set(chaveVinculo(r.dado.matricula, r.dado.numero_vinculo), [r.dado.matricula, r.dado.numero_vinculo]);
@@ -262,6 +319,11 @@ export async function processarCarga(
     const chave = chaveVinculo(dado.matricula, dado.numero_vinculo);
     if (vinculosNoPacote.has(chave)) { rejeitar('vinculo', posicao, 'Vínculo (matrícula + número) repetido no pacote.'); continue; }
     vinculosNoPacote.add(chave);
+    if (matriculasDivergentes.has(dado.matricula)) {
+      rejeitar('vinculo', posicao, 'A matrícula do vínculo ficou para conferência (divergente); o vínculo não foi gravado.');
+      vinculosValidos.delete(chave);
+      continue;
+    }
     const pessoaId = pessoaPorMatricula.get(dado.matricula);
     if (!pessoaId) { rejeitar('vinculo', posicao, 'A matrícula do vínculo não existe ou foi rejeitada.'); vinculosValidos.delete(chave); continue; }
     const existente = vinculosExistentes.get(chave);
@@ -318,6 +380,10 @@ export async function processarCarga(
     for (const { posicao, dado } of registros) {
       if (noPacote.has(dado.id)) { rejeitar(tabela, posicao, 'Id de histórico repetido no pacote.'); continue; }
       noPacote.add(dado.id);
+      if (matriculasDivergentes.has(dado.matricula)) {
+        rejeitar(tabela, posicao, 'A matrícula do histórico ficou para conferência (divergente); o histórico não foi gravado.');
+        continue;
+      }
       if (!vinculosValidos.has(chaveVinculo(dado.matricula, dado.numero_vinculo))) {
         rejeitar(tabela, posicao, 'O vínculo (matrícula + número) do histórico não existe ou foi rejeitado.');
         continue;
@@ -335,20 +401,25 @@ export async function processarCarga(
   }
 
   // ---- modo completa: existentes ausentes do pacote viram conferência, nunca exclusão --------
+  // "Ausente" é o que não veio no envio: linha recusada ou divergente (no motor ou na leitura) veio.
   if (opcoes.modo === 'completa') {
+    const cpfsEnviados = [...cpfsNoPacote, ...recusadas.pessoa];
+    const dependentesEnviados = [...dependentesNoPacote, ...recusadas.dependente
+      .map(([cpf, seq]) => { const pessoaId = pessoaPorCpf.get(cpf); return pessoaId ? `${pessoaId}/${seq}` : null; })
+      .filter((chave): chave is string => chave !== null)];
     const ausentes: { tabela: TabelaCarga; sql: string; parametros: unknown[]; motivo: (l: Linha) => string }[] = [];
     const presentes = (tabela: TabelaCarga) => opcoes.tabelas.includes(tabela);
     if (presentes('pessoa')) ausentes.push({ tabela: 'pessoa', sql: 'SELECT id::text FROM nucleo.pessoa WHERE NOT (cpf_hash = ANY($1::bytea[]))',
-      parametros: [[...cpfsNoPacote].map((cpf) => hashPorCpf.get(cpf))], motivo: (l) => `Pessoa existente ausente do pacote completo (identificador ${String(l.id)}).` });
+      parametros: [cpfsEnviados.map((cpf) => hashPorCpf.get(cpf))], motivo: (l) => `Pessoa existente ausente do pacote completo (identificador ${String(l.id)}).` });
     if (presentes('matricula')) ausentes.push({ tabela: 'matricula', sql: 'SELECT matricula FROM nucleo.matricula WHERE NOT (matricula = ANY($1::text[]))',
-      parametros: [[...matriculasNoPacote]], motivo: (l) => `Matrícula ${String(l.matricula)} existente ausente do pacote completo.` });
+      parametros: [[...matriculasNoPacote, ...recusadas.matricula]], motivo: (l) => `Matrícula ${String(l.matricula)} existente ausente do pacote completo.` });
     if (presentes('vinculo')) ausentes.push({ tabela: 'vinculo', sql: "SELECT matricula, numero_vinculo FROM nucleo.vinculo WHERE NOT (matricula || '/' || numero_vinculo = ANY($1::text[]))",
-      parametros: [[...vinculosNoPacote]], motivo: (l) => `Vínculo ${String(l.matricula)}/${String(l.numero_vinculo)} existente ausente do pacote completo.` });
+      parametros: [[...vinculosNoPacote, ...recusadas.vinculo]], motivo: (l) => `Vínculo ${String(l.matricula)}/${String(l.numero_vinculo)} existente ausente do pacote completo.` });
     if (presentes('dependente')) ausentes.push({ tabela: 'dependente', sql: "SELECT pessoa_id::text, seq FROM nucleo.dependente WHERE NOT (pessoa_id::text || '/' || seq = ANY($1::text[]))",
-      parametros: [[...dependentesNoPacote]], motivo: (l) => `Dependente ${String(l.seq)} da pessoa ${String(l.pessoa_id)} ausente do pacote completo.` });
+      parametros: [dependentesEnviados], motivo: (l) => `Dependente ${String(l.seq)} da pessoa ${String(l.pessoa_id)} ausente do pacote completo.` });
     for (const tabela of ['historico_funcional', 'historico_financeiro'] as const) {
       if (presentes(tabela)) ausentes.push({ tabela, sql: `SELECT id::text FROM nucleo.${tabela} WHERE NOT (id = ANY($1::int8[]))`,
-        parametros: [pacote[tabela].map((r) => r.dado.id)], motivo: (l) => `Histórico ${String(l.id)} existente ausente do pacote completo.` });
+        parametros: [[...pacote[tabela].map((r) => r.dado.id), ...recusadas[tabela]]], motivo: (l) => `Histórico ${String(l.id)} existente ausente do pacote completo.` });
     }
     for (const consulta of ausentes) {
       for (const linha of (await cliente.query<Linha>(consulta.sql, consulta.parametros)).rows) {

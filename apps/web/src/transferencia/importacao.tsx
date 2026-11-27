@@ -88,15 +88,21 @@ function Cargas({ csrf, versao, onErro, onMensagem, onAlterada }: {
 }) {
   const [pagina, setPagina] = useState<z.infer<typeof paginaCargasSchema> | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
-  const [falhou, setFalhou] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
   const [detalhe, setDetalhe] = useState<{ id: string; itens: OcorrenciaCarga[] } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   useEffect(() => {
     let ativa = true;
-    setFalhou(false);
+    setFalha(null);
     const consulta = new URLSearchParams({ limite: '20', ...(cursor ? { cursor } : {}) });
     requisitar(`admin/cargas?${consulta}`).then((dados) => { if (ativa) setPagina(validar(paginaCargasSchema, dados)); })
-      .catch((erro: unknown) => { if (ativa) { setFalhou(true); onErro(erro); } });
+      .catch((erro: unknown) => {
+        if (!ativa) return;
+        // Sessão expirada segue o tratamento global (volta ao login); as demais falhas ficam só no painel,
+        // para não deixar um alerta global antigo depois de uma nova tentativa bem-sucedida.
+        if (erro instanceof ErroApi && erro.status === 401) { onErro(erro); return; }
+        setFalha(erro instanceof Error ? erro.message : 'Erro inesperado.');
+      });
     return () => { ativa = false; };
   }, [cursor, versao, onErro]);
 
@@ -117,7 +123,13 @@ function Cargas({ csrf, versao, onErro, onMensagem, onAlterada }: {
     finally { setOcupado(false); }
   }
 
-  if (falhou) return <p role="status">Não foi possível carregar as cargas. Use Atualizar para tentar novamente.</p>;
+  // A falha não pode esconder a nova tentativa: o alerta vem sempre com o botão Atualizar.
+  if (falha !== null) return <>
+    <p className="aviso erro" role="alert">Não foi possível carregar as cargas: {falha} Use Atualizar para tentar novamente.</p>
+    <div className="acoes">
+      <button type="button" className="secundario" onClick={onAlterada}>Atualizar</button>
+    </div>
+  </>;
   if (!pagina) return <p role="status">Carregando cargas...</p>;
   return <>
     <div className="tabela" role="region" aria-label="Cargas" tabIndex={0}>

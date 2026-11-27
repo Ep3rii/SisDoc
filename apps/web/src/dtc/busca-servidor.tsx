@@ -40,7 +40,7 @@ export function BuscaServidor({ onSelecionar, onRegistrarBusca, onErro }: {
   return (
     <section className="painel" aria-labelledby="busca-dtc-titulo">
       <h2 id="busca-dtc-titulo">Selecionar servidor</h2>
-      <p>Use a busca do topo por nome ou matrícula e pressione Enter. Selecione o vínculo para preparar a DTC.</p>
+      <p>Use a busca do topo por nome, CPF ou matrícula e pressione Enter. Selecione o vínculo para preparar a DTC.</p>
       {ocupado && <p role="status">Buscando servidores...</p>}
       {resultado && (resultado.itens.length === 0 ? <p>Nenhum servidor encontrado.</p> : <div className="tabela"><table>
         <thead><tr><th scope="col">Nome</th><th scope="col">Matrícula</th><th scope="col">Vínculo</th><th scope="col">Situação</th>

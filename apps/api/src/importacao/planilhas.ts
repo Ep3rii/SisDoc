@@ -4,7 +4,15 @@ export const LIMITE_ARQUIVO_BYTES = 64 * 1024 * 1024;
 const LIMITE_DESCOMPACTADO_BYTES = 256 * 1024 * 1024;
 const LIMITE_LINHAS = 500_000;
 
-export type Planilha = { linhas: string[][] };
+/**
+ * Linhas não vazias da planilha, na ordem. `numeros[i]` é o número real da linha `linhas[i]` na
+ * planilha (1 = primeira linha do arquivo, como o Excel mostra): as linhas em branco ficam fora da
+ * leitura, mas continuam contando, para a posição das ocorrências apontar a linha certa.
+ */
+export type Planilha = { linhas: string[][]; numeros: number[] };
+
+/** Linha sem conteúdo: todas as células vazias ou só com espaços (vale para CSV e XLSX). */
+const linhaEmBranco = (linha: readonly string[]) => linha.every((valor) => valor.trim() === '');
 
 export class ErroPlanilha extends Error {}
 
@@ -80,14 +88,22 @@ export function lerCsv(conteudo: Buffer): Planilha {
   texto = texto.replace(/^\uFEFF/, '');
   const delimitador = detectarDelimitador(texto);
   const linhas: string[][] = [];
+  const numeros: number[] = [];
   let linha: string[] = [];
   let campo = '';
   let aspas = false;
   let indice = 0;
+  // Cada registro do CSV é uma linha da planilha, inclusive os em branco. Quebra de linha dentro de
+  // campo entre aspas não abre linha nova: o Excel mostra o registro numa linha só.
+  let numero = 0;
   const fecharLinha = () => {
     linha.push(campo);
     campo = '';
-    if (linha.length > 1 || linha[0] !== '') linhas.push(linha);
+    numero += 1;
+    if (!linhaEmBranco(linha)) {
+      linhas.push(linha);
+      numeros.push(numero);
+    }
     if (linhas.length > LIMITE_LINHAS) throw new ErroPlanilha('O arquivo excede o limite de 500 mil linhas.');
     linha = [];
   };
@@ -121,7 +137,7 @@ export function lerCsv(conteudo: Buffer): Planilha {
   }
   if (aspas) throw new ErroPlanilha('O CSV possui aspas não fechadas.');
   if (campo !== '' || linha.length > 0) fecharLinha();
-  return { linhas };
+  return { linhas, numeros };
 }
 
 type EntradaZip = { metodo: number; compactado: number; tamanho: number; deslocamento: number };
@@ -254,10 +270,16 @@ export function lerXlsx(conteudo: Buffer, aba?: string): Planilha {
   const planilha = extrair(conteudo, entradas, caminhoPrimeiraPlanilha(conteudo, entradas, consumido, aba), consumido);
   if (!planilha) throw new ErroPlanilha('O arquivo XLSX não contém planilha legível.');
   const linhas: string[][] = [];
-  for (const linhaXml of planilha.matchAll(/<row\b[^>]*?(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+  const numeros: number[] = [];
+  let numero = 0;
+  for (const linhaXml of planilha.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
+    // Número da linha: atributo r (linhas totalmente vazias nem aparecem no XML); sem ele, a seguinte.
+    const referenciaLinha = /\br="(\d+)"/.exec(linhaXml[1])?.[1];
+    numero = referenciaLinha ? Number(referenciaLinha) : numero + 1;
+    if (numero > 1_048_576) throw new ErroPlanilha('O arquivo XLSX possui linhas além do limite.');
     const linha: string[] = [];
     let proxima = 0;
-    for (const celula of (linhaXml[1] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    for (const celula of (linhaXml[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
       const atributos = celula[1];
       const referencia = /\br="([A-Z]+)\d*"/.exec(atributos)?.[1];
       const coluna = referencia ? indiceColuna(referencia) : proxima;
@@ -273,10 +295,13 @@ export function lerXlsx(conteudo: Buffer, aba?: string): Planilha {
       while (linha.length < coluna) linha.push('');
       linha[coluna] = texto;
     }
-    if (linha.some((valor) => valor.trim() !== '')) linhas.push(linha);
+    if (!linhaEmBranco(linha)) {
+      linhas.push(linha);
+      numeros.push(numero);
+    }
     if (linhas.length > LIMITE_LINHAS) throw new ErroPlanilha('O arquivo excede o limite de 500 mil linhas.');
   }
-  return { linhas };
+  return { linhas, numeros };
 }
 
 function codificarXml(valor: string): string {

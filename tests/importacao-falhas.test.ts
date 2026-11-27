@@ -52,6 +52,10 @@ describe('leitura do pacote de carga', () => {
     expect(lido.ocorrencias).toHaveLength(1);
     expect(lido.ocorrencias[0]).toMatchObject({ tabela: 'pessoa', posicao: 3, tipo: 'rejeitada' });
     expect(lido.ocorrencias[0].motivo).not.toContain('11111111111');
+    // Rótulo legível e frase em português, um problema por coluna (spec 001).
+    expect(lido.ocorrencias[0].motivo).toBe('CPF: informe um CPF com dígitos verificadores válidos. '
+      + 'UF do endereço: informe a UF com duas letras maiúsculas.');
+    expect(lido.ocorrencias[0].motivo).not.toContain('maranhão');
   });
 
   it('recusa o pacote inteiro por coluna desconhecida, coluna repetida, tabela inexistente ou repetida', () => {

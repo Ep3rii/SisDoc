@@ -2,7 +2,7 @@
 // contracts/layout-carga.md). Converte as linhas dos arquivos nos registros lógicos do modelo e
 // valida cada linha; nada é corrigido, completado ou inferido (princípio II).
 import {
-  COLUNAS_CARGA, linhaCargaSchemas, TABELAS_CARGA, type OcorrenciaCarga, type TabelaCarga,
+  COLUNAS_CARGA, linhaCargaSchemas, TABELAS_CARGA, validarLinhaCarga, type OcorrenciaCarga, type TabelaCarga,
 } from '@sisdoc/contratos';
 import type { z } from 'zod';
 import { ehZip, ErroPlanilha, lerArquivosZip, lerPlanilha, lerTodasAbasXlsx, zipEhXlsx, type Planilha } from './planilhas';
@@ -10,8 +10,18 @@ import { ehZip, ErroPlanilha, lerArquivosZip, lerPlanilha, lerTodasAbasXlsx, zip
 /** Registro lógico validado, com a posição de origem (linha do arquivo ou item da API). */
 export type Registro<T extends TabelaCarga = TabelaCarga> = { posicao: number; dado: z.infer<(typeof linhaCargaSchemas)[T]> };
 
+/**
+ * Chave (só as colunas que identificam o registro) de uma linha recusada na leitura — no pull, de todas
+ * as linhas do item que teve linha recusada. No modo completa, o registro veio no envio e por isso não
+ * é acusado como ausente. Nunca aparece em relatório nem é gravada.
+ */
+export type ChaveRecusada = { [T in TabelaCarga]: { tabela: T; chave: Partial<Registro<T>['dado']> } }[TabelaCarga];
+
 /** Pacote no formato interno, comum aos canais arquivo e API. */
-export type PacoteInterno = { [T in TabelaCarga]: Registro<T>[] };
+export type PacoteInterno = { [T in TabelaCarga]: Registro<T>[] } & {
+  /** Chaves das linhas recusadas na leitura (ver ChaveRecusada); ausente equivale a nenhuma. */
+  recusadas?: ChaveRecusada[];
+};
 
 export type PacoteLido = { pacote: PacoteInterno; tabelas: TabelaCarga[]; ocorrencias: OcorrenciaCarga[] };
 
@@ -25,7 +35,29 @@ const COLUNAS_INTEIRO = new Set(['numero_vinculo', 'jornada_semanal', 'seq', 'id
 const COLUNAS_VALOR = new Set(['valor']);
 
 export function pacoteVazio(): PacoteInterno {
-  return { pessoa: [], matricula: [], vinculo: [], dependente: [], historico_funcional: [], historico_financeiro: [] };
+  return { pessoa: [], matricula: [], vinculo: [], dependente: [], historico_funcional: [], historico_financeiro: [], recusadas: [] };
+}
+
+/** Colunas que identificam o registro de cada tabela. */
+const COLUNAS_CHAVE: Record<TabelaCarga, readonly string[]> = {
+  pessoa: ['cpf'], matricula: ['matricula'], vinculo: ['matricula', 'numero_vinculo'], dependente: ['cpf_titular', 'seq'],
+  historico_funcional: ['id'], historico_financeiro: ['id'],
+};
+
+/**
+ * Guarda a chave de uma linha recusada na leitura, quando as colunas que identificam o registro são
+ * válidas. Chave inválida não identifica nenhum registro existente e é ignorada.
+ */
+export function guardarChaveRecusada(tabela: TabelaCarga, bruto: unknown, destino: PacoteInterno): void {
+  if (typeof bruto !== 'object' || bruto === null || Array.isArray(bruto)) return;
+  const forma = linhaCargaSchemas[tabela].shape as Record<string, z.ZodType>;
+  const chave: Record<string, unknown> = {};
+  for (const coluna of COLUNAS_CHAVE[tabela]) {
+    const resultado = forma[coluna].safeParse((bruto as Record<string, unknown>)[coluna]);
+    if (!resultado.success) return;
+    chave[coluna] = resultado.data;
+  }
+  (destino.recusadas ??= []).push({ tabela, chave } as ChaveRecusada);
 }
 
 /** Data do arquivo: AAAA-MM-DD, ou número de série do Excel (célula de data em XLSX). */
@@ -65,23 +97,21 @@ function converterCelula(coluna: string, bruto: string | undefined): unknown {
   return valor;
 }
 
-/** Motivo de rejeição sem o valor recebido (evita dado pessoal em claro no relatório). */
-function motivoZod(erro: z.ZodError): string {
-  const primeiro = erro.issues[0];
-  if (!primeiro) return 'Linha inválida.';
-  const campo = primeiro.path.join('.');
-  return (campo ? `${campo}: ${primeiro.message}` : primeiro.message).slice(0, 500);
-}
-
-/** Valida um registro lógico de uma tabela; devolve o dado ou a ocorrência de rejeição. */
-export function validarRegistro<T extends TabelaCarga>(tabela: T, posicao: number, bruto: unknown):
+/**
+ * Valida um registro lógico de uma tabela; devolve o dado ou a ocorrência de rejeição. O motivo é em
+ * português, com o rótulo legível da coluna e sem o valor recebido (evita dado pessoal no relatório).
+ */
+export function validarRegistro<T extends TabelaCarga>(tabela: T, posicao: number, bruto: unknown, limite = 500):
   { registro: Registro<T> } | { ocorrencia: OcorrenciaCarga } {
-  const resultado = linhaCargaSchemas[tabela].safeParse(bruto);
-  if (!resultado.success) return { ocorrencia: { tabela, posicao, tipo: 'rejeitada', motivo: motivoZod(resultado.error) } };
+  const resultado = validarLinhaCarga(tabela, bruto, limite);
+  if (!resultado.success) return { ocorrencia: { tabela, posicao, tipo: 'rejeitada', motivo: resultado.motivo } };
   return { registro: { posicao, dado: resultado.data as Registro<T>['dado'] } };
 }
 
-/** Converte as linhas de uma planilha (com cabeçalho) nos registros de uma tabela. */
+/**
+ * Converte as linhas de uma planilha (com cabeçalho) nos registros de uma tabela. A posição de cada
+ * registro é a linha real da planilha (o cabeçalho e as linhas em branco também contam).
+ */
 export function lerTabela<T extends TabelaCarga>(tabela: T, planilha: Planilha, destino: PacoteInterno, ocorrencias: OcorrenciaCarga[]): void {
   const [cabecalho, ...linhas] = planilha.linhas;
   if (!cabecalho) throw new ErroPacote(`O arquivo da tabela ${tabela} está vazio.`);
@@ -94,14 +124,16 @@ export function lerTabela<T extends TabelaCarga>(tabela: T, planilha: Planilha, 
   if (new Set(nomes.filter(Boolean)).size !== nomes.filter(Boolean).length) throw new ErroPacote(`Coluna repetida no cabeçalho de ${tabela}.`);
   const indices = new Map(nomes.map((nome, indice) => [nome, indice] as const));
   linhas.forEach((linha, indice) => {
-    const posicao = indice + 2;
+    const posicao = planilha.numeros[indice + 1];
     const bruto = Object.fromEntries(aceitas.map((coluna) => {
       const posicaoColuna = indices.get(coluna);
       return [coluna, posicaoColuna === undefined ? null : converterCelula(coluna, linha[posicaoColuna])];
     }));
     const validado = validarRegistro(tabela, posicao, bruto);
-    if ('ocorrencia' in validado) ocorrencias.push(validado.ocorrencia);
-    else (destino[tabela] as Registro<T>[]).push(validado.registro);
+    if ('ocorrencia' in validado) {
+      ocorrencias.push(validado.ocorrencia);
+      guardarChaveRecusada(tabela, bruto, destino);
+    } else (destino[tabela] as Registro<T>[]).push(validado.registro);
   });
 }
 
