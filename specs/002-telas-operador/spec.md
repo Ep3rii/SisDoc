@@ -30,6 +30,7 @@ Esta spec fixa o **que** muda e **como se verifica**. O detalhe tela a tela fica
 - Q: A conferência do coordenador é obrigatória antes de o analista emitir? → A: **Opcional.** O analista pode emitir o próprio documento direto, ou encaminhar ao coordenador quando quiser uma revisão. Cada emissão registra quem emitiu e se houve conferência, por quem e quando.
 - Q: D4. O motivo pode ser dispensado em algum salvamento? → A: **Dispensado no primeiro salvamento do próprio rascunho.** Nas alterações seguintes o motivo continua obrigatório. O primeiro salvamento continua registrado (quem e quando), com a indicação "criação do rascunho".
 - Consequência (D2): a pergunta "o mesmo coordenador pode conferir e emitir" perde o sentido. Quem conferiu pode emitir, e quem preparou também.
+- Q: Duas regras do banco impedem o analista de emitir e a DTC de ter encaminhamento. Como aplicar a mudança? → A: **Recriar o banco da Produção** (`npm run recriar-banco`), que ainda não tem servidores nem documentos. O registro das aprovações de modelo é refeito depois. Ver `contracts/bloqueio-banco.md`.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -175,7 +176,7 @@ O Início mostra cartões de pendências conforme o perfil. Cada cartão abre o 
 **Acceptance Scenarios**:
 
 1. **Given** 200 emissões fictícias, **When** o coordenador busca pelo número de uma das primeiras, **Then** ela aparece, com paginação.
-2. **Given** uma emissão do próprio analista, **When** ele escolhe "Copiar como rascunho" e confirma, **Then** abre o rascunho novo com a faixa "Cópia de DOF/AAAA/n", e a emissão original não muda.
+2. **Given** uma emissão do próprio analista, **When** ele escolhe "Copiar como rascunho" e confirma, **Then** abre o rascunho novo com a faixa "Cópia de" seguida do número oficial, e a emissão original não muda.
 3. **Given** um coordenador, **When** abre "Mais ações", **Then** não vê "Cancelar emissão", que é ação só do admin.
 4. **Given** o admin cancela uma emissão no diálogo com resumo e motivo, **When** confirma, **Then** a linha mostra "Cancelada", e o filtro e a posição na lista continuam iguais.
 
@@ -217,7 +218,7 @@ A área **Dados** tem três partes: Importar planilhas, Importações realizadas
 **Acceptance Scenarios**:
 
 1. **Given** o admin clica em "Editar" num usuário, **When** o diálogo abre, **Then** a matrícula aparece em destaque, só para leitura, e desativar alguém pede confirmação.
-2. **Given** a auditoria, **When** o admin filtra pelo usuário X e pelo documento DOF/AAAA/n, **Then** vê as ações em frase ("Conferiu a DOF/AAAA/n"), com nome e matrícula, e pode exportar em CSV.
+2. **Given** a auditoria, **When** o admin filtra pelo usuário X e pelo documento número oficial da DOF, **Then** vê as ações em frase ("Conferiu a número oficial da DOF"), com nome e matrícula, e pode exportar em CSV.
 
 ---
 
@@ -346,7 +347,7 @@ Pode ser preciso acrescentar campos de leitura ou filtros às respostas existent
 - **SC-007**: Nenhuma tela mostra uma ação que o sistema recusaria ao perfil. A verificação é feita por teste com a matriz de permissões real.
 - **SC-008**: O motivo de devolução fica visível ao autor em 100% das devoluções, de DOF e de DTC.
 - **SC-009**: Em teste com operadores (analista e coordenador), pelo menos 90% concluem cada objetivo (a) a (e) da auditoria na primeira tentativa, sem ajuda.
-- **SC-010**: Nenhuma fatia exige mudança no banco ou nova aprovação de modelo, e cada uma vai para a Produção sem indisponibilidade além da compilação.
+- **SC-010**: Nenhuma fatia exige nova aprovação de modelo. Todas, menos uma, vão para a Produção sem mudança no banco e sem indisponibilidade além da compilação. A exceção é a fatia que habilita a emissão pelo analista e o encaminhamento da DTC: ela troca duas regras do banco e vai pelo `recriar-banco`, por decisão do responsável de 27/11/2026.
 
 ## Assumptions
 
