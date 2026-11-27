@@ -1,0 +1,721 @@
+---
+
+description: "Lista de tarefas da 002-telas-operador"
+---
+
+# Tasks: Telas do SisDoc para a eficiência do operador
+
+**Input**: documentos de `specs/002-telas-operador/` — [plan.md](plan.md), [spec.md](spec.md),
+[research.md](research.md), [data-model.md](data-model.md), [contracts/](contracts/),
+[quickstart.md](quickstart.md). Auditoria de origem:
+[docs/auditoria/auditoria-visual-2026-11-27.md](../../docs/auditoria/auditoria-visual-2026-11-27.md).
+
+**Tests**: obrigatórios, em TDD. A spec define teste independente por história, critérios
+mensuráveis (SC-001 a SC-010) e verificação automática da matriz real (SC-007) e da LGPD no
+navegador (SC-005). Em cada fase, as tarefas de teste vêm **antes** da implementação, citam o
+arquivo de teste real (existente ou *(NOVO)*), dizem o que o teste prova e **devem falhar** antes
+da implementação correspondente. Quem executa roda o teste, confirma a falha pelo motivo
+esperado e só então implementa.
+
+**Organization**: as fases seguem as **fatias de entrega** do [plan.md](plan.md) ("Fatias de
+entrega", 1 a 13), na ordem do plano. As fatias 1 e 2 (correções imediatas e regras de negócio
+sem banco) bloqueiam as demais e formam a Fase 2 (Foundational). A partir da Fase 3, **Fase N =
+fatia N**. Quando uma fatia atende várias histórias, o título da fase traz a história principal
+e cada tarefa leva a etiqueta da história que ela serve.
+
+| Fase | Fatia | História principal | Outras histórias |
+| --- | --- | --- | --- |
+| 1 | — (setup) | — | — |
+| 2 | 1 e 2 | (Foundational) | US1 cenas 1–2, US3 cena 7 |
+| 3 | 3 (muda o `esquema.sql`) | US3 | US4 |
+| 4 | 4 | US8 | US1, US3, US4, US6, US7 |
+| 5 | 5 | US4 | US1, US3 |
+| 6 | 6 | US1 | US5 |
+| 7 | 7 | US1 | — |
+| 8 | 8 | US5 | — |
+| 9 | 9 | US6 | US8 |
+| 10 | 10 | US2 | — |
+| 11 | 11 | US3 | — |
+| 12 | 12 | US4 | — |
+| 13 | 13 (depende de outra spec) | US7 | — |
+| 14 | — (polish) | — | — |
+
+**Regras para todas as tarefas**:
+
+- Trabalhar no worktree `C:\SisDocSpec`, branch `002-telas-operador` (ou um branch por fatia
+  criado a partir dele). **Nunca** tocar o checkout de Produção `C:\SisDoc`, o banco ou a
+  configuração da Produção, exceto nas tarefas de implantação marcadas, executadas pelo
+  responsável ou com a autorização dele.
+- Nenhum teste usa banco, configuração ou dados reais. Só dados fictícios e clusters
+  descartáveis do embedded-postgres (`tests/apoio/`).
+- Nenhum CPF, nome ou dado pessoal em URL, título, armazenamento do navegador, log, auditoria
+  (`detalhes`) ou mensagem de commit.
+- O banco **não muda** em nenhuma fatia, exceto na 3 (SC-010). `tests/esquema-baseline.test.ts`
+  fica verde em todo PR.
+- O PDF, os templates (`packages/templates`) e o snapshot da emissão não mudam (princípio V):
+  `tests/modelos-oficiais.test.ts` e `tests/nome-pdf.test.ts` ficam verdes em todo PR.
+- Execução dos testes: `node scripts/executar-testes.cjs --exclude "tests/visual/**" <arquivos>`
+  depois de `npm run build`; auditoria visual por `npm run test:visual`.
+- Fim de cada fase: `npm run typecheck`, as suítes tocadas e `npm test` verdes; cenários visuais
+  das telas alteradas incluídos ou atualizados em `tests/visual/cenarios.ts` e baseline regerado
+  só para mudança visual intencional (SC-006).
+
+## Format: `[ID] [P?] [Story] Description`
+
+- **[P]**: pode rodar em paralelo (arquivos diferentes, sem dependência de tarefa incompleta)
+- **[Story]**: história da spec (US1…US8); ausente em Setup, Foundational e Polish
+
+---
+
+## Phase 1: Setup
+
+**Purpose**: linha de base verde, artefatos alinhados com as decisões e auxiliar comum de
+documentos sintéticos.
+
+- [ ] T001 Confirmar o worktree `C:\SisDocSpec` no branch `002-telas-operador` atualizado com `main`; rodar `npm ci`, `npm run build`, `npm test` e `npm run test:visual` e anotar no PR da fatia 1 a linha de base (número de arquivos e testes verdes, cenários visuais aprovados). Nenhuma alteração de código nesta tarefa
+- [ ] T002 [P] Alinhar os artefatos da feature à decisão de 27/11/2026 (Produção pelo `npm run recriar-banco`, **sem** script de atualização): em `specs/002-telas-operador/contracts/bloqueio-banco.md`, trocar a seção "Como seria aplicada" (que ainda descreve o script de atualização `apps/api/src/setup/atualizar-funcoes-002.sql`, que não existe e não será criado) pela aplicação via `esquema.sql` + `recriar-banco` + `npm run aprovar-modelo`, e, no item 3 dessa seção, trocar "um teste novo aplica o script num banco criado pelo `esquema.sql` anterior" pelo ensaio `tests/troca-producao.test.ts` com o esquema novo (T057, T068); em `specs/002-telas-operador/quickstart.md`, corrigir a seção 10 ("teste do script de atualização") e a seção "Produção" (que fala em "script idempotente"); em `specs/002-telas-operador/data-model.md`, trocar "única exceção possível… só entra com decisão" por "exceção decidida em 27/11/2026 (fatia 3)". Não mudar nenhuma regra
+- [ ] T003 [P] Criar `tests/apoio/documentos-sinteticos.ts` *(NOVO)*: auxiliar que, num cluster descartável já instalado pelos auxiliares atuais (`tests/apoio/ambiente-servico.ts`, `tests/apoio/fonte-sintetica.ts`), cria usuários fictícios `analistaA`, `analistaB`, `coordenador1`, `coordenador2` e `admin` e devolve funções para montar DOF e DTC em cada situação de [data-model.md](data-model.md) §2.1 (rascunho, encaminhada, devolvida, conferida pelo autor, conferida por coordenador, emitida, cancelada), reaproveitando os passos que hoje estão locais em `tests/emissao.test.ts` (`prepararConferida`) e `tests/dtc.test.ts`. Sem dado pessoal real; CPFs de `tests/apoio/dados-sinteticos.ts`
+
+---
+
+## Phase 2: Foundational (fatias 1 e 2 — bloqueiam todas as histórias)
+
+**Purpose**: fatia 1 (correções imediatas: nada de pessoas sem termo, botões desabilitados
+legíveis, fixtures com a matriz real) e fatia 2 (regras de negócio sem banco: matriz única de
+permissões, admin só consulta, emissão direta, registro da conferência, motivo dispensado na
+criação). Todas as telas seguintes decidem os botões pela matriz única e pelas flags `acoes` da
+API; por isso esta fase vem antes de qualquer história.
+
+**⚠️ CRITICAL**: nenhuma fase de história começa antes desta. Cada fatia é **um PR próprio**,
+implantado pelo procedimento normal (sem banco).
+
+### 2A — Fatia 1: correções imediatas (FR-005, FR-032, FR-035 nas fixtures, SC-005 parcial)
+
+#### Testes da fatia 1 (escrever primeiro; devem falhar)
+
+- [ ] T004 Em `tests/fundacao.test.ts` (adaptar o trecho que hoje lista vínculos sem termo, citado em plan.md como `:1557-1566`), provar que `GET /api/v1/servidores` **sem** `q` — inclusive `?limite=50` e `?cursor={uuid}` — responde 400 "Informe o termo de busca." **sem** a chave `itens` no corpo; que sem sessão responde 401 (a guarda roda antes da validação); e que, com termo, cada item traz `cpfMascarado` no formato `***.000.001-**` e **não** traz `cpf` ([contracts/servidores-busca.md](contracts/servidores-busca.md); FR-005, FR-006 parte, SC-005). Deve falhar hoje (a API lista 50 vínculos e devolve `cpf`)
+- [ ] T005 [P] Em `tests/contratos.test.ts`, provar que `buscarServidoresQuerySchema` recusa consulta sem `q` (e com só `limite` ou `cursor`) com a mensagem "Informe o termo de busca.", mantém as regras atuais (nome ≥ 3, CPF válido, matrícula ≤ 15, 11 dígitos sem tipo) e que `paginaBuscaServidoresSchema` exige `cpfMascarado` com a regex `^\*\*\*\.\d{3}\.\d{3}-\*\*$` e recusa `cpf` ([contracts/servidores-busca.md](contracts/servidores-busca.md))
+- [ ] T006 [P] Em `tests/referencias-transferencia.test.ts` (trecho citado em plan.md como `:299-333`), trocar a expectativa da listagem sem termo pela recusa 400 sem `itens` (FR-005)
+- [ ] T007 [P] Em `tests/interface-busca-servidor.test.ts`, acrescentar: (a) ao abrir o Início, o navegador **não** faz nenhuma requisição a `/api/v1/servidores` e a tela mostra "Busque por nome, CPF ou matrícula" (US1 cena 2); (b) depois de buscar, o termo continua no campo (US1 cena 1); (c) "Voltar aos resultados" volta à mesma lista, guardada em memória; (d) os resultados exibem `cpfMascarado`, inclusive na seleção de servidor da DTC (`apps/web/src/dtc/busca-servidor.tsx`)
+- [ ] T008 [P] Em `tests/interface-ajustes-visuais.test.ts` (adaptar `:74-75`), provar que `button.secundario`, `button.perigo` e o seletor composto de `apps/web/src/compartilhado/estilos.css:155` desabilitados têm aparência de desabilitados (cor e cursor distintos do habilitado) e que o motivo do bloqueio aparece em texto ao lado do botão (FR-032); e que datas, CPF, matrícula e número de documento não quebram linha (`white-space: nowrap`); e que a marca no cabeçalho é "SisDoc" (FR-033)
+- [ ] T009 [P] Em `tests/interface-rascunhos.test.ts` (adaptar `:691`), provar que o botão "Emitir PDF · após conferir" não existe mais na DOF e que "Copiar como rascunho" em Histórico abre direto o rascunho criado (o `documentoId` devolvido por `POST /documentos/:id/copia`) ([contracts/emitidos-busca.md](contracts/emitidos-busca.md), seção "copia"; US6 cena 2 parte; FR-026 parte)
+- [ ] T010 [P] Em `tests/interface-dtc.test.ts`, provar que a lista de DTCs não tem a aba Encaminhadas (até a fatia 3), que "Nova DTC" não depende de um tipo escondido no filtro e que servidor sem vínculo mostra mensagem própria em vez de lista vazia ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §5)
+- [ ] T011 [P] Em `tests/interface-cargas.test.ts`, provar que o erro ao carregar Cargas mostra "Tentar de novo" e que o clique repete a requisição (FR-030 parte)
+- [ ] T012 [P] Em `tests/interface-usuarios.test.ts`, provar que os campos de senha do acesso (`apps/web/src/autenticacao/acesso.tsx`) aceitam colar e usam `autoComplete` `current-password` no login e `new-password` na troca
+- [ ] T013 [P] Em `tests/visual/fixtures.ts` (`:167-169`) e `tests/visual/cenarios.ts` (`:14-18`, `:33`), montar `podeCopiar`, `podeCancelar` e `podeExcluir` com `perfilPermiteAcao` real de `apps/api/dist/seguranca/permissoes.js` (como `tests/permissoes.test.ts:2`) e acrescentar em `tests/visual/auditoria.test.ts` a verificação de que nenhum cenário do coordenador mostra "Cancelar" (R12; FR-035, SC-007). Deve falhar com a fixture atual, que dá "Cancelar" ao coordenador
+
+#### Implementação da fatia 1
+
+- [ ] T014 Em `packages/contratos/src/servidores.ts`, tornar `q` obrigatório em `buscarServidoresQuerySchema` ("Informe o termo de busca.") e trocar `cpf` por `cpfMascarado` em `paginaBuscaServidoresSchema` ([contracts/servidores-busca.md](contracts/servidores-busca.md)); faz passar T005
+- [ ] T015 Em `apps/api/src/servidores/servidores.ts`, remover o parâmetro `$6` e o ramo `$6::boolean OR` que lista todos os vínculos (`:79-80`) e devolver `cpfMascarado` (`***.ddd.ddd-**`); ajustar `apps/api/src/servidores/servidores.controller.ts` se a validação não devolver 400 sem `itens` ([contracts/servidores-busca.md](contracts/servidores-busca.md); FR-005); faz passar T004 e T006
+- [ ] T016 [P] Em `apps/web/src/compartilhado/estilos.css`, acrescentar a regra `:disabled` para `button.secundario`, `button.perigo` e o seletor composto de `:155`, depois de `:165`, com as cores de `:16`, e uma classe `nowrap` para datas, CPF, matrícula e número (R12; FR-032)
+- [ ] T017 Em `apps/web/src/infraestrutura/cadastro.api.ts` (`:19`, `q` obrigatório) e `apps/web/src/cadastro/servidores.tsx` (`:28-48`, `:53`): não buscar sem termo, mostrar "Busque por nome, CPF ou matrícula", esconder "Atualizar resultados" e a paginação sem termo, remover "Vínculos em ordem de matrícula, 50 por página"; em `apps/web/src/cadastro/busca-global.tsx`, manter o termo no campo e guardar os resultados em memória para "Voltar aos resultados"; em `apps/web/src/dtc/busca-servidor.tsx`, ler `cpfMascarado` (US1 cenas 1 e 2); faz passar T007
+- [ ] T018 Aplicar o motivo do bloqueio em texto ao lado dos botões desabilitados e a classe `nowrap` nas telas de lista e documento (`apps/web/src/documentos/lista-documentos.tsx`, `apps/web/src/documentos/historico.tsx`, `apps/web/src/dtc/documento.tsx`, `apps/web/src/dof/calculo-dof.tsx`), remover "Emitir PDF · após conferir" (`apps/web/src/dof/calculo-dof.tsx:241`) e corrigir a grafia "SisDOC" → "SisDoc" (`apps/web/src/aplicacao/app.tsx:199`) (FR-032, FR-033); faz passar T008 e parte de T009
+- [ ] T019 Em `apps/web/src/documentos/historico.tsx`, fazer "Copiar como rascunho" abrir o rascunho criado (`#/` da DOF ou DTC com o `documentoId` da resposta); faz passar T009
+- [ ] T020 Em `apps/web/src/documentos/lista-documentos.tsx` e `apps/web/src/cadastro/detalhe.tsx`: tirar a aba Encaminhadas da lista de DTCs (`:18`, só para DTC), fazer "Nova DTC" abrir sem tipo escondido no filtro e mostrar a mensagem de "sem vínculo"; faz passar T010
+- [ ] T021 [P] Em `apps/web/src/transferencia/importacao.tsx`, acrescentar "Tentar de novo" ao erro de Cargas; faz passar T011
+- [ ] T022 [P] Em `apps/web/src/autenticacao/acesso.tsx` (`:16-19`), remover o bloqueio de colar e soltar (`onPaste`/`onDrop`) e manter `autoComplete` correto; faz passar T012
+- [ ] T023 Rodar `npm run test:visual`, revisar as capturas (nenhum "Cancelar" para o coordenador; botões desabilitados legíveis; Início sem lista) e regerar `tests/visual/baseline.json`; faz passar T013
+- [ ] T024 Implantação da fatia 1: PR próprio com API e web juntas (risco "`q` obrigatório quebrar o Início", plan.md "Riscos"), CI verde em Windows e Linux, merge em `main` e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8, `npm run build` e reinício), feita pelo responsável. Pronto quando: `GET /servidores` sem `q` responde 400 sem dados; o Início não pede pessoas; as capturas não mostram "Cancelar" ao coordenador
+
+**Checkpoint 2A**: nenhuma lista de pessoas sem termo (FR-005); fixtures com a matriz real.
+
+### 2B — Fatia 2: regras de negócio sem banco (FR-011, FR-015a parte, FR-015b, FR-035, SC-007)
+
+#### Testes da fatia 2 (escrever primeiro; devem falhar)
+
+- [ ] T025 Em `tests/permissoes.test.ts`, importar a matriz de `@sisdoc/contratos` (`packages/contratos/dist`) e provar que ela é exatamente a coluna "depois" de [data-model.md](data-model.md) §3 com os valores da **fatia 2** ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §1): `emitir` = [coordenador]; `editar_rascunho`, `conferir` e `cancelar_rascunho` = [analista, coordenador]; `receber_encaminhamento` = [coordenador]; admin sem nenhuma ação de escrita de documento e com `cancelar_emitido`, `administrar_documentos` e as de administração; e que `apps/api/src/seguranca/permissoes.ts` reexporta o mesmo objeto (FR-015a, FR-035). Deve falhar (o arquivo de contratos não existe)
+- [ ] T026 [P] Em `tests/contratos.test.ts`, provar: `criarRascunhoDofSchema` aceita corpo sem `motivo` e com `blocos` e `processo` opcionais; `atualizarRascunhoDofSchema` exige `motivo` declarado (não herdado por `.extend`) ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §1); `emitirDofSchema` aceita `provaRelatorio` e `revisaoConfirmada: true` opcionais e `emitirDtcSchema` aceita `revisaoConfirmada` ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §3–§4); `situacaoEmissaoSchema` exige `autorNome`, `conferidoPorNome`, `conferidoEm` e `houveConferencia` (§6); os itens de `listaDocumentosSchema` exigem `acoes` com `editar`, `conferir`, `devolver`, `emitir` e `retirarEncaminhamento` ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1)
+- [ ] T027 Em `tests/emissao.test.ts`, inverter o caso "admin edita, confere e emite DOF de outro autor" (`:728-798`) para 403 em editar, conferir e emitir, **mantendo** os casos de consulta, cancelamento e exclusão (`:799-891` continua), e tirar o ramo do admin de `prepararConferida`; acrescentar, com títulos contendo "conferência" (filtro `-t "confer"` do quickstart roteiro 3): (a) coordenador emite o próprio rascunho direto (`POST /documentos/:id/emitir` com `provaRelatorio` e `revisaoConfirmada: true`) → `houveConferencia = false`, snapshot com `assinaturas.conferente` = `assinaturas.autor` = emitente, auditoria `dof_emitida` com `detalhes.direta = true`; (b) analista encaminha, coordenador confere e emite → `houveConferencia = true`, `conferidoPorNome` e `conferidoEm` preenchidos; (c) autor emitindo direto com encaminhamento aberto → 409 "Retire o encaminhamento antes de emitir." (P6); (d) mesma `Idempotency-Key` na emissão direta devolve a mesma emissão, com `revisao + 1` nos dois retornos; (e) rascunho sem `provaRelatorio` ou sem `revisaoConfirmada` → 400 "Revise a prévia e confirme antes de emitir."; (f) emissão antiga em que o autor conferiu e outra pessoa emitiu (montada no cluster descartável) → `houveConferencia = false` com emitente ≠ autor (P9); (g) analista chamando `emitir` → 403 pela matriz ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §2, §3, §6, §7, §8; FR-015b)
+- [ ] T028 [P] Em `tests/dtc.test.ts`, inverter os trechos do admin que editam, conferem, devolvem ou emitem (citados em plan.md: `:556-586`, `:783-956`, `:991-1104`) para 403, mantendo a consulta do admin (200); acrescentar: coordenador emite a própria DTC direto (`POST /dtc/:id/emitir` com `revisaoConfirmada: true`, conferência com a `provaFonte` e o `registrarAjustes` de `POST /dtc/:id/conferir`) com `houveConferencia = false` e `dtc_emitida` com `detalhes.direta = true`; analista confere a própria DTC (200); `POST /dtc` sem motivo continua gravando "Criação do rascunho de DTC." e `PATCH /dtc/:id` sem motivo → 400; `GET /notificacoes/declaracoes` devolve zero nas filas para o admin ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §4–§5; [contracts/pendencias.md](contracts/pendencias.md) §4; FR-015a)
+- [ ] T029 [P] Em `tests/encaminhamento-dof.test.ts`, provar: `POST /documentos` sem `motivo` cria a DOF e o `ajuste_campo` decifrado mostra "Criação do rascunho de DOF." com usuário e data; com `motivo`, grava o informado; com `blocos` e `processo`, grava tudo na criação; `PATCH /documentos/:id`, `/blocos` e `/processo` sem motivo → 400 ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §1; FR-011, D4); `POST /documentos/:id/conferir` pelo analista autor → 409 "Encaminhe a DOF a um coordenador para conferência." (R14); DOF conferida pelo autor sem encaminhamento aparece em `GET /documentos/conferidos` para os coordenadores (R14); admin → 403 em encaminhar, recolher, devolver, `devolver-conferido`, `GET /documentos/encaminhados` e `GET /documentos/coordenadores` ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §5)
+- [ ] T030 [P] Em `tests/fundacao.test.ts` (trechos do admin citados em plan.md como `:2509-4032`), inverter os casos em que o admin escreve em documento para 403, um a um pela tabela de [contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §5 (inclui `PATCH /documentos/:id`, `/blocos`, `/processo`, `POST /confirmar-inicio`, `PATCH /dtc/:id`), e, ao lado de cada 403, um caso de leitura do admin que continua 200 (plan.md "Riscos": não tirar a consulta junto com a escrita); confirmações de início antigas feitas por admin continuam legíveis (`apps/api/src/documentos/consulta-dof.ts:118`)
+- [ ] T031 [P] Em `tests/interface-rascunhos.test.ts` e `tests/interface-dtc.test.ts`, provar: o admin abre DOF e DTC só para leitura, sem Editar, Conferir, Emitir, Devolver nem Encaminhar (US3 cena 7, SC-007); o coordenador vê "Emitir agora" no próprio rascunho, e o analista não (matriz da fatia 2); a criação da DOF não tem campo de motivo; a emissão mostra "Conferida por X em dd/mm/aaaa", "Emitida sem conferência" ou "Conferida pelo autor; emitida por Y" ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §6)
+- [ ] T032 [P] Em `tests/visual/fixtures.ts` e `tests/visual/cenarios.ts`, trocar a fonte da matriz para `@sisdoc/contratos` e montar as flags `acoes` de cada item da lista com a mesma regra da API ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1); acrescentar cenário do admin abrindo uma DOF (só leitura) (FR-035, SC-007)
+
+#### Implementação da fatia 2
+
+- [ ] T033 Criar `packages/contratos/src/permissoes.ts` *(NOVO)* com `matrizPermissoes`, `Acao`, `ACOES`, `papeisPermitidos(acao)` e `perfilPermiteAcao(papel, acao)` nos valores da fatia 2 ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §1), exportar em `packages/contratos/src/index.ts` e fazer `apps/api/src/seguranca/permissoes.ts` reexportar desse arquivo; faz passar T025
+- [ ] T034 [P] Atualizar os contratos: `packages/contratos/src/rascunho-dof.ts` (`criarRascunhoDofSchema` com `motivo`, `blocos` e `processo` opcionais, `:110-114`; `atualizarRascunhoDofSchema` com `motivo` obrigatório explícito, `:115-119`); `packages/contratos/src/emissao.ts` (`emitirDofSchema` `:15-18` com `provaRelatorio` e `revisaoConfirmada`; `situacaoEmissaoSchema` `:85-100` com os 4 campos derivados); `packages/contratos/src/dtc.ts` (`emitirDtcSchema` `:299-302` com `revisaoConfirmada`); `packages/contratos/src/lista-documentos.ts` (`acoes` por item) ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §1; [contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §3, §4, §6; [contracts/listas-documentos.md](contracts/listas-documentos.md) §1); faz passar T026
+- [ ] T035 Separar leitura de alteração em `linha()` de `apps/api/src/documentos/consulta-dof.ts` (`:155-200`) e `apps/api/src/documentos/consulta-dtc.ts`: com `bloquear: 'alteracao'`, o admin não tem acesso de terceiros; remover os bypasses do admin de `apps/api/src/documentos/rascunhos.ts` (`:136`, `:179`, `:761`, `:790`, `:812-813`, `:912`), `apps/api/src/documentos/lista-documentos.ts` (`:65`, `:80`) e `apps/api/src/documentos/interacoes.ts` (`:37`, `:55`), e fazer `GET /notificacoes/declaracoes` devolver zero nas filas para o admin ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §2; R1; FR-015a); faz passar T030 e parte de T028/T029
+- [ ] T036 Em `apps/api/src/documentos/rascunhos.ts` e `apps/api/src/documentos/escrita-dof.ts`: criação da DOF sem motivo (texto fixo cifrado "Criação do rascunho de DOF." em `ajuste_campo`, motivo informado gravado quando vier; decisão de "primeiro salvamento" do servidor, nunca do cliente), com `blocos` e `processo` gravados na mesma transação da criação; analista autor conferindo DOF → 409 "Encaminhe a DOF a um coordenador para conferência."; `GET /documentos/conferidos` inclui, para coordenadores, a DOF conferida pelo autor sem encaminhamento (`:171-177`) ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §1; R5, R14; FR-011); faz passar T029
+- [ ] T037 Em `apps/api/src/documentos/emissao-dof.ts` e `apps/api/src/documentos/emissoes.controller.ts`: emissão direta da DOF — em `rascunho`, exigir `provaRelatorio` (a da pré-conferência, `GET /documentos/:id/preconferencia`) e `revisaoConfirmada`; numa transação gravar `conferencia_dof` com `conferido_por` = emitente, passar a `conferido`, gravar `emissao` e `emissao_aprovacao` e passar a `emitido`; 409 com encaminhamento aberto; idempotência pela `Idempotency-Key` com `revisao + 1` na resposta e no snapshot; auditoria `dof_emitida` com `detalhes.direta = true`; snapshot **sem mudança** ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §3, §7; R2; P5, P6)
+- [ ] T038 Em `apps/api/src/documentos/emissoes.ts`, acrescentar a `situacaoEmissao` (resposta de emitir e `GET /emissoes/:id`) `autorNome`, `conferidoPorNome`, `conferidoEm` e `houveConferencia` (= `conferido_por ≠ criado_por`), derivados na leitura de `documento.criado_por`, `conferido_por`, `conferido_em` e `seguranca.usuario`; nada gravado de novo (princípio III) ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §6; FR-015b); com T037 faz passar T027
+- [ ] T039 Em `apps/api/src/documentos/dtcs.ts` e `apps/api/src/documentos/dtcs.controller.ts`: emissão direta da DTC (conferência com a `provaFonte` e o `registrarAjustes` de `:363-404`, depois emissão, numa transação; `dtc_emitida` com `detalhes.direta`), admin 403 em toda escrita, analista confere só a própria DTC ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §2, §4, §5); faz passar T028
+- [ ] T040 Em `apps/api/src/documentos/lista-documentos.ts` (`GET /documentos/lista`) e `apps/api/src/documentos/dtcs.ts` (`GET /dtc`, `:188-215`), devolver `acoes` por item = matriz (`perfilPermiteAcao`) **e** regra de linha; para o admin, todas `false` e `somenteLeitura = true` ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1–§2)
+- [ ] T041 Na web, decidir os botões pela matriz única e pelas flags `acoes`, sem papéis fixos no código: `apps/web/src/aplicacao/app.tsx` (`:191-194`), `apps/web/src/documentos/lista-documentos.tsx` (`:52`, `:133`, `:146`, `:181`, `:214`, `:221`), `apps/web/src/dtc/documento.tsx` (`:62`, `:102`), `apps/web/src/dof/conferidos-dof.tsx` (`:14`, `:149`); o admin vê os documentos só para leitura ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §1; FR-035)
+- [ ] T042 Na web, "Emitir agora" para quem a matriz e as flags permitem (coordenador no próprio documento, nesta fatia): DOF em `apps/web/src/dof/preconferencia-dof.tsx` e `apps/web/src/infraestrutura/dof.api.ts` (`GET /documentos/:id/preconferencia` → `POST /documentos/:id/emitir` com `provaRelatorio` e `revisaoConfirmada`), DTC em `apps/web/src/dtc/documento.tsx` e `apps/web/src/infraestrutura/dtc.api.ts`; linha "Conferida por X em dd/mm/aaaa" / "Emitida sem conferência" / "Conferida pelo autor; emitida por Y" em `apps/web/src/documentos/emissao.tsx`; criação da DOF sem campo de motivo em `apps/web/src/dof/calculo-dof.tsx` e `apps/web/src/dof/use-editor-dof.ts`; faz passar T031
+- [ ] T043 Rodar `npm run test:visual` com T032, revisar as capturas (admin só leitura; "Emitir agora" do coordenador) e regerar `tests/visual/baseline.json`
+- [ ] T044 Implantação da fatia 2: PR próprio, CI verde em Windows e Linux, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8), feita pelo responsável. Pronto quando: nenhuma rota de escrita de documento aceita o admin; a tela do admin não mostra Conferir, Emitir nem Devolver; toda emissão nova informa se houve conferência; a DOF nasce sem motivo, com o registro "criação do rascunho"
+
+**Checkpoint**: matriz única em vigor na API, na web e nas fixtures; emissão direta e registro
+da conferência funcionando; histórias podem começar.
+
+---
+
+## Phase 3: User Story 3 — Analista emite; DTC com encaminhamento (fatia 3; muda o `esquema.sql`) (P1)
+
+**Goal**: o analista emite o próprio documento (US3 cena 6, FR-015a resto) e a DTC ganha
+encaminhamento ao coordenador (US4 cena 3, FR-013 parte), pelo pacote decidido em 27/11/2026
+([contracts/bloqueio-banco.md](contracts/bloqueio-banco.md), com os dois itens opcionais).
+**Exceção explícita ao SC-010**: a Produção recebe o esquema novo pelo `npm run recriar-banco`,
+**antes da primeira carga real** de servidores.
+
+**Independent Test**: num cluster descartável, analista autor emite direto ("Emitida sem
+conferência"), analista não autor recebe 404 e o banco recusa com `23514`; DTC encaminhada a um
+coordenador aparece em "Encaminhadas", pode ser retirada, e a alteração de cargo com
+encaminhamento aberto é recusada; o ensaio `tests/troca-producao.test.ts` passa com o esquema
+novo.
+
+### Tests for User Story 3 (fatia 3) ⚠️ escrever primeiro; devem falhar
+
+- [ ] T045 [US3] Em `tests/fundacao.test.ts`, caso "protege os estados do documento, períodos e registros imutáveis" (`:847-1016`), acrescentar os testes de gatilho da emissão: a trigger `emissao_aprovacao_valida` (`esquema.sql:2686`) roda no `INSERT` em `documentos.emissao_aprovacao` e confere o `emitido_por` da `documentos.emissao` ligada; pelo papel do aplicativo, o `INSERT` em `emissao_aprovacao` para uma emissão cujo emitente é o **analista autor** do documento é aceito; com analista **não autor** falha com `23514`; com emitente **admin** falha com `23514` (D1); emissões antigas não são revalidadas (a trigger só roda no `INSERT`) ([contracts/bloqueio-banco.md](contracts/bloqueio-banco.md) item 1; research.md R3). Deve falhar com o `esquema.sql` atual (`:756-758`)
+- [ ] T046 [US4] No mesmo caso de `tests/fundacao.test.ts`, acrescentar: `INSERT` em `documentos.encaminhamento_dof` para documento DTC em rascunho é aceito; para documento sem tipo é recusado; admin não encaminha nem encerra encaminhamento; `INSERT`, `UPDATE` e `DELETE` em `documentos.documento_cargo_comissionado` com encaminhamento aberto são recusados pela trigger `cargo_encaminhado` ([contracts/bloqueio-banco.md](contracts/bloqueio-banco.md) itens 2 e 3; R4). Deve falhar hoje (`:778` recusa DTC; não há trigger em cargos)
+- [ ] T047 [US3] No mesmo caso de `tests/fundacao.test.ts`, acrescentar os itens opcionais: qualquer coordenador ativo devolve uma DOF conferida (`validar_devolucao_conferido_dof`, `:613-620`), como na DTC; o admin é recusado em `validar_conferencia_dof` (`:548`), `validar_conferencia_dtc` (`:588`), `validar_devolucao_conferido_dof` (`:615`) e `validar_devolucao_conferido_dtc` (`:648`) ([contracts/bloqueio-banco.md](contracts/bloqueio-banco.md), "Opcional"; R14)
+- [ ] T048 [P] [US4] Em `tests/esquema-baseline.test.ts`, acrescentar um caso que confere a existência da trigger `cargo_encaminhado` em `documentos.documento_cargo_comissionado` e manter os casos atuais verdes (nenhuma tabela, coluna, tipo ou obrigatoriedade muda; plan.md "Restrições de modelagem")
+- [ ] T049 [P] [US3] Em `tests/permissoes.test.ts`, mudar a expectativa de `emitir` para [analista, coordenador] ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §1, coluna "Fatia 3")
+- [ ] T050 [US3] Em `tests/emissao.test.ts` (`:393-395`), trocar a recusa do analista por: analista autor emite o próprio rascunho direto (200, `houveConferencia = false`, "Emitida sem conferência", emitente = autor) e analista não autor → 404 "Documento não encontrado." (US3 cena 6; [contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §2, §8; quickstart roteiro 3, última linha)
+- [ ] T051 [US3] Em `tests/dtc.test.ts` (`:582-584`), a mesma troca para a DTC: analista autor emite (200, sem conferência), não autor → 404
+- [ ] T052 [US4] Em `tests/dtc.test.ts`, acrescentar o encaminhamento da DTC ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §4): `POST /dtc/:id/encaminhar` só pelo autor, em rascunho, destinatário coordenador ativo diferente do autor, um encaminhamento ativo por documento, auditoria `dtc_encaminhada` com `detalhes.destinatarioId`; `POST /dtc/:id/recolher` pelo autor ou quem encaminhou, com motivo (`dtc_encaminhamento_recolhido`); `POST /dtc/:id/devolver-encaminhamento` só pelo destinatário (`dtc_encaminhamento_devolvido`); `conferir` e `emitir` aceitam o destinatário; autor emitindo com encaminhamento aberto → 409 "Retire o encaminhamento antes de emitir."; `PATCH /dtc/:id` com encaminhamento aberto → 409 "Documento encaminhado: retire o encaminhamento para alterar."; admin → 403 em todas; `GET /documentos/encaminhados` e as contagens passam a incluir DTC
+- [ ] T053 [P] [US4] Em `tests/contratos.test.ts`, provar que `encaminharDocumentoSchema` e `recolherDocumentoSchema` existem e que `encaminharRascunhoDofSchema` e `recolherRascunhoDofSchema` continuam como alias ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §4, "Contratos")
+- [ ] T054 [P] [US3] Em `tests/encaminhamento-dof.test.ts`, acrescentar: qualquer coordenador ativo devolve a DOF conferida pelo autor sem encaminhamento (item opcional; R14) e os casos atuais continuam verdes com os nomes neutros
+- [ ] T055 [P] [US3] Em `tests/interface-rascunhos.test.ts`, provar que "Emitir agora" aparece para o analista no próprio rascunho só porque a matriz mudou (sem mudança de tela) e não aparece em documento de outro autor (plan.md "Fatias de entrega": a web segue a matriz e as flags)
+- [ ] T056 [P] [US4] Em `tests/interface-dtc.test.ts`, provar que a lista de DTCs volta a ter a aba Encaminhadas e que a DTC oferece "Enviar para conferência" (escolha do coordenador) e "Retirar encaminhamento" ao autor (FR-013 para a DTC; US4 cena 3)
+- [ ] T057 [P] [US3] Confirmar que `tests/troca-producao.test.ts` roda (exige PostgreSQL 16 completo em `SISDOC_PG_BIN`) e acrescentar ao cenário "roteiro completo" a verificação de que o banco recriado tem a trigger `cargo_encaminhado` e a função `documentos.validar_emissao_aprovacao` com a regra do analista autor (por `pg_get_functiondef`), para que o ensaio prove que o `recriar-banco` entrega o esquema novo. Deve falhar antes de T058–T061
+
+### Implementation for User Story 3 (fatia 3)
+
+- [ ] T058 [US3] Em `apps/api/src/esquema/esquema.sql`, trocar o corpo de `documentos.validar_emissao_aprovacao()` (`:741-766`): o `SELECT ... INTO dados` passa a trazer `d.criado_por AS autor`, e a condição do emitente vira `u.ativo AND (u.papel = 'coordenador' OR (u.papel = 'analista' AND u.id = dados.autor))`, sem o admin ([contracts/bloqueio-banco.md](contracts/bloqueio-banco.md) item 1; research.md R3); faz passar T045
+- [ ] T059 [US4] Em `apps/api/src/esquema/esquema.sql`, trocar `documentos.validar_encaminhamento_dof()` (`:771-818`): `tipo_documento IS NULL` recusa (no lugar de `IS DISTINCT FROM 'DOF'`, `:778`) e o admin sai de `:782-786` e `:794-804`; criar a trigger `cargo_encaminhado` `BEFORE INSERT OR UPDATE OR DELETE ON documentos.documento_cargo_comissionado ... EXECUTE FUNCTION documentos.proteger_filho_encaminhado()`, com o GRANT/propriedade iguais às de bloco (`:2469`) e período (`:2770`) ([contracts/bloqueio-banco.md](contracts/bloqueio-banco.md) itens 2 e 3; R4); faz passar T046 e T048
+- [ ] T060 [US3] Em `apps/api/src/esquema/esquema.sql`, aplicar os itens opcionais: `validar_devolucao_conferido_dof` (`:613-620`) aceita qualquer coordenador ativo; tirar o admin de `validar_conferencia_dof` (`:548`), `validar_conferencia_dtc` (`:588`), `validar_devolucao_conferido_dof` (`:615`) e `validar_devolucao_conferido_dtc` (`:648`) ([contracts/bloqueio-banco.md](contracts/bloqueio-banco.md), "Opcional"); faz passar T047
+- [ ] T061 [US3] Conferir `specs/000-baseline/data-model.md` contra o `esquema.sql` novo: o dicionário não muda (nenhuma tabela, coluna, tipo, tamanho ou obrigatoriedade) e a seção "Esquemas mantidos" descreve `documentos` só como "estrutura mantida", sem as funções alteradas; se algum trecho citar regra de emissão, encaminhamento, conferência ou devolução que mudou, atualizá-lo no mesmo PR (constituição, restrição de modelagem); senão, registrar no PR "dicionário sem alteração". `tests/esquema-baseline.test.ts` verde
+- [ ] T062 [US3] Em `packages/contratos/src/permissoes.ts`, `emitir` = [analista, coordenador]; em `apps/api/src/documentos/emissao-dof.ts` e `apps/api/src/documentos/dtcs.ts`, a regra de linha do analista: emite só o próprio documento (outro autor → 404) ([contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §1, §2); faz passar T049, T050 e T051
+- [ ] T063 [P] [US4] Em `packages/contratos/src/rascunho-dof.ts`, reexportar `encaminharRascunhoDofSchema` e `recolherRascunhoDofSchema` (`:53-61`) com os nomes neutros `encaminharDocumentoSchema` e `recolherDocumentoSchema`, mantendo os antigos como alias; faz passar T053
+- [ ] T064 [US4] Em `apps/api/src/documentos/dtcs.ts` e `apps/api/src/documentos/dtcs.controller.ts`, implementar `POST /dtc/:id/encaminhar`, `/recolher` e `/devolver-encaminhamento` reaproveitando `documentos.encaminhamento_dof` e as regras da DOF (`apps/api/src/documentos/rascunhos.ts:805-940`); `conferir` e `emitir` aceitam o destinatário; `PATCH /dtc/:id` recusa com encaminhamento aberto ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §4)
+- [ ] T065 [US4] Tirar o filtro `d.tipo = 'DOF'` de `GET /documentos/encaminhados` (`apps/api/src/documentos/rascunhos.ts`), de `apps/api/src/documentos/lista-documentos.ts` (`:32-35`) e de `apps/api/src/documentos/interacoes.ts` (`:26-37`) ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §4, "Listas e contadores"); com T064 faz passar T052 e T054
+- [ ] T066 [US4] Na web: devolver a aba Encaminhadas da DTC em `apps/web/src/documentos/lista-documentos.tsx`; "Enviar para conferência" (com escolha do coordenador, reaproveitando `apps/web/src/dof/encaminhamento-dof.tsx`) e "Retirar encaminhamento" em `apps/web/src/dtc/documento.tsx`; chamadas em `apps/web/src/infraestrutura/dtc.api.ts`; faz passar T056. "Emitir agora" do analista aparece pela matriz, sem mudança de tela (T055)
+- [ ] T067 [US4] Acrescentar o cenário visual "DTC encaminhada" em `tests/visual/cenarios.ts` e `tests/visual/fixtures.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [ ] T068 [US3] Rodar o ensaio `tests/troca-producao.test.ts` com o esquema novo num ambiente descartável (com `SISDOC_PG_BIN` apontando para um PostgreSQL 16 completo) e confirmar verde: backup restaurável, banco novo vazio, usuários com as senhas de antes e esquema novo presente (T057); anotar tempos no PR, sem dado pessoal
+- [ ] T069 [US3] Acrescentar em `docs/OPERACAO.md`, seção "Troca do banco da Produção (`npm run recriar-banco`)", um parágrafo da troca da fatia 3 da 002: motivo (analista emite; DTC encaminhada), pré-condição de que a Produção ainda **não tem servidores nem documentos** (nenhuma carga real), o que se perde (auditoria e registro das aprovações de modelo) e o passo de refazer as aprovações; aviso aos operadores sobre o que muda nas telas
+- [ ] T070 [US3] PR da fatia 3 com o `esquema.sql`, a API, a web, os testes e o ensaio verde; CI verde em Windows e Linux; merge em `main`. **Não** implantar pelo procedimento normal: esta fatia só vai à Produção pelas tarefas T071 a T074
+
+#### Implantação da fatia 3 (Produção pelo `recriar-banco`; precede a primeira carga real)
+
+- [ ] T071 [US3] **(a) Autorização**: obter do responsável, **no momento da troca**, autorização explícita para recriar o banco da Produção, confirmando com ele que o banco ainda não recebeu nenhuma carga real (sem servidores nem documentos). Se já houver carga, **parar** e pedir nova decisão (plan.md "Riscos": o `recriar-banco` esvazia o banco). Registrar data, hora e quem autorizou
+- [ ] T072 [US3] **(b) Troca**: com a autorização de T071, executar `npm run recriar-banco` no checkout de Produção `C:\SisDoc`, com o `main` que contém a fatia 3, seguindo `docs/OPERACAO.md`, seção "Troca do banco da Produção" (antes, durante, depois e reversão; backup verificado; usuários preservados). **Esta tarefa precede a primeira carga real de servidores na Produção**: nenhuma importação real (arquivo ou pull) roda antes dela
+- [ ] T073 [US3] **(c) Aprovações de modelo**: o responsável refaz, no banco recriado, o registro das aprovações formais com `npm run aprovar-modelo -- DOF`, `npm run aprovar-modelo -- DTC_IPAM`, `npm run aprovar-modelo -- DTC_COMISSIONADO` e `npm run aprovar-modelo -- DTC_INSS`, citando a decisão de 25/11/2026 (`docs/decisoes/emissao-pdf-e-modelos.md#aprovacao-formal`); depois, `npm run verificar-instalacao` não mostra tipo pendente
+- [ ] T074 [US3] **(d) Registro**: registrar o resultado em `specs/002-telas-operador/implantacao-fatia3.md` *(NOVO)*: autorização (T071), commit implantado, duração da indisponibilidade, health, login dos usuários, 0 servidores, presença da trigger `cargo_encaminhado`, as 4 aprovações refeitas, local do backup; sem dado pessoal. Pronto quando: o analista emite o próprio documento com "sem conferência" (US3 cena 6) e a DTC vai à fila do coordenador escolhido e pode ser retirada (US4 cena 3)
+
+**Checkpoint**: analista emite; DTC encaminhada; Produção no esquema novo, antes de qualquer
+carga real.
+
+---
+
+## Phase 4: User Story 8 — Textos, rótulos, estados e componentes (fatia 4) (P3)
+
+**Goal**: glossário da auditoria (seção 6), componentes únicos de estado, diálogo e paginação,
+as 7 confirmações irreversíveis em diálogo próprio e os diálogos de usuários com a descrição
+dos perfis tirada da matriz (FR-028, FR-030, FR-031, FR-033, FR-034; US8 cena 1). Sem mudança
+na API. Os componentes transversais levam a etiqueta da história cuja tela os usa primeiro ou
+que a tarefa altera.
+
+**Independent Test**: nenhuma ação irreversível usa `window.confirm`; toda lista vazia,
+carregando ou com erro mostra o componente único; as capturas mostram os textos do glossário;
+editar usuário abre diálogo com a matrícula só para leitura.
+
+### Tests for fatia 4 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T075 [P] [US6] Criar `tests/interface-componentes.test.ts` *(NOVO)*, no padrão de `tests/interface-rascunhos.test.ts` (Vite preview + rotas simuladas): `<DialogoConfirmacao>` aberto por "Copiar como rascunho" em Histórico mostra título, resumo do objeto e rótulo da ação; Esc fecha; o foco volta ao botão de origem; nenhuma tecla única dispara a ação (FR-031, FR-034); e uma busca no código-fonte compilado (`apps/web/src`) prova que não sobra `window.confirm` nas 7 ações irreversíveis (research.md R12: `emissao-em-lote.tsx:91`, `historico.tsx:69`, `dtc/documento.tsx:106`, `dtc/editor.tsx:69`, `importacao.tsx:116, 205`, `sincronizacao.tsx:81`)
+- [ ] T076 [P] [US1] Em `tests/interface-busca-servidor.test.ts`, provar que os resultados usam `<EstadoConteudo>` (carregando com `role="status"`, erro com `role="alert"` e "Tentar de novo", vazio com frase e próxima ação) no lugar do conteúdo, e que `<Paginacao>` mostra "‹ Anterior · 51–100 · Próxima ›" e volta à página anterior pela pilha de cursores de `usePaginacaoCursor` (FR-030; R12)
+- [ ] T077 [P] [US8] Em `tests/interface-usuarios.test.ts`, provar: criar, editar e redefinir senha em diálogos; no diálogo de edição a matrícula aparece em destaque e só para leitura; desativar pede confirmação no `<DialogoConfirmacao>`; a descrição de cada perfil vem da matriz (texto de [data-model.md](data-model.md) §3, "Descrição dos perfis"); etiquetas "Inativo" e "Troca de senha pendente" (US8 cena 1; FR-028)
+- [ ] T078 [P] [US3] Em `tests/interface-rascunhos.test.ts`, provar os textos do glossário nas listas de DOF (situações no feminino: Rascunho, Encaminhada, Devolvida, Conferida, Emitida, Cancelada; "para conferir"), a legenda das siglas, os avisos unificados por situação, o estado "Emissão indisponível: modelo aguardando aprovação" antes da revisão e "PDF falhou; nova tentativa automática" na linha do documento emitido (FR-018, FR-033; auditoria seção 6; caso-limite "PDF que falhou", plan.md "Cobertura transversal")
+- [ ] T079 [P] [US4] Em `tests/interface-dtc.test.ts`, provar os rótulos de `ROTULOS_DTC` revisados pelo glossário e que a emissão e o descarte de alterações da DTC usam `<DialogoConfirmacao>` (FR-031, FR-033)
+- [ ] T080 [P] [US7] Em `tests/interface-cargas.test.ts`, provar os rótulos de `ROTULOS_COLUNAS_CARGA` do glossário ("importação", "atualização automática", "não gravada") e que gravar e desfazer carga e "Atualizar agora" usam `<DialogoConfirmacao>` com resumo (FR-031, FR-033)
+- [ ] T081 [P] [US1] Em `tests/interface-ajustes-visuais.test.ts`, provar a frase "Dados de dd/mm hh:mm" nas telas que mostram dados do cadastro e a faixa global só para sessão expirada ou sistema fora do ar (FR-030)
+
+### Implementation for fatia 4
+
+- [ ] T082 [US1] Criar `apps/web/src/compartilhado/estado-conteudo.tsx` *(NOVO)* (`<EstadoConteudo>`) e `apps/web/src/compartilhado/paginacao.tsx` *(NOVO)* (`usePaginacaoCursor()` com pilha `[undefined, c1, c2, …]` e `<Paginacao>`), e aplicá-los nos resultados da busca (`apps/web/src/cadastro/servidores.tsx`) (R12; FR-030); faz passar T076
+- [ ] T083 [US6] Criar `apps/web/src/compartilhado/dialogo-confirmacao.tsx` *(NOVO)* com provedor e `confirmar({ titulo, resumo, rotuloAcao, perigo, motivo? }) => Promise`, sobre `<dialog>`/`showModal`, no padrão de `apps/web/src/administracao/usuarios.tsx:51-65, 233-238`, montado em `apps/web/src/aplicacao/app.tsx`; usar em `apps/web/src/documentos/historico.tsx:69`. A confirmação de saída (`app.tsx:57-58`) continua nativa (R12)
+- [ ] T084 [P] [US3] Trocar o `window.confirm` de `apps/web/src/documentos/emissao-em-lote.tsx:91` pelo `<DialogoConfirmacao>`; aplicar `<EstadoConteudo>`, `<Paginacao>`, situações no feminino, legenda das siglas e avisos unificados por situação (com o estado "modelo sem aprovação" de `apps/web/src/compartilhado/aviso-aprovacao-modelo.tsx` e "PDF falhou; nova tentativa automática") em `apps/web/src/documentos/lista-documentos.tsx` e `apps/web/src/dof/conferidos-dof.tsx`; faz passar T078
+- [ ] T085 [P] [US4] Trocar os `window.confirm` de `apps/web/src/dtc/documento.tsx:106` e `apps/web/src/dtc/editor.tsx:69` pelo `<DialogoConfirmacao>` e revisar `ROTULOS_DTC` (`packages/contratos/src/dtc.ts` e usos em `apps/web/src/dtc/`) pelo glossário; faz passar T079
+- [ ] T086 [P] [US7] Trocar os `window.confirm` de `apps/web/src/transferencia/importacao.tsx:116, 205` e `apps/web/src/transferencia/sincronizacao.tsx:81` pelo `<DialogoConfirmacao>` com os totais no resumo e revisar `ROTULOS_COLUNAS_CARGA` (`packages/contratos/src/rotulos-carga.ts`) pelo glossário; faz passar T080
+- [ ] T087 [P] [US8] Em `apps/web/src/administracao/usuarios.tsx`, criar, editar e redefinir senha em diálogos, com a descrição dos perfis gerada da matriz de `packages/contratos/src/permissoes.ts`, matrícula só leitura, confirmação ao desativar e etiquetas "Inativo" e "Troca de senha pendente" (FR-028); faz passar T077
+- [ ] T088 [US1] Aplicar "Dados de dd/mm hh:mm" (`apps/web/src/cadastro/detalhe.tsx`) e restringir a faixa global de `apps/web/src/aplicacao/app.tsx` a sessão expirada e sistema fora do ar; substituir os estados locais restantes de carregando/vazio/erro por `<EstadoConteudo>` nas demais telas (`apps/web/src/cadastro/`, `apps/web/src/documentos/`, `apps/web/src/administracao/auditoria.tsx`) (FR-030); faz passar T081; com T083 a T086, faz passar T075
+- [ ] T089 [US3] Confirmar que o PDF não mudou: `tests/modelos-oficiais.test.ts` e `tests/nome-pdf.test.ts` verdes sem alteração (princípio V; SC-010); conferir que os testes de texto exato afetados pelo glossário já foram reescritos em T075–T081 (antes da implementação; nenhuma expectativa ajustada depois para "passar") e que os papéis `status` e `alert` continuam (`tests/visual/cenarios.ts:7-11`)
+- [ ] T090 [US8] Rodar `npm run test:visual`, revisar as capturas com os textos do glossário e os diálogos novos e regerar `tests/visual/baseline.json`
+- [ ] T091 [US8] Implantação da fatia 4: PR próprio, CI verde em Windows e Linux, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8), feita pelo responsável. Pronto quando: nenhum `window.confirm` em ação irreversível; todo estado de lista usa o componente único; capturas com o glossário
+
+**Checkpoint**: componentes únicos e glossário em vigor.
+
+---
+
+## Phase 5: User Story 4 — Motivo da devolução da DTC e colunas das filas (fatia 5) (P2)
+
+**Goal**: o motivo da última devolução aparece ao autor da DTC (e da DOF), só para
+participantes e com auditoria de cada leitura; as filas mostram quem devolveu, a quem foi
+encaminhada e por que um documento não pode ser emitido (US4 cenas 1 e 4, FR-017, FR-021,
+SC-008). Sem banco.
+
+**Independent Test**: devolver uma DTC e conferir que o autor vê "Devolvida por X em dd/mm:
+motivo" na lista e na DTC, que outro analista e o admin recebem 403, e que cada leitura gera uma
+linha `devolucao_dtc_consultada`.
+
+### Tests for fatia 5 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T092 [US4] Em `tests/dtc.test.ts`, provar `GET /dtc/:id/ultima-devolucao` ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §1): o autor e o coordenador que devolveu recebem `devolvidoPorNome`, `devolvidoEm`, `origem` (`conferida`, ou `encaminhada` para encaminhamento devolvido pelo destinatário, fatia 3) e `motivo`; outro analista que vê o documento → 403 "Só quem participa do documento vê o motivo da devolução."; admin → 403 (P4); fora do escopo → 404; motivo corrompido → 409 "Não foi possível ler o motivo registrado." com conflito auditado `devolucao_motivo_invalido`; cada leitura grava `devolucao_dtc_consultada` com `pessoa_id` e `entidade_id` = documento (FR-021; US4 cena 4)
+- [ ] T093 [P] [US3] Em `tests/encaminhamento-dof.test.ts`, provar que `GET /documentos/:id/ultima-devolucao` da DOF segue a mesma regra de participante: 403 com a mesma frase para quem não participa e para o admin (hoje qualquer operador ativo lê, `apps/api/src/documentos/rascunhos.ts:217`) ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §2; SC-008)
+- [ ] T094 [P] [US3] Em `tests/contratos.test.ts`, provar `ultimaDevolucaoDtcSchema` (forma de `ultimaDevolucaoDofSchema`, `packages/contratos/src/rascunho-dof.ts:94-102`) e os campos novos dos itens de lista `encaminhamento`, `devolucao` (sem motivo), `conferencia` (`peloAutor`) e `emissao` (`elegivel`, `motivo` ∈ `dados_mudaram | modelo_sem_aprovacao | encaminhamento_aberto | pendencias`) ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1)
+- [ ] T095 [US3] Em `tests/encaminhamento-dof.test.ts` (que já exercita `GET /documentos/lista`), provar que a aba Devolvidas traz `devolucao` com quem e quando **sem** decifrar o motivo, Encaminhadas traz `encaminhamento` com destinatário e data, e Conferidas traz `emissao.elegivel = false` com `motivo = 'dados_mudaram'` quando a fonte mudou depois da conferência, e `modelo_sem_aprovacao` quando o tipo não tem aprovação; os inelegíveis continuam na lista (FR-017; [contracts/listas-documentos.md](contracts/listas-documentos.md) §1–§2)
+- [ ] T096 [P] [US4] Em `tests/interface-dtc.test.ts`, provar que a aba Devolvidas mostra "Devolvida por · em" e que a DTC devolvida abre com a faixa "Devolvida por X em dd/mm: motivo" e "Ir para a etapa" (US4 cena 1)
+- [ ] T097 [P] [US3] Em `tests/interface-rascunhos.test.ts`, provar as colunas "Devolvida por · em" e "Encaminhada a · desde", o selo dos inelegíveis ("Dados mudaram: devolver", "Emissão indisponível: modelo aguardando aprovação") sem sumir da seleção, e o filtro nas filas (US3 cena 4; FR-017)
+- [ ] T098 [P] [US1] Em `tests/interface-busca-servidor.test.ts`, provar que "Documentos do servidor" na ficha tem linhas clicáveis que abrem o documento
+
+### Implementation for fatia 5
+
+- [ ] T099 [P] [US4] Em `packages/contratos/src/dtc.ts`, criar `ultimaDevolucaoDtcSchema`; em `packages/contratos/src/lista-documentos.ts`, acrescentar `encaminhamento`, `devolucao`, `conferencia` e `emissao` aos itens (mantendo `conferenciaDof` por compatibilidade até a fatia 11); faz passar T094
+- [ ] T100 [US4] Em `apps/api/src/documentos/dtcs.ts` e `apps/api/src/documentos/dtcs.controller.ts`, implementar `GET /dtc/:id/ultima-devolucao` no padrão de `apps/api/src/documentos/rascunhos.ts:214-271`: última linha entre `devolucao_conferido_dtc` e os `encaminhamento_dof` da DTC encerrados pelo destinatário, decifração com o AAD atual (`dtcs.ts:433-438`), regra de participante e auditoria ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §1; R6); faz passar T092
+- [ ] T101 [US3] Em `apps/api/src/documentos/rascunhos.ts`, aplicar a regra de participante em `ultimaDevolucao` da DOF (`:214-271`, `:217`) ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §2); faz passar T093
+- [ ] T102 [US3] Em `apps/api/src/documentos/lista-documentos.ts` e `apps/api/src/documentos/dtcs.ts` (`GET /dtc`), devolver `encaminhamento`, `devolucao`, `conferencia` e `emissao` por item, sem decifrar o motivo, com a elegibilidade calculada na leitura ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1–§2); faz passar T095
+- [ ] T103 [US4] Em `apps/web/src/dtc/documento.tsx` e `apps/web/src/infraestrutura/dtc.api.ts`, mostrar a faixa "Devolvida por X em dd/mm: motivo" com "Ir para a etapa", lendo `GET /dtc/:id/ultima-devolucao` ao abrir; faz passar T096
+- [ ] T104 [US3] Em `apps/web/src/documentos/lista-documentos.tsx` e `apps/web/src/compartilhado/filtros-lista.tsx`, acrescentar as colunas "Devolvida por · em" e "Encaminhada a · desde", o selo dos inelegíveis e o filtro nas filas; faz passar T097
+- [ ] T105 [P] [US1] Em `apps/web/src/cadastro/documentos-servidor.tsx`, tornar as linhas clicáveis; faz passar T098
+- [ ] T106 [US4] Acrescentar o cenário visual "DTC devolvida" em `tests/visual/cenarios.ts` e `tests/visual/fixtures.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [ ] T107 [US4] Implantação da fatia 5: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: 100% das devoluções de DOF e DTC mostram o motivo ao autor (SC-008) e cada leitura gera uma linha de auditoria
+
+**Checkpoint**: motivo da devolução visível; filas com quem, quando e elegibilidade.
+
+---
+
+## Phase 6: User Story 1 — Rotas e menu (fatia 6) (P1)
+
+**Goal**: toda tela de trabalho com endereço próprio que sobrevive ao F5 e ao Voltar/Avançar,
+só com identificadores; título por tela; "Sem acesso"; volta ao hash depois do login; menu por
+objetivo (FR-001 a FR-004; US1 cenas 4 e 5; US5 menu). Sem mudança na API.
+
+**Independent Test**: abrir ficha, aba, documento e etapa, recarregar e usar Voltar/Avançar;
+conferir que nada se perde e que nenhum CPF ou nome aparece em URL, título ou armazenamento.
+
+### Tests for fatia 6 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T108 [P] [US1] Criar `tests/rotas-web.test.ts` *(NOVO)*, importando `apps/web/src/aplicacao/rotas.ts` (como `tests/interface-dtc.test.ts` já importa de `apps/web/src`): `lerRota(hashRota(r))` = `r` para todas as rotas de [contracts/rotas-web.md](contracts/rotas-web.md) §2; aliases de §3 chegam ao destino; ordem de interpretação em `#/dofs/X` e `#/dtcs/X` (UUID → documento, `/revisao` no 3º segmento, `lote`, `nova`, senão aba; aba inválida → `rascunhos`); rota desconhecida → `#/inicio`; nenhum parâmetro aceita CPF, nome ou termo livre (FR-001, FR-002)
+- [ ] T109 [P] [US1] Criar `tests/lgpd-navegador.test.ts` *(NOVO)* (Playwright, massa fictícia): percorrer as telas e provar que `location.href`, `document.title`, `localStorage` e `sessionStorage` não contêm nenhum CPF da massa (com ou sem pontuação) nem nenhum nome ([contracts/rotas-web.md](contracts/rotas-web.md) §4; SC-005)
+- [ ] T110 [US1] Em `tests/interface-rascunhos.test.ts` (adaptar `:641-679`) e em `tests/interface-busca-servidor.test.ts`, provar: F5, Voltar e Avançar mantêm ficha, vínculo e aba, documento e etapa (US1 cenas 4 e 5; FR-001); troca de aba ou etapa usa `replaceState` sem remontar a tela nem pedir confirmação; troca de entidade com alteração não salva pede confirmação; `document.title` no formato "{tela} · SisDoc"; rota restrita mostra "Sem acesso" com "Voltar ao Início"; depois do login por sessão expirada, volta ao mesmo hash ([contracts/rotas-web.md](contracts/rotas-web.md) §1)
+- [ ] T111 [P] [US1] Adaptar `tests/interface-cargas.test.ts` (`:64`) e `tests/interface-usuarios.test.ts` (`:70`) às rotas `#/dados/importacoes` e `#/admin/usuarios`, com F5 mantendo a área (FR-001)
+- [ ] T112 [P] [US5] Em `tests/interface-ajustes-visuais.test.ts`, provar o menu por objetivo com subtítulos (Início, Servidores, DOFs, DTCs, Documentos emitidos, Dados, Administração), Dados e Administração só para o admin, a busca no cabeçalho com o atalho "/" que só roda com Enter, e a lateral recolhível abaixo de 1280 px (FR-003, FR-004)
+
+### Implementation for fatia 6
+
+- [ ] T113 [US1] Reescrever `apps/web/src/aplicacao/rotas.ts` com `Rota` discriminada, `lerRota`, `hashRota` e os aliases de [contracts/rotas-web.md](contracts/rotas-web.md) §2–§3 (R11); faz passar T108
+- [ ] T114 [US1] Em `apps/web/src/aplicacao/app.tsx`, criar `useRota()` com o hash como fonte da verdade, remover o `replaceState` de `:182`, chave da tela = tela + id, `document.title` por tela, trilha, tela "Sem acesso" e retorno ao hash depois do login (com `apps/web/src/autenticacao/acesso.tsx`) ([contracts/rotas-web.md](contracts/rotas-web.md) §1; plan.md "Riscos"); faz passar T110 e T111
+- [ ] T115 [US1] Guardar o termo de busca e a pilha de cursores só em memória da SPA e em `history.state` (UUIDs), nunca em `sessionStorage` (P1), em `apps/web/src/cadastro/contexto.ts` e `apps/web/src/cadastro/busca-global.tsx`; estado "Faça a busca de novo" depois do F5; faz passar T109
+- [ ] T116 [US5] Em `apps/web/src/aplicacao/app.tsx` e `apps/web/src/compartilhado/estilos.css`, menu por objetivo com subtítulos, Dados e Administração só ao admin, atalho "/" para a busca do cabeçalho e lateral recolhível abaixo de 1280 px (FR-003, FR-004); faz passar T112
+- [ ] T117 [US1] Confirmar que os redirecionamentos da API para caminhos antigos continuam (`apps/api/src/aplicacao.ts:37-40`; `tests/dtc.test.ts:1097-1101`; `tests/interface-rascunhos.test.ts:648-657`) sem mudança na API
+- [ ] T118 [US1] Atualizar os cenários visuais para as rotas novas em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [ ] T119 [US1] Implantação da fatia 6: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: F5 e Voltar mantêm resultados, ficha e aba, documento e etapa e as áreas Dados e Administração (FR-001); nenhum CPF ou nome em URL, título ou armazenamento
+
+**Checkpoint**: navegação por endereço próprio; LGPD no navegador verificada por teste.
+
+---
+
+## Phase 7: User Story 1 — Ficha em abas e históricos em tabela (fatia 7) (P1) 🎯 MVP (fecha US1)
+
+**Goal**: resultados agrupados por pessoa; ficha com faixa fixa e abas Resumo, Histórico
+funcional, Histórico financeiro (Salário, Comissão, Vantagem, sem somatório), Dependentes e
+Documentos; históricos em tabela com filtro (US1 cena 3, FR-006 a FR-009, SC-003). Sem
+mudança na API.
+
+**Independent Test**: buscar por CPF, matrícula e nome; abrir a ficha, filtrar o funcional por
+"Férias" e ler 20 registros em até 2 telas a 1366x768; objetivo (a) em até 4 cliques.
+
+### Tests for fatia 7 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T120 [US1] Em `tests/interface-busca-servidor.test.ts`, provar: resultados agrupados por pessoa com CPF mascarado e vínculos como etiquetas clicáveis; busca por CPF ou matrícula com uma única pessoa abre a ficha direto (FR-006); faixa fixa com nome, CPF mascarado, seletor de vínculo, "Nova DOF", "Nova DTC ▾" e "a partir da última emitida" (que chama `POST /documentos/:id/copia`); abas Resumo, Histórico funcional, Histórico financeiro, Dependentes e Documentos (FR-007); filtro "Férias" mostra só esses registros com rótulos legíveis ("Data de início", "Terço constitucional") e acentos (US1 cena 3; FR-008); financeiro agrupado em Salário, Comissão e Vantagem com valores em R$ e **sem** somatório (FR-009)
+- [ ] T121 [P] [US1] Criar `tests/fluxos-cliques.test.ts` *(NOVO)* (Playwright, massa fictícia, contando cada `click` e tecla de ação a partir de uma tela qualquer depois do login, além de motivos, gravações e trocas de aba; quickstart roteiro 9): objetivo (a) achar servidor e ler os históricos em até 4 cliques; 20 registros do funcional em até 2 telas de rolagem a 1366x768 (SC-003)
+
+### Implementation for fatia 7
+
+- [ ] T122 [P] [US1] Criar `apps/web/src/cadastro/rotulos-historico.ts` *(NOVO)* com os rótulos legíveis e a forma de exibição (acentos, R$) dos tipos e campos do histórico funcional e financeiro, sem mudar o dado gravado (FR-008)
+- [ ] T123 [US1] Em `apps/web/src/cadastro/servidores.tsx`, agrupar os resultados por pessoa com vínculos como etiquetas e abrir a ficha direto quando houver uma pessoa (FR-006)
+- [ ] T124 [US1] Em `apps/web/src/cadastro/detalhe.tsx` e `apps/web/src/compartilhado/abas.tsx` (abas com rota opcional), montar a faixa fixa e as 5 abas com sub-rota `aba`/`vinculo` por `replaceState`; "a partir da última emitida" por `POST /documentos/:id/copia` (FR-007)
+- [ ] T125 [US1] Em `apps/web/src/cadastro/referencias.tsx`, históricos em tabela ordenada por data, filtro por tipo, rótulos de T122, financeiro agrupado sem somatório, tabelas largas rolando no contêiner com a primeira coluna fixa (FR-008, FR-009); com T123 e T124 faz passar T120 e T121
+- [ ] T126 [US1] Acrescentar os cenários visuais das 5 abas a 1366x768 e a 1024x768 em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json` (SC-006)
+- [ ] T127 [US1] Implantação da fatia 7: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: objetivo (a) em até 4 cliques, sem rolagem longa
+
+**Checkpoint**: US1 completa (cenas 1 a 5) — fim do MVP.
+
+---
+
+## Phase 8: User Story 5 — Início "Minhas pendências", painel do admin e "Continuar de onde parei" (fatia 8) (P2)
+
+**Goal**: cartões de pendências por perfil, contadores no menu, painel do admin e recentes só
+com identificadores (US5, FR-003 contadores, FR-023, FR-024).
+
+**Independent Test**: entrar como cada perfil com pendências fictícias e conferir cartões,
+contadores e destinos; fechar e reabrir o navegador e ver os recentes, sem nome ou CPF no
+armazenamento.
+
+### Tests for fatia 8 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T128 [US5] Criar `tests/pendencias.test.ts` *(NOVO)* (cluster descartável, com `tests/apoio/documentos-sinteticos.ts`), provando `GET /pendencias` ([contracts/pendencias.md](contracts/pendencias.md) §1): analista com 2 DTCs devolvidas → `devolvidasAMim.DTC = 2` (US5 cena 1); coordenador com 1 DOF encaminhada → `aguardandoMinhaConferencia.DOF = 1` e `unicoDocumentoId` preenchido, que fica `null` quando o total ≠ 1; rascunhos de terceiros fora de `meusRascunhos`; contagens consistentes com `GET /documentos/lista` para o próprio autor; `aguardandoMinhaConferencia` só para quem tem `receber_encaminhamento`; `prontasParaEmitir` do analista = os próprios conferidos (fatia 3); `modeloAprovado` falso sem aprovação; admin com todas as filas `null`; nenhuma linha de auditoria gravada (P7); 401 sem sessão
+- [ ] T129 [US5] No mesmo `tests/pendencias.test.ts`, provar `GET /recentes` (até 5 `item` `s:`, `d:`, `t:`; rótulos só na resposta; itens sem acesso em `descartados`; auditoria `recentes_consultados` por pessoa resolvida) e `GET /admin/painel` (só admin, 403 aos demais; última carga, atualização automática, usuários bloqueados por `bloqueado_ate > now()`, exclusões pendentes e "com falha" = `status = 'pendente' AND erro_sanitizado IS NOT NULL`; sem dado pessoal; sem auditoria) ([contracts/pendencias.md](contracts/pendencias.md) §2–§3; US5 cena 3)
+- [ ] T130 [P] [US5] Em `tests/contratos.test.ts`, provar `pendenciasSchema`, o schema de `/recentes` e `painelAdminSchema` ([contracts/pendencias.md](contracts/pendencias.md))
+- [ ] T131 [P] [US5] Criar `tests/interface-inicio.test.ts` *(NOVO)*: cartões por perfil (analista: Meus rascunhos, Devolvidas a mim, Encaminhadas por mim, Prontas para emitir; coordenador: também Aguardando minha conferência; admin: painel) (FR-023; US5 cenas 1–3); cartão com um só documento abre o documento, senão a lista filtrada; contadores "Devolvidas a mim" e "Aguardando minha conferência" no menu (FR-003); aviso de modelo sem aprovação no cartão (FR-018); "Continuar de onde parei" guarda em `localStorage` `sisdoc:recentes:{usuarioId}` só `{ t, id, v?, em }` e sobrevive a fechar e reabrir (US5 cena 4; FR-024); atualização ao entrar, ao focar e no evento `sisdoc:alteracao`, sem polling
+
+### Implementation for fatia 8
+
+- [ ] T132 [P] [US5] Criar `packages/contratos/src/pendencias.ts` *(NOVO)* com `pendenciasSchema`, o schema de recentes e `painelAdminSchema` e exportar em `packages/contratos/src/index.ts`; faz passar T130
+- [ ] T133 [US5] Em `apps/api/src/documentos/lista-documentos.ts`, extrair o CTE `classificados` para uma função compartilhada, sem mudar o resultado de `GET /documentos/lista` (testes atuais verdes)
+- [ ] T134 [US5] Criar `apps/api/src/documentos/pendencias.ts` *(NOVO)* com o serviço e o controlador de `GET /pendencias`, `GET /recentes` e `GET /admin/painel` (permissões `consultar_documentos` e `administrar_importacao`) e registrá-lo em `apps/api/src/documentos/documentos.module.ts` ([contracts/pendencias.md](contracts/pendencias.md) §1–§3); faz passar T128 e T129
+- [ ] T135 [US5] Criar `apps/web/src/inicio/` *(NOVO)*: `inicio.tsx` (cartões por perfil), `painel-admin.tsx` e `recentes.ts` (leitura e escrita em `localStorage` em `try/catch`, validação Zod na leitura, só identificadores; rótulos de `GET /recentes`), com as chamadas em `apps/web/src/infraestrutura/documentos.api.ts`; ligar em `#/inicio` e os contadores no menu de `apps/web/src/aplicacao/app.tsx`; faz passar T131
+- [ ] T136 [US5] Acrescentar um cenário visual do Início por perfil em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [ ] T137 [US5] Implantação da fatia 8: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: US5 cenas 1 a 4; nenhum contador conta rascunho de terceiros como "meu"
+
+**Checkpoint**: Início como área de trabalho.
+
+---
+
+## Phase 9: User Story 6 — Documentos emitidos e Auditoria com busca no servidor (fatia 9) (P2)
+
+**Goal**: "Documentos emitidos" busca no servidor por número, nome, matrícula, período, tipo e
+situação, com paginação e "Mais ações" pelas flags (US6, FR-025, FR-026, SC-004); a auditoria
+filtra no servidor, mostra frase, nome e matrícula e exporta CSV (US8 cena 2, FR-029).
+
+**Independent Test**: com mais de 200 emissões fictícias, achar a primeira por número e por
+matrícula em até 3 cliques, copiá-la como rascunho e, como admin, cancelá-la; filtrar a
+auditoria por usuário e documento e exportar CSV.
+
+### Tests for fatia 9 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T138 [US6] Criar `tests/emissoes-busca.test.ts` *(NOVO)* com mais de 200 emissões sintéticas ([contracts/emitidos-busca.md](contracts/emitidos-busca.md)): achar a primeira por número (`N° 1P/2026`, `1P/2026`, `1`), por matrícula, matrícula 2, CPF pontuado e nome atual; período nos limites do fuso `America/Sao_Paulo`; filtros de tipo, grupo e situação (cancelada); analista só vê as próprias; `escopo=todos` sem número, termo ou período → 400 "Informe um número, um termo ou um período para buscar em todas as emissões."; `escopo=todos` sem permissão → 403; cursor percorre tudo sem repetir nem pular e cursor inexistente → 409 "A lista mudou; recomece a busca."; exclusão pendente oculta (para o admin, "Exclusão em andamento"); itens com `autorNome`, `conferidoPorNome`, `conferidoEm`, `houveConferencia`; auditoria `historico_consultado`/`historico_geral_consultado` só com os **nomes** dos filtros; cada resposta em menos de 1 s (US6 cena 1; FR-025; SC-004)
+- [ ] T139 [P] [US8] Criar `tests/auditoria-filtros.test.ts` *(NOVO)* ([contracts/auditoria.md](contracts/auditoria.md)): filtros por usuário, matrícula do servidor, documento (UUID e número), período e ação; itens com `frase`, `usuarioNome`, `usuarioMatricula` e `alvo`; máscara de `entidadeId` mantida; nunca `detalhes` nem `ip`; período acima de 92 dias sem outro filtro → 400 com a frase do contrato; sem filtros, o comportamento atual continua (`tests/fundacao.test.ts:1298-1310`); `GET /admin/auditoria/exportacao` com cabeçalho Data, Usuário, Matrícula do usuário, Ação, Alvo, `Content-Disposition` com o nome `auditoria-AAAAMMDD-HHMMSS.csv`, escape de células iniciadas por `=`, `+`, `-`, `@`, limite de 10.000 linhas e auditoria `auditoria_exportada`; 403 para quem não é admin; e todo código de auditoria gravado pelo código-fonte de `apps/api/src` tem frase em `frases-auditoria.ts` (FR-029; US8 cena 2)
+- [ ] T140 [P] [US6] Em `tests/contratos.test.ts`, provar `consultaEmissoesSchema` (regex de número, regras de `q`, `de <= ate`, tipo coerente com grupo, `escopo` todos exige filtro), `paginaEmissoesSchema` e a extensão de `paginaAuditoriaQuerySchema` (`packages/contratos/src/autenticacao.ts:41-45`)
+- [ ] T141 [P] [US6] Criar `tests/interface-emitidos.test.ts` *(NOVO)*: busca em `#/emitidos` com filtros; linhas de uma altura com "Baixar PDF" e "Mais ações" pelas flags; coordenador não vê "Cancelar emissão" (US6 cena 3); admin cancela no diálogo com resumo e motivo e a linha mostra "Cancelada" sem perder filtro nem posição (US6 cena 4); excluir exige digitar o número; "Copiar como rascunho" abre o rascunho com a faixa "Cópia de {número}" (US6 cena 2); "PDF falhou; nova tentativa automática" no estado único; filtros por nome, CPF ou matrícula ficam só em memória ([contracts/rotas-web.md](contracts/rotas-web.md) §4) (FR-025, FR-026)
+- [ ] T142 [P] [US8] Em `tests/interface-usuarios.test.ts`, provar a tela de auditoria com filtros (período, usuário, ação, documento ou matrícula), a ação em frase com nome e matrícula, o aviso do limite do filtro por documento e o download do CSV (US8 cena 2)
+
+### Implementation for fatia 9
+
+- [ ] T143 [P] [US6] Em `packages/contratos/src/emissao.ts`, criar `consultaEmissoesSchema` e `paginaEmissoesSchema` (itens = `itemHistoricoSchema` `:102-110` + campos da conferência) ([contracts/emitidos-busca.md](contracts/emitidos-busca.md)); faz passar parte de T140
+- [ ] T144 [P] [US8] Em `packages/contratos/src/autenticacao.ts`, estender `paginaAuditoriaQuerySchema` e os itens de `paginaAuditoriaSchema` (`:70`); criar `packages/contratos/src/frases-auditoria.ts` *(NOVO)* com os cerca de 110 códigos atuais e a reserva "Ação registrada (código)", exportando ambos em `packages/contratos/src/index.ts` ([contracts/auditoria.md](contracts/auditoria.md) §1, §3); faz passar o resto de T140
+- [ ] T145 [US6] Em `apps/api/src/documentos/emissoes.ts` e `apps/api/src/documentos/emissoes.controller.ts`, implementar `GET /emissoes` (permissões, escopo, regras de número, nome, CPF, matrícula, período sargável no fuso, cursor `emitido_em DESC, id DESC`, flags `podeCopiar`/`podeCancelar`/`podeBaixar`/`podeExcluir` da regra atual `:196-224`, auditoria só com nomes de filtros); `GET /historico` continua ([contracts/emitidos-busca.md](contracts/emitidos-busca.md); R7; FR-025, FR-026); faz passar T138
+- [ ] T146 [US8] Em `apps/api/src/seguranca/usuarios.ts` e `apps/api/src/seguranca/usuarios.controller.ts`, estender `GET /admin/auditoria` (filtros, frase, nome, matrícula, alvo; sem `detalhes` nem `ip`; índices `auditoria_usuario_data` e `auditoria_pessoa_data`; limites de `id` por busca binária; `SET LOCAL statement_timeout = '5s'`; 408/503 "A consulta demorou demais; reduza o período.") e criar `GET /admin/auditoria/exportacao` em CSV ([contracts/auditoria.md](contracts/auditoria.md) §1–§2; R9); faz passar T139
+- [ ] T147 [US6] Criar `apps/web/src/documentos/emitidos.tsx` *(NOVO)*, substituindo `apps/web/src/documentos/historico.tsx` na rota `#/emitidos` (alias `#/historico`): busca, filtros, `<Paginacao>`, "Baixar PDF", "Mais ações" pelas flags, diálogos de cancelar (admin, resumo e motivo) e excluir (número digitado, `apps/web/src/documentos/exclusao-documento.tsx`), "Exclusão em andamento", cópia abrindo o rascunho com a faixa "Cópia de"; chamadas em `apps/web/src/infraestrutura/documentos.api.ts` (P2: número no formato real `N° nP/aaaa`) (FR-025, FR-026); faz passar T141
+- [ ] T148 [US8] Em `apps/web/src/administracao/auditoria.tsx` e `apps/web/src/infraestrutura/administracao.api.ts`, filtros aplicados no servidor (período sempre enviado), frase, nome e matrícula, alvo legível e botão de exportar CSV; filtros por matrícula e usuário só em memória; faz passar T142
+- [ ] T149 [US6] Acrescentar os cenários visuais de Documentos emitidos e Auditoria (com filtros e "Exclusão em andamento") em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [ ] T150 [US6] Implantação da fatia 9: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: qualquer emissão é achada por número ou matrícula em até 3 cliques (SC-004) e a auditoria responde "quem fez isto" em até 3 cliques
+
+**Checkpoint**: emissões antigas localizáveis; auditoria útil.
+
+---
+
+## Phase 10: User Story 2 — Assistente da DOF em 3 etapas, com gravação única (fatia 10) (P1)
+
+**Goal**: DOF em 3 etapas (Lançamentos, Texto e processo, Concluir), uma gravação com um
+motivo, totais ao vivo, pendências com "Corrigir", "Enviar para conferência" e "Emitir agora"
+(US2, FR-010 a FR-014, SC-001).
+
+**Independent Test**: preparar uma DOF fictícia da ficha ao encaminhamento em até 8 cliques,
+1 motivo e 1 gravação; reabrir um rascunho antigo sem perda.
+
+### Tests for fatia 10 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T151 [US2] Criar `tests/gravacao-dof.test.ts` *(NOVO)* provando `PATCH /documentos/:id/completo` ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §2; R13): uma transação; um único `revisao + 1`; um `ajuste_campo` por campo alterado, todos com o mesmo motivo; só as seções que mudaram em `secoesAlteradas`; a confirmação do início só zera se o cálculo mudar; 409 "Nenhuma alteração foi identificada no rascunho." sem mudança; 409 de revisão divergente (nunca sobrescreve em silêncio); 409 de documento encaminhado; 404 fora do escopo; admin 403; 400 sem motivo e nas três regras `refine`; auditoria `rascunho_salvo` com `detalhes.secoes` (FR-010, FR-011; US2 cena 3)
+- [ ] T152 [P] [US2] Em `tests/contratos.test.ts`, provar `salvarRascunhoDofSchema` (ao menos uma seção; `calculo` e `admissaoEsperada` juntos; `processo === null` ⇔ `confirmarRemocaoProcesso === true`) e o schema da resposta (`documentoId`, `revisao`, `salvoEm`, `secoesAlteradas`)
+- [ ] T153 [US2] Em `tests/interface-rascunhos.test.ts`, provar o assistente: "Nova DOF" na ficha abre a etapa Lançamentos com o Início pela admissão (US2 cena 1) e a rota passa de `#/dofs/nova` a `#/dofs/{id}` depois da 1ª gravação; células vazias destacadas e tratadas como zero só com a confirmação explícita (US2 cena 2; FR-012); Ctrl+S e botão fazem uma gravação com um motivo; indicador "não salvo"; totais ao vivo em menos de 200 ms; tabela anual na largura toda com legenda; painel "Histórico funcional no período" só leitura; colar valores; prévia recolhível; etapa Concluir com pendências e "Corrigir" para a etapa certa (FR-013); "Enviar para conferência" com o último coordenador sugerido, "Revisei a prévia" e "Salvar e encaminhar", e depois "Retirar" enquanto o coordenador não agir (US2 cena 4); "Emitir agora" pela matriz; se a 2ª chamada falhar, "Rascunho salvo; o encaminhamento não foi feito: …" ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §4); conflito 409 avisado
+- [ ] T154 [US2] No mesmo `tests/interface-rascunhos.test.ts`, provar que rascunhos criados na versão anterior (com `ano_civil`, acumulado anterior e `ajustesCadastro`) abrem no assistente com todos os lançamentos, textos e processo (US2 cena 5; FR-014)
+- [ ] T155 [P] [US2] Em `tests/fluxos-cliques.test.ts`, acrescentar o objetivo (b): preparar e encaminhar DOF a partir da ficha em até 8 cliques, 1 motivo, 1 gravação e nenhuma troca de aba (SC-001)
+
+### Implementation for fatia 10
+
+- [ ] T156 [P] [US2] Em `packages/contratos/src/rascunho-dof.ts`, criar `salvarRascunhoDofSchema` e o schema da resposta ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §2); faz passar T152
+- [ ] T157 [US2] Em `apps/api/src/documentos/rascunhos.ts` e `apps/api/src/documentos/escrita-dof.ts`, transformar `atualizar`, `atualizarBlocos` e `atualizarProcesso` (`:534-740`) em passos internos que recebem o cliente e criar o método de gravação única (trava, confere a revisão, pula seções sem alteração, um `revisao + 1`, `registrarAjustes` por campo com o mesmo motivo, confirmação do início zerada só com cálculo alterado); expor `PATCH /documentos/:id/completo` em `apps/api/src/documentos/rascunhos.controller.ts`; as rotas atuais continuam (R13); faz passar T151; `tests/blocos-dof.test.ts`, `tests/processo.test.ts` e `tests/confirmacao-inicio-dof.test.ts` continuam verdes
+- [ ] T158 [US2] Em `apps/web/src/dof/use-editor-dof.ts` e `apps/web/src/dof/contexto-editor-dof.ts`, estado único do assistente (3 etapas, alterações não salvas, Ctrl+S, gestos compostos "Salvar", "Salvar e encaminhar" e "Emitir agora" de [contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §4) e chamadas em `apps/web/src/infraestrutura/dof.api.ts`
+- [ ] T159 [US2] Criar `apps/web/src/dof/assistente-dof.tsx` *(NOVO)* com as etapas Lançamentos (`apps/web/src/dof/calculo-dof.tsx`: tabela anual na largura toda, legenda, totais ao vivo com `@sisdoc/calculo`, colar valores, destaque de vazios), Texto e processo (`apps/web/src/dof/blocos-dof.tsx`, `apps/web/src/dof/processo-dof.tsx`) e rodapé de uma linha; rota `#/dofs/nova` → `#/dofs/{id}` com `etapa` por `replaceState`
+- [ ] T160 [P] [US2] Criar `apps/web/src/dof/historico-periodo.tsx` *(NOVO)*, painel "Histórico funcional no período" só leitura, sem sugestão automática (D6; princípio II)
+- [ ] T161 [US2] Criar `apps/web/src/dof/concluir-dof.tsx` *(NOVO)*: pendências com "Corrigir", "Revisei a prévia", "Enviar para conferência" com o último coordenador sugerido e busca de outro (`apps/web/src/dof/encaminhamento-dof.tsx`) e "Emitir agora" pela matriz e flags; tornar `apps/web/src/compartilhado/previa-documento.tsx` recolhível, sem o `querySelector('.barra-totais')` global (`:13`, `:27`); com T158–T160 faz passar T153, T154 e T155
+- [ ] T162 [US2] Acrescentar os cenários visuais das 3 etapas do assistente em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [ ] T163 [US2] Implantação da fatia 10: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: SC-001 e US2 cenas 1 a 5
+
+**Checkpoint**: DOF em 3 etapas, uma gravação, um motivo.
+
+---
+
+## Phase 11: User Story 3 — Revisão e fila de emissão (fatia 11) (P1)
+
+**Goal**: tela única de revisão com prévia e painel de decisão, "Emitir e abrir a próxima" e
+fila de emissão com autorização por documento (US3 cenas 1 a 5, FR-015 a FR-019, SC-002). Sem
+endpoint novo: usa a emissão direta e a elegibilidade das listas.
+
+**Independent Test**: conferir uma DOF encaminhada em até 3 cliques a partir do Início,
+devolver outra e emitir uma fila de 10 em até 15 cliques, com uma autorização por documento.
+
+### Tests for fatia 11 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T164 [US3] Criar `tests/interface-revisao.test.ts` *(NOVO)*: `#/dofs/{id}/revisao` e `#/dtcs/{id}/revisao` com prévia legível, autor, data do encaminhamento e alertas (US3 cena 1); painel de decisão pela matriz e flags (coordenador: Conferir, Devolver ao autor, Emitir; analista: Emitir no próprio; admin: nenhuma ação) (FR-015; US3 cena 7); "Devolver ao autor" em diálogo com motivo (US3 cena 2); "Emitir e abrir a próxima" (FR-019); aviso "Emissão indisponível: modelo aguardando aprovação" antes de abrir (US3 cena 5; FR-018); 409 de revisão ou estado recarrega o documento e esconde a ação inválida (caso-limite)
+- [ ] T165 [US3] No mesmo `tests/interface-revisao.test.ts`, provar a fila `#/dofs/lote` e `#/dtcs/lote`: "Revisar e emitir selecionadas" abre a fila; uma prévia por vez com "Revisei e autorizo: emitir", "Pular" e "Devolver"; cada emissão com a sua `Idempotency-Key`; inelegíveis visíveis com o motivo e seleção bloqueada ("Dados mudaram: devolver") (US3 cena 4; FR-017); resumo com números e situação dos PDFs (US3 cena 3; FR-016); fila interrompida mantém o que foi emitido; seleção em `history.state` só com UUIDs ([contracts/listas-documentos.md](contracts/listas-documentos.md) §3)
+- [ ] T166 [P] [US3] Em `tests/fluxos-cliques.test.ts`, acrescentar o objetivo (c): conferir ou devolver encaminhada em até 3 cliques a partir do Início; fila de 10 em até 15 cliques, com 10 autorizações registradas (10 `POST .../emitir` com chaves distintas) (SC-002)
+
+### Implementation for fatia 11
+
+- [ ] T167 [US3] Criar `apps/web/src/revisao/` *(NOVO)*: `revisao.tsx` (prévia + painel de decisão; DOF por `GET /documentos/:id/previa-conferida` e pré-conferência; DTC pela prévia da DTC) e `painel-decisao.tsx` (ações pelas flags; "Devolver ao autor" com `<DialogoConfirmacao>` e motivo; "Emitir e abrir a próxima"); rotas `#/dofs/{id}/revisao` e `#/dtcs/{id}/revisao` em `apps/web/src/aplicacao/rotas.ts`; faz passar T164
+- [ ] T168 [US3] Criar `apps/web/src/revisao/fila-emissao.tsx` *(NOVO)*: fila com uma prévia por vez, autorização por documento, "Pular", "Devolver", inelegíveis com motivo e resumo; seleção "Revisar e emitir selecionadas" na lista de Conferidas (`apps/web/src/documentos/lista-documentos.tsx`); faz passar T165 e T166
+- [ ] T169 [US3] Remover `apps/web/src/dof/conferidos-dof.tsx` e `apps/web/src/documentos/emissao-em-lote.tsx`, absorvidos pela revisão e pela fila, e o campo `conferenciaDof` mantido por compatibilidade em `packages/contratos/src/lista-documentos.ts` e `apps/api/src/documentos/lista-documentos.ts` ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1), com os testes que os citavam
+- [ ] T170 [US3] Acrescentar os cenários visuais da revisão (coordenador, analista, admin) e da fila em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [ ] T171 [US3] Implantação da fatia 11: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: SC-002 e US3 cenas 1 a 5 (cena 6 já entregue pela fatia 3)
+
+**Checkpoint**: revisão e emissão numa tela; fila com autorização por documento.
+
+---
+
+## Phase 12: User Story 4 — DTC em tela única (fatia 12) (P2)
+
+**Goal**: DTC em tela única por etapas (Dados, Períodos, Cargos ou Documentação, Revisar),
+aberta pela ficha com o tipo escolhido, uma confirmação e aviso do tipo uma vez (US4 cena 2,
+FR-020, FR-022). Sem mudança na API (`PATCH /dtc/:id` já grava tudo de uma vez).
+
+**Independent Test**: criar uma DTC de cada tipo pela ficha, revisar e emitir ou enviar para
+conferência com uma gravação e uma confirmação; corrigir uma devolvida com o motivo visível.
+
+### Tests for fatia 12 ⚠️ escrever primeiro; devem falhar
+
+- [ ] T172 [US4] Reescrever `tests/interface-dtc.test.ts`: "Nova DTC ▾ › Comissionado" na ficha abre a etapa Dados com tipo e vínculo definidos, sem filtro escondido (US4 cena 2); etapas Dados, Períodos, Cargos (Comissionado) ou Documentação (INSS) e Revisar, com rota `#/dtcs/{id}?etapa=` (FR-020); grade com cabeçalho agrupado (Deduções, Incorporações), legenda e coluna Ano fixa; aviso do tipo ("Totais inferidos", "Modelo INSS provisório") uma vez (FR-022); "Conferi a prévia com os documentos" + "Emitir agora" ou "Enviar para conferência" → uma gravação (sem motivo só no 1º salvamento) e uma confirmação (US4 cena 3); DTC aberta em duas abas → 409 avisado, sem sobrescrita
+- [ ] T173 [P] [US4] Em `tests/fluxos-cliques.test.ts`, acrescentar os objetivos (d) preparar DTC a partir da ficha em 4 a 6 cliques, 1 tela e 1 confirmação, e (e) corrigir DTC devolvida em cerca de 4 cliques com o motivo visível (quickstart roteiro 9; SC-008)
+
+### Implementation for fatia 12
+
+- [ ] T174 [US4] Criar `apps/web/src/dtc/assistente-dtc.tsx` *(NOVO)* juntando `apps/web/src/dtc/editor.tsx` e `apps/web/src/dtc/documento.tsx` numa tela por etapas, com a grade de períodos (cabeçalho agrupado, legenda, coluna Ano fixa), uma confirmação, aviso do tipo uma vez e "Emitir agora"/"Enviar para conferência" pela matriz e flags; rotas `#/dtcs/nova?vinculo=&tipo=` e `#/dtcs/{id}?etapa=` em `apps/web/src/aplicacao/rotas.ts`
+- [ ] T175 [US4] Em `apps/web/src/cadastro/detalhe.tsx`, ligar "Nova DTC ▾" ao assistente com o tipo escolhido e remover `apps/web/src/dtc/busca-servidor.tsx` ("Selecionar servidor"), com os testes que o citavam; com T174 faz passar T172 e T173
+- [ ] T176 [US4] Acrescentar os cenários visuais das etapas da DTC (os três tipos) em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [ ] T177 [US4] Implantação da fatia 12: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: US4 cenas 2 e 3; os cliques de (d) dentro da meta
+
+**Checkpoint**: DTC em tela única.
+
+---
+
+## Phase 13: User Story 7 — Dados: importação em 3 passos (fatia 13) (P3) ⛔ depende de outra spec
+
+**Goal**: área Dados com Importar planilhas (Arquivo, Conferir, Gravar), Importações
+realizadas e Atualização automática (US7, FR-027).
+
+**⛔ Dependência**: o assistente das 3 planilhas depende da **spec da importação pelas 3
+planilhas**, que ainda não foi criada e aguarda a amostra real dos relatórios. Esta fase não
+detalha o que depende do adaptador nem das decisões D1 e D2 da importação; essas tarefas saem
+da spec própria. Durante a transição, o formato antigo continua na API e na CLI.
+
+**Independent Test**: (depois da spec própria) importar um arquivo fictício com as 3 abas,
+conferir sem gravar, gravar e ver os problemas em Importações realizadas.
+
+- [ ] T178 [US7] Gate: confirmar que a spec da importação pelas 3 planilhas existe, foi aprovada pelo responsável e passou pela amostra real dos relatórios (constituição: regra de validação testada contra amostra real antes de ativar). Sem isso, nenhuma tarefa abaixo que dependa do adaptador começa
+- [ ] T179 [P] [US7] *(adiantável sem a spec, plan.md fatia 13)* Em `tests/interface-cargas.test.ts` e `tests/visual/cenarios.ts`, escrever primeiro (devem falhar) os testes da área Dados com o que não depende do adaptador: rotas `#/dados/importar`, `#/dados/importacoes` e `#/dados/atualizacao`; Atualização automática em frases nos estados configurada, atrasada e suspensa; não configurada mostra frase explicativa, link "Importar planilhas" e a instrução técnica recolhida em "Para a equipe de TI" (US7 cena 3; FR-027 parte)
+- [ ] T180 [US7] *(adiantável)* Mover `apps/web/src/transferencia/` para `apps/web/src/dados/` *(NOVO)* (`importar.tsx`, `importacoes.tsx`, `atualizacao.tsx`), com os textos do glossário e os estados de T179, sem mudar a importação atual (FR-027 parte); faz passar T179
+- [ ] T181 [US7] Depois de T178: gerar as tarefas do assistente Arquivo/Conferir/Gravar (cartões por planilha, reconhecimento de abas, problemas com planilha, linha real e "O que fazer", CSV, diálogo com totais), de Importações realizadas (problemas na linha, "Desfazer" com motivo) e dos cenários visuais restantes (fechando SC-006 com a área Dados) no `tasks.md` da spec própria, testes antes da implementação, e executá-las por ela (FR-027 resto; US7 cenas 1 e 2)
+- [ ] T182 [US7] Implantação: cada entrega desta fase em PR próprio, pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8), salvo o que a spec própria decidir
+
+**Checkpoint**: área Dados no menu com textos e estados; assistente das 3 planilhas pela spec
+própria.
+
+---
+
+## Phase 14: Polish & Cross-Cutting Concerns
+
+**Purpose**: auditoria visual completa, documentação, quickstart executado, análise de
+consistência e tarefas exigidas pela constituição.
+
+- [ ] T183 Auditoria visual completa: `npm run test:visual` cobrindo todas as telas do inventário da auditoria (seção 4, 26 telas), inclusive Dados e Administração e as rotas novas, a 1366x768, 1024x768 e zoom de 150%, sem rolagem horizontal da página, tabelas largas no contêiner com a primeira coluna fixa, axe-core sem violações graves e papéis `status`/`alert`; comparar com `docs/auditoria/auditoria-visual-2026-11-27.md` e regerar `tests/visual/baseline.json` só para mudança intencional (SC-006, SC-007)
+- [ ] T184 [P] Atualizar `docs/OPERACAO.md`: "Perfis e permissões" (matriz nova, admin só consulta, analista emite o próprio), "Navegação e listas" (menu por objetivo, rotas, Início), "Consulta de servidores" (busca no cabeçalho, ficha em abas), "DOF" (assistente, gravação única, motivo dispensado na criação, "Emitir agora"), "DTC" (tela única, encaminhamento, motivo da devolução), "Histórico…" → "Documentos emitidos", auditoria filtrada e CSV
+- [ ] T185 [P] Atualizar `docs/ia/CONTEXTO.md` (o admin deixa de operar documentos: só consulta, cancela e exclui; o analista emite o próprio documento; DTC com encaminhamento; matriz única em `packages/contratos/src/permissoes.ts`; rotas por hash só com identificadores) e conferir `docs/ia/INVARIANTES.md` (nada pessoal em URL, título ou armazenamento)
+- [ ] T186 [P] Acrescentar em `CHANGELOG.md` a entrada da spec 002-telas-operador (fatias entregues, regras de negócio novas, troca do banco da fatia 3 com a data) e atualizar `docs/ROADMAP.md` (pendente: fatia 13 pela spec das 3 planilhas)
+- [ ] T187 Remover código morto restante (componentes, contratos e auxiliares sem uso depois das fatias 4 a 12; `GET /historico` marcado como substituído conforme [contracts/emitidos-busca.md](contracts/emitidos-busca.md)) e rodar `npm run typecheck`, `npm test` e `npm run test:visual` em Windows e Linux (CI)
+- [ ] T188 Executar todos os roteiros de `specs/002-telas-operador/quickstart.md` (1 a 10) e registrar o resultado no próprio `quickstart.md`, roteiro a roteiro (data, comando, resultado, sem dado pessoal)
+- [ ] T189 Sessão com operadores para o SC-009 (analista e coordenador, objetivos (a) a (e), na instalação de teste com dados fictícios, nunca a Produção), combinada com o responsável; registrar a taxa de sucesso na primeira tentativa em `specs/002-telas-operador/quickstart.md`
+- [ ] T190 Rodar `/speckit-analyze` sobre `spec.md`, `plan.md` e `tasks.md` desta feature e resolver ou registrar cada achado
+
+### Tarefas exigidas pela constituição
+
+- [ ] T191 Conferir que `specs/000-baseline/data-model.md` continua refletindo o `esquema.sql` (nenhuma coluna, tipo, tamanho ou obrigatoriedade mudou; `tests/esquema-baseline.test.ts` verde), inclusive depois da fatia 3 (T061)
+- [ ] T192 Garantir o registro da emissão (quem, quando, matrícula, vínculo) também na emissão direta e na do analista: verificar em `tests/emissao.test.ts` e `tests/dtc.test.ts` `emissao.emitido_por`, `emissao.emitido_em`, matrícula e vínculo no snapshot e "se houve conferência" derivado de `documento.conferido_por/conferido_em` (princípio VII; FR-015b)
+- [ ] T193 Revisar a exposição de dados pessoais (LGPD): busca exige termo na API e mascara o CPF; nada pessoal em URL, título, `localStorage`, `sessionStorage` (`tests/lgpd-navegador.test.ts`); auditoria, contadores e painel sem `detalhes`, `ip` ou nome em claro; motivo da devolução só para participantes, com auditoria (princípio VII; SC-005)
+- [ ] T194 Confirmar que nenhum modelo de documento mudou (`tests/modelos-oficiais.test.ts`, `tests/nome-pdf.test.ts` verdes; `packages/templates` intacto), portanto sem nova aprovação de modelo (SC-010) e sem conferência contra dossiê real nesta spec (N/A: nenhum modelo alterado); registrar no PR final as demais tarefas da constituição como N/A, com o motivo: regras de validação contra amostra real (ficam com a spec das 3 planilhas, T178); divergências como pendência (nenhuma regra de validação nova; as telas só sinalizam, princípio II); exemplos numéricos de cálculo (nenhuma regra de cálculo nova; os totais ao vivo de T159 reaproveitam `@sisdoc/calculo` e o financeiro não ganha somatório, FR-009)
+
+---
+
+## Dependencies & Execution Order
+
+### Phase Dependencies
+
+- **Setup (1)**: sem dependências.
+- **Foundational (2)**: depende de Setup. **2A (fatia 1) → 2B (fatia 2)**; bloqueia todas as
+  fases de história.
+- **Fase 3 (fatia 3)**: depende da fatia 2. A implantação (T071–T074) **precede a
+  primeira carga real** na Produção; as demais fatias não dependem dela para o código, mas
+  "Emitir agora" do analista e a DTC encaminhada só aparecem depois dela.
+- **Fase 4 (fatia 4)**: depende da fatia 1 (plan.md) **e da fatia 2**: T087 gera a descrição
+  dos perfis a partir de `packages/contratos/src/permissoes.ts`, criado em T033.
+- **Fase 5 (fatia 5)**: depende da fatia 2 e da 4 (componentes); lê `origem = 'encaminhada'` só
+  com a fatia 3.
+- **Fase 6 (fatia 6)**: depende da 4.
+- **Fase 7 (fatia 7)**: depende da 6.
+- **Fase 8 (fatia 8)**: depende da 2 e da 6.
+- **Fase 9 (fatia 9)**: depende da 4 e da 6.
+- **Fase 10 (fatia 10)**: depende da 2, 4 e 6.
+- **Fase 11 (fatia 11)**: depende da 2 e da 10 (e da 3 para o analista na fila).
+- **Fase 12 (fatia 12)**: depende da 5, 10 e 11 (e da 3 para "Enviar para conferência").
+- **Fase 13 (fatia 13)**: depende da 6 **e da spec da importação pelas 3 planilhas** (a criar;
+  aguarda a amostra real). T179 e T180 podem ser adiantadas depois das fatias 4 e 6.
+- **Polish (14)**: depois das fatias desejadas; T183 fecha o SC-006 só com a fatia 13.
+
+### Ordem das fatias
+
+```text
+Setup ─► F1 ─► F2 ─► F3 ─► implantação F3 (autorização ─► recriar-banco ─► aprovar-modelo ×4 ─► registro) ─► 1ª carga real
+         F2 ─► F4 ─► F5 (F4 lê a matriz criada na F2)
+               F4 ─► F6 ─► F7
+                     F6 ─► F8 (também depende de F2)
+                     F6 ─► F9
+                     F6 ─► F10 (também depende de F2) ─► F11 ─► F12 (também depende de F5)
+                     F6 ─► F13 (+ spec da importação pelas 3 planilhas)
+Fatias desejadas ─► Polish
+```
+
+### User Story Dependencies
+
+- **US1**: cenas 1–2 na fatia 1; cenas 4–5 na fatia 6; cena 3 na fatia 7.
+- **US2**: fatia 10 (depende de 2, 4, 6).
+- **US3**: cena 7 na fatia 2; cena 6 na fatia 3; colunas e elegibilidade na fatia 5; cenas 1–5
+  na fatia 11.
+- **US4**: cena 3 na fatia 3; cenas 1 e 4 na fatia 5; cena 2 na fatia 12.
+- **US5**: menu na fatia 6; cartões, contadores e recentes na fatia 8.
+- **US6**: cópia abrindo o rascunho na fatia 1; diálogos na fatia 4; busca na fatia 9.
+- **US7**: fatia 13 (spec própria); textos e estados adiantáveis.
+- **US8**: usuários na fatia 4; auditoria na fatia 9.
+
+### Within Each Phase
+
+- Testes primeiro, rodados e **falhando** pelo motivo esperado; depois a implementação.
+- Contratos (`packages/contratos`) → serviço da API → controlador → web → cenários visuais →
+  baseline → implantação.
+- Fim da fase: `npm run typecheck`, `npm test` e `npm run test:visual` verdes; PR próprio.
+
+### Parallel Opportunities
+
+- Setup: T002 e T003.
+- Fatia 1: T005 a T013 (arquivos de teste diferentes); T016, T021 e
+  T022.
+- Fatia 2: T026, T028 a T032; T034 em paralelo com T033 só depois de
+  T025.
+- Fatia 3: T048, T049, T053 a T057 (os casos de gatilho em
+  `tests/fundacao.test.ts` são sequenciais entre si); as mudanças do `esquema.sql`
+  (T058–T060) são sequenciais (mesmo arquivo).
+- Fatia 4: T075 a T081; T084 a T087.
+- Fatias 8 e 9 podem andar em paralelo, por pessoas diferentes, depois da 6.
+- Fatias 5 e 6 podem andar em paralelo depois da 4.
+
+---
+
+## Parallel Example: Foundational (fatia 1)
+
+```text
+Em paralelo (testes, arquivos diferentes):
+  T005 tests/contratos.test.ts — q obrigatório e cpfMascarado
+  T006 tests/referencias-transferencia.test.ts — 400 sem itens
+  T007 tests/interface-busca-servidor.test.ts — Início sem /servidores
+  T008 tests/interface-ajustes-visuais.test.ts — botões desabilitados
+  T013 tests/visual/fixtures.ts — matriz real nas fixtures
+Depois: T014 → T015 → T017; em paralelo T016, T021, T022; T020 depois de T018 (mesmo arquivo `lista-documentos.tsx`)
+```
+
+## Parallel Example: Foundational (fatia 2)
+
+```text
+Depois de T025 (matriz):
+  T026 tests/contratos.test.ts
+  T028 tests/dtc.test.ts
+  T029 tests/encaminhamento-dof.test.ts
+  T030 tests/fundacao.test.ts
+  T031 tests/interface-rascunhos.test.ts + tests/interface-dtc.test.ts
+Implementação: T033 → T034 → T035 → (T036 | T037+T038 | T039) → T040 → T041 → T042
+```
+
+## Parallel Example: User Story 3 (fatia 3)
+
+```text
+Em paralelo:
+  T048 tests/esquema-baseline.test.ts — trigger cargo_encaminhado
+  T049 tests/permissoes.test.ts — emitir = analista, coordenador
+  T053 tests/contratos.test.ts — nomes neutros
+  T055 tests/interface-rascunhos.test.ts — Emitir agora do analista
+  T056 tests/interface-dtc.test.ts — Encaminhadas da DTC
+Em sequência: T045 → T046 → T047 (mesmo arquivo); T058 → T059 → T060 (esquema.sql)
+Implantação, estritamente em ordem: T071 → T072 → T073 → T074
+```
+
+## Parallel Example: fatia 4
+
+```text
+Em paralelo (testes): T075 … T081
+Depois de T082 e T083: T084, T085, T086, T087 em paralelo
+```
+
+## Parallel Example: User Story 6 (fatia 9)
+
+```text
+Em paralelo:
+  T138 tests/emissoes-busca.test.ts (NOVO)
+  T139 tests/auditoria-filtros.test.ts (NOVO)
+  T141 tests/interface-emitidos.test.ts (NOVO)
+  T142 tests/interface-usuarios.test.ts
+Depois: T143 | T144 → T145 | T146 → T147 | T148
+```
+
+---
+
+## Implementation Strategy
+
+### MVP First
+
+1. Fase 1 (Setup).
+2. Fase 2 (fatias 1 e 2): já entrega US1 cenas 1–2 (nenhuma lista sem termo) e as regras de
+   negócio (admin só consulta, emissão direta, registro da conferência, motivo dispensado na
+   criação).
+3. US1 completa: fatia 4 (pré-requisito de componentes), fatia 6 (rotas) e fatia 7 (ficha).
+4. **Parar e validar**: quickstart roteiros 1, 2, 4 e 6; objetivo (a) em até 4 cliques.
+
+**MVP = fatias 1–2 + US1.** A fatia 3 não faz parte do MVP, mas tem prazo próprio: precisa ir à
+Produção **antes da primeira carga real** de servidores, porque o `recriar-banco` esvazia o
+banco.
+
+### Incremental Delivery
+
+Cada fatia é um PR próprio e vai à Produção sozinha pelo procedimento normal de atualização
+([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8: `git pull`, `npm ci`, `npm run build` e
+reinício), sem mudança no banco e sem indisponibilidade além da compilação (SC-010), **exceto a
+fatia 3**, que vai pelo `npm run recriar-banco` com autorização explícita no momento e o
+registro das aprovações refeito depois (T071–T074).
+
+Ordem sugerida: F1 → F2 → F3 (e sua implantação, antes da 1ª carga real) → F4 → F5 → F6 → F7
+(MVP fechado) → F8 → F9 → F10 → F11 → F12 → (F13 quando a spec das 3 planilhas existir) →
+Polish.
+
+### Parallel Team Strategy
+
+1. Todos: Setup e Fase 2.
+2. Depois: pessoa A na fatia 3; pessoa B na 4 → 6 → 7; pessoa C na 5 depois da 4.
+3. Depois da 6: fatias 8 e 9 em paralelo; a 10 → 11 → 12 em sequência.
+
+---
+
+## Notes
+
+- [P] = arquivos diferentes, sem dependência de tarefa incompleta. Tarefas no mesmo arquivo de
+  teste (por exemplo, `tests/fundacao.test.ts`, `tests/emissao.test.ts`) são sequenciais.
+- [US#] liga a tarefa à história; componentes transversais (fatia 4) levam a etiqueta da
+  história cuja tela a tarefa altera ou usa primeiro.
+- Os números de linha citados (`arquivo.ts:NNN`) vêm do plano e da pesquisa, conferidos no
+  worktree em 27/11/2026; se o código mudou, localizar o trecho pelo conteúdo descrito.
+- Verificar que cada teste falha antes de implementar; commit por tarefa ou grupo lógico, no
+  branch da feature; nenhum commit com dado pessoal.
+- Nenhuma tarefa toca `C:\SisDoc` ou o banco da Produção, exceto as implantações: as normais
+  (procedimento de atualização, feitas pelo responsável) e as da fatia 3 (T071–T074),
+  que exigem autorização explícita no momento.
+- A fatia 13 não deve ser detalhada nem implementada além do adiantável antes de existir a spec
+  da importação pelas 3 planilhas.
