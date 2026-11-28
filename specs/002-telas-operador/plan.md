@@ -10,7 +10,7 @@ Reformular as telas do SisDoc conforme a [auditoria visual de 27/11/2026](../../
 e as Clarifications da spec:
 
 - busca no cabeçalho, sem lista de pessoas sem termo, e ficha com rota e abas;
-- assistente da DOF em 3 etapas, com uma gravação e um motivo;
+- assistente da DOF em 3 etapas, com uma gravação e no máximo um motivo;
 - tela única de revisão e emissão em fila;
 - DTC em tela única, com o motivo da devolução visível;
 - Início com pendências por perfil;
@@ -21,8 +21,9 @@ As regras de negócio mudam junto:
 
 - o admin só consulta;
 - o coordenador confere, devolve e emite;
-- o analista emite o próprio documento, com conferência opcional e registro de "se houve
-  conferência";
+- o analista confere e emite o próprio documento, com conferência opcional e registro
+  literal da conferência ("Conferida pelo autor", "Conferida por X" ou "Emitida sem
+  conferência");
 - a DTC ganha encaminhamento;
 - o primeiro salvamento dispensa o motivo.
 
@@ -47,8 +48,8 @@ vão pelo procedimento normal de atualização, sem mudança no banco (SC-010).
 
 **Storage**:
 
-- PostgreSQL 16 com o esquema único `apps/api/src/esquema/esquema.sql`, **sem mudança**
-  (salvo o pacote B1/B2, se autorizado);
+- PostgreSQL 16 com o esquema único `apps/api/src/esquema/esquema.sql`, **sem mudança**,
+  salvo o pacote B1/B2 da fatia 3, decidido em 27/11/2026;
 - dados pessoais cifrados pela proteção de dados existente;
 - no navegador, só identificadores ([data-model.md](data-model.md), seção 5).
 
@@ -56,7 +57,7 @@ vão pelo procedimento normal de atualização, sem mudança no banco (SC-010).
 
 - Vitest + embedded-postgres (clusters descartáveis), fast-check;
 - Playwright para as telas (`tests/interface-*.test.ts`) e para a auditoria visual
-  (`tests/visual/`, 1366x768, 1024x768 e zoom de 150%), com axe-core 4.11;
+  (`tests/visual/`, 1366x768, 1024x768 e zoom de 150% e de 200%), com axe-core 4.11;
 - execução por `node scripts/executar-testes.cjs`; CI em Linux e Windows.
 
 **Target Platform**:
@@ -76,7 +77,8 @@ vão pelo procedimento normal de atualização, sem mudança no banco (SC-010).
 
 **Constraints**:
 
-- sem mudança no banco e sem nova aprovação de modelo (SC-010), salvo B1/B2;
+- sem mudança no banco e sem nova aprovação de modelo (SC-010), salvo B1/B2 na fatia 3
+  (decidido em 27/11/2026);
 - cada fatia vai para a Produção sozinha, sem indisponibilidade além da compilação;
 - 1024 px e zoom de 150% a 200% sem rolagem horizontal da página;
 - WCAG 2.2 AA como meta;
@@ -102,26 +104,38 @@ Fonte: `.specify/memory/constitution.md` (v1.0.1). Marque cada gate como ✅ (cu
 | --- | --- | --- | --- |
 | I | Fonte única: o banco local | A feature lê só o banco local, sem presumir sistema legado de origem? Integração externa é só leitura/link e tem spec própria? | ✅ Só telas e leitura do banco local. A área Dados reorganiza a importação que já existe; o assistente das 3 planilhas depende de spec própria (fatia 13) |
 | II | O sistema não corrige o dado | Nenhuma correção, complementação ou inferência automática? Divergências viram pendência (`001-registro-divergencias`) com referência ao registro? | ✅ Nenhum dia, data ou cargo é preenchido sem ação do operador (FR-012). Vazio só vira zero com a confirmação que já existe. Sugestões automáticas ficam fora (D6). As telas só sinalizam, e a importação só aponta problemas |
-| III | O que é calculado não se armazena | Nada derivado (idade, tempo de serviço, mapa anual, vigente, salário base vigente) é persistido? "Vigente" = `data_fim` vazia? Regras de cálculo com exemplos numéricos na spec? | ✅ Situações exibidas, contadores, "houve conferência" e totais ao vivo são derivados na leitura. "Houve conferência" não é gravado em lugar nenhum: sai de `conferido_por ≠ criado_por` (a revisão do plano tirou o campo `conferencia.houve` que iria para o snapshot). Nenhum somatório financeiro novo (FR-009). O motor de cálculo não muda |
+| III | O que é calculado não se armazena | Nada derivado (idade, tempo de serviço, mapa anual, vigente, salário base vigente) é persistido? "Vigente" = `data_fim` vazia? Regras de cálculo com exemplos numéricos na spec? | ✅ Situações exibidas, contadores, a indicação da conferência e totais ao vivo são derivados na leitura. A indicação da conferência ("pelo autor", "por coordenador" ou "sem conferência") não é gravada em lugar nenhum: sai de `documento.criado_por/conferido_por/conferido_em` e `emissao.emitido_por/emitido_em` ([data-model.md](data-model.md) §2.4; a revisão do plano tirou o campo `conferencia.houve` que iria para o snapshot). Nenhum somatório financeiro novo (FR-009). O motor de cálculo não muda |
 | IV | Matrícula + vínculo é a chave | Todo histórico funcional/financeiro é tratado por `matricula` + `numero_vinculo`? Soma de vínculos, se houver, é declarada no documento? | ✅ A ficha e os documentos continuam por vínculo; a rota da ficha leva o `vinculoId`; nenhuma soma de vínculos |
 | V | O documento reflete o banco e declara seus limites | Saída determinística? Campos vazios seguem a regra do dicionário? Documento avisa histórico possivelmente incompleto? Modelo de documento tem spec com campos, fonte e cálculo? | ✅ O PDF, os templates (`packages/templates`) e o snapshot da emissão não mudam: mesmos dados, mesmo documento. Toda emissão, inclusive a direta, continua presa a uma aprovação formal (`emissao_aprovacao`). Os avisos de limite continuam, uma vez por tela (FR-022). O aviso de modelo sem aprovação aparece antes da revisão. Gate "documento alterado conferido contra dossiê real": N/A, nenhum modelo muda |
 | VI | Dossiê físico fora das três tabelas | Dossiês digitalizados ficam fora da importação e das tabelas, no máximo com link? | N/A Nada de dossiê nesta feature |
-| VII | Dados pessoais com acesso mínimo | Dados pessoais (CPF, RG, título, PIS/PASEP, bancários, endereço, dependentes) só onde necessários? Emissão registrada (quem, quando, matrícula, vínculo)? | ✅ A busca exige termo também na API (R10). CPF mascarado nos resultados (D8). Nada pessoal em URL, título ou armazenamento. O motivo da devolução é lido só por participantes, com auditoria. A auditoria e os contadores não devolvem `detalhes`, `ip` nem nome em claro. **Emissão registrada**: quem emitiu (`emissao.emitido_por`, `assinaturas.emitente`), quando (`emissao.emitido_em`) e para qual matrícula e vínculo (`emissao.documento_id` → `documento.pessoa_id/vinculo_id`; `matricula` no snapshot), sem mudança, também na emissão direta. "Se houve conferência, por quem e quando" é lido de `documento.conferido_por/conferido_em` e de `assinaturas.conferente`, que já existem. Ninguém é gravado como emitente no lugar de outro: por isso a emissão pelo analista espera B1 |
+| VII | Dados pessoais com acesso mínimo | Dados pessoais (CPF, RG, título, PIS/PASEP, bancários, endereço, dependentes) só onde necessários? Emissão registrada (quem, quando, matrícula, vínculo)? | ✅ A busca exige termo também na API (R10). CPF mascarado nos resultados (D8). Nada pessoal em URL, título ou armazenamento. O motivo da devolução é lido só por participantes, com auditoria. A auditoria e os contadores não devolvem `detalhes`, `ip` nem nome em claro. **Emissão registrada**: quem emitiu (`emissao.emitido_por`, `assinaturas.emitente`), quando (`emissao.emitido_em`) e para qual matrícula e vínculo (`emissao.documento_id` → `documento.pessoa_id/vinculo_id`; `matricula` no snapshot), sem mudança, também na emissão direta. A conferência literal (pelo autor, por coordenador ou sem conferência, com quem e quando) é lida de `documento.criado_por/conferido_por/conferido_em`, `emissao.emitido_por/emitido_em` e `assinaturas.conferente`, que já existem. Ninguém é gravado como emitente no lugar de outro: por isso a emissão pelo analista espera B1 |
 
 **Restrições de modelagem**: ✅ nenhuma coluna, tipo, tamanho ou obrigatoriedade muda, e
-`specs/000-baseline/data-model.md` fica intacto. O pacote B1/B2, se autorizado, troca só
-corpos de função e cria uma trigger, sem tocar no dicionário.
+`specs/000-baseline/data-model.md` fica intacto. O pacote B1/B2 da fatia 3 (decidido em
+27/11/2026) troca só corpos de função e cria uma trigger, sem tocar no dicionário.
 
 **Gates de fluxo**: ✅ a spec não tem `[NEEDS CLARIFICATION]`. D1 a D4 foram respondidas em
 27/11/2026; D5 a D10 seguem o padrão marcado na spec. O plano encontrou decisões novas
 (B1, B2 e P1 a P9, em [research.md](research.md)). Nenhuma é sobre o significado de um dado:
-são regras de fluxo e de interface. B1 e B2 bloqueiam só a fatia 3; cada P* tem padrão
-recomendado e indica a fatia que o usa.
+são regras de fluxo e de interface. B1 e B2 foram decididos em 27/11/2026 e ficam na fatia 3;
+P1 foi aceita e P9 ficou absorvida pela conferência literal na mesma data; cada P* restante
+tem padrão recomendado e indica a fatia que o usa.
 
 **Re-check pós-design**: ✅ o desenho de [data-model.md](data-model.md) e dos
 [contratos](contracts/) mantém todos os gates. Não há violação da constituição a justificar.
-O único desvio é da **spec** (SC-010, na fatia 3) e está tratado como bloqueio, não como
-complexidade.
+O único desvio é da **spec** (SC-010, na fatia 3) e está tratado como exceção decidida pelo
+responsável, não como complexidade.
+
+**Decisões do responsável depois da análise (27/11/2026)**:
+
+- P1 aceita: o termo de busca fica só na memória da aba; o F5 na tela de resultados pede
+  "Faça a busca de novo" (FR-001, FR-002; fatia 6);
+- o analista também confere o próprio documento, DOF e DTC. Sai o 409 que o plano previa
+  para o analista que confere a própria DOF (R14), e sai a regra derivada "houve conferência
+  = `conferido_por ≠ criado_por`". No lugar, a emissão mostra a conferência literal:
+  "Conferida pelo autor", "Conferida por X" ou "Emitida sem conferência", derivada na leitura
+  (FR-015b; [contrato](contracts/permissoes-e-emissao.md) §6; fatia 2);
+- ajustes de texto da análise aplicados na spec, no plano e nas tarefas.
 
 **Revisão crítica (27/11/2026)**: conferido contra o código do worktree. Correções feitas nos
 artefatos:
@@ -234,10 +248,10 @@ mudar a tela.
 
 | # | Fatia | Histórias e requisitos | Depende de |
 | --- | --- | --- | --- |
-| 1 | Correções imediatas | US1 (cenas 1 e 2), FR-005, FR-032, FR-035 (fixtures), SC-005 parcial | — |
-| 2 | Regras de negócio sem banco: admin só consulta, coordenador confere, devolve e emite, emissão direta, registro da conferência, motivo dispensado na criação | US3 (cena 7), FR-011, FR-015a (parte), FR-015b, FR-035, SC-007 | 1 |
+| 1 | Correções imediatas | US1 (cena 1, parte: o termo continua no campo; cena 2), FR-005, FR-032, FR-035 (fixtures), SC-005 parcial | — |
+| 2 | Regras de negócio sem banco: admin só consulta, coordenador confere, devolve e emite, analista confere o próprio documento, emissão direta, registro literal da conferência, motivo dispensado na criação | US3 (cena 7), FR-011, FR-015a (parte), FR-015b, FR-035, SC-007 | 1 |
 | 3 | Analista emite; DTC com encaminhamento (muda o `esquema.sql`; Produção pelo `recriar-banco`) | US3 (cena 6), US4 (cena 3), FR-013, FR-015a (resto) | 2 |
-| 4 | Textos, rótulos, estados e componentes | FR-028, FR-030, FR-031, FR-033, FR-034, US8 (cena 1) | 1 |
+| 4 | Textos, rótulos, estados e componentes | FR-028, FR-030, FR-031, FR-033 (inclui o nome da DOF, D7), FR-034, US8 (cena 1) | 1, 2 (a descrição dos perfis lê a matriz criada na fatia 2) |
 | 5 | Motivo da devolução da DTC e colunas das filas | US4 (cenas 1 e 4), FR-017, FR-021, SC-008 | 2 (e 4, para os componentes) |
 | 6 | Rotas e menu | FR-001 a FR-004, US1 (cenas 4 e 5) | 4 |
 | 7 | Ficha em abas e históricos em tabela | US1 (cena 3), FR-006 a FR-009, SC-003 | 6 |
@@ -252,14 +266,14 @@ mudar a tela.
 
 | Item | Onde é atendido |
 | --- | --- |
-| SC-006 (1024x768 e zoom de 150% em todas as telas) | Em cada fatia que muda tela: o cenário visual da tela entra ou é atualizado em `tests/visual/cenarios.ts` no mesmo PR, e o baseline é regerado. A cobertura total fecha com a fatia 13 (Dados) |
+| SC-006 (1024x768 e zoom de 150% e de 200% nas telas do inventário da auditoria, seção 4) | Em cada fatia que muda tela: o cenário visual da tela entra ou é atualizado em `tests/visual/cenarios.ts` no mesmo PR, e o baseline é regerado. A cobertura total fecha com a fatia 13 (Dados) |
 | SC-009 (90% dos operadores na primeira tentativa) | Sessão com operadores depois das fatias 7 a 12, na instalação de teste com dados fictícios, combinada com o responsável |
 | SC-010 (sem mudança no banco) | Todas as fatias, exceto a 3 (bloqueio B1/B2, com pacote próprio). `tests/esquema-baseline.test.ts` verde em cada PR |
 | Sessão expirada no meio da edição | Fatia 6 (volta ao hash depois do login; aviso de saída) |
 | Rascunho aberto em duas abas ou por duas pessoas | Fatias 10 e 12 (409 de revisão divergente, nunca sobrescrita silenciosa) |
 | Documento que muda de situação enquanto está aberto | Fatias 11 e 12: o 409 da API (revisão ou estado) recarrega o documento e esconde a ação inválida |
 | Fila interrompida | Fatia 11 |
-| PDF que falhou, em todo lugar onde o documento aparece | Fatia 4 (estado único) e fatia 9 (Documentos emitidos) |
+| PDF que falhou, em todo lugar onde o documento aparece | Fatia 4 (estado único e listas), fatia 5 (aba Documentos da ficha), fatia 9 (Documentos emitidos) e fatia 11 (revisão e resumo da fila) |
 | Perfil sem permissão numa rota restrita | Fatia 6 ("Sem acesso") |
 | Busca com 11 dígitos; CPF com dígito errado | Comportamento atual da busca, mantido na fatia 1 (validação de `buscarServidoresQuerySchema`) |
 
@@ -300,12 +314,14 @@ mudar a tela.
   - leitura e escrita separadas em `linha()`; saem os bypasses do admin;
   - emissão direta (`rascunho → conferido → emitido` numa transação) para quem a matriz e o
     banco já aceitam (coordenador no próprio documento ou no encaminhado a ele);
-  - `autorNome`, `houveConferencia`, `conferidoPorNome` e `conferidoEm` em
-    `situacaoEmissao`, derivados na leitura; snapshot **sem mudança** (já grava
-    `assinaturas.conferente`); `detalhes.direta` na auditoria da emissão direta;
+  - `autorNome`, `conferencia` (`autor`, `coordenador` ou `sem_conferencia`),
+    `conferidoPorNome` e `conferidoEm` em `situacaoEmissao`, derivados na leitura; snapshot
+    **sem mudança** (já grava `assinaturas.conferente`); `detalhes.direta` na auditoria da
+    emissão direta;
   - 409 na emissão direta com encaminhamento aberto;
-  - analista não confere DOF sozinho, e a DOF já conferida pelo autor aparece em Conferidas
-    para os coordenadores (R14);
+  - o analista confere a própria DOF e a própria DTC (sem o 409 que o plano previa); conferir
+    documento de outro autor → 404. A DOF conferida pelo autor sem encaminhamento aparece em
+    Conferidas para os coordenadores (R14);
   - criação da DOF sem motivo, com `blocos` e `processo` opcionais;
   - flags `acoes` nas listas;
   - `/notificacoes/declaracoes` devolve zero nas filas para o admin.
@@ -317,8 +333,11 @@ mudar a tela.
   - botões por matriz e flags (`app.tsx:191-194`, `lista-documentos.tsx`, `dtc/documento.tsx`,
     `conferidos-dof.tsx`);
   - o admin vê os documentos só para leitura;
-  - "Emitir agora" para o coordenador no próprio documento;
-  - linha "Conferida por X em dd/mm" ou "Emitida sem conferência" na emissão;
+  - "Conferir" para o autor (analista ou coordenador) no próprio documento;
+  - "Emitir agora" para o coordenador no próprio documento, confirmado num diálogo próprio com
+    o resumo do documento (FR-031; a fatia 4 troca esse diálogo pelo componente único);
+  - linha "Conferida pelo autor em dd/mm/aaaa", "Conferida por X em dd/mm/aaaa" ou "Emitida
+    sem conferência" na emissão;
   - criação da DOF sem campo de motivo.
 - **Testes**:
   - `permissoes.test.ts` com a matriz nova;
@@ -328,20 +347,25 @@ mudar a tela.
     (`emissao.test.ts:799-891` continua);
   - `prepararConferida` sem o ramo do admin;
   - novos casos:
-    - emissão direta do coordenador, com registro "sem conferência";
-    - emissão depois da conferência de outro coordenador ("conferida por");
+    - emissão direta do coordenador, com registro "Emitida sem conferência";
+    - emissão depois da conferência de outro coordenador ("Conferida por X");
+    - documento conferido pelo autor em ato próprio e emitido depois, por outra pessoa,
+      aparece como "Conferida pelo autor" (absorve a P9);
+    - a regra do "mesmo ato" separa a emissão direta da conferência anterior pelo autor
+      (`conferido_em` contra `emitido_em`; [data-model.md](data-model.md) §2.4);
     - recusa com encaminhamento aberto;
     - idempotência da emissão direta;
-    - emissão antiga (autor conferiu, outro emitiu) aparece como "Conferida pelo autor;
-      emitida por Y" (P9);
     - criação sem motivo grava "Criação do rascunho de DOF."; com motivo, grava o informado;
-    - analista que confere a própria DOF recebe 409 (R14);
+    - analista confere a própria DOF (200) e a própria DTC (200); conferir documento de
+      outro autor → 404;
     - admin recebe 403 em toda escrita de documento;
   - `interface-rascunhos.test.ts` e `interface-dtc.test.ts`: admin só leitura.
 - **Pronto quando**:
   - nenhuma rota de escrita de documento aceita o admin;
   - a tela do admin não mostra Conferir, Emitir nem Devolver (US3 cena 7, SC-007);
-  - toda emissão nova informa se houve conferência;
+  - toda emissão nova mostra a conferência literal (pelo autor, por coordenador ou sem
+    conferência);
+  - o analista confere a própria DOF;
   - a DOF nasce sem motivo, com o registro "criação do rascunho".
 
 ### Fatia 3 — Analista emite e DTC com encaminhamento (muda o esquema; Produção pelo `recriar-banco`)
@@ -364,7 +388,9 @@ mudar a tela.
 - **Testes**:
   - `fundacao.test.ts` (gatilhos): analista autor aceito, analista não autor `23514`,
     encaminhamento de DTC, cargo protegido;
-  - ensaio da troca (`tests/troca-producao.test.ts`) continua verde com o esquema novo;
+  - ensaio da troca (`tests/troca-producao.test.ts`) continua verde com o esquema novo. É
+    condição para o merge: no CI, se o runner tiver PostgreSQL 16 completo, ou numa execução
+    local registrada no PR (comando, data e tempos);
   - `emissao.test.ts:393-395` e `dtc.test.ts:582-584` passam a esperar sucesso para o autor
     e 404 para quem não é autor.
 - **Pronto quando**: o analista emite o próprio documento, e a emissão registra
@@ -379,10 +405,14 @@ mudar a tela.
 
 - **Web**:
   - glossário (seção 6 da auditoria);
+  - nome da DOF igual ao do modelo aprovado, "Declaração de Ocorrências Funcionais", em
+    todas as telas que nomeiam o documento por extenso (D7, FR-033);
   - `ROTULOS_COLUNAS_CARGA` e `ROTULOS_DTC`; situações no feminino;
   - legenda das siglas;
   - `<EstadoConteudo>`, `<DialogoConfirmacao>`, `usePaginacaoCursor` e `<Paginacao>`;
-  - as 7 confirmações irreversíveis em diálogo próprio;
+  - as 7 confirmações irreversíveis e o diálogo de "Emitir agora" da fatia 2 no
+    `<DialogoConfirmacao>`;
+  - "PDF falhou; nova tentativa automática" no estado único das listas;
   - "Dados de dd/mm hh:mm";
   - descrição dos perfis tirada da matriz; diálogos de usuário (US8 cena 1);
   - avisos unificados por situação; estado "modelo sem aprovação".
@@ -408,7 +438,8 @@ mudar a tela.
   - colunas "Devolvida por · em" e "Encaminhada a · desde";
   - selo dos inelegíveis;
   - filtro nas filas;
-  - "Documentos do servidor" com linhas clicáveis.
+  - "Documentos do servidor" com linhas clicáveis e "PDF falhou; nova tentativa automática"
+    na emissão cujo PDF falhou.
 - **Testes**:
   - `dtc.test.ts`: leitura auditada, corrupção auditada, 403 para quem não participa e para o
     admin;
@@ -428,7 +459,9 @@ mudar a tela.
   - menu por objetivo, com subtítulos (Início, Servidores, DOFs, DTCs, Documentos emitidos,
     Dados, Administração);
   - lateral recolhível abaixo de 1280 px;
-  - termo em memória (P1).
+  - termo só na memória da aba (P1, aceita em 27/11/2026): nunca em armazenamento do
+    navegador, URL ou título; Voltar e Avançar mantêm os resultados; o F5 em `#/servidores`
+    mostra "Faça a busca de novo".
 - **API**: nenhuma mudança (os redirecionamentos de `aplicacao.ts:37-40` continuam).
 - **Testes**:
   - novo `rotas-web.test.ts`: ida e volta de todas as rotas e aliases, ordem UUID, lote, nova
@@ -436,9 +469,10 @@ mudar a tela.
   - novo `lgpd-navegador.test.ts` (SC-005);
   - adaptar `interface-rascunhos.test.ts:641-679`, `interface-cargas.test.ts:64`,
     `interface-usuarios.test.ts:70` e os cenários visuais.
-- **Pronto quando**: F5 e Voltar mantêm resultados, ficha e aba, documento e etapa, e as
-  áreas Dados e Administração (FR-001); nenhum CPF ou nome aparece em URL, título ou
-  armazenamento.
+- **Pronto quando**: F5 e Voltar mantêm ficha e aba, documento e etapa, e as áreas Dados e
+  Administração (FR-001); Voltar e Avançar mantêm os resultados, e o F5 neles mostra "Faça a
+  busca de novo" (exceção de FR-001); nenhum CPF, nome ou termo de busca aparece em URL,
+  título ou armazenamento (FR-002).
 
 ### Fatia 7 — Ficha em abas e históricos em tabela
 
@@ -494,6 +528,8 @@ mudar a tela.
     cursor sem repetição nem lacuna, exclusão pendente oculta, auditoria sem valores;
   - novo `auditoria-filtros.test.ts`: filtros, máscara mantida, sem `detalhes` nem `ip`,
     CSV com escape de `=+-@`, janela máxima;
+  - `fluxos-cliques.test.ts`, objetivo (i): localizar e baixar uma emissão antiga por número e
+    por matrícula em até 3 cliques (SC-004);
   - os testes de `/historico` continuam.
 - **Pronto quando**: qualquer emissão é achada por número ou matrícula em até 3 cliques
   (SC-004), e a auditoria responde "quem fez isto" em até 3 cliques.
@@ -511,14 +547,14 @@ mudar a tela.
   - colar valores; prévia recolhível;
   - pendências com "Corrigir";
   - "Enviar para conferência", com o último coordenador sugerido, e "Emitir agora" pela
-    matriz;
+    matriz, confirmado no `<DialogoConfirmacao>` com o resumo do documento (FR-031);
   - rota `#/dofs/nova` → `#/dofs/{id}`.
 - **Testes**:
   - gravação única: uma revisão, um motivo, `ajuste_campo` por campo, conflito de revisão;
   - rascunhos antigos (`ano_civil`, acumulado anterior, `ajustesCadastro`) abrem sem perda
     (FR-014);
   - `blocos-dof`, `processo` e `confirmacao-inicio-dof` verdes;
-  - `fluxos-cliques.test.ts` (b): até 8 cliques, 1 motivo, 1 gravação.
+  - `fluxos-cliques.test.ts` (b): até 8 cliques, no máximo 1 motivo, 1 gravação.
 - **Pronto quando**: SC-001 e US2 cenas 1 a 5.
 
 ### Fatia 11 — Revisão e fila de emissão
@@ -526,11 +562,13 @@ mudar a tela.
 - **API**: nenhum endpoint novo. Usa a emissão direta e a elegibilidade das listas.
 - **Web**:
   - `#/dofs/{id}/revisao` e `#/dtcs/{id}/revisao`, com prévia e painel de decisão
-    (Conferir, Devolver ao autor em diálogo, Emitir);
+    (Conferir, Devolver ao autor em diálogo, Emitir confirmado no `<DialogoConfirmacao>` com
+    o resumo do documento, FR-031);
   - "Emitir e abrir a próxima";
-  - fila `#/dofs/lote` com "Revisei e autorizo: emitir", "Pular" e "Devolver";
+  - fila `#/dofs/lote` com "Revisei e autorizo: emitir" (a própria confirmação de cada
+    documento, sem diálogo a mais), "Pular" e "Devolver";
   - inelegíveis visíveis com o motivo;
-  - resumo com os PDFs.
+  - resumo com os PDFs; "PDF falhou; nova tentativa automática" na revisão e no resumo.
 - **Testes**: `fluxos-cliques.test.ts` (c):
   - conferir em até 3 cliques a partir do Início;
   - fila de 10 em até 15 cliques, com uma autorização registrada por documento;
@@ -567,7 +605,8 @@ mudar a tela.
 | Bypass do admin espalhado (`consulta-dof`, `consulta-dtc`, `rascunhos`, `lista-documentos`) deixar escrita aberta | Separar leitura e escrita em `linha()`; testes de 403 em toda rota de escrita com o admin |
 | Tirar a consulta do admin junto com a escrita | Testes de leitura do admin (200) ao lado de cada 403 |
 | Emissão sem conferência sair com o PDF que tem a linha de assinatura do coordenador | O modelo aprovado não muda (princípio V, SC-010): as linhas de assinatura já são em branco e a assinatura física segue o processo atual. Mudar o PDF exige nova aprovação, fora desta spec. A tela registra "Emitida sem conferência" |
-| DOFs já conferidas pelo autor analista, sem encaminhamento, ficarem sem quem as devolva depois da D1 | A Produção não tem documentos; a fatia 3 inclui a devolução por qualquer coordenador (R14) |
+| DOF conferida pelo próprio autor analista, sem encaminhamento, ficar sem quem a devolva entre as fatias 2 e 3 (o banco só aceita a devolução pelo coordenador autor ou destinatário) | Os coordenadores a veem em Conferidas e podem emiti-la; a fatia 3 inclui a devolução por qualquer coordenador (R14); a Produção não tem documentos até a fatia 3, que precede a primeira carga real |
+| A regra do "mesmo ato" (emissão direta × conferência anterior pelo autor) depender das funções de tempo do PostgreSQL | `conferido_em` usa `clock_timestamp()` e `emitido_em` usa `now()` (`esquema.sql:1007, 1027, 1190`); teste da fatia 2 fixa os dois casos e falha se o padrão das colunas ou o código que as grava mudar |
 | Emissão direta subir a revisão dentro da transação e confundir a idempotência | A resposta e o snapshot levam `revisao + 1`; a chave repetida devolve a mesma emissão; teste específico |
 | `q` obrigatório quebrar o Início se API e web forem separadas | API e web no mesmo PR (fatia 1) |
 | `replaceState` e `hashRota` incompletos apagarem parâmetros | Teste de ida e volta para todas as rotas; sai o `replaceState` de `app.tsx:182` |
@@ -575,7 +614,7 @@ mudar a tela.
 | Gravação única quebrar rascunhos antigos ou zerar a confirmação do início | Passos internos reaproveitam as validações atuais; a confirmação só zera se o cálculo mudar; testes com rascunhos antigos |
 | Auditoria filtrada só por período ficar lenta com o crescimento da tabela | Período obrigatório, busca binária de `id`, `statement_timeout`, sem polling auditado |
 | Contadores auditados inflarem `seguranca.auditoria` | Sem auditoria e sem polling (P7) |
-| Termo de busca perdido no F5 | Decisão P1 registrada; estado "Faça a busca de novo" |
+| Termo de busca perdido no F5 | Perda aceita pelo responsável em 27/11/2026 (P1); estado "Faça a busca de novo"; Voltar e Avançar mantêm os resultados |
 | Textos da spec com número "DOF/AAAA/n" | P2: telas e filtros com o formato real `N° nP/aaaa` |
 
 ## Complexity Tracking

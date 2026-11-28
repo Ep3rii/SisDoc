@@ -22,7 +22,9 @@ R3 e R14.
 | `emitir` | coordenador | analista, coordenador |
 | `cancelar_rascunho` | analista, coordenador | igual |
 
-As demais ações não mudam (ver [data-model.md](../data-model.md), seção 3).
+As demais ações não mudam (ver [data-model.md](../data-model.md), seção 3). Na matriz, o
+analista tem `conferir` para conferir o próprio documento, DOF e DTC (decisão do responsável
+de 27/11/2026); a restrição ao próprio documento é a regra de linha da seção 2.
 
 ## 2. Regra de escopo em nível de linha (serviço)
 
@@ -30,10 +32,10 @@ As demais ações não mudam (ver [data-model.md](../data-model.md), seção 3).
 | --- | --- | --- | --- |
 | Ler documento | como hoje (próprio e rascunho compartilhado) | como hoje | todos, só leitura |
 | Editar rascunho | próprio ou compartilhado, como hoje | idem | **não** (403) |
-| Conferir | só a própria DTC (conta como "sem conferência"); DOF própria → 409 "Encaminhe a DOF a um coordenador para conferência." (R14) | o próprio, o encaminhado a ele, DTC de qualquer autor | **não** (403) |
+| Conferir | só o próprio documento, DOF e DTC (a emissão mostra "Conferida pelo autor"); documento de outro autor → 404 (R14) | o próprio, o encaminhado a ele, DTC de qualquer autor | **não** (403) |
 | Devolver encaminhado / conferido | não | destinatário; DOF conferida própria ou encaminhada a ele; DTC conferida de qualquer autor | **não** (403) |
 | Encaminhar / retirar | autor | autor | **não** (403) |
-| Emitir | só o próprio (fatia 3) | o próprio; o encaminhado a ele; conferidos visíveis (inclui DOF conferida pelo autor sem encaminhamento, R14) | **não** (403) |
+| Emitir | só o próprio, conferido por ele, por um coordenador ou direto (fatia 3) | o próprio; o encaminhado a ele; conferidos visíveis (inclui DOF conferida pelo autor sem encaminhamento, R14) | **não** (403) |
 | Cancelar emissão / excluir | não | não | sim (sem mudança) |
 
 `linha()` de `consulta-dof.ts` e `consulta-dtc.ts` separa leitura de alteração: com
@@ -78,8 +80,8 @@ z.strictObject({
   - 409 de modelo sem aprovação formal (regra atual; a tela já avisa antes, FR-018);
   - 403 para o admin (antes, 409 sem aprovação ou sucesso).
 - **Auditoria**: `dof_emitida` (código atual, `emissao-dof.ts:214`), com `detalhes.direta` =
-  `true` na emissão direta. "Houve conferência" não vai para a auditoria: é derivado
-  (seção 6).
+  `true` na emissão direta, como rastro. A indicação da conferência não vai para a auditoria
+  nem é gravada: é derivada na leitura (seção 6).
 
 ## 4. `POST /dtc/:id/emitir` (DTC) — alterado
 
@@ -93,8 +95,8 @@ z.strictObject({
 
 | Rota | Ação | Mudança |
 | --- | --- | --- |
-| `POST /documentos/:id/conferir` | `conferir` | admin → 403; analista autor → 409 (R14) |
-| `POST /dtc/:id/conferir` | `conferir` | admin → 403; analista só na própria |
+| `POST /documentos/:id/conferir` | `conferir` | admin → 403; analista autor continua aceito (200, como hoje); analista que não é o autor → 404 "Rascunho não encontrado para conferência." (R14) |
+| `POST /dtc/:id/conferir` | `conferir` | admin → 403; analista autor aceito (200); analista que não é o autor → 404 |
 | `POST /documentos/:id/devolver-conferido` | `receber_encaminhamento` | admin → 403 |
 | `POST /documentos/:id/devolver` | `receber_encaminhamento` | admin → 403 |
 | `POST /dtc/:id/devolver` | `receber_encaminhamento` | admin → 403 |
@@ -113,21 +115,37 @@ Sem mudança: `POST /documentos/:id/cancelar`, `POST /admin/documentos/:id/exclu
 
 ```text
 autorNome: z.string(),
-conferidoPorNome: z.string().nullable(),
-conferidoEm: z.iso.datetime().nullable(),
-houveConferencia: z.boolean(),   // conferido_por ≠ criado_por, calculado na leitura
+conferencia: z.enum(['autor', 'coordenador', 'sem_conferencia']),   // derivada na leitura
+conferidoPorNome: z.string().nullable(),   // null em 'sem_conferencia'
+conferidoEm: z.iso.datetime().nullable(),  // null em 'sem_conferencia'
 ```
 
-Fonte: `documento.criado_por`, `documento.conferido_por` e `documento.conferido_em`, com os
-nomes de `seguranca.usuario`. Nada disso é gravado de novo.
+O campo `houveConferencia` da versão anterior deste contrato sai (decisão do responsável de
+27/11/2026: a conferência é mostrada literalmente, e a do próprio autor é válida).
+
+Regra de `conferencia`, calculada na leitura ([research.md](../research.md) R2;
+[data-model.md](../data-model.md) §2.4):
+
+1. `conferido_por ≠ criado_por` → `coordenador` (inclui o coordenador destinatário que
+   emite direto, P5);
+2. senão, se a conferência foi gravada no mesmo ato da emissão (emissão direta) →
+   `sem_conferencia`. "Mesmo ato" = `documento.conferido_em >= emissao.emitido_em`:
+   `conferido_em` vem de `clock_timestamp()` e `emitido_em` de `now()`, o início da
+   transação (`esquema.sql:1007, 1027, 1190`); uma conferência feita antes, em outra
+   transação, tem sempre `conferido_em` menor;
+3. senão → `autor` (o autor conferiu em ato próprio, antes da emissão).
+
+Fonte: `documento.criado_por`, `documento.conferido_por`, `documento.conferido_em`,
+`emissao.emitido_por` e `emissao.emitido_em`, com os nomes de `seguranca.usuario`. Nada disso
+é gravado de novo (princípio III). A auditoria `detalhes.direta` é rastro, não fonte.
 
 Os campos valem para `GET /emissoes/:id`, para a resposta de emitir e para os itens de
-`GET /emissoes` ([emitidos-busca.md](emitidos-busca.md)). Texto na tela:
+`GET /emissoes` ([emitidos-busca.md](emitidos-busca.md)). Texto na tela, ao lado da linha de
+quem emitiu ("Emitida por {emitidoPorNome} em dd/mm/aaaa"):
 
-- `houveConferencia = true`: "Conferida por {conferidoPorNome} em {dd/mm/aaaa}";
-- `false` e emitente = autor: "Emitida sem conferência";
-- `false` e emitente ≠ autor (emissões antigas): "Conferida pelo autor; emitida por
-  {emitidoPorNome}" (P9).
+- `coordenador`: "Conferida por {conferidoPorNome} em {dd/mm/aaaa}";
+- `autor`: "Conferida pelo autor em {dd/mm/aaaa}" (absorve a P9);
+- `sem_conferencia`: "Emitida sem conferência".
 
 ## 7. Snapshot da emissão
 
@@ -142,6 +160,6 @@ adaptação, e o PDF não muda (princípio V).
 ## 8. Dependência de banco (fatia 3)
 
 A emissão pelo analista falha hoje no banco (`validar_emissao_aprovacao`,
-`esquema.sql:756-758`, erro `23514`). A matriz da fatia 3 só entra depois da decisão B1 e da
-atualização do banco descrita em [bloqueio-banco.md](bloqueio-banco.md). Até lá, um analista
+`esquema.sql:756-758`, erro `23514`). A matriz da fatia 3 só entra junto com a
+atualização do banco (B1, decidida em 27/11/2026) descrita em [bloqueio-banco.md](bloqueio-banco.md). Até lá, um analista
 que chamasse `emitir` receberia 403 pela matriz, nunca o erro do banco.

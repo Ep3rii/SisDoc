@@ -23,8 +23,8 @@ do responsável.
 | Históricos funcional e financeiro, dependentes | `nucleo.historico_funcional`, `nucleo.historico_financeiro`, `nucleo.dependente` | abas da ficha, painel "Histórico funcional no período" | nenhuma (só exibição: rótulos, acentos, R$; o dado gravado não muda) |
 | Documento (DOF, DTC) | `documentos.documento`, `documento_periodo`, `documento_bloco`, `documento_cargo_comissionado`, `ajuste_campo` | assistente, revisão, listas, contadores | flags de ação e elegibilidade por item; gravação única da DOF |
 | Encaminhamento | `documentos.encaminhamento_dof` | Encaminhadas, "Aguardando minha conferência", retirar, devolver | destinatário e data na lista; DTC só com B2 |
-| Conferência e devolução | `conferencia_dof`, `conferencia_dtc`, `devolucao_conferido_dof`, `devolucao_conferido_dtc` | revisão, faixa da devolução, registro "se houve conferência" | última devolução da DTC; quem devolveu e quando na lista |
-| Emissão | `documentos.emissao`, `emissao_aprovacao`, `job_pdf`, `artefato_pdf`, `numeracao` | Documentos emitidos, fila, resumo | busca com filtros e cursor; `houveConferencia`, `conferidoPorNome`, `conferidoEm`, `autorNome` |
+| Conferência e devolução | `conferencia_dof`, `conferencia_dtc`, `devolucao_conferido_dof`, `devolucao_conferido_dtc` | revisão, faixa da devolução, registro literal da conferência (pelo autor, por coordenador ou sem conferência) | última devolução da DTC; quem devolveu e quando na lista |
+| Emissão | `documentos.emissao`, `emissao_aprovacao`, `job_pdf`, `artefato_pdf`, `numeracao` | Documentos emitidos, fila, resumo | busca com filtros e cursor; `conferencia` (`autor`, `coordenador`, `sem_conferencia`), `conferidoPorNome`, `conferidoEm`, `autorNome` |
 | Aprovação de modelo | `documentos.aprovacao_modelo`, `template_versao`, `regra_versao` | aviso "Emissão indisponível" antes da revisão | `modeloAprovado` por tipo em `/pendencias` |
 | Exclusão | `documentos.exclusao_documento` | estado "Exclusão em andamento" e painel do admin | contagens pendente e com falha |
 | Importação | `importacao.carga`, `carga_ocorrencia`, `pull_estado` | área Dados, painel do admin | última carga e próxima atualização no painel |
@@ -90,7 +90,7 @@ stateDiagram-v2
   Encaminhada --> Rascunho: retirar (autor ou quem encaminhou) + motivo
   Encaminhada --> Devolvida: devolver ao autor (coordenador destinatário) + motivo
   Encaminhada --> Conferida: conferir (coordenador destinatário)
-  Rascunho --> Conferida: conferir (coordenador no próprio; analista só na própria DTC)
+  Rascunho --> Conferida: conferir (autor, analista ou coordenador, DOF e DTC; coordenador também DTC de qualquer autor)
   Devolvida --> Rascunho: corrigir (autor) + motivo
   Conferida --> Devolvida: devolver (coordenador) + motivo
   Conferida --> Emitida: emitir (coordenador; analista no próprio, com B1)
@@ -105,29 +105,34 @@ stateDiagram-v2
 | Rascunho → Encaminhada | DOF: autor; destinatário coordenador. DTC: paliativo (conferência do autor, R4) | DOF e DTC: autor |
 | Encaminhada → Rascunho (retirar) | autor ou quem encaminhou | igual, também DTC |
 | Encaminhada → Devolvida | coordenador destinatário | igual, também DTC |
-| → Conferida | coordenador (próprio, encaminhado a ele, DTC de qualquer autor); analista só na própria DTC; **analista não confere DOF sozinho (R14)** | igual; destinatário da DTC encaminhada |
+| → Conferida | coordenador (próprio, encaminhado a ele, DTC de qualquer autor); **analista no próprio documento, DOF e DTC** (decisão de 27/11/2026; outro autor → 404) | igual; destinatário da DTC encaminhada |
 | Conferida → Devolvida | coordenador (DOF: autor ou destinatário, regra do banco; DTC: qualquer) | igual (opcional: qualquer coordenador na DOF) |
-| Conferida → Emitida | coordenador (próprio, encaminhado, conferidos visíveis, inclusive DOF conferida pelo autor sem encaminhamento) | também analista no próprio |
+| Conferida → Emitida | coordenador (próprio, encaminhado, conferidos visíveis, inclusive DOF conferida pelo autor sem encaminhamento) | também analista no próprio (inclusive o que ele mesmo conferiu: "Conferida pelo autor") |
 | Rascunho → Emitida (direta) | coordenador no próprio documento | também analista no próprio; recusada com encaminhamento aberto (P6) |
 | Emitida → Cancelada | admin | igual |
 | excluir | admin | igual |
 | **admin** | só consulta; nenhuma transição de rascunho, conferência, devolução ou emissão | igual |
 
-### 2.4 Registro "se houve conferência" (FR-015b)
+### 2.4 Registro literal da conferência (FR-015b)
 
-Derivado na leitura, sem coluna nova:
+Derivado na leitura, sem coluna nova e sem gravar valor derivado (decisão do responsável de
+27/11/2026; [research.md](research.md) R2):
 
 | Pergunta | Fonte |
 | --- | --- |
 | Quem emitiu e quando | `emissao.emitido_por`, `emissao.emitido_em` |
 | Quem preparou | `documento.criado_por` |
 | Quem conferiu e quando | `documento.conferido_por`, `documento.conferido_em`; `conferencia_dof/dtc` da revisão emitida |
-| Houve conferência? | `conferido_por ≠ criado_por` |
-| Registro imutável | `assinaturas.autor/conferente/emitente`, que o snapshot cifrado **já** grava (sem mudança de contrato); `documento.conferido_por/conferido_em`, protegidos por `validar_documento` (`esquema.sql:698-700`); `conferencia_dof/dtc`, imutáveis. A auditoria da emissão direta leva `detalhes.direta = true` |
+| Indicação da conferência (`conferencia`) | `coordenador` se `conferido_por ≠ criado_por`; senão `sem_conferencia` se a conferência foi gravada no mesmo ato da emissão (emissão direta: `documento.conferido_em >= emissao.emitido_em`, porque `conferido_em` usa `clock_timestamp()` e `emitido_em` usa `now()`, o início da transação, `esquema.sql:1007, 1027, 1190`); senão `autor` |
+| Registro imutável | `assinaturas.autor/conferente/emitente`, que o snapshot cifrado **já** grava (sem mudança de contrato); `documento.conferido_por/conferido_em`, protegidos por `validar_documento` (`esquema.sql:698-700`); `conferencia_dof/dtc`, imutáveis. A auditoria da emissão direta leva `detalhes.direta = true` (rastro, não fonte da indicação) |
 
-Leitura na tela: "Conferida por X em dd/mm/aaaa"; "Emitida sem conferência"; ou, nas
-emissões antigas em que o autor conferiu e outra pessoa emitiu, "Conferida pelo autor;
-emitida por Y" (P9).
+Leitura na tela:
+
+| `conferencia` | Texto |
+| --- | --- |
+| `coordenador` | "Conferida por {nome} em dd/mm/aaaa" (inclui o coordenador destinatário que emite direto, P5) |
+| `autor` | "Conferida pelo autor em dd/mm/aaaa" (o autor conferiu em ato próprio; quem emitiu aparece na linha da emissão) |
+| `sem_conferencia` | "Emitida sem conferência" (o autor emitiu direto, sem passar por "Conferir") |
 
 ## 3. Matriz de permissões (perfil × ação)
 
@@ -139,7 +144,7 @@ emitida por Y" (P9).
 | `criar_rascunho` | ✅ | ✅ (sem motivo no 1º salvamento) | ✅ | ✅ | — | — |
 | `editar_rascunho` | ✅ | ✅ | ✅ | ✅ | ✅ | **—** |
 | `receber_encaminhamento` (devolver) | — | — | ✅ | ✅ | ✅ | **—** |
-| `conferir` | ✅ | ✅ só a própria DTC | ✅ | ✅ | ✅ | **—** |
+| `conferir` | ✅ | ✅ próprio (DOF e DTC) | ✅ | ✅ | ✅ | **—** |
 | `emitir` | — | **✅ próprio (fatia 3, B1)** | ✅ | ✅ | ✅ | **—** |
 | `cancelar_rascunho` (sem endpoint, D10) | ✅ | ✅ | ✅ | ✅ | ✅ | **—** |
 | `cancelar_emitido` | — | — | — | — | ✅ | ✅ |
@@ -149,8 +154,8 @@ emitida por Y" (P9).
 
 Descrição dos perfis na tela de usuários (FR-028), tirada desta matriz:
 
-- **Analista**: consulta servidores; prepara DOF e DTC; encaminha ao coordenador quando quer
-  revisão; emite os próprios documentos (com B1).
+- **Analista**: consulta servidores; prepara DOF e DTC; confere os próprios documentos;
+  encaminha ao coordenador quando quer revisão; emite os próprios documentos (com B1).
 - **Coordenador**: também recebe encaminhamentos, confere, devolve com motivo e emite; vê as
   emissões de todos.
 - **Administrador**: consulta documentos; cuida de dados, usuários e auditoria; cancela e
@@ -163,7 +168,7 @@ Descrição dos perfis na tela de usuários (FR-028), tirada desta matriz:
 | `GET /servidores` | `cpfMascarado` no lugar de `cpf` | [servidores-busca](contracts/servidores-busca.md) |
 | `GET /documentos/lista`, `GET /dtc` | `encaminhamento`, `devolucao` (quem e quando), `conferencia`, `acoes`, `emissao` (elegível e motivo) | [listas-documentos](contracts/listas-documentos.md) |
 | `GET /dtc/:id/ultima-devolucao` (novo) | `devolucao: { devolvidoPorNome, devolvidoEm, origem, motivo }` | [dtc-encaminhamento-e-devolucao](contracts/dtc-encaminhamento-e-devolucao.md) |
-| `GET /emissoes/:id`, resposta de emitir | `autorNome`, `conferidoPorNome`, `conferidoEm`, `houveConferencia` | [permissoes-e-emissao](contracts/permissoes-e-emissao.md) |
+| `GET /emissoes/:id`, resposta de emitir | `autorNome`, `conferencia` (`autor`, `coordenador`, `sem_conferencia`), `conferidoPorNome`, `conferidoEm` | [permissoes-e-emissao](contracts/permissoes-e-emissao.md) |
 | `GET /emissoes` (novo) | página com cursor e os campos acima | [emitidos-busca](contracts/emitidos-busca.md) |
 | `GET /pendencias`, `GET /recentes`, `GET /admin/painel` (novos) | contagens por perfil, rótulos dos recentes, painel do admin | [pendencias](contracts/pendencias.md) |
 | `GET /admin/auditoria` | `em`, `frase`, `usuarioNome`, `usuarioMatricula`, `alvo` | [auditoria](contracts/auditoria.md) |
@@ -176,7 +181,7 @@ Descrição dos perfis na tela de usuários (FR-028), tirada desta matriz:
 | --- | --- | --- |
 | URL (hash) | UUIDs, abas, etapas, tipos, situações, datas e número de documento | CPF, nome, matrícula de servidor, termo de busca |
 | `document.title` | nome da tela | qualquer dado pessoal |
-| Memória da SPA | termo de busca e filtros por nome, CPF ou matrícula | — |
+| Memória da SPA (aba aberta) | termo de busca (perdido no F5, P1 aceita em 27/11/2026) e filtros por nome, CPF ou matrícula | — |
 | `history.state` | pilha de cursores (UUIDs, ids numéricos), seleção da fila (UUIDs) | dado pessoal |
 | `localStorage` | `sisdoc:recentes:{usuarioId}` com `{ t, id, v?, em }` (até 5); preferências de tela | nome, CPF, matrícula, termo |
 | `sessionStorage` | nada novo | termo de busca (P1) |

@@ -19,7 +19,7 @@ mudar só os papéis, em duas etapas:
 | --- | --- | --- | --- |
 | `editar_rascunho` | analista, coordenador, admin | analista, coordenador | igual |
 | `receber_encaminhamento` | coordenador, admin | coordenador | igual |
-| `conferir` | analista, coordenador, admin | analista (só a própria DTC; R14), coordenador | igual |
+| `conferir` | analista, coordenador, admin | analista (só o próprio documento, DOF e DTC), coordenador | igual |
 | `emitir` | coordenador, admin | coordenador | analista (só o próprio), coordenador |
 | `cancelar_rascunho` | analista, coordenador, admin | analista, coordenador | igual |
 | demais | — | sem mudança | sem mudança |
@@ -34,8 +34,9 @@ web e as fixtures visuais passam a consumir a mesma fonte (R12).
 
 A regra de **escopo** fica no serviço, não só na matriz:
 
-- o analista confere só a própria DTC (a DOF ele encaminha, R14) e emite só documento com
-  `criado_por` = sessão;
+- o analista confere e emite só documento com `criado_por` = sessão, DOF e DTC (decisão do
+  responsável de 27/11/2026; documento de outro autor → 404, como hoje no banco, que só
+  aceita o analista autor como conferente, `esquema.sql:548-556` e `:588`);
 - o coordenador confere, devolve e emite o próprio documento, o encaminhado a ele e os
   conferidos visíveis a ele (R14);
 - o admin não tem acesso de escrita em nível de linha. O método `linha()` de
@@ -50,10 +51,11 @@ A regra de **escopo** fica no serviço, não só na matriz:
 
 **Motivo**: segue D1 (admin só consulta), D3 (analista emite; coordenador confere, devolve
 e emite) e FR-015a. Manter as chaves reduz o impacto em `@ExigirAcao` e nos testes. O
-analista continua com `conferir` na própria DTC porque é assim que ele a envia para emissão
-enquanto B2 não for decidido (paliativo de R4), e a emissão direta (R2) grava, dentro da
-mesma transação, uma conferência do próprio emitente. Pela regra de R2, essa conferência
-conta como "sem conferência".
+analista continua com `conferir` no próprio documento, DOF e DTC, por decisão do responsável
+de 27/11/2026: conferir é o ato de revisar e marcar o documento como conferido, e a emissão
+mostra "Conferida pelo autor". Na DTC, é também o paliativo de R4 até a fatia 3. A emissão
+direta (R2) grava, dentro da mesma transação, uma conferência do próprio emitente; pela
+regra de R2, a leitura a mostra como "Emitida sem conferência".
 
 **Alternativas**:
 
@@ -66,7 +68,7 @@ conta como "sem conferência".
 - Mudar só a matriz: deixaria abertos os caminhos de escrita do admin pelos bypasses
   listados acima. Descartada.
 
-## R2. Emissão sem conferência e o registro "se houve conferência"
+## R2. Emissão sem conferência e o registro literal da conferência
 
 **Decisão**: a "emissão direta" ("Emitir agora") é uma única transação feita pelo emitente:
 
@@ -87,9 +89,26 @@ quando o corpo traz a prova da pré-conferência e a confirmação "Revisei a pr
 - quem e quando emitiu: `emissao.emitido_por` e `emitido_em` (como hoje);
 - a conferência que liberou a emissão: `conferencia_dof/dtc` da revisão emitida e
   `documento.conferido_por/conferido_em`;
-- **regra**: houve conferência ⇔ `conferido_por` ≠ `criado_por`. A conferência feita pelo
-  autor, inclusive a gravada dentro da emissão direta, conta como "sem conferência". É um
-  valor **derivado na leitura**, nunca gravado (princípio III);
+- **regra** (conferência literal, decisão do responsável de 27/11/2026): a leitura mostra
+  quem conferiu e quando, sem julgar se "houve" conferência:
+
+  | Situação gravada | Indicação (`conferencia`) | Texto na tela |
+  | --- | --- | --- |
+  | `conferido_por` ≠ `criado_por` | `coordenador` | "Conferida por {nome} em dd/mm/aaaa" |
+  | `conferido_por` = `criado_por`, conferência em ato anterior à emissão | `autor` | "Conferida pelo autor em dd/mm/aaaa" |
+  | `conferido_por` = `criado_por` = `emitido_por`, conferência no mesmo ato da emissão (emissão direta) | `sem_conferencia` | "Emitida sem conferência" |
+
+  **"Mesmo ato"** = mesma transação: `documento.conferido_em >= emissao.emitido_em`. O
+  `conferido_em` vem de `conferencia_dof/dtc.conferido_em`, com padrão `clock_timestamp()`
+  (`esquema.sql:1007`, `:1027`; copiado para `documento.conferido_em` em
+  `rascunhos.ts:410-415`), e o `emitido_em` tem padrão `now()`, o início da transação
+  (`esquema.sql:1190`). Uma conferência gravada antes, em outra transação, tem sempre
+  `conferido_em` menor que o `now()` da transação da emissão; a gravada dentro da emissão
+  direta tem `conferido_em` maior ou igual. Nenhum dos dois inserts informa esses campos
+  (`emissao-dof.ts:196-199`, `dtcs.ts:592-595`, `rascunhos.ts:402-405`); um teste da fatia 2
+  fixa os dois casos e quebra se isso mudar. A auditoria da emissão direta
+  (`detalhes.direta = true`) fica como rastro, não como fonte da indicação.
+  É um valor **derivado na leitura**, nunca gravado (princípio III);
 - **o snapshot cifrado da emissão não muda**. Ele já registra, de forma imutável,
   `assinaturas.autor`, `assinaturas.conferente` e `assinaturas.emitente` (id e nome;
   `packages/contratos/src/emissao.ts:71-75`, `packages/contratos/src/dtc.ts:337-341`,
@@ -105,8 +124,9 @@ quando o corpo traz a prova da pré-conferência e a confirmação "Revisei a pr
   `auditarConsultaFuncional` (`auditoria-funcional.ts:12`, hoje `{ destinatarioId }`) é
   ampliado; a coluna `seguranca.auditoria.detalhes` já é `jsonb` (`esquema.sql:1636-1646`);
 - a leitura aparece em `situacaoEmissaoSchema` e na busca de emitidos: `autorNome`,
-  `conferidoPorNome`, `conferidoEm` e `houveConferencia`, calculados de
-  `documento.criado_por/conferido_por/conferido_em`.
+  `conferencia` (`autor`, `coordenador` ou `sem_conferencia`), `conferidoPorNome` e
+  `conferidoEm` (nulos em `sem_conferencia`), calculados de
+  `documento.criado_por/conferido_por/conferido_em` e `emissao.emitido_por/emitido_em`.
 
 **Motivo**: atende FR-015b sem tocar no esquema. As regras do banco continuam satisfeitas:
 `validar_emissao` só aceita documento `conferido` (`esquema.sql:722-736`),
@@ -118,11 +138,12 @@ As triggers de conferência já aceitam o autor como conferente (`esquema.sql:54
 
 **Consequências registradas**:
 
-- emissões antigas em que o analista conferiu e o coordenador emitiu aparecem como
-  "Conferida pelo autor; emitida por Y". A tela mostra o fato literal, sem rotular de
-  "sem conferência" quem foi emitido por outra pessoa **(confirmar com o responsável, P9)**;
+- documento conferido pelo autor e emitido depois, por ele (a partir da fatia 3) ou por
+  outra pessoa, aparece como "Conferida pelo autor em dd/mm/aaaa"; quem emitiu aparece na
+  linha da emissão. Isso absorve a P9 (antes: "Conferida pelo autor; emitida por Y");
 - o coordenador que emite direto uma DOF encaminhada a ele fica registrado como conferente
-  (ele revisou na tela de revisão e marcou "Revisei") **(confirmar com o responsável, P5)**;
+  (ele revisou na tela de revisão e marcou "Revisei"), e a leitura mostra "Conferida por
+  {coordenador}", porque `conferido_por` ≠ `criado_por` **(P5, recomendação adotada)**;
 - documento com encaminhamento aberto: a emissão direta pelo autor é recusada com
   "Retire o encaminhamento antes de emitir". O `UPDATE` de `encaminhamento_dof` só é
   aceito em rascunho (`esquema.sql:778`), e recolher exige motivo (`esquema.sql:1225`).
@@ -134,7 +155,14 @@ As triggers de conferência já aceitam o autor como conferente (`esquema.sql:54
 
 **Alternativas**:
 
-- Inferir pela ordem temporal (`conferido_em` contra `emitido_em`): frágil. Descartada.
+- Regra "houve conferência ⇔ `conferido_por` ≠ `criado_por`" (versão anterior deste
+  plano): rotulava como "sem conferência" a conferência feita pelo próprio autor, que passou
+  a ser um ato válido. Substituída pela conferência literal (decisão do responsável de
+  27/11/2026).
+- Inferir "houve conferência" só pela ordem temporal de `conferido_em` e `emitido_em`, sem
+  olhar quem conferiu: frágil e não diz quem conferiu. A regra adotada usa o tempo apenas
+  para reconhecer o mesmo ato (mesma transação), com o comportamento das funções de tempo
+  fixado por teste.
 - Guardar só na auditoria: fica fora do registro do documento e depende de interpretação.
   Descartada.
 - Campo novo opcional `conferencia` (`{ houve, conferidoPor, conferidoEm }`) no snapshot:
@@ -173,9 +201,10 @@ procedimento normal de atualização. Contraria SC-010 e a frase "sem mudança n
 spec. `tests/esquema-baseline.test.ts` compara colunas e dicionário e não deve quebrar com
 mudança só de corpo de função, mas precisa ser verificado.
 
-**Decisão do responsável (27/11/2026)**: aplicar na fatia 3, pelo `esquema.sql` e pelo `recriar-banco` (texto original abaixo). Até a decisão, o analista
-não emite: a etapa Concluir mostra só "Enviar para conferência" (DOF) ou a conferência do
-próprio autor (DTC), porque a tela segue a matriz (FR-035). Quando a matriz da fatia 3
+**Decisão do responsável (27/11/2026)**: aplicar na fatia 3, pelo `esquema.sql` e pelo `recriar-banco` (texto original abaixo). Até a fatia 3, o analista
+não emite: a etapa Concluir mostra "Conferir" (o próprio documento, DOF e DTC) e, na DOF,
+"Enviar para conferência"; na DTC, o encaminhamento só chega com B2 (fatia 3), e até lá a
+conferência do próprio autor é o paliativo de R4. A tela segue a matriz (FR-035). Quando a matriz da fatia 3
 entrar, "Emitir agora" aparece sem outra mudança de tela.
 
 **Alternativas**:
@@ -420,9 +449,11 @@ identificadores e carregam os próprios dados.
 
 **Termo de busca**: fica em memória da SPA (estado do App ou módulo), com a pilha de cursores
 e a posição de rolagem. Sobrevive a Voltar e Avançar, não ao F5; depois do F5, `#/servidores`
-mostra "Faça a busca de novo". FR-002 diz "apenas na sessão do navegador" e a auditoria (R8)
+mostra "Faça a busca de novo". FR-002 dizia "apenas na sessão do navegador" e a auditoria (R8)
 sugere `sessionStorage`, mas o SC-005 proíbe CPF ou nome em armazenamento do navegador, e o
-termo pode ser CPF ou nome **(confirmar com o responsável, P1)**. Os cursores são
+termo pode ser CPF ou nome. **Decidido pelo responsável em 27/11/2026 (P1 aceita)**: o termo
+fica só na memória da aba, nunca em armazenamento do navegador, URL ou título, e o F5 nos
+resultados pede "Faça a busca de novo" (FR-001, exceção; FR-002). Os cursores são
 identificadores (`vinculo_id`, ids numéricos) e podem ir para `history.state`.
 
 **"Continuar de onde parei"**: `localStorage`, chave por usuário
@@ -510,27 +541,30 @@ encaminhamento aberto (`validar_devolucao_conferido_dof`, `esquema.sql:613-620`)
 um documento nessa situação não poderia ser devolvido por ninguém, e, se os dados mudassem
 depois da conferência, ficaria preso.
 
-**Decisão** (sem banco):
+**Decisão do responsável (27/11/2026)**: o analista **também confere a própria DOF**, como já
+confere a própria DTC. A proposta anterior deste plano (recusar com 409 "Encaminhe a DOF a um
+coordenador para conferência.") sai. Consequências:
 
-1. a partir da fatia 2, o analista não confere DOF sozinho: `POST /documentos/:id/conferir`
-   pelo autor analista é recusado com 409 "Encaminhe a DOF a um coordenador para
-   conferência." A DOF do analista segue "Enviar para conferência" (encaminhar) e, com B1,
-   também "Emitir agora" (a conferência do autor é gravada dentro da emissão, sem estado
-   intermediário). O coordenador continua conferindo a própria DOF;
-2. as DOFs que já estiverem nessa situação aparecem em Conferidas para os coordenadores, que
-   podem emiti-las (o banco aceita: `validar_emissao_aprovacao` só olha o papel)
-   **(confirmar com o responsável, P8)**. Devolvê-las continua recusado pelo banco; o pacote
-   de B1/B2 pode, opcionalmente, aceitar qualquer coordenador ativo em
-   `validar_devolucao_conferido_dof`, como já acontece na DTC (`esquema.sql:648`)
-   ([bloqueio-banco.md](contracts/bloqueio-banco.md)). A quantidade desses documentos na
-   Produção só pode ser levantada por uma contagem autorizada pelo responsável.
+1. `POST /documentos/:id/conferir` pelo analista autor continua aceito (200), como hoje; a
+   emissão mostra "Conferida pelo autor em dd/mm/aaaa" (R2). Pelo analista que não é o autor
+   (inclusive em rascunho que ele só pode ler) → 404 "Rascunho não encontrado para
+   conferência.", como hoje; o banco também só aceita o analista autor
+   (`esquema.sql:548-556`);
+2. a DOF conferida pelo autor sem encaminhamento aparece em Conferidas para os
+   coordenadores, que podem emiti-la (o banco aceita: `validar_emissao_aprovacao` só olha o
+   papel), e, a partir da fatia 3, também para o próprio autor ("Prontas para emitir");
+3. devolvê-la: a partir da fatia 3, qualquer coordenador ativo (item opcional do pacote
+   B1/B2, decidido, em `validar_devolucao_conferido_dof`, como já acontece na DTC,
+   `esquema.sql:648`; [bloqueio-banco.md](contracts/bloqueio-banco.md)). Entre as fatias 2 e
+   3, o banco só aceita o coordenador autor ou destinatário, então essa DOF não pode ser
+   devolvida; não há efeito prático, porque a Produção não tem documentos até a fatia 3, que
+   precede a primeira carga real.
 
-**Alternativas**: manter a autoconferência da DOF pelo analista (continua criando documentos
-que ninguém devolve); mudar a função de devolução agora (mudança de banco, fica no pacote
-opcional); deixar o admin devolver **só** essas DOFs presas (o banco já aceita o admin em
-`validar_devolucao_conferido_dof`, `esquema.sql:615`), uma exceção estreita e auditada à
-D1, sem banco. A última fica como opção do responsável em P8, caso o pacote B1/B2 não seja
-autorizado e existam DOFs presas com dados alterados.
+**Alternativas**: recusar a conferência da própria DOF pelo analista com 409 (proposta
+anterior do plano; descartada pela decisão de 27/11/2026); deixar o admin devolver **só**
+essas DOFs (o banco já aceita o admin em `validar_devolucao_conferido_dof`,
+`esquema.sql:615`), uma exceção à D1; descartada, porque a fatia 3 resolve pela devolução por
+qualquer coordenador.
 
 ## Decisões que dependem do responsável
 
@@ -538,14 +572,14 @@ autorizado e existam DOFs presas com dados alterados.
 | --- | --- | --- | --- |
 | **B1** | Troca do corpo de `validar_emissao_aprovacao` (analista emite o próprio documento) — exceção ao SC-010 | **Decidido em 27/11/2026:** entra no `esquema.sql`; a Produção recebe pelo `recriar-banco` | 3 |
 | **B2** | Troca de `validar_encaminhamento_dof` e trigger `cargo_encaminhado` (DTC com encaminhamento), com os itens opcionais | **Decidido em 27/11/2026:** junto com B1 | 3 |
-| P1 | Termo de busca em memória (perde no F5) ou em `sessionStorage` (viola SC-005) | Memória: lê "sessão do navegador" (FR-002) como a sessão aberta da aba, sem gravar no armazenamento, o que cumpre FR-002 e SC-005 | 6 |
+| P1 | Termo de busca em memória (perde no F5) ou em `sessionStorage` (viola SC-005) | **Aceita em 27/11/2026:** só na memória da aba, nunca em armazenamento do navegador, URL ou título; o F5 nos resultados pede "Faça a busca de novo" (FR-001, FR-002 reescritos) | 6 |
 | P2 | Número do documento: "DOF/AAAA/n" (spec) ou o formato real `N° nP/aaaa` | Formato real; corrigir os textos da spec | 9 |
 | P3 | Ajustes ao cadastro no primeiro salvamento sem motivo (D4) ou com motivo (auditoria) | Seguir D4 | 2 |
 | P4 | O admin lê o motivo da devolução? A regra "só participantes" vale também para a DOF? | Admin não lê; vale para os dois | 5 |
-| P5 | Coordenador que emite direto uma DOF encaminhada a ele conta como conferente | Sim | 2 |
+| P5 | Coordenador que emite direto uma DOF encaminhada a ele conta como conferente | Sim: a leitura mostra "Conferida por {coordenador}" (R2) | 2 |
 | P6 | Emissão direta com encaminhamento aberto: recusar ou recolher sozinho | Recusar com "Retire o encaminhamento antes de emitir" | 2 |
 | P7 | Consulta dos contadores sem auditoria (só números e identificadores) | Sem auditoria e sem polling | 8 |
-| P8 | DOFs já conferidas pelo autor analista sem encaminhamento: visíveis a todos os coordenadores para emitir; analista deixa de conferir DOF sozinho. Para devolvê-las: pacote B1/B2 (opcional) ou exceção estreita do admin (sem banco, contra a letra da D1) | Sim; devolução pelo pacote B1/B2. Antes, uma contagem autorizada na Produção diz se o problema existe | 2 |
-| P9 | Emissões antigas (autor conferiu, coordenador emitiu): mostrar o fato literal | "Conferida pelo autor; emitida por Y" | 2 |
+| P8 | DOFs conferidas pelo autor analista sem encaminhamento: visíveis a todos os coordenadores para emitir. Para devolvê-las: pacote B1/B2 (opcional) ou exceção estreita do admin (sem banco, contra a letra da D1) | Sem objeto: o analista confere a própria DOF por decisão de 27/11/2026 (R14); a devolução por qualquer coordenador entra na fatia 3, e a Produção não tem documentos | 2 |
+| P9 | Emissões em que o autor conferiu e outra pessoa emitiu: mostrar o fato literal | **Absorvida em 27/11/2026** pela conferência literal (R2): "Conferida pelo autor em dd/mm/aaaa", com quem emitiu na linha da emissão | 2 |
 
-Até decisão contrária do responsável, o plano adota as recomendações de P1 a P9. A P8 fica sem objeto: a Produção não tem documentos, e a fatia 3 recria o banco e inclui a devolução por qualquer coordenador.
+P1 foi aceita e P9 absorvida pela decisão de 27/11/2026; P8 ficou sem objeto. Até decisão contrária do responsável, o plano adota as recomendações de P2 a P7.

@@ -32,9 +32,9 @@ z.strictObject({
 z.strictObject({
   itens: z.array(itemHistoricoSchema.extend({
     autorNome: z.string(),
+    conferencia: z.enum(['autor', 'coordenador', 'sem_conferencia']),
     conferidoPorNome: z.string().nullable(),
     conferidoEm: z.iso.datetime().nullable(),
-    houveConferencia: z.boolean(),
   })).max(50),
   proximoCursor: z.uuid().nullable(),
 })
@@ -43,7 +43,8 @@ z.strictObject({
   `itemHistoricoSchema` (`packages/contratos/src/emissao.ts:102-110`) já traz número,
   servidor, matrícula, situação, PDF e as flags `podeCopiar`, `podeCancelar`, `podeBaixar`,
   `podeExcluir` (regra atual de `emissoes.ts:196-224`, sem mudança). Ordem:
-  `emitido_em DESC, id DESC`.
+  `emitido_em DESC, id DESC`. `conferencia`, `conferidoPorNome` e `conferidoEm` seguem a regra
+  de [permissoes-e-emissao.md](permissoes-e-emissao.md) §6, derivados na leitura.
 - **Regras de busca**:
   - número: interpreta `[N°] n[P][/aaaa]`; `P` → DOF; sem ano, todos os anos; pode casar com
     até três DTCs de tipos diferentes (a tela mostra o tipo);

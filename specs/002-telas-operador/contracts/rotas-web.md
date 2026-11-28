@@ -24,17 +24,17 @@ navegação: a tela é derivada dele, e `lerRota(hashRota(r))` = `r` para toda r
 | Rota | Parâmetros | Tela (inventário da auditoria) | Perfis | Título |
 | --- | --- | --- | --- | --- |
 | `#/inicio` | — | 3 Início / 4 Painel do admin | todos | "Início · SisDoc" |
-| `#/servidores` | — (termo em memória) | 5 Resultados | todos | "Resultados da busca · SisDoc" |
+| `#/servidores` | — (termo só na memória da aba; no F5, "Faça a busca de novo") | 5 Resultados | todos | "Resultados da busca · SisDoc" |
 | `#/servidor/{pessoaId}` | `vinculo={vinculoId}`, `aba=resumo\|funcional\|financeiro\|dependentes\|documentos` | 6–10 Ficha | todos | "Ficha do servidor · SisDoc" |
 | `#/dofs/{aba}` | `aba` = `rascunhos\|encaminhadas\|devolvidas\|conferidas` | 12 Lista de DOFs | todos | "DOFs · {Aba} · SisDoc" |
 | `#/dofs/nova` | `vinculo={vinculoId}`, `copia={emissaoId}`? | 13 Assistente (sem id ainda) | analista, coordenador | "Nova DOF · SisDoc" |
 | `#/dofs/{documentoId}` | `etapa=lancamentos\|texto\|concluir` | 13 Assistente | analista, coordenador; admin vê só leitura | "DOF em rascunho · SisDoc" |
-| `#/dofs/{documentoId}/revisao` | — | 14 Revisão | coordenador; analista (emitir o próprio, com B1); admin só leitura | "Revisão de DOF · SisDoc" |
+| `#/dofs/{documentoId}/revisao` | — | 14 Revisão | coordenador; analista (conferir o próprio; emitir o próprio, com B1); admin só leitura | "Revisão de DOF · SisDoc" |
 | `#/dofs/lote` | — (seleção em `history.state`, só UUIDs) | 15 Fila de emissão | quem tem `emitir` | "Emissão em fila · SisDoc" |
 | `#/dtcs/{aba}` | `tipo=DTC_IPAM\|DTC_COMISSIONADO\|DTC_INSS`? | 17 Lista de DTCs | todos | "DTCs · {Aba} · SisDoc" |
 | `#/dtcs/nova` | `vinculo={vinculoId}`, `tipo={TIPO}` | 18 DTC (sem id ainda) | analista, coordenador | "Nova DTC · SisDoc" |
 | `#/dtcs/{documentoId}` | `etapa=dados\|periodos\|cargos\|documentacao\|revisar` | 18 DTC | analista, coordenador; admin só leitura | "DTC em rascunho · SisDoc" |
-| `#/dtcs/{documentoId}/revisao` | — | 19 Revisão da DTC | coordenador; analista com B1; admin só leitura | "Revisão de DTC · SisDoc" |
+| `#/dtcs/{documentoId}/revisao` | — | 19 Revisão da DTC | coordenador; analista (conferir a própria; emitir a própria, com B1); admin só leitura | "Revisão de DTC · SisDoc" |
 | `#/dtcs/lote` | — (seleção em `history.state`) | 15 Fila | quem tem `emitir` | "Emissão em fila · SisDoc" |
 | `#/emitidos` | `escopo`, `grupo`, `tipo`, `situacao`, `numero`, `de`, `ate` (opcionais) | 20 Documentos emitidos | todos | "Documentos emitidos · SisDoc" |
 | `#/dados/importar` | — | 22 Importar planilhas | admin | "Importar planilhas · SisDoc" |
@@ -65,7 +65,7 @@ Os redirecionamentos da API para caminhos antigos (`apps/api/src/aplicacao.ts:37
 
 | Dado | Onde fica |
 | --- | --- |
-| Termo de busca (nome, CPF, matrícula) | memória da SPA (P1); perdido no F5 |
+| Termo de busca (nome, CPF, matrícula) | só a memória da aba (P1, aceita em 27/11/2026); nunca `localStorage`, `sessionStorage`, URL ou título. Voltar e Avançar mantêm os resultados; o F5 em `#/servidores` mostra "Faça a busca de novo" (exceção de FR-001) |
 | Filtros por nome, CPF ou matrícula em Documentos emitidos e Auditoria (`q`, `usuario`, `matricula`) | memória da SPA |
 | Pilha de cursores da busca | `history.state` (são UUIDs ou ids numéricos) |
 | Seleção da fila de emissão | `history.state` (UUIDs) |

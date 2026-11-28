@@ -51,8 +51,9 @@ Esperado:
 - admin: 403 em editar, conferir, devolver, encaminhar, retirar, emitir e
   `GET /documentos/encaminhados`; 200 ao consultar documentos e emissões; cancelar e excluir
   continuam;
-- analista: `POST /documentos/:id/conferir` na própria DOF responde 409 "Encaminhe a DOF a
-  um coordenador para conferência."; na própria DTC, 200. Antes de B1, emitir responde 403;
+- analista: `POST /documentos/:id/conferir` na própria DOF responde 200, e na própria DTC
+  também (decisão de 27/11/2026); em documento de outro autor, 404. Antes de B1, emitir
+  responde 403;
 - coordenador: confere, devolve e emite; "Emitir agora" no próprio rascunho emite numa
   transação;
 - `tests/visual/fixtures.ts` monta `podeCopiar`, `podeCancelar` e `podeExcluir` com
@@ -73,13 +74,16 @@ Esperado, com documentos fictícios:
 
 | Caso | Resultado |
 | --- | --- |
-| Coordenador emite o próprio rascunho direto | `houveConferencia = false`; texto "Emitida sem conferência"; snapshot com `assinaturas.conferente` = `assinaturas.autor` = emitente (campo já existente); auditoria `dof_emitida` com `detalhes.direta = true` |
-| Analista encaminha; coordenador confere; coordenador emite | `houveConferencia = true`, "Conferida por {coordenador} em dd/mm/aaaa" |
+| Coordenador emite o próprio rascunho direto | `conferencia = 'sem_conferencia'`; texto "Emitida sem conferência"; snapshot com `assinaturas.conferente` = `assinaturas.autor` = emitente (campo já existente); auditoria `dof_emitida` com `detalhes.direta = true` |
+| Analista encaminha; coordenador confere; coordenador emite | `conferencia = 'coordenador'`, "Conferida por {coordenador} em dd/mm/aaaa" |
+| Analista confere a própria DOF; coordenador emite | `conferencia = 'autor'`, "Conferida pelo autor em dd/mm/aaaa", com `conferidoEm` da conferência e o coordenador como emitente |
+| Regra do "mesmo ato" | na emissão direta, `documento.conferido_em >= emissao.emitido_em`; na conferência anterior, `conferido_em < emitido_em` |
 | Autor tenta emitir direto com encaminhamento aberto | 409 "Retire o encaminhamento antes de emitir." |
 | Mesma `Idempotency-Key` repetida na emissão direta | mesma emissão, revisão `+1` nos dois retornos |
-| Emissão antiga (analista conferiu, coordenador emitiu) | "Conferida pelo autor; emitida por {coordenador}" (P9); copiar, PDF e situação continuam funcionando, porque o snapshot não muda |
+| Documento conferido pelo autor e emitido depois por outra pessoa | "Conferida pelo autor em dd/mm/aaaa" (absorve a P9); copiar, PDF e situação continuam funcionando, porque o snapshot não muda |
 | Admin tenta emitir, conferir ou devolver | 403; consulta da mesma emissão, 200 |
 | Com B1 (fatia 3): analista autor emite direto | 200, "Emitida sem conferência"; analista não autor → 404 |
+| Com B1 (fatia 3): analista confere o próprio documento e emite depois | 200, "Conferida pelo autor em dd/mm/aaaa" |
 
 ## 4. Motivo dispensado na criação (fatia 2; D4, FR-011)
 
@@ -128,9 +132,11 @@ node scripts/executar-testes.cjs --exclude "tests/visual/**" tests/rotas-web.tes
   não vira documento;
 - F5, Voltar e Avançar mantêm ficha, vínculo e aba, documento e etapa, revisão e as áreas
   Dados e Administração;
+- nos resultados da busca, Voltar e Avançar mantêm a lista; o F5 mostra "Faça a busca de
+  novo", porque o termo fica só na memória da aba (P1, aceita em 27/11/2026);
 - percorrendo as telas com a massa fictícia, `location.href`, `document.title`,
-  `localStorage` e `sessionStorage` não contêm nenhum CPF (com ou sem pontuação) nem nenhum
-  nome da massa;
+  `localStorage` e `sessionStorage` não contêm nenhum CPF (com ou sem pontuação), nenhum
+  nome da massa nem o termo de busca digitado;
 - "Continuar de onde parei" guarda só `{ t, id, v?, em }`;
 - rota restrita mostra "Sem acesso" com o caminho de volta;
 - depois do login, o operador volta à mesma tela.
@@ -174,8 +180,9 @@ npm run test:visual
 
 Esperado:
 
-- todas as telas principais (inclusive Dados e Administração, e as rotas novas) passam a
-  1366x768, a 1024x768 e com zoom de 150%, sem rolagem horizontal da página;
+- todas as telas principais (as do inventário da auditoria, seção 4, inclusive Dados e
+  Administração, e as rotas novas) passam a 1366x768, a 1024x768 e com zoom de 150% e de
+  200%, sem rolagem horizontal da página;
 - tabelas largas rolam no contêiner, com a primeira coluna fixa;
 - axe-core sem violações graves;
 - botões desabilitados com aparência de desabilitados e motivo em texto;
@@ -197,7 +204,7 @@ trocas de aba.
 | Objetivo (auditoria, seção 5) | Perfil | Meta | Critério |
 | --- | --- | --- | --- |
 | (a) achar servidor e ler os históricos | todos | até 4 cliques; 20 registros funcionais em até 2 telas a 1366x768 | SC-003 |
-| (b) preparar e encaminhar DOF a partir da ficha | analista | até 8 cliques, 1 motivo, 1 gravação, nenhuma troca de aba | SC-001 |
+| (b) preparar e encaminhar DOF a partir da ficha | analista | até 8 cliques, no máximo 1 motivo, 1 gravação, nenhuma troca de aba | SC-001 |
 | (c) conferir ou devolver encaminhada a partir do Início | coordenador | até 3 cliques | SC-002 |
 | (c) emitir fila de 10 | coordenador (analista nos próprios, com B1) | até 15 cliques, 10 autorizações registradas | SC-002 |
 | (d) preparar DTC a partir da ficha | analista | 4 a 6 cliques, 1 tela, 1 confirmação | auditoria R4 |
@@ -205,7 +212,7 @@ trocas de aba.
 | (f) importar planilhas / ver problemas | admin | 5 / 2 cliques | auditoria R6 (fatia 13) |
 | (g) atualização automática | admin | 3 cliques | auditoria (g) |
 | (h) editar usuário / filtrar auditoria | admin | 3 / até 3 cliques | US8 |
-| (i) localizar e baixar emissão antiga | todos | até 3 cliques | SC-004 |
+| (i) localizar e baixar emissão antiga, por número e por matrícula | todos | até 3 cliques (fatia 9) | SC-004 |
 | (j) copiar emissão como rascunho e abrir | analista (própria), coordenador | cerca de 4 cliques, sem busca | US6 cena 2 |
 
 O SC-009 (90% dos operadores concluem (a) a (e) na primeira tentativa) depende de uma sessão

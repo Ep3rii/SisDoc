@@ -27,20 +27,22 @@ Esta spec fixa o **que** muda e **como se verifica**. O detalhe tela a tela fica
 
 - Q: D1. O admin deve conferir e emitir documentos de terceiros, como a matriz permite hoje, ou só consultar? → A: **Só consultar.** O admin consulta documentos e cuida de dados, usuários, auditoria, cancelamento e exclusão de emissões. Deixa de conferir, emitir e receber encaminhamentos. A matriz de permissões da API muda junto com a tela.
 - Q: D3. Quem confere e quem emite DOF e DTC? → A: **Nos dois documentos, quem emite é o analista.** O coordenador confere para correção, ou seja, confere ou devolve, e **também pode emitir**. A DTC passa a ter encaminhamento ao coordenador, como a DOF.
-- Q: A conferência do coordenador é obrigatória antes de o analista emitir? → A: **Opcional.** O analista pode emitir o próprio documento direto, ou encaminhar ao coordenador quando quiser uma revisão. Cada emissão registra quem emitiu e se houve conferência, por quem e quando.
+- Q: A conferência do coordenador é obrigatória antes de o analista emitir? → A: **Opcional.** O analista pode emitir o próprio documento direto, ou encaminhar ao coordenador quando quiser uma revisão. Cada emissão registra quem emitiu e se houve conferência, por quem e quando (forma literal do registro: ver a decisão sobre a conferência do analista, abaixo).
 - Q: D4. O motivo pode ser dispensado em algum salvamento? → A: **Dispensado no primeiro salvamento do próprio rascunho.** Nas alterações seguintes o motivo continua obrigatório. O primeiro salvamento continua registrado (quem e quando), com a indicação "criação do rascunho".
 - Consequência (D2): a pergunta "o mesmo coordenador pode conferir e emitir" perde o sentido. Quem conferiu pode emitir, e quem preparou também.
 - Q: Duas regras do banco impedem o analista de emitir e a DTC de ter encaminhamento. Como aplicar a mudança? → A: **Recriar o banco da Produção** (`npm run recriar-banco`), que ainda não tem servidores nem documentos. O registro das aprovações de modelo é refeito depois. Ver `contracts/bloqueio-banco.md`.
+- Q: (P1) O termo de busca pode ser perdido ao recarregar a página (F5), para não ser gravado no navegador? → A: **Sim.** O termo fica só na memória da aba aberta, nunca em armazenamento do navegador, no endereço ou no título. Voltar e Avançar mantêm os resultados; o F5 na tela de **resultados** pede "Faça a busca de novo". A ficha e as demais telas sobrevivem ao F5 (FR-001, FR-002).
+- Q: O analista pode conferir o próprio documento? O que a emissão mostra como "conferência"? → A: **O analista também confere o próprio documento, DOF e DTC**, como o coordenador. A conferência registra literalmente quem conferiu e quando: "Conferida pelo autor" quando o próprio autor conferiu, "Conferida por X" quando um coordenador conferiu, e "Emitida sem conferência" quando o autor emitiu direto, sem passar por "Conferir". A indicação é derivada na leitura dos registros que já existem, sem gravar valor derivado. Sai a regra anterior do plano, que só contava como conferência a feita por outra pessoa (FR-015b).
 
 ## User Scenarios & Testing *(mandatory)*
 
 Perfis, depois das Clarifications:
 
-- **analista**: prepara DOF e DTC, emite e, quando quer revisão, encaminha ao coordenador;
+- **analista**: prepara DOF e DTC, confere o próprio documento quando quer, emite e, quando quer revisão, encaminha ao coordenador;
 - **coordenador**: recebe encaminhamentos, confere ou devolve para correção, e também pode preparar e emitir;
-- **admin**: consulta documentos, cuida de dados, usuários e auditoria, e cancela ou exclui emissões. Não confere nem emite.
+- **admin**: consulta documentos, cuida de dados, usuários e auditoria, e cancela ou exclui emissões. Não confere nem emite (FR-015a).
 
-Cada história pode ir para a Produção sozinha, pelo procedimento normal de atualização, sem mudança no banco.
+Cada história pode ir para a Produção sozinha, pelo procedimento normal de atualização, sem mudança no banco. A exceção é a parte que habilita a emissão pelo analista (US3 cena 6) e o encaminhamento da DTC (US4 cena 3): ela troca duas regras do banco e vai na fatia 3, pelo `recriar-banco` (SC-010).
 
 ### User Story 1 - Encontrar um servidor e ler a ficha e os históricos (Priority: P1)
 
@@ -70,7 +72,7 @@ O operador busca por nome, CPF ou matrícula em qualquer tela.
 
 A partir da ficha, o analista clica em "Nova DOF". O assistente tem três etapas: Lançamentos, Texto e processo, e Concluir.
 
-- Há uma única gravação, com **um** motivo, e uma prévia que pode ser recolhida.
+- Há uma única gravação, com **no máximo um** motivo (nenhum no primeiro salvamento, D4), e uma prévia que pode ser recolhida.
 - A tabela anual ocupa a largura toda, com legenda das siglas e um painel "Histórico funcional no período" só para leitura.
 - Os totais se atualizam enquanto o analista digita.
 - Na etapa Concluir, as pendências aparecem com "Corrigir", e o analista escolhe **"Emitir agora"** ou **"Enviar para conferência"** (o último coordenador fica sugerido).
@@ -84,7 +86,7 @@ A partir da ficha, o analista clica em "Nova DOF". O assistente tem três etapas
 
 1. **Given** a ficha está com o vínculo certo, **When** o analista clica em "Nova DOF", **Then** abre a etapa Lançamentos com o Início preenchido pela admissão do cadastro e o endereço próprio do rascunho.
 2. **Given** há células vazias na tabela anual, **When** o analista avança, **Then** a tela destaca essas células e só as trata como zero se ele marcar a confirmação explícita. O sistema nunca preenche nada sozinho.
-3. **Given** o rascunho tem alterações em várias etapas, **When** o analista salva (botão ou Ctrl+S), **Then** acontece uma única gravação com um motivo, e o registro de quem, quando, valor anterior, valor novo e motivo continua completo.
+3. **Given** o rascunho tem alterações em várias etapas, **When** o analista salva (botão ou Ctrl+S), **Then** acontece uma única gravação com no máximo um motivo (nenhum, se for o primeiro salvamento), e o registro de quem, quando, valor anterior, valor novo e motivo continua completo.
 4. **Given** a etapa Concluir sem pendências, **When** o analista escolhe enviar ao coordenador sugerido, marca "Revisei a prévia" e clica em "Salvar e encaminhar", **Then** a DOF aparece em Encaminhadas com o destinatário e a data, e o analista pode retirar o encaminhamento enquanto o coordenador não agir.
 5. **Given** um rascunho criado antes desta mudança, **When** é aberto no assistente, **Then** todos os lançamentos, textos e processo aparecem, sem perda.
 
@@ -92,12 +94,12 @@ A partir da ficha, o analista clica em "Nova DOF". O assistente tem três etapas
 
 ### User Story 3 - Revisar, devolver e emitir numa tela só, inclusive em fila (Priority: P1)
 
-Quem emite é o analista. Ele pode emitir o próprio documento direto ou depois da conferência. O coordenador confere para correção e também pode emitir. A conferência é opcional (ver Clarifications).
+Quem emite é o analista. Ele pode emitir o próprio documento direto ou depois da conferência, feita por ele mesmo ou por um coordenador. O coordenador confere para correção e também pode emitir. A conferência é opcional (ver Clarifications).
 
 Pelo Início ("Aguardando minha conferência" para o coordenador, "Prontas para emitir" para quem emite) ou pela lista, o operador abre uma **tela de revisão**. Ela tem a prévia legível e um painel de decisão:
 
 - **coordenador**: Conferir, Devolver ao autor (com o motivo num diálogo) e Emitir;
-- **analista**: Emitir, no próprio documento, conferido ou não.
+- **analista**: Conferir e Emitir, no próprio documento, conferido ou não.
 
 - Depois de emitir, "Emitir e abrir a próxima" leva ao documento seguinte.
 - Para o lote, "Revisar e emitir selecionadas" abre uma **fila**, com uma prévia por vez e "Revisei e autorizo: emitir", "Pular" e "Devolver".
@@ -112,11 +114,11 @@ Pelo Início ("Aguardando minha conferência" para o coordenador, "Prontas para 
 
 1. **Given** há uma DOF encaminhada ao coordenador, **When** ele abre o cartão "Aguardando minha conferência", **Then** vê a tela de revisão daquela DOF, com autor, data de encaminhamento e alertas, e confere com no máximo 3 cliques.
 2. **Given** a tela de revisão, **When** o coordenador escolhe "Devolver ao autor" e digita o motivo, **Then** o documento volta ao autor, que vê a faixa "Devolvida por X em dd/mm: motivo".
-3. **Given** 10 documentos elegíveis, **When** quem emite (analista nos próprios, ou coordenador) seleciona todos e percorre a fila autorizando cada um, **Then** os 10 são emitidos com no máximo cerca de 15 cliques, e um resumo mostra os números e a situação dos PDFs.
+3. **Given** 10 documentos elegíveis, **When** quem emite (analista nos próprios, ou coordenador) seleciona todos e percorre a fila autorizando cada um, **Then** os 10 são emitidos com até 15 cliques, e um resumo mostra os números e a situação dos PDFs.
 4. **Given** um documento cujos dados mudaram depois da conferência, **When** aparece em Conferidas, **Then** a seleção dele fica bloqueada e o motivo aparece visível ("Dados mudaram: devolver").
 5. **Given** o modelo de um tipo sem aprovação formal, **When** quem emite vê a fila ou o cartão, **Then** lê "Emissão indisponível: modelo aguardando aprovação" antes de abrir qualquer documento.
-6. **Given** um analista com um rascunho próprio, sem pendências e sem encaminhamento, **When** escolhe "Emitir agora" na etapa Concluir, **Then** o documento é emitido, e a emissão registra que não houve conferência.
-7. **Given** um admin, **When** abre qualquer documento, **Then** vê só consulta, sem Conferir, Emitir nem Devolver.
+6. **Given** um analista com um rascunho próprio, sem pendências e sem encaminhamento, **When** escolhe "Emitir agora" na etapa Concluir, **Then** o documento é emitido, e a emissão mostra "Emitida sem conferência". Se ele tivesse conferido o próprio documento antes, mostraria "Conferida pelo autor" com a data (FR-015b).
+7. **Given** um admin, **When** abre qualquer documento, **Then** vê só consulta, sem Conferir, Emitir nem Devolver (restrição do admin: FR-015a).
 
 ---
 
@@ -241,8 +243,8 @@ A área **Dados** tem três partes: Importar planilhas, Importações realizadas
 
 #### Navegação e estrutura
 
-- **FR-001**: Toda tela de trabalho MUST ter endereço próprio que sobreviva a recarregar a página e ao Voltar/Avançar do navegador: resultados, ficha e aba, documento e etapa, revisão, fila, áreas de Dados e de Administração.
-- **FR-002**: Endereços e títulos de aba MUST conter só identificadores, nunca CPF ou nome. O termo de busca MUST ficar apenas na sessão do navegador.
+- **FR-001**: Toda tela de trabalho MUST ter endereço próprio que sobreviva a recarregar a página e ao Voltar/Avançar do navegador: ficha e aba, documento e etapa, revisão, fila, áreas de Dados e de Administração. **Exceção: os resultados da busca** têm endereço próprio e sobrevivem ao Voltar/Avançar, mas, ao recarregar a página (F5), a tela MUST pedir "Faça a busca de novo", porque o termo não é guardado (FR-002; decisão P1 de 27/11/2026).
+- **FR-002**: Endereços e títulos de aba MUST conter só identificadores, nunca CPF ou nome. O termo de busca MUST ficar só na memória da aba aberta, nunca em armazenamento do navegador (`localStorage`, `sessionStorage` ou outro), no endereço ou no título.
 - **FR-003**: O menu MUST ser organizado por objetivo, com subtítulos: Início, Servidores, DOFs, DTCs, Documentos emitidos, Dados e Administração. "Dados" e "Administração" aparecem só ao admin. Os contadores MUST mostrar "Devolvidas a mim" e "Aguardando minha conferência", este só para quem recebe encaminhamentos.
 - **FR-004**: A busca MUST ficar no cabeçalho de todas as telas, com o atalho "/". Ela MUST rodar só com Enter, nunca enquanto o operador digita, e o termo MUST continuar no campo depois da busca.
 - **FR-005**: Nenhuma tela e nenhuma resposta do sistema MUST listar pessoas sem um termo de busca.
@@ -266,16 +268,21 @@ A área **Dados** tem três partes: Importar planilhas, Importações realizadas
 
 - **FR-015**: Conferir, devolver (com motivo) e emitir MUST acontecer numa única tela de revisão, com prévia legível e painel de decisão, para DOF e DTC:
   - o coordenador confere, devolve e emite;
-  - o analista emite o próprio documento, conferido ou não;
-  - o admin só consulta.
-- **FR-015a**: A matriz de permissões da API MUST ser ajustada às Clarifications:
-  - o **analista** passa a emitir DOF e DTC próprias;
+  - o analista confere e emite o próprio documento, conferido ou não;
+  - o admin só consulta (FR-015a).
+- **FR-015a**: A matriz de permissões da API MUST ser ajustada às Clarifications. Este item é a **referência única** da restrição do admin; FR-026, FR-035 e US3 cena 7 remetem a ele.
+  - o **analista** confere DOF e DTC próprias e passa a emiti-las; não confere nem emite documento de outro autor;
   - a **DTC** ganha encaminhamento e conferência pelo coordenador, como a DOF;
   - o **admin** deixa de conferir, emitir, receber encaminhamentos e editar documentos de terceiros, e mantém consulta, cancelamento e exclusão de emissões, dados, usuários e auditoria.
-- **FR-015b**: Cada emissão MUST registrar quem emitiu e se houve conferência (por quem e quando). A conferência é opcional, então o registro precisa mostrar quando um documento foi emitido sem conferência.
+- **FR-015b**: Cada emissão MUST registrar quem emitiu e quando, e a tela MUST mostrar, literalmente, a conferência que liberou a emissão:
+  - "Conferida pelo autor em dd/mm/aaaa", quando o próprio autor conferiu, em ato anterior à emissão;
+  - "Conferida por {nome} em dd/mm/aaaa", quando um coordenador conferiu;
+  - "Emitida sem conferência", quando o autor emitiu direto ("Emitir agora"), sem passar por "Conferir".
+
+  A indicação é derivada na leitura dos registros que já existem. Nenhum valor derivado é gravado (princípio III).
 - **FR-016**: A emissão em lote MUST ser uma fila: uma prévia por vez, "Revisei e autorizo: emitir", "Pular" e "Devolver", com a autorização registrada por documento e um resumo no fim.
 - **FR-017**: Os documentos inelegíveis para emissão MUST aparecer com o motivo visível, sem sumir da seleção em silêncio.
-- **FR-018**: A falta de aprovação formal do modelo de um tipo MUST ser informada nas filas, nos cartões e na revisão **antes** de o coordenador revisar.
+- **FR-018**: A falta de aprovação formal do modelo de um tipo MUST ser informada nas filas, nos cartões e na revisão **antes** de quem emite revisar.
 - **FR-019**: Depois de emitir, MUST existir a opção "Emitir e abrir a próxima".
 
 #### DTC
@@ -295,7 +302,7 @@ A área **Dados** tem três partes: Importar planilhas, Importações realizadas
 #### Documentos emitidos
 
 - **FR-025**: "Documentos emitidos" MUST buscar no servidor, com paginação, por número, nome, matrícula, período, tipo e situação, no escopo de cada perfil.
-- **FR-026**: "Copiar como rascunho" MUST abrir direto o rascunho criado. "Cancelar emissão" e "Excluir" MUST aparecer só a quem a matriz de permissões autoriza (hoje, só o admin).
+- **FR-026**: "Copiar como rascunho" MUST abrir direto o rascunho criado. "Cancelar emissão" e "Excluir" MUST aparecer só a quem a matriz de permissões autoriza (hoje, só o admin; ver FR-015a).
 
 #### Dados e administração
 
@@ -310,18 +317,18 @@ A área **Dados** tem três partes: Importar planilhas, Importações realizadas
 - **FR-032**: Os botões desabilitados MUST parecer desabilitados em todas as variantes, e o motivo do bloqueio MUST aparecer em texto ao lado.
 - **FR-033**: Todos os textos MUST seguir o glossário da auditoria (seção 6, "Textos e glossário"): situações no feminino, "SisDoc", "Documentos emitidos", "importação", "atualização automática", "para conferir" e "não gravada". O nome da DOF MUST ser igual ao do modelo aprovado (D7).
 - **FR-034**: Nenhum atalho de tecla única MUST disparar ação irreversível ou com efeito jurídico. Ctrl+S salva o rascunho e Esc fecha diálogos.
-- **FR-035**: A tela MUST mostrar só as ações que a matriz de permissões do sistema autoriza ao perfil. Os dados de teste das telas MUST seguir a mesma matriz.
+- **FR-035**: A tela MUST mostrar só as ações que a matriz de permissões do sistema autoriza ao perfil (restrição do admin: FR-015a). Os dados de teste das telas MUST seguir a mesma matriz.
 
 ### Key Entities
 
-Esta spec não cria nem altera entidades. Ela consome as existentes, conforme `specs/000-baseline/data-model.md`:
+Esta spec não cria nem altera entidades: nenhuma tabela, coluna ou entrada do dicionário muda. Ela consome as existentes, conforme `specs/000-baseline/data-model.md`:
 
 - Pessoa, Matrícula, Vínculo, Históricos funcional e financeiro, Dependente;
 - Documento (DOF e DTC), com situações e emissão;
 - Importação (carga) e ocorrências;
 - Usuário e Auditoria.
 
-Pode ser preciso acrescentar campos de leitura ou filtros às respostas existentes, por exemplo a última devolução da DTC, a busca de emitidos e os contadores de pendências. Isso não muda o banco.
+Pode ser preciso acrescentar campos de leitura ou filtros às respostas existentes, por exemplo a última devolução da DTC, a busca de emitidos e os contadores de pendências. Isso não muda o banco. A única mudança no banco é a da fatia 3: troca o corpo de duas funções de gatilho e cria uma trigger, sem tabela, coluna ou entrada do dicionário (SC-010; `contracts/bloqueio-banco.md`).
 
 ### Dados e conformidade
 
@@ -338,12 +345,12 @@ Pode ser preciso acrescentar campos de leitura ou filtros às respostas existent
 
 ### Measurable Outcomes
 
-- **SC-001**: Preparar e encaminhar uma DOF a partir da ficha leva até 8 cliques, 1 motivo, 1 gravação e nenhuma troca de aba. Hoje são de 17 a 20 cliques, de 1 a 4 motivos e 4 gravações.
+- **SC-001**: Preparar e encaminhar uma DOF a partir da ficha leva até 8 cliques, no máximo 1 motivo, 1 gravação e nenhuma troca de aba. Hoje são de 17 a 20 cliques, de 1 a 4 motivos e 4 gravações.
 - **SC-002**: Conferir ou devolver um documento encaminhado leva até 3 cliques a partir do Início. Emitir uma fila de 10 documentos leva até 15 cliques; hoje são 33.
 - **SC-003**: Ler os 20 registros mais recentes do histórico funcional de um vínculo cabe em até 2 telas de rolagem a 1366x768. Hoje são dezenas.
 - **SC-004**: Qualquer emissão é localizada por número ou matrícula em até 3 cliques, sem o teto atual de 5 ou 50 emissões.
 - **SC-005**: Nenhuma lista de pessoas aparece sem termo de busca, nem na tela nem na resposta do sistema. Nenhum CPF ou nome aparece em endereço, título de aba ou armazenamento do navegador. A verificação é feita por teste automatizado.
-- **SC-006**: 100% das telas principais funcionam a 1024x768 e com zoom de 150% sem rolagem horizontal da página. A auditoria visual automatizada cobre todas, inclusive Dados e Administração.
+- **SC-006**: 100% das telas principais funcionam a 1024x768 e com zoom de 150% e de 200% sem rolagem horizontal da página. "Telas principais" são as do inventário da auditoria (seção 4). A auditoria visual automatizada cobre todas, inclusive Dados e Administração.
 - **SC-007**: Nenhuma tela mostra uma ação que o sistema recusaria ao perfil. A verificação é feita por teste com a matriz de permissões real.
 - **SC-008**: O motivo de devolução fica visível ao autor em 100% das devoluções, de DOF e de DTC.
 - **SC-009**: Em teste com operadores (analista e coordenador), pelo menos 90% concluem cada objetivo (a) a (e) da auditoria na primeira tentativa, sem ajuda.
@@ -356,8 +363,8 @@ Pode ser preciso acrescentar campos de leitura ou filtros às respostas existent
 - **Dependência:** a área Dados com o assistente das 3 planilhas (US7) depende da spec da importação unificada, que aguarda a amostra real dos relatórios. As respostas D1 e D2 já foram dadas: há código fixo por registro e nº do vínculo.
 - **Decisões do responsável:**
   - **D1, D2, D3 e D4:** resolvidas em 27/11/2026; ver Clarifications.
-  - **Mudança na API:** as decisões D1 e D3 exigem ajustar a matriz de permissões e os fluxos de DOF e DTC na API. O banco não muda; se for preciso guardar a conferência opcional, usar as estruturas que já existem, a confirmar no plano.
-  - **Princípio da revisão por uma segunda pessoa:** a emissão sem conferência foi decidida pelo responsável. A constituição não exige uma segunda pessoa, mas o registro da emissão passa a mostrar se houve conferência (FR-015b).
+  - **Mudança na API:** as decisões D1 e D3 exigem ajustar a matriz de permissões e os fluxos de DOF e DTC na API. O banco só muda na fatia 3, sem tabela nem coluna nova (SC-010; `contracts/bloqueio-banco.md`). A conferência opcional usa as estruturas que já existem (`contracts/permissoes-e-emissao.md`, seção 6).
+  - **Princípio da revisão por uma segunda pessoa:** a emissão sem conferência e a conferência pelo próprio autor foram decididas pelo responsável. A constituição não exige uma segunda pessoa, mas a emissão passa a mostrar literalmente quem conferiu, ou que não houve conferência (FR-015b).
   - **D5. Depois da troca obrigatória de senha:** padrão = entra direto.
   - **D6. Sugestões automáticas a partir do histórico:** fora desta spec. Exige spec própria, com a correspondência decidida por quem tem autoridade sobre o dado e teste contra amostra real. Fica só o painel de consulta, só leitura.
   - **D7. Nome oficial da DOF:** padrão = as telas usam o nome do modelo aprovado ("Declaração de Ocorrências Funcionais").
