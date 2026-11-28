@@ -1,6 +1,7 @@
 import { ROTULOS_DTC, type SituacaoEmissao } from '@sisdoc/contratos';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { api } from '../infraestrutura/api';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 const rotulosPdf: Record<SituacaoEmissao['pdf']['status'], string> = {
   pendente: 'Na fila de geração',
@@ -44,6 +45,7 @@ export function PainelEmissao({ situacao: inicial, onErro, onLimpar }: Props) {
   const [situacao, setSituacao] = useState(inicial);
   const [baixando, setBaixando] = useState(false);
   const [mensagem, setMensagem] = useState('');
+  const idMotivo = useId();
   const aguardando = !situacao.pdf.disponivel && !(situacao.pdf.status === 'falhou' && situacao.pdf.tentativas >= 5);
 
   useEffect(() => { setSituacao(inicial); }, [inicial]);
@@ -86,9 +88,15 @@ export function PainelEmissao({ situacao: inicial, onErro, onLimpar }: Props) {
       {situacao.pdf.erro && <p className="aviso erro">{situacao.pdf.erro}</p>}
       {situacao.status === 'cancelado' && <p className="aviso erro">Esta emissão foi cancelada.</p>}
       {mensagem && <p role="status">{mensagem}</p>}
-      <button type="button" disabled={!situacao.pdf.disponivel || baixando} onClick={() => void baixar()}>
-        {baixando ? 'Baixando PDF...' : 'Baixar PDF'}
-      </button>
+      <div className="acoes">
+        <button type="button" disabled={!situacao.pdf.disponivel || baixando}
+          aria-describedby={!baixando && !situacao.pdf.disponivel ? idMotivo : undefined} onClick={() => void baixar()}>
+          {baixando ? 'Baixando PDF...' : 'Baixar PDF'}
+        </button>
+        <MotivoBloqueio id={idMotivo} motivo={baixando || situacao.pdf.disponivel ? null
+          : situacao.status === 'cancelado' ? 'Emissão cancelada: PDF indisponível.'
+            : aguardando ? 'O PDF ainda não está disponível.' : 'A geração do PDF falhou; veja o aviso acima.'} />
+      </div>
     </div>
   );
 }

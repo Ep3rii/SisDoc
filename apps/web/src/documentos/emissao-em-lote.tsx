@@ -4,6 +4,7 @@ import { AvisoAprovacaoModelo } from '../compartilhado/aviso-aprovacao-modelo';
 import { PainelEmissao } from './emissao';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { ErroApi } from '../infraestrutura/api';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 export type DocumentoElegivelLote = { id: string; nome: string; matricula: string; revisao: number };
 type PreviaLote = { documentoId: string; revisao: number; provaFonte: string; html: string; fonteElegivel: boolean };
@@ -42,6 +43,12 @@ export function EmissaoEmLote({ documentos, carregar, emitir, onConcluido, onErr
   const selecionados = Object.values(itens).filter((item) => item.selecionado && !item.situacao);
   const prontos = selecionados.length > 0 && selecionados.every((item) =>
     item.previa?.fonteElegivel && item.revisado && !item.carregando && !item.erroPrevia);
+  /** Motivo do lote bloqueado (FR-032): nada enquanto alguma prévia carrega; erro e fonte inelegível pedem desmarcar. */
+  const motivoLote = ocupado || prontos || selecionados.some((item) => item.carregando) ? null
+    : selecionados.length === 0 ? 'Selecione ao menos um documento.'
+      : selecionados.some((item) => item.erroPrevia || (item.previa && !item.previa.fonteElegivel))
+        ? 'Há documento selecionado com prévia indisponível ou fonte não elegível: desmarque-o para emitir os demais.'
+        : 'Revise a prévia e confirme cada documento selecionado.';
 
   function selecionar(documento: DocumentoElegivelLote, valor: boolean) {
     if (!valor) {
@@ -163,9 +170,13 @@ export function EmissaoEmLote({ documentos, carregar, emitir, onConcluido, onErr
           </label>}
         </>}
       </section>)}
-      <button type="button" disabled={!prontos || ocupado} onClick={() => void emitirLote()}>
-        {ocupado ? 'Emitindo documentos...' : `Emitir ${selecionados.length} documento(s) selecionado(s)`}
-      </button>
+      <div className="acoes">
+        <button type="button" disabled={!prontos || ocupado} aria-describedby={motivoLote ? 'motivo-emitir-lote' : undefined}
+          onClick={() => void emitirLote()}>
+          {ocupado ? 'Emitindo documentos...' : `Emitir ${selecionados.length} documento(s) selecionado(s)`}
+        </button>
+        <MotivoBloqueio id="motivo-emitir-lote" motivo={motivoLote} />
+      </div>
     </fieldset>}
     {resultados.length > 0 && <section aria-label="Resultado das emissões em lote">
       <h3>Resultado do lote</h3>

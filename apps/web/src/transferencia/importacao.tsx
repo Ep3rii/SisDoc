@@ -7,6 +7,7 @@ import {
 import { useEffect, useState } from 'react';
 import { z } from 'zod';
 import { Abas } from '../compartilhado/abas';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { enviarBruto, ErroApi, jsonDaResposta, requisitar, validar } from '../infraestrutura/api';
 
@@ -123,11 +124,11 @@ function Cargas({ csrf, versao, onErro, onMensagem, onAlterada }: {
     finally { setOcupado(false); }
   }
 
-  // A falha não pode esconder a nova tentativa: o alerta vem sempre com o botão Atualizar.
+  // A falha não pode esconder a nova tentativa: o alerta vem sempre com "Tentar de novo" (FR-030).
   if (falha !== null) return <>
-    <p className="aviso erro" role="alert">Não foi possível carregar as cargas: {falha} Use Atualizar para tentar novamente.</p>
+    <p className="aviso erro" role="alert">Não foi possível carregar as cargas: {falha}</p>
     <div className="acoes">
-      <button type="button" className="secundario" onClick={onAlterada}>Atualizar</button>
+      <button type="button" className="secundario" onClick={onAlterada}>Tentar de novo</button>
     </div>
   </>;
   if (!pagina) return <p role="status">Carregando cargas...</p>;
@@ -185,6 +186,11 @@ export function ImportacaoAdmin({ csrf, onErro, onMensagem }: {
   const xlsx = arquivo?.name.toLowerCase().endsWith('.xlsx') ?? false;
   const zip = arquivo?.name.toLowerCase().endsWith('.zip') ?? false;
   const precisaTabela = !!arquivo && !zip && !(xlsx && !tabela);
+  /** Motivos dos botões desabilitados, ao lado deles (FR-032); nada durante o processamento. */
+  const motivoValidar = enviando ? null : !arquivo ? 'Escolha o arquivo do pacote.'
+    : precisaTabela && !tabela && !xlsx ? 'Escolha a tabela do arquivo.' : null;
+  const motivoGravar = enviando || motivoValidar ? null : !relatorio ? 'Valide o pacote antes de gravar.'
+    : gravado ? 'Esta carga já foi gravada.' : !relatorio.podeGravar ? 'A validação impede a gravação; confira o relatório.' : null;
   const limpar = () => { setRelatorio(null); setGravado(false); };
 
   async function consultarAbas() {
@@ -262,9 +268,13 @@ export function ImportacaoAdmin({ csrf, onErro, onMensagem }: {
                 Modelos em <code>referencias/modelos-importacao</code>. Limite de 64 MB.</p>
             </details>
             <div className="acoes importacao-acoes">
-              <button type="submit" disabled={enviando || !arquivo || (precisaTabela && !tabela && !xlsx)}>{enviando ? 'Processando...' : 'Validar pacote'}</button>
+              <button type="submit" disabled={enviando || !arquivo || (precisaTabela && !tabela && !xlsx)}
+                aria-describedby={motivoValidar ? 'motivo-validar-pacote' : undefined}>{enviando ? 'Processando...' : 'Validar pacote'}</button>
+              <MotivoBloqueio id="motivo-validar-pacote" motivo={motivoValidar} />
               <button type="button" className="secundario" disabled={enviando || !relatorio || gravado || !relatorio.podeGravar}
+                aria-describedby={motivoGravar ? 'motivo-gravar-carga' : undefined}
                 onClick={() => void processar('gravar')}>Gravar carga</button>
+              <MotivoBloqueio id="motivo-gravar-carga" motivo={motivoGravar} />
             </div>
           </form>
           {relatorio && <Relatorio relatorio={relatorio} gravado={gravado} />}

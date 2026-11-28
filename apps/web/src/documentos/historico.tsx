@@ -6,6 +6,7 @@ import { api, ErroApi } from '../infraestrutura/api';
 import { baixarPdfEmissao, rotuloPdf } from './emissao';
 import { usePendencias } from '../compartilhado/pendencias';
 import { ExclusaoDocumento } from './exclusao-documento';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 type Props = {
   csrf: string;
@@ -15,11 +16,13 @@ type Props = {
   onPendente: (valor: boolean) => void;
   confirmarSaida: () => boolean;
   onAbrirRascunhos?: () => void;
+  /** Abre direto o rascunho criado por "Copiar como rascunho" (`documentoId` da resposta). */
+  onAbrirCopia?: (tipo: ItemHistorico['tipo'], documentoId: string, numero: string) => void;
 };
 
 const nomesEscopo = { proprio: 'Minhas emissões (5 últimas)', todos: 'Todas as emissões (50 últimas)' } as const;
 
-export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirmarSaida, onAbrirRascunhos }: Props) {
+export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirmarSaida, onAbrirRascunhos, onAbrirCopia }: Props) {
   const [grupo, setGrupo] = useState<GrupoHistorico>('DOF');
   const [escopo, setEscopo] = useState<'proprio' | 'todos'>(escopos[0] ?? 'proprio');
   const [dados, setDados] = useState<HistoricoEmissoes | null>(null);
@@ -66,6 +69,8 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
   }
 
   async function copiar(item: ItemHistorico) {
+    // A cópia abre outra tela: a saída é confirmada antes de criar o rascunho; recusada, nada é criado.
+    if (onAbrirCopia && !confirmarSaida()) return;
     if (!window.confirm(`Criar um novo rascunho a partir da emissão ${item.numero}? A emissão original não é alterada.`)) return;
     try {
       onLimpar();
@@ -73,6 +78,10 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
       const resultado = await api.copiarEmitido(csrf, item.documentoId, item.tipo);
       if (resultado.origemEmissaoId !== item.emissaoId) {
         throw new ErroApi(0, 'Não foi possível confirmar a cópia. Consulte os rascunhos antes de tentar novamente.');
+      }
+      if (ativa.current && onAbrirCopia) {
+        onAbrirCopia(item.tipo, resultado.documentoId, item.numero);
+        return;
       }
       if (ativa.current) {
         setMensagem(item.tipo === 'DOF'
@@ -127,9 +136,12 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
             onChange={(evento) => setConfirmado(evento.target.checked)} />
             Confirmo o cancelamento desta emissão</label>
           <div className="acoes">
-            <button type="submit" className="secundario" disabled={ocupado || !motivo.trim() || !confirmado}>
+            <button type="submit" className="secundario" disabled={ocupado || !motivo.trim() || !confirmado}
+              aria-describedby={!ocupado && (!motivo.trim() || !confirmado) ? 'motivo-cancelar-emissao' : undefined}>
               {ocupado ? 'Cancelando...' : 'Cancelar emissão'}
             </button>
+            <MotivoBloqueio id="motivo-cancelar-emissao" motivo={ocupado ? null : !motivo.trim() ? 'Informe o motivo do cancelamento.'
+              : !confirmado ? 'Marque a confirmação do cancelamento.' : null} />
             <button type="button" className="secundario" disabled={ocupado} onClick={() => {
               if (!confirmarSaida()) return;
               setCancelando(null); setMotivo(''); setConfirmado(false); pendencias.parte('cancelamento')(false);
@@ -179,14 +191,17 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
             <th scope="col">PDF</th><th scope="col">Ações</th></tr></thead>
           <tbody>{filtro.itens.map((item) => (
             <tr key={item.emissaoId}>
-              <td>{item.tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[item.tipo]}</td><td>{item.numero}</td><td>{item.nome ?? '—'}</td><td>{item.matricula ?? '—'}</td>
-              <td>{dataTabela(item.emitidoEm)}</td>
+              <td>{item.tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[item.tipo]}</td><td className="nowrap">{item.numero}</td><td>{item.nome ?? '—'}</td><td className="nowrap">{item.matricula ?? '—'}</td>
+              <td className="nowrap">{dataTabela(item.emitidoEm)}</td>
               <td>{item.emitidoPorNome}</td>
               <td>{item.status === 'cancelado' ? 'Cancelada' : 'Emitida'}</td>
               <td>{rotuloPdf(item)}</td>
               <td><div className="acoes">
                 {item.podeBaixar && <button type="button" className="secundario" disabled={ocupado || !item.pdf.disponivel}
+                  aria-describedby={!ocupado && !item.pdf.disponivel ? `motivo-baixar-${item.emissaoId}` : undefined}
                   onClick={() => void baixar(item)}>Baixar PDF <span className="sr-only">da emissão {item.numero}</span></button>}
+                {item.podeBaixar && <MotivoBloqueio id={`motivo-baixar-${item.emissaoId}`}
+                  motivo={!ocupado && !item.pdf.disponivel ? 'PDF indisponível.' : null} />}
                 {item.podeCopiar && <button type="button" className="secundario" disabled={ocupado}
                   onClick={() => void copiar(item)}>Copiar como rascunho <span className="sr-only">da emissão {item.numero}</span></button>}
               </div>

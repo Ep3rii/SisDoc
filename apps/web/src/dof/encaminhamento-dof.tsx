@@ -6,6 +6,7 @@ import {
 } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 type Props = {
   rascunho: RascunhoDof;
@@ -97,7 +98,7 @@ export function EncaminhamentoDof({
     <section className="separado" aria-labelledby="encaminhamento-dof-titulo">
       <h4 id="encaminhamento-dof-titulo">Encaminhamento para análise</h4>
       <p>O coordenador escolhido poderá consultar a prévia, conferir ou devolver o rascunho para ajustes. O administrador acompanha os encaminhamentos, mas não é destinatário. A emissão depende da conferência e da aprovação formal do modelo.</p>
-      {bloqueado && <p className="aviso erro">Salve ou descarte as alterações de cálculo, processo e blocos antes de encaminhar.</p>}
+      {bloqueado && <p className="aviso erro" id="aviso-bloqueio-encaminhamento">Salve ou descarte as alterações de cálculo, processo e blocos antes de encaminhar.</p>}
       {rascunho.encaminhamento ? (
         <form onSubmit={salvar}>
           <p>Encaminhado a <strong>{rascunho.encaminhamento.destinatarioNome}</strong>. As edições estão bloqueadas até o recolhimento ou a devolução.</p>
@@ -111,13 +112,14 @@ export function EncaminhamentoDof({
                 onPendente(evento.target.value.length > 0);
               }} />
             </label>
-            <button type="submit">{ocupado ? 'Recolhendo...' : 'Recolher encaminhamento'}</button>
+            <button type="submit" aria-describedby={bloqueado && !ocupado ? 'aviso-bloqueio-encaminhamento' : undefined}>{ocupado ? 'Recolhendo...' : 'Recolher encaminhamento'}</button>
           </fieldset>
         </form>
       ) : (
         <form onSubmit={salvar}>
           {!pagina ? (
             <button type="button" className="secundario" disabled={ocupado || bloqueado}
+              aria-describedby={bloqueado && !ocupado ? 'aviso-bloqueio-encaminhamento' : undefined}
               onClick={() => void carregar()}>Escolher coordenador</button>
           ) : (
             <fieldset disabled={ocupado || bloqueado}>
@@ -136,7 +138,15 @@ export function EncaminhamentoDof({
                   onClick={() => void carregar(pagina.proximoCursor ?? undefined)}>Próxima página de coordenadores</button>
                 <button type="button" className="secundario" onClick={() => void carregar(cursor)}>Atualizar coordenadores</button>
               </div>
-              <button type="submit" disabled={!destinatarioId}>{ocupado ? 'Encaminhando...' : 'Encaminhar rascunho'}</button>
+              {/* Motivo ao lado do botão (FR-032); o bloqueio por alterações pendentes já tem aviso acima. */}
+              <div className="acoes">
+                <button type="submit" disabled={!destinatarioId}
+                  aria-describedby={bloqueado && !ocupado ? 'aviso-bloqueio-encaminhamento'
+                    : !ocupado && !destinatarioId && pagina.itens.length > 0 ? 'motivo-encaminhar-dof' : undefined}>
+                  {ocupado ? 'Encaminhando...' : 'Encaminhar rascunho'}</button>
+                <MotivoBloqueio id="motivo-encaminhar-dof"
+                  motivo={!ocupado && !bloqueado && !destinatarioId && pagina.itens.length > 0 ? 'Selecione o coordenador destinatário.' : null} />
+              </div>
             </fieldset>
           )}
         </form>

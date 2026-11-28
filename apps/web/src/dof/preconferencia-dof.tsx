@@ -1,6 +1,7 @@
 import type { PreconferenciaDof, RascunhoDof } from '@sisdoc/contratos';
 import { useEffect, useRef, useState } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 const PREVIA_ALTERADA = 'O rascunho mudou durante a verificação ou a prévia foi alterada. Reabra e verifique novamente.';
 
@@ -103,8 +104,9 @@ export function VerificacaoConferenciaDof({
     <section className="separado" aria-labelledby="preconferencia-titulo">
       <h4 id="preconferencia-titulo">Verificação de pendências</h4>
       <p>Esta consulta é preliminar: não registra conferência, não aprova o modelo e não autoriza emissão.</p>
-      {bloqueado && <p className="aviso erro">Salve ou descarte as alterações pendentes antes de verificar.</p>}
-      <button type="button" className="secundario" disabled={ocupado || bloqueado} onClick={() => void verificar()}>
+      {bloqueado && <p className="aviso erro" id="aviso-bloqueio-preconferencia">Salve ou descarte as alterações pendentes antes de verificar.</p>}
+      <button type="button" className="secundario" disabled={ocupado || bloqueado} onClick={() => void verificar()}
+        aria-describedby={bloqueado && !ocupado ? 'aviso-bloqueio-preconferencia' : undefined}>
         {ocupado ? 'Verificando...' : 'Verificar pendências para conferência'}
       </button>
       {relatorio && (
@@ -130,9 +132,15 @@ export function VerificacaoConferenciaDof({
                   onChange={(evento) => setConfirmou(evento.target.checked)} />
                 Revisei a prévia, os dados, os lançamentos e todos os avisos desta verificação.
               </label>
-              <button type="button" disabled={!confirmou || ocupado || bloqueado} onClick={() => void conferir()}>
-                {ocupado ? 'Conferindo...' : 'Conferir DOF provisória'}
-              </button>
+              <div className="acoes">
+                <button type="button" disabled={!confirmou || ocupado || bloqueado}
+                  aria-describedby={!confirmou && !ocupado && !bloqueado ? 'motivo-conferir-dof' : undefined}
+                  onClick={() => void conferir()}>
+                  {ocupado ? 'Conferindo...' : 'Conferir DOF provisória'}
+                </button>
+                <MotivoBloqueio id="motivo-conferir-dof"
+                  motivo={!confirmou && !ocupado && !bloqueado ? 'Marque a revisão acima para conferir.' : null} />
+              </div>
             </>
           )}
         </div>

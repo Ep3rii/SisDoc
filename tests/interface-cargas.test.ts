@@ -1,5 +1,5 @@
-// Importação › Cargas (spec 001): quando a lista falha, a tela mostra o alerta e mantém o botão
-// Atualizar para tentar de novo. API inteiramente fictícia.
+// Importação › Cargas (spec 001; spec 002 FR-030): quando a lista falha, a tela mostra o alerta com
+// "Tentar de novo", que repete a requisição. API inteiramente fictícia.
 import path from 'node:path';
 import { chromium, type Browser, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
@@ -69,19 +69,26 @@ describe('lista de cargas com falha e nova tentativa', () => {
     expect(erros).toEqual([]);
   });
 
-  it('mostra alerta e o botão Atualizar quando a lista falha, e recarrega ao clicar', async () => {
+  it('mostra alerta e o botão Tentar de novo quando a lista falha, e repete a requisição ao clicar', async () => {
     const painel = pagina.getByRole('tabpanel').filter({ visible: true });
     await painel.getByRole('alert').filter({ hasText: 'Não foi possível carregar as cargas' }).waitFor();
     // Uma falha, um alerta: o painel mostra a falha e o alerta global não é usado.
     expect(await pagina.getByRole('alert').count()).toBe(1);
-    const atualizar = painel.getByRole('button', { name: 'Atualizar', exact: true });
-    await atualizar.waitFor();
-    expect(await atualizar.isEnabled()).toBe(true);
+    const tentar = painel.getByRole('button', { name: 'Tentar de novo', exact: true });
+    await tentar.waitFor();
+    expect(await tentar.isEnabled()).toBe(true);
+    // O botão ao lado já diz o que fazer: o alerta não repete a instrução.
+    expect(await painel.getByRole('alert').innerText()).not.toContain('Tentar de novo');
     const antes = consultas;
+    await tentar.click();
+    await painel.getByRole('alert').filter({ hasText: 'Não foi possível carregar as cargas' }).waitFor();
+    await expect.poll(() => consultas).toBeGreaterThan(antes);
+    await painel.getByRole('button', { name: 'Tentar de novo', exact: true }).waitFor();
+    const depois = consultas;
     falhar = false;
-    await atualizar.click();
+    await painel.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
     await painel.getByText('Nenhuma carga registrada.', { exact: true }).waitFor();
-    expect(consultas).toBe(antes + 1);
+    expect(consultas).toBe(depois + 1);
     expect(await painel.getByRole('alert').count()).toBe(0);
     expect(await pagina.getByRole('alert').count()).toBe(0);
     expect(await painel.getByRole('button', { name: 'Atualizar', exact: true }).count()).toBe(1);

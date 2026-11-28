@@ -17,6 +17,8 @@ const usuarioId = '44444444-4444-4444-8444-444444444444';
 const nome = 'Pessoa DTC fictícia';
 const matricula = 'DTC-FICTICIA';
 const csrf = 'a'.repeat(43);
+/** A busca devolve só o CPF mascarado (D8). */
+const cpfMascarado = `***.${cpfSintetico(920000011).slice(3, 6)}.${cpfSintetico(920000011).slice(6, 9)}-**`;
 
 function conteudoSintetico(tipo: TipoDtc): ConteudoDtc {
   return {
@@ -111,7 +113,7 @@ describe('Editor DTC', () => {
         resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
         resposta = { itens: [pessoaId, '99999999-9999-4999-8999-999999999999'].map((id) => ({
-          pessoaId: id, vinculoId: id === pessoaId ? vinculoId : id, nome, matricula: '15-1', cpf: cpfSintetico(920000011),
+          pessoaId: id, vinculoId: id === pessoaId ? vinculoId : id, nome, matricula: '15-1', cpfMascarado,
           orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' })), proximoCursor: null };
       } else if (url.pathname === '/api/v1/documentos/lista') {
         resposta = listaSintetica([], url);
@@ -141,14 +143,15 @@ describe('Editor DTC', () => {
         await central.waitFor();
       }
       await pagina.getByRole('button', { name: 'DTCs', exact: true }).click();
-      await pagina.getByRole('button', { name: 'Nova DTC IPAM', exact: true }).waitFor();
-      await pagina.getByRole('button', { name: 'Nova DTC IPAM', exact: true }).focus();
+      await pagina.getByRole('button', { name: 'Nova DTC', exact: true }).waitFor();
+      await pagina.getByRole('button', { name: 'Nova DTC', exact: true }).focus();
       await pagina.keyboard.press('/');
       expect(await topo.evaluate((campo) => campo === document.activeElement)).toBe(true);
       await topo.fill('Pessoa');
       await topo.press('/');
       expect(await topo.inputValue()).toBe('Pessoa/');
-      await pagina.getByRole('button', { name: 'Nova DTC IPAM', exact: true }).click();
+      await pagina.getByRole('button', { name: 'Nova DTC', exact: true }).click();
+      await pagina.getByRole('button', { name: 'DTC IPAM', exact: true }).click();
       await pagina.getByRole('heading', { name: 'Selecionar servidor', exact: true }).waitFor();
       expect(await pagina.getByRole('button', { name: 'Voltar à lista', exact: true }).count()).toBe(0);
       expect(await pagina.getByRole('textbox').count()).toBe(1);
@@ -171,6 +174,92 @@ describe('Editor DTC', () => {
     } finally {
       await pagina.close();
     }
+  });
+
+  it('lista DTCs sem a aba Encaminhadas, pergunta o tipo da nova DTC e avisa quando o servidor não tem vínculo', async () => {
+    const pagina = await navegador.newPage();
+    const erros: string[] = [];
+    let semVinculo = false;
+    pagina.on('pageerror', (erro) => erros.push(erro.message));
+    await pagina.route('**/api/v1/**', async (rota) => {
+      const url = new URL(rota.request().url());
+      let resposta: unknown;
+      if (url.pathname === '/api/v1/auth/me') {
+        resposta = { usuario: { id: usuarioId, matricula: 'ANALISTA-FICTICIO', nome: 'Analista fictício',
+          papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
+      } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
+        resposta = { encaminhados: 0, retornos: 0 };
+      } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
+      } else if (url.pathname === '/api/v1/servidores') {
+        resposta = { itens: [{ pessoaId, vinculoId, nome, matricula: '15-1', cpfMascarado, orgao: 'Órgão fictício',
+          numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }], proximoCursor: null };
+      } else if (url.pathname === `/api/v1/servidores/${pessoaId}/ficha`) {
+        resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
+          matriculas: semVinculo ? [{ matricula: '15', matricula2: null, vinculos: [] }] : [], dependentes: [],
+          totalVinculos: 0, totalHistoricoFuncional: 0 };
+      } else if (url.pathname === `/api/v1/servidores/${pessoaId}/documentos`) {
+        resposta = { itens: [], proximoCursor: null };
+      } else if (url.pathname === '/api/v1/documentos/lista') {
+        if (url.searchParams.get('grupo') === 'DTC' && url.searchParams.get('aba') === 'encaminhadas') {
+          erros.push('a lista de DTCs não deve pedir a aba Encaminhadas');
+        }
+        resposta = listaSintetica([], url);
+      } else if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
+        if (!consultaReferenciaValida(url.toString())) erros.push(`consulta de referências inválida: ${url.search}`);
+        resposta = { pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
+          cadastro: { nome, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
+            pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
+            matricula: '15-1', numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: null, cargo: null, classe: null, nivel: null,
+            referencia: null, setor: null, orgaoCodigo: null, orgao: null, admissao: '2020-01-01', desligamento: null },
+          pessoa: { Nome: nome }, registros: [], proximoCursor: null };
+      } else {
+        erros.push(`${rota.request().method()} ${url.pathname}`);
+        return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Rota inesperada"}' });
+      }
+      return rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resposta) });
+    });
+    try {
+      await pagina.goto(`${endereco}#/dtcs/rascunhos`);
+      const situacoes = pagina.getByRole('navigation', { name: 'Situações de DTCs' });
+      await situacoes.getByRole('button', { name: /^Rascunhos/ }).waitFor();
+      expect(await situacoes.getByRole('button', { name: /^Encaminhadas/ }).count()).toBe(0);
+      expect(await pagina.getByText('O fluxo atual de DTC não possui encaminhamento', { exact: false }).count()).toBe(0);
+      // Endereço antigo da aba some sem erro: abre Rascunhos.
+      await pagina.goto(`${endereco}#/dtcs/encaminhadas`);
+      await pagina.reload();
+      await situacoes.getByRole('button', { name: /^Rascunhos/ }).waitFor();
+      expect(await situacoes.getByRole('button', { name: /^Rascunhos/ }).getAttribute('aria-current')).toBe('page');
+      // "Nova DTC" pergunta o tipo, em vez de herdar o tipo do filtro ("Todos os tipos" ou outro tipo).
+      expect(await pagina.getByLabel('Tipo de DTC').inputValue()).toBe('');
+      expect(await pagina.getByRole('button', { name: /^Nova DTC (IPAM|INSS|Comissionado)$/ }).count()).toBe(0);
+      await pagina.getByLabel('Tipo de DTC').selectOption('DTC_INSS');
+      await pagina.getByRole('button', { name: 'Nova DTC', exact: true }).click();
+      const tipos = pagina.getByRole('group', { name: 'Tipo da nova DTC' });
+      expect(await tipos.getByRole('button').allTextContents()).toEqual(['DTC IPAM', 'DTC Comissionado', 'DTC INSS']);
+      await tipos.getByRole('button', { name: 'DTC Comissionado', exact: true }).click();
+      await pagina.getByRole('heading', { name: 'Selecionar servidor', exact: true }).waitFor();
+      const topo = pagina.getByRole('textbox', { name: 'Termo de busca', exact: true });
+      await topo.fill('15-1');
+      await topo.press('Enter');
+      await pagina.getByRole('button', { name: /^Selecionar Pessoa/ }).click();
+      await pagina.getByRole('heading', { name: `DTC Comissionado — ${nome}`, exact: true }).waitFor();
+      // Servidor sem vínculo: mensagem própria na ficha, sem botões de novo documento.
+      for (const valor of [false, true]) {
+        semVinculo = valor;
+        pagina.once('dialog', (dialogo) => void dialogo.accept());
+        await pagina.getByRole('button', { name: 'Início', exact: true }).click();
+        const central = pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
+        await central.fill('15-1');
+        await central.press('Enter');
+        await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+        await pagina.getByText('Este servidor não tem vínculo cadastrado', { exact: false }).first().waitFor();
+        // A mensagem aparece uma única vez: só o aviso do topo da ficha.
+        expect(await pagina.getByText('Este servidor não tem vínculo cadastrado', { exact: false }).count()).toBe(1);
+        expect(await pagina.getByRole('button', { name: /^(Nova DTC|DTC Comissionado|DTC INSS)/ }).count()).toBe(0);
+      }
+      expect(erros).toEqual([]);
+    } finally { await pagina.close({ runBeforeUnload: false }); }
   });
 
   it('abre a ficha em três interações, pré-seleciona DTC e mantém histórico recolhido nas três larguras', async () => {
@@ -201,7 +290,7 @@ describe('Editor DTC', () => {
       } else if (url.pathname === '/api/v1/servidores') {
         const segundaPagina = url.searchParams.has('cursor');
         resposta = { itens: [{ pessoaId: segundaPagina && ambigua ? segundo.id : pessoaId, vinculoId, nome,
-          matricula: '15-1', cpf: cpfSintetico(920000011), orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }],
+          matricula: '15-1', cpfMascarado, orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }],
           proximoCursor: paginaExtra && url.searchParams.has('q') && !segundaPagina ? segundo.id : null };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/ficha`) {
         resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [{ matricula: '15', matricula2: null,
@@ -320,7 +409,7 @@ describe('Editor DTC', () => {
         } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
           resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
         } else if (url.pathname === '/api/v1/servidores') {
-          resposta = { itens: [{ pessoaId, vinculoId, nome, matricula, cpf: cpfSintetico(920000011),
+          resposta = { itens: [{ pessoaId, vinculoId, nome, matricula, cpfMascarado,
             orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }], proximoCursor: null };
         } else if (url.pathname === `/api/v1/servidores/${pessoaId}`) {
           resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [] };

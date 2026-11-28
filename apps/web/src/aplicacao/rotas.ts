@@ -20,7 +20,9 @@ export function lerRota(hash: string): Rota {
   if (base === 'dofs' || base === 'dtcs') {
     const aba = abaDocumentosSchema.safeParse(aliases[partes[1]] ?? partes[1] ?? 'rascunhos');
     const tipo = new URLSearchParams(parametros).get('tipo');
-    return { tela: base, aba: aba.success ? aba.data : 'rascunhos',
+    // A DTC não tem a aba Encaminhadas até a fatia 3: o endereço antigo abre Rascunhos.
+    const abaValida = aba.success && !(base === 'dtcs' && aba.data === 'encaminhadas') ? aba.data : 'rascunhos';
+    return { tela: base, aba: abaValida,
       ...(base === 'dtcs' && (tipo === 'DTC_IPAM' || tipo === 'DTC_COMISSIONADO' || tipo === 'DTC_INSS') ? { tipo } : {}) };
   }
   if (base === 'administracao') {

@@ -7,16 +7,18 @@ import { limitePaginaSchema } from './paginacao';
 
 const tipoBuscaSchema = z.enum(['nome', 'cpf', 'matricula']);
 
+export const MENSAGEM_SEM_TERMO = 'Informe o termo de busca.';
+
+/**
+ * Busca de servidores: o termo é obrigatório (FR-005). Sem termo não há lista de pessoas, nem com
+ * paginação; a recusa leva a mensagem própria.
+ */
 export const buscarServidoresQuerySchema = z.strictObject({
-  q: z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/).optional(),
+  q: z.string({ error: MENSAGEM_SEM_TERMO }).trim().min(1, MENSAGEM_SEM_TERMO).max(200).regex(/^[^\x00-\x1f\x7f]+$/),
   tipo: tipoBuscaSchema.optional(),
   cursor: z.uuid().optional(),
   limite: limitePaginaSchema.prefault('50'),
 }).superRefine((dados, contexto) => {
-  if (!dados.q) {
-    if (dados.tipo) contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe o termo de busca.' });
-    return;
-  }
   if (dados.tipo === 'nome' && normalizarNomeBusca(dados.q).length < 3) {
     contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe ao menos três caracteres para buscar por nome.' });
   }
@@ -36,13 +38,22 @@ const textoOpcionalCadastro = (maximo = 200) => z.string().trim().max(maximo)
 /** Exige texto cadastral não vazio, dentro do limite e sem controles ASCII. */
 const textoCadastro = (maximo: number) => z.string().trim().min(1).max(maximo).regex(/^[^\x00-\x1f\x7f]+$/);
 
-/** Uma linha por vínculo; a tela agrupa por pessoa e matrícula. */
+/** CPF mascarado da busca (D8): só os seis dígitos centrais, como `***.000.001-**`. */
+export const cpfMascaradoSchema = z.string().regex(/^\*\*\*\.\d{3}\.\d{3}-\*\*$/);
+
+/** Mascara um CPF válido para a busca; o CPF completo, com máscara de exibição, fica só na ficha. */
+export function mascararCpf(cpf: string): string {
+  const digitos = cpfSchema.parse(cpf);
+  return `***.${digitos.slice(3, 6)}.${digitos.slice(6, 9)}-**`;
+}
+
+/** Uma linha por vínculo; a tela agrupa por pessoa e matrícula. Sem o CPF completo (D8). */
 export const paginaBuscaServidoresSchema = z.strictObject({
   itens: z.array(z.strictObject({
     pessoaId: z.uuid(),
     vinculoId: z.uuid(),
     nome: z.string(),
-    cpf: cpfSchema,
+    cpfMascarado: cpfMascaradoSchema,
     matricula: z.string(),
     numeroVinculo: z.number().int().min(1),
     situacao: z.string(),

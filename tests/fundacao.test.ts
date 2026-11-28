@@ -1544,8 +1544,21 @@ describe('fundação em recursos descartáveis', () => {
           const porMatricula = await consultar(matriculaA, 'matricula');
           expect(porMatricula.itens.every((item) => item.matricula === matriculaA && item.pessoaId === porCpf.itens[0].pessoaId)).toBe(true);
           expect((await consultar('ALT-35', 'matricula')).itens.every((item) => item.matricula === matriculaB)).toBe(true);
-          expect((await consultar(pessoaAlvo.nome, 'nome')).itens.some((item) => item.cpf === pessoaAlvo.cpf)).toBe(true);
+          expect((await consultar(pessoaAlvo.nome, 'nome')).itens.some((item) => item.pessoaId === porCpf.itens[0].pessoaId)).toBe(true);
+          // A busca nunca devolve o CPF completo: só a máscara ***.ddd.ddd-** (D8; o CPF completo fica na ficha).
+          const mascaraAlvo = `***.${pessoaAlvo.cpf.slice(3, 6)}.${pessoaAlvo.cpf.slice(6, 9)}-**`;
+          for (const resposta of [porCpf, porMatricula]) {
+            for (const item of resposta.itens) {
+              expect(item.cpfMascarado).toBe(mascaraAlvo);
+              expect(item).not.toHaveProperty('cpf');
+            }
+          }
         }
+        const brutoComTermo = await requisitarApi(portaHttps, caPem, {
+          metodo: 'GET', rota: `/api/v1/servidores?tipo=cpf&q=${pessoaAlvo.cpf}`, cookie: analista.cookie });
+        expect(brutoComTermo.status).toBe(200);
+        expect(brutoComTermo.corpo).not.toContain(pessoaAlvo.cpf);
+        expect(brutoComTermo.corpo).not.toContain('"cpf"');
         const cpfMascarado = `${pessoaAlvo.cpf.slice(0, 3)}.${pessoaAlvo.cpf.slice(3, 6)}.${pessoaAlvo.cpf.slice(6, 9)}-${pessoaAlvo.cpf.slice(9)}`;
         expect((await consultar(cpfMascarado, 'cpf')).itens).toHaveLength(4);
         for (const rota of ['/api/v1/servidores?q=ab&tipo=nome', '/api/v1/servidores?q=%00abc&tipo=nome', '/api/v1/servidores?q=00000000000&tipo=cpf',
@@ -1554,12 +1567,23 @@ describe('fundação em recursos descartáveis', () => {
           expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: analista.cookie })).status).toBe(400);
         }
         expect((await consultar('%__', 'nome')).itens).toHaveLength(0);
-        // Paginação ampla sem termo: ordem estável por matrícula e número, sem repetição entre páginas.
+        const vinculoAleatorio = randomUUID();
+        // Sem termo não há lista de pessoas (FR-005, SC-005): 400 com a mensagem própria e sem `itens`,
+        // inclusive com paginação; sem sessão, 401 antes da validação.
+        for (const query of ['', '?limite=50', `?cursor=${vinculoAleatorio}`, `?limite=50&cursor=${vinculoAleatorio}`]) {
+          const semTermo = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: `/api/v1/servidores${query}`, cookie: analista.cookie });
+          expect(semTermo.status, `${query}: ${semTermo.corpo}`).toBe(400);
+          const corpo = JSON.parse(semTermo.corpo) as Record<string, unknown>;
+          expect(corpo).not.toHaveProperty('itens');
+          expect(JSON.stringify(corpo)).toContain('Informe o termo de busca.');
+          expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: `/api/v1/servidores${query}` })).status).toBe(401);
+        }
+        // Paginação com termo: ordem estável por matrícula e número, sem repetição entre páginas.
         const listar = async (query: string) => paginaBuscaServidoresSchema.parse(JSON.parse((await requisitarApi(portaHttps, caPem, {
-          metodo: 'GET', rota: `/api/v1/servidores${query}`, cookie: analista.cookie })).corpo));
-        const primeira = await listar('?limite=50');
+          metodo: 'GET', rota: `/api/v1/servidores?tipo=nome&q=${encodeURIComponent('PESSOA FICTICIA')}${query}`, cookie: analista.cookie })).corpo));
+        const primeira = await listar('&limite=50');
         expect(primeira.itens).toHaveLength(50);
-        const segunda = await listar(`?limite=50&cursor=${primeira.proximoCursor}`);
+        const segunda = await listar(`&limite=50&cursor=${primeira.proximoCursor}`);
         const chaves = [...primeira.itens, ...segunda.itens].map((item) => [item.matricula, item.numeroVinculo] as const);
         expect(new Set(chaves.map(([m, n]) => `${m}/${n}`)).size).toBe(100);
         const ordenadas = [...chaves].sort(([ma, na], [mb, nb]) => (ma < mb ? -1 : ma > mb ? 1 : na - nb));

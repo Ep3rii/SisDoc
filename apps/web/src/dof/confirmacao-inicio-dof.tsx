@@ -1,7 +1,8 @@
 import type { RascunhoDof } from '@sisdoc/contratos';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
 import { dataTabela } from '../compartilhado/datas-tabela';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 type Props = {
   rascunho: RascunhoDof;
@@ -20,6 +21,7 @@ export function ConfirmacaoInicioDof({
   const [confirmar, setConfirmar] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const ativa = useRef(true);
+  const idBase = useId();
 
   useEffect(() => {
     ativa.current = true;
@@ -48,6 +50,12 @@ export function ConfirmacaoInicioDof({
 
   if (rascunho.entrada.inicio >= rascunho.resultado.admissaoConsiderada) return null;
   const fonteAlterada = rascunho.admissao !== rascunho.resultado.admissaoConsiderada;
+  /**
+   * Motivo do botão desabilitado (FR-032): fonte alterada e bloqueio já têm aviso logo acima, ao qual o
+   * botão se liga; falta de confirmação ganha texto ao lado. Nada durante a gravação.
+   */
+  const descricaoConfirmar = ocupado ? undefined : fonteAlterada ? `${idBase}-fonte` : bloqueado ? `${idBase}-bloqueio`
+    : !confirmar ? `${idBase}-motivo` : undefined;
   return (
     <section className="separado" aria-labelledby="confirmacao-inicio-titulo">
       <h4 id="confirmacao-inicio-titulo">Início ajustado à admissão</h4>
@@ -57,20 +65,24 @@ export function ConfirmacaoInicioDof({
         <p role="status">O autor confirmou o ajuste para este cálculo. Isso não constitui conferência nem emissão.</p>
       ) : (
         <>
-          {fonteAlterada && <p className="aviso erro">A admissão na fonte mudou; reabra e confira o cálculo antes de confirmar.</p>}
+          {fonteAlterada && <p id={`${idBase}-fonte`} className="aviso erro">A admissão na fonte mudou; reabra e confira o cálculo antes de confirmar.</p>}
           {somenteLeitura
             ? <p>A confirmação deve ser feita pelo autor antes do encaminhamento.</p>
             : <>
-              {bloqueado && !ocupado && <p className="aviso erro">Salve ou conclua as demais alterações antes de confirmar.</p>}
+              {bloqueado && !ocupado && <p id={`${idBase}-bloqueio`} className="aviso erro">Salve ou conclua as demais alterações antes de confirmar.</p>}
               <label className="marcador">
                 <input type="checkbox" checked={confirmar} disabled={bloqueado || ocupado || fonteAlterada}
                   onChange={(evento) => setConfirmar(evento.target.checked)} />
                 Confirmei que o início efetivo deve ser ajustado à admissão informada.
               </label>
-              <button type="button" className="secundario" disabled={!confirmar || bloqueado || ocupado || fonteAlterada}
-                onClick={() => void confirmarAjuste()}>
-                {ocupado ? 'Confirmando...' : 'Confirmar ajuste do início'}
-              </button>
+              <div className="acoes">
+                <button type="button" className="secundario" disabled={!confirmar || bloqueado || ocupado || fonteAlterada}
+                  aria-describedby={descricaoConfirmar} onClick={() => void confirmarAjuste()}>
+                  {ocupado ? 'Confirmando...' : 'Confirmar ajuste do início'}
+                </button>
+                <MotivoBloqueio id={`${idBase}-motivo`}
+                  motivo={!ocupado && !fonteAlterada && !bloqueado && !confirmar ? 'Marque a confirmação acima para confirmar o ajuste.' : null} />
+              </div>
             </>}
         </>
       )}

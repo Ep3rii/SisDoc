@@ -18,10 +18,18 @@ export const abasDocumentos: ReadonlyArray<readonly [AbaDocumentos, string]> = [
   ['rascunhos', 'Rascunhos'], ['encaminhadas', 'Encaminhadas'],
   ['devolvidas', 'Devolvidas'], ['conferidas', 'Conferidas'],
 ];
+/** A DTC não tem encaminhamento até a fatia 3: a aba Encaminhadas fica fora da lista de DTCs. */
+export const abasDoGrupo = (grupo: 'DOF' | 'DTC') => grupo === 'DTC'
+  ? abasDocumentos.filter(([codigo]) => codigo !== 'encaminhadas') : abasDocumentos;
+const TIPOS_DTC: readonly TipoDtc[] = ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'];
 type Item = ListaDocumentos['itens'][number];
+/** Documento a abrir direto ao entrar na lista (rascunho criado por "Copiar como rascunho"). */
+export type DocumentoInicial = { tipo: 'DOF' | TipoDtc; id: string };
 type Props = {
   grupo: 'DOF' | 'DTC'; aba: AbaDocumentos; tipo?: TipoDtc; csrf: string; papel: Papel;
-  servidorInicial?: Servidor;
+  /** Nova DTC aberta da ficha: servidor e tipo escolhidos lá, sem depender do filtro. */
+  servidorInicial?: Servidor; tipoInicial?: TipoDtc;
+  documentoInicial?: DocumentoInicial;
   onNavegar: (aba: AbaDocumentos, tipo?: TipoDtc) => void;
   onBuscarServidor: () => void;
   onRegistrarBusca: (buscar: ((consulta: Consulta) => void) | null) => void;
@@ -29,7 +37,7 @@ type Props = {
   onPendente: (valor: boolean) => void; confirmarSaida: () => boolean;
 };
 
-export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorInicial, onNavegar,
+export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorInicial, tipoInicial, documentoInicial, onNavegar,
   onBuscarServidor, onRegistrarBusca, onErro, onLimpar, onPendente, confirmarSaida }: Props) {
   const [dados, setDados] = useState<ListaDocumentos | null>(null);
   /** Exclusão e emissão em lote convivem na lista: cada uma limpa só a própria pendência. */
@@ -46,11 +54,16 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   const [exclusao, setExclusao] = useState<Item | null>(null);
   const [mensagem, setMensagem] = useState('');
   const [novo, setNovo] = useState<'busca' | Servidor | null>(servidorInicial && papel !== 'admin' ? servidorInicial : null);
+  /** Tipo da nova DTC escolhido pelo operador (ou na ficha), nunca o filtro da lista. */
+  const [tipoNovo, setTipoNovo] = useState<TipoDtc>(tipoInicial ?? 'DTC_IPAM');
+  const [escolhendoTipo, setEscolhendoTipo] = useState(false);
+  const botaoNovaDtc = useRef<HTMLButtonElement>(null);
+  const [aberto, setAberto] = useState<DocumentoInicial | null>(documentoInicial ?? null);
   const ativa = useRef(true);
   const painelExclusao = useRef<HTMLElement | null>(null);
   const abrirId = useRef<string | null>(null);
   const podeEmitir = papel === 'admin' || papel === 'coordenador';
-  const tipoNovo = tipo ?? 'DTC_IPAM';
+  const abas = abasDoGrupo(grupo);
 
   useEffect(() => {
     ativa.current = true;
@@ -59,6 +72,28 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   useEffect(() => {
     if (exclusao) painelExclusao.current?.querySelector('textarea')?.focus();
   }, [exclusao]);
+  // Rascunho criado pela cópia de uma emissão: a DOF precisa do rascunho completo para abrir o editor.
+  useEffect(() => {
+    if (aberto?.tipo !== 'DOF') return;
+    let corrente = true;
+    api.obterRascunhoDof(aberto.id).then((documento) => { if (corrente) setRascunho(documento); })
+      .catch((erro: unknown) => { if (corrente) { setAberto(null); onErro(erro); } });
+    return () => { corrente = false; };
+  }, [aberto, onErro]);
+  // Esc fecha o seletor do tipo da nova DTC e devolve o foco ao botão que o abriu (mesmo padrão do menu de ações).
+  useEffect(() => {
+    if (!escolhendoTipo) return;
+    function tecla(evento: KeyboardEvent) {
+      if (evento.key !== 'Escape') return;
+      // Só com o foco no grupo ou no próprio botão: Esc em outro campo (filtro, select) mantém o comportamento nativo.
+      const ativo = document.activeElement;
+      if (!(ativo instanceof Element) || !(ativo === botaoNovaDtc.current || ativo.closest('#tipos-nova-dtc'))) return;
+      setEscolhendoTipo(false);
+      botaoNovaDtc.current?.focus();
+    }
+    document.addEventListener('keydown', tecla);
+    return () => document.removeEventListener('keydown', tecla);
+  }, [escolhendoTipo]);
   useEffect(() => {
     if (!menu) return;
     function fecharMenu(evento: MouseEvent) {
@@ -75,7 +110,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     return () => { document.removeEventListener('click', fecharMenu); document.removeEventListener('keydown', tecla); };
   }, [menu]);
   useEffect(() => {
-    if (selecionado || novo) return;
+    if (selecionado || novo || aberto) return;
     let corrente = true;
     let sequencia = 0;
     async function atualizar() {
@@ -97,11 +132,11 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
       window.removeEventListener('sisdoc:alteracao', atualizar);
       window.removeEventListener('focus', atualizar);
     };
-  }, [grupo, aba, tipo, pagina, ordem, direcao, versao, selecionado, novo, onErro]);
+  }, [grupo, aba, tipo, pagina, ordem, direcao, versao, selecionado, novo, aberto, onErro]);
 
   function voltar(aviso?: string) {
     if (!confirmarSaida()) return;
-    pendencias.limpar(); setSelecionado(null); setRascunho(null); setNovo(null); setVersao((v) => v + 1);
+    pendencias.limpar(); setSelecionado(null); setRascunho(null); setNovo(null); setAberto(null); setVersao((v) => v + 1);
     if (aviso) setMensagem(aviso);
   }
   function mudarPagina(destino: number) {
@@ -127,6 +162,13 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
         nome: documento.nome, matricula: documento.matricula, numeroVinculo: documento.numeroVinculo, autorNome: documento.autorNome, revisao: documento.revisao,
         atualizadoEm: documento.atualizadoEm, situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null });
     }} onCancelar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} /></div>;
+  if (aberto && aberto.tipo !== 'DOF') return <Documento id={aberto.id} tipo={aberto.tipo} focarTitulo
+    csrf={csrf} papel={papel} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
+  if (aberto) return rascunho ? <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId} focarTitulo
+    nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
+    csrf={csrf} podeSalvar={papel !== 'admin'} onFechar={voltar}
+    onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />
+    : <p role="status">Abrindo rascunho...</p>;
   if (selecionado?.tipo !== 'DOF' && selecionado) return <Documento id={selecionado.id} tipo={selecionado.tipo}
     csrf={csrf} papel={papel} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
   if (selecionado?.conferenciaDof) return <ConferidosDof documentoInicial={selecionado.conferenciaDof}
@@ -143,11 +185,18 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   return <section className="painel" aria-labelledby="lista-documentos-titulo">
     <div className="ficha-cabecalho">
       <h2 id="lista-documentos-titulo">{grupo === 'DOF' ? 'DOFs' : 'DTCs'}</h2>
-      {papel !== 'admin' && <button type="button" onClick={() => {
-        if (!confirmarSaida()) return;
-        if (grupo === 'DOF') onBuscarServidor(); else setNovo('busca');
-      }}>{grupo === 'DOF' ? 'Nova DOF' : `Nova ${ROTULOS_DTC[tipoNovo]}`}</button>}
+      {papel !== 'admin' && <button type="button" ref={botaoNovaDtc} aria-expanded={grupo === 'DTC' ? escolhendoTipo : undefined}
+        aria-controls={grupo === 'DTC' ? 'tipos-nova-dtc' : undefined} onClick={() => {
+          if (grupo === 'DTC') { setEscolhendoTipo((atual) => !atual); return; }
+          if (confirmarSaida()) onBuscarServidor();
+        }}>{grupo === 'DOF' ? 'Nova DOF' : 'Nova DTC'}</button>}
     </div>
+    {grupo === 'DTC' && papel !== 'admin' && escolhendoTipo && <div id="tipos-nova-dtc" className="acoes" role="group" aria-label="Tipo da nova DTC">
+      {TIPOS_DTC.map((opcao) => <button key={opcao} type="button" className="secundario" onClick={() => {
+        if (!confirmarSaida()) return;
+        setTipoNovo(opcao); setEscolhendoTipo(false); setNovo('busca');
+      }}>{ROTULOS_DTC[opcao]}</button>)}
+    </div>}
     {grupo === 'DTC' && <label className="filtro-tipo-documento">Tipo de DTC
       <select value={tipo ?? ''} onChange={(e) => {
         const valor = e.target.value;
@@ -158,7 +207,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
       </select>
     </label>}
     <nav className="abas-documentos" aria-label={`Situações de ${grupo === 'DOF' ? 'DOFs' : 'DTCs'}`}>
-      {abasDocumentos.map(([codigo, rotulo]) => <button key={codigo} type="button" className="secundario"
+      {abas.map(([codigo, rotulo]) => <button key={codigo} type="button" className="secundario"
         aria-current={codigo === aba ? 'page' : undefined} onClick={() => onNavegar(codigo, tipo)}>
         {rotulo} <span className="contador-aba" aria-label={dados ? `${dados.contagens[codigo]} documentos` : 'Contagem indisponível'}>
           {dados ? dados.contagens[codigo] : '—'}
@@ -198,7 +247,6 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     {falhou ? <button type="button" className="secundario" onClick={() => {
       onLimpar(); setVersao((v) => v + 1);
     }}>Tentar carregar documentos novamente</button> : !dados ? <p role="status">Carregando documentos...</p> : <>
-      {aba === 'encaminhadas' && grupo === 'DTC' && <p>Nenhuma DTC encaminhada. O fluxo atual de DTC não possui encaminhamento.</p>}
       {!dados.itens.length ? <div className="estado-vazio"><p>Nenhum documento nesta aba.</p>
         <button type="button" className="secundario" onClick={onBuscarServidor}>Buscar servidor</button>
         {pagina > 1 && <button type="button" className="secundario" onClick={() => mudarPagina(1)}>Primeira página</button>}
@@ -216,8 +264,8 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
           <td><button type="button" className="secundario abrir-documento" disabled={abrindo}
             onClick={(e) => { e.stopPropagation(); void abrir(item); }} aria-label={`Abrir ${item.tipo} de ${item.nome}`}>
             {item.nome}</button>{item.tipo !== 'DOF' && <small>{ROTULOS_DTC[item.tipo]}</small>}</td>
-          <td>{item.matricula} · vínculo {item.numeroVinculo}</td><td>{item.autorNome}</td>
-          <td>{abasDocumentos.find(([codigo]) => codigo === item.situacao)?.[1]}</td><td>{dataTabela(item.atualizadoEm)}</td>
+          <td><span className="nowrap">{item.matricula}</span> · vínculo {item.numeroVinculo}</td><td>{item.autorNome}</td>
+          <td>{abasDocumentos.find(([codigo]) => codigo === item.situacao)?.[1]}</td><td className="nowrap">{dataTabela(item.atualizadoEm)}</td>
           {papel === 'admin' && <td className="menu-acoes-documento" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="secundario" aria-label={`Ações de ${item.nome}`}
               aria-expanded={menu === item.id} aria-controls={`acoes-${item.id}`} onKeyDown={(e) => {

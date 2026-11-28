@@ -8,6 +8,7 @@ function campo(formulario: FormData, nome: string): string {
   if (typeof valor !== 'string') throw new ErroApi(400, 'Preencha os campos obrigatórios.');
   return valor;
 }
+/** Campo de senha: colar e soltar ficam livres (gerenciador de senhas); copiar e recortar continuam bloqueados. */
 function CampoSenha({ nome, titulo, nova = false }: { nome: string; titulo: string; nova?: boolean }) {
   const [visivel, setVisivel] = useState(false);
   const id = useId();
@@ -15,8 +16,7 @@ function CampoSenha({ nome, titulo, nova = false }: { nome: string; titulo: stri
     <div className="campo-senha-controle">
     <input id={id} name={nome} type={visivel ? 'text' : 'password'} autoComplete={nova ? 'new-password' : 'current-password'}
       minLength={nova ? 10 : undefined} maxLength={1024} required aria-describedby={nova ? `${id}-requisito` : undefined}
-      onCopy={(evento) => evento.preventDefault()} onCut={(evento) => evento.preventDefault()}
-      onPaste={(evento) => evento.preventDefault()} onDrop={(evento) => evento.preventDefault()} />
+      onCopy={(evento) => evento.preventDefault()} onCut={(evento) => evento.preventDefault()} />
     <button type="button" className="secundario campo-senha-botao" aria-label={`${visivel ? 'Ocultar' : 'Mostrar'} ${titulo.toLocaleLowerCase('pt-BR')}`}
       aria-pressed={visivel} aria-controls={id} onClick={() => setVisivel((valor) => !valor)}>
       {visivel ? (

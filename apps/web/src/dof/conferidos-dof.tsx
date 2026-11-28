@@ -5,6 +5,7 @@ import { AvisoAprovacaoModelo } from '../compartilhado/aviso-aprovacao-modelo';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { PainelEmissao } from '../documentos/emissao';
 import { api, ErroApi } from '../infraestrutura/api';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 type Conferido = PaginaConferidosDof['itens'][number];
 
@@ -129,6 +130,16 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar
   }
 
   if (selecionado) {
+    const fonteAlterada = selecionado.fonteSelecionadaAlterada || Boolean(previa?.fonteSelecionadaAlterada);
+    /**
+     * Motivos em texto ao lado dos botões (FR-032); nada durante a operação ou o carregamento da prévia.
+     * Com a fonte alterada, "Emitir" aponta para o aviso já exibido acima, sem repetir o texto.
+     */
+    const motivoEmitir = ocupado || !previa || fonteAlterada ? null
+      : !revisado ? 'Marque a confirmação da revisão para emitir.' : null;
+    const descricaoEmitir = ocupado || !previa ? undefined : fonteAlterada ? 'aviso-fonte-alterada-dof'
+      : motivoEmitir ? 'motivo-emitir-dof' : undefined;
+    const motivoDevolver = ocupado || motivo.trim() ? null : 'Informe o motivo da devolução.';
     return (
       <section className="painel" aria-labelledby="conferido-titulo">
         <h2 id="conferido-titulo">DOF conferida provisoriamente</h2>
@@ -136,7 +147,7 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar
           conferida por {selecionado.conferidoPorNome} em{' '}
           {new Date(selecionado.conferidoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.</p>
         {(selecionado.fonteSelecionadaAlterada || previa?.fonteSelecionadaAlterada) && (
-          <p className="aviso erro">A pessoa ou o vínculo mudou após a conferência. Devolva para revisão antes de emitir.</p>
+          <p id="aviso-fonte-alterada-dof" className="aviso erro">A pessoa ou o vínculo mudou após a conferência. Devolva para revisão antes de emitir.</p>
         )}
         <p>A prévia abaixo usa a fonte atual, que pode ter mudado desde a conferência. Não é um snapshot nem um documento oficial.</p>
         {falhaPrevia ? (
@@ -154,10 +165,14 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar
             <label className="marcador"><input type="checkbox" checked={revisado} disabled={ocupado}
               onChange={(evento) => setRevisado(evento.target.checked)} />
               Revisei a prévia e confirmo a emissão desta DOF</label>
-            <button type="button" disabled={ocupado || !revisado || !previa || previa.fonteSelecionadaAlterada
-              || selecionado.fonteSelecionadaAlterada} onClick={() => void emitir()}>
-              {ocupado ? 'Emitindo...' : 'Emitir DOF'}
-            </button>
+            <div className="acoes">
+              <button type="button" disabled={ocupado || !revisado || !previa || previa.fonteSelecionadaAlterada
+                || selecionado.fonteSelecionadaAlterada} aria-describedby={descricaoEmitir}
+                onClick={() => void emitir()}>
+                {ocupado ? 'Emitindo...' : 'Emitir DOF'}
+              </button>
+              <MotivoBloqueio id="motivo-emitir-dof" motivo={motivoEmitir} />
+            </div>
           </div>
         )}
         {podeDevolver && (
@@ -169,9 +184,13 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar
                 onPendente(evento.target.value.trim().length > 0);
               }} />
             </label>
-            <button type="submit" className="secundario" disabled={ocupado || !motivo.trim()}>
-              {ocupado ? 'Devolvendo...' : 'Devolver DOF para ajustes'}
-            </button>
+            <div className="acoes">
+              <button type="submit" className="secundario" disabled={ocupado || !motivo.trim()}
+                aria-describedby={motivoDevolver ? 'motivo-devolver-dof' : undefined}>
+                {ocupado ? 'Devolvendo...' : 'Devolver DOF para ajustes'}
+              </button>
+              <MotivoBloqueio id="motivo-devolver-dof" motivo={motivoDevolver} />
+            </div>
           </form>
         )}
         <button type="button" className="secundario" disabled={ocupado} onClick={() => {

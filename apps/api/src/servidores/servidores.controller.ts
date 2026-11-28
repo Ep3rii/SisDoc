@@ -1,5 +1,5 @@
 import { BadRequestException, Controller, Get, Param, Query, Req } from '@nestjs/common';
-import { buscarServidoresQuerySchema, paginaUuidQuerySchema, referenciaServidorQuerySchema } from '@sisdoc/contratos';
+import { buscarServidoresQuerySchema, MENSAGEM_SEM_TERMO, paginaUuidQuerySchema, referenciaServidorQuerySchema } from '@sisdoc/contratos';
 import { z } from 'zod';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { ServidoresService } from './servidores';
@@ -20,7 +20,10 @@ export class ServidoresController {
   buscar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = buscarServidoresQuerySchema.safeParse(consulta);
     if (!dados.success) {
-      throw new BadRequestException('Confira a busca: nome com ao menos três caracteres, CPF válido ou matrícula exata; limite máximo 50.');
+      // Sem termo, a recusa diz só isso (FR-005); o corpo nunca traz `itens`.
+      const semTermo = dados.error.issues.some((problema) => problema.path[0] === 'q' && problema.message === MENSAGEM_SEM_TERMO);
+      throw new BadRequestException(semTermo ? MENSAGEM_SEM_TERMO
+        : 'Confira a busca: nome com ao menos três caracteres, CPF válido ou matrícula exata; limite máximo 50.');
     }
     return this.servidores.buscar(exigirSessao(req), ipRequisicao(req), dados.data);
   }

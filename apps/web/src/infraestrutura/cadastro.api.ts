@@ -15,10 +15,12 @@ export const cadastroApi = {
   async documentosServidor(id: string, cursor?: string) {
     return validar(documentosServidorSchema, await requisitar(`servidores/${id}/documentos?${parametros(cursor)}`));
   },
-  /** Pesquisa no banco local em páginas de 50; uma linha por vínculo, em ordem de matrícula e número. */
-  async buscarServidores(q?: string, tipo?: TipoBuscaServidor, cursor?: string): Promise<PaginaBuscaServidores> {
-    const consulta = new URLSearchParams({ limite: '50' });
-    if (q) consulta.set('q', q);
+  /**
+   * Pesquisa no banco local em páginas de 50; uma linha por vínculo, em ordem de matrícula e número.
+   * O termo é obrigatório (FR-005): não existe lista de pessoas sem termo.
+   */
+  async buscarServidores(q: string, tipo?: TipoBuscaServidor, cursor?: string): Promise<PaginaBuscaServidores> {
+    const consulta = new URLSearchParams({ limite: '50', q });
     if (tipo) consulta.set('tipo', tipo);
     if (cursor) consulta.set('cursor', cursor);
     return validar(paginaBuscaServidoresSchema, await requisitar(`servidores?${consulta.toString()}`));

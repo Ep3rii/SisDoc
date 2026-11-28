@@ -123,7 +123,12 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
             expect(await page.getByRole('status').filter({ hasText: 'Carregando cargas' }).count()).toBe(0);
             // A falha da lista não pode esconder a nova tentativa.
             expect(await page.getByRole('tabpanel').filter({ visible: true })
-              .getByRole('button', { name: 'Atualizar', exact: true }).isVisible()).toBe(true);
+              .getByRole('button', { name: 'Tentar de novo', exact: true }).isVisible()).toBe(true);
+          }
+          // Matriz real (R12; FR-035, SC-007): o coordenador não cancela emissão em nenhuma tela.
+          if (config.perfil === 'coordenador') {
+            expect(await page.getByRole('button', { name: /^Cancelar emissão/ }).count(),
+              `Cancelar emissão visível ao coordenador em ${cenario.id} ${nome}`).toBe(0);
           }
           await page.screenshot({ path: path.join(pasta, `${nome}.png`), animations: 'disabled' });
           await page.evaluate(axe.source);

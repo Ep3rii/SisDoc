@@ -1,6 +1,7 @@
 import type { ResultadoExclusaoDocumento } from '@sisdoc/contratos';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api } from '../infraestrutura/api';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 type Props = {
   csrf: string;
@@ -20,6 +21,9 @@ export function ExclusaoDocumento({
   const [confirmacao, setConfirmacao] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const frase = `EXCLUIR DOCUMENTO ${documentoId}`;
+  const idMotivo = useId();
+  const motivoBloqueio = ocupado ? null : motivo.trim().length < 15 ? 'Informe o motivo com ao menos 15 caracteres.'
+    : confirmacao !== frase ? 'Digite a frase de confirmação exatamente.' : null;
   const avisar = useRef(onPendente);
   useEffect(() => { avisar.current = onPendente; }, [onPendente]);
   // Ao sair da tela (lista recarregada, linha removida), a exclusão não deixa pendência órfã.
@@ -60,9 +64,13 @@ export function ExclusaoDocumento({
             onPendente(evento.target.value.length > 0 || motivo.trim().length > 0);
           }} />
         </label>
-        <button type="submit" className="perigo" disabled={ocupado || motivo.trim().length < 15 || confirmacao !== frase}>
-          {ocupado ? 'Solicitando...' : 'Confirmar exclusão física'}
-        </button>
+        <div className="acoes">
+          <button type="submit" className="perigo" disabled={ocupado || motivo.trim().length < 15 || confirmacao !== frase}
+            aria-describedby={motivoBloqueio ? idMotivo : undefined}>
+            {ocupado ? 'Solicitando...' : 'Confirmar exclusão física'}
+          </button>
+          <MotivoBloqueio id={idMotivo} motivo={motivoBloqueio} />
+        </div>
       </form>
     </details>
   );

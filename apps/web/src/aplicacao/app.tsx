@@ -4,6 +4,7 @@ import { Login, TrocaSenha } from '../autenticacao/acesso';
 import { BuscaGlobal } from '../cadastro/busca-global';
 import type { Consulta } from '../cadastro/contexto';
 import type { Servidor } from '../dtc/contexto';
+import type { DocumentoInicial } from '../documentos/lista-documentos';
 import '../compartilhado/estilos.css';
 import { api, ErroApi } from '../infraestrutura/api';
 import { AvisoSincronizacao, EstadoSincronizacao, SincronizacaoAdmin } from '../transferencia/sincronizacao';
@@ -41,7 +42,8 @@ export function App() {
   const [tipoDtc, setTipoDtc] = useState<TipoDtc | undefined>();
   const [chaveTela, setChaveTela] = useState(0);
   const [consulta, setConsulta] = useState<Consulta | null>(null);
-  const [servidorDtc, setServidorDtc] = useState<Servidor | undefined>();
+  const [servidorDtc, setServidorDtc] = useState<{ servidor: Servidor; tipo: TipoDtc } | undefined>();
+  const [documentoInicial, setDocumentoInicial] = useState<DocumentoInicial | undefined>();
   const [menuAberto, setMenuAberto] = useState(false);
   const [alteracoesPendentes, setAlteracoesPendentes] = useState(false);
   const aoMudarHash = useRef<() => void>(() => {});
@@ -161,7 +163,7 @@ export function App() {
   };
   const aplicarRota = (rota: Rota, busca: Consulta | null = null) => {
     setTela(rota.tela); setAba(rota.aba); setTipoDtc(rota.tipo);
-    setChaveTela((atual) => atual + 1); setConsulta(busca); setServidorDtc(undefined);
+    setChaveTela((atual) => atual + 1); setConsulta(busca); setServidorDtc(undefined); setDocumentoInicial(undefined);
     setMenuAberto(false); registrarPendencia(false); limparMensagens();
   };
   const navegar = (destino: Tela, busca: Consulta | null = null, abaDestino: AbaDocumentos = 'rascunhos', tipo?: TipoDtc) => {
@@ -188,6 +190,18 @@ export function App() {
     }
     else navegar('busca', busca);
   };
+  /**
+   * "Copiar como rascunho": abre direto o rascunho criado, na lista do grupo, com o aviso da origem.
+   * A saída da tela já foi confirmada pelo Histórico antes da cópia; aqui o rascunho existe e só é aberto.
+   */
+  const abrirCopia = (tipo: 'DOF' | TipoDtc, documentoId: string, numero: string) => {
+    const rota = tipo === 'DOF' ? { tela: 'dofs' as const, aba: 'rascunhos' as const } : { tela: 'dtcs' as const, aba: 'rascunhos' as const, tipo };
+    aplicarRota(rota);
+    setDocumentoInicial({ tipo, id: documentoId });
+    setMensagem(`Rascunho criado a partir da emissão ${numero}. A emissão original não foi alterada.`);
+    const hash = hashRota(rota);
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+  };
   const podeSalvar = sessao?.usuario.papel === 'analista' || sessao?.usuario.papel === 'coordenador' || sessao?.usuario.papel === 'admin';
   const podeEmitir = sessao?.usuario.papel === 'coordenador' || sessao?.usuario.papel === 'admin';
   const escoposHistorico: ReadonlyArray<'proprio' | 'todos'> = podeEmitir ? ['proprio', 'todos']
@@ -196,7 +210,7 @@ export function App() {
   return (
     <div className={`pagina${sessao ? '' : ' sem-sessao'}`}>
       {sessao && <aside className={`barra-lateral${menuAberto ? ' aberta' : ''}`} aria-label="Menu principal">
-        <div className="identidade"><span className="marca">SisDOC</span><span>SEMAD · Declarações funcionais</span></div>
+        <div className="identidade"><span className="marca">SisDoc</span><span>SEMAD · Declarações funcionais</span></div>
         {sessao && !sessao.usuario.trocaSenhaObrigatoria && (
           <>
             <button type="button" className="menu-toggle" aria-expanded={menuAberto} aria-controls="navegacao-principal"
@@ -265,18 +279,20 @@ export function App() {
               consulta={consulta} onBuscar={buscarServidor} onTrocarServidor={() => navegar('busca')}
               onNovaDtc={(tipo, servidor) => {
                 if (sessao.usuario.papel === 'admin' || !confirmarSaida()) return;
-                navegar('dtcs', null, 'rascunhos', tipo); setServidorDtc(servidor);
+                navegar('dtcs', null, 'rascunhos', tipo); setServidorDtc({ servidor, tipo });
               }}
               onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />}
             {(tela === 'dofs' || tela === 'dtcs') && <ListaDocumentosTela key={`${tela}-${chaveTela}`} grupo={tela === 'dofs' ? 'DOF' : 'DTC'}
-              aba={aba} tipo={tipoDtc} csrf={sessao.csrf} papel={sessao.usuario.papel} servidorInicial={servidorDtc}
+              aba={aba} tipo={tipoDtc} csrf={sessao.csrf} papel={sessao.usuario.papel}
+              servidorInicial={servidorDtc?.servidor} tipoInicial={servidorDtc?.tipo} documentoInicial={documentoInicial}
               onNavegar={(destino, tipo) => navegar(tela, null, destino, tipo)}
               onBuscarServidor={() => navegar('busca')} onRegistrarBusca={registrarBusca}
               onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />}
             {tela === 'historico' && (
               <Historico key={chaveTela} csrf={sessao.csrf} escopos={escoposHistorico}
                 onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida}
-                {...(podeSalvar ? { onAbrirRascunhos: () => navegar('dofs') } : {})} />
+                {...(podeSalvar ? { onAbrirRascunhos: () => navegar('dofs') } : {})}
+                {...(podeSalvar && sessao.usuario.papel !== 'admin' ? { onAbrirCopia: abrirCopia } : {})} />
             )}
             {sessao.usuario.papel === 'admin' && tela === 'usuarios' && (
               <Usuarios sessao={sessao} onErro={tratarErro} onMensagem={informar} onSessaoEncerrada={encerrarLocal}
