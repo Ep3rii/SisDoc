@@ -14,13 +14,14 @@ import {
   type PeriodoDtc,
   type TipoDtc
 } from '@sisdoc/contratos';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api, requisitar, validar } from '../infraestrutura/api';
 import { calcularDtc } from '@sisdoc/calculo';
 import { renderizarDocumentoDtc } from '@sisdoc/templates';
 import { AjustesDeclaracao } from '../compartilhado/ajustes-declaracao';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { Abas } from '../compartilhado/abas';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 import { anosDoPeriodo } from './anos-dtc';
 import { cargoVazio, DESCRICOES, inssPadrao, periodoVazio, Servidor, textoOuNulo } from './contexto';
 
@@ -84,6 +85,11 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
   }, [servidor.pessoaId, servidor.vinculoId, onErro]);
   const problemas = validarConteudoDtc(tipo, conteudo);
   const alterado = JSON.stringify(inicial) !== JSON.stringify(conteudo);
+  const idMotivoSalvar = useId();
+  /** Motivo de "Salvar rascunho" desabilitado, ao lado do botão (FR-032); nada durante a gravação. */
+  const motivoSalvar = ocupado ? null : problemas.length > 0 ? 'Corrija os problemas listados acima.'
+    : documento ? (!alterado ? 'Nenhuma alteração para salvar.' : !motivo.trim() ? 'Informe o motivo da alteração.' : null)
+      : !confirmacao ? 'Marque a confirmação dos dados acima.' : null;
   const validado = conteudoDtcSchema.safeParse(conteudo);
   const fonteEdicao = fonte ? aplicarAjustesCadastro(fonte, conteudo.ajustesCadastro) : null;
   const calculoLocal = validado.success && fonteEdicao?.admissao && problemas.length === 0
@@ -301,8 +307,10 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
       <div className="acoes">
         {aba !== 'conferencia' && <button type="button" onClick={() => setAba('conferencia')}>Revisar e salvar</button>}
         <button type="submit" hidden={aba !== 'conferencia'} disabled={ocupado || problemas.length > 0
-          || (documento ? !alterado || !motivo.trim() : !confirmacao)}>
+          || (documento ? !alterado || !motivo.trim() : !confirmacao)}
+          aria-describedby={motivoSalvar && aba === 'conferencia' ? idMotivoSalvar : undefined}>
           {ocupado ? 'Salvando...' : 'Salvar rascunho'}</button>
+        {aba === 'conferencia' && <MotivoBloqueio id={idMotivoSalvar} motivo={motivoSalvar} />}
         <button type="button" className="secundario" disabled={ocupado} onClick={cancelar}>Cancelar</button>
       </div>
     </form></div>

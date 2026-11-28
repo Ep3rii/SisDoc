@@ -22,8 +22,8 @@ export function DocumentosDaPessoa({ pessoaId, onErro }: { pessoaId: string; onE
         : <>
           {!pagina.itens.length ? <p>Nenhum documento visível para este servidor. Use as ações acima para criar um documento.</p>
             : <div className="tabela"><table><thead><tr><th>Documento</th><th>Matrícula</th><th>Situação</th><th>Número</th><th>Atualizado em</th></tr></thead>
-              <tbody>{pagina.itens.map((item) => <tr key={item.id}><td>{item.tipo.replaceAll('_', ' ')}</td><td>{item.matricula}</td>
-                <td>{situacoes[item.situacao]}</td><td>{item.numero ?? '—'}</td><td>{dataTabela(item.atualizadoEm)}</td></tr>)}</tbody>
+              <tbody>{pagina.itens.map((item) => <tr key={item.id}><td>{item.tipo.replaceAll('_', ' ')}</td><td className="nowrap">{item.matricula}</td>
+                <td>{situacoes[item.situacao]}</td><td className="nowrap">{item.numero ?? '—'}</td><td className="nowrap">{dataTabela(item.atualizadoEm)}</td></tr>)}</tbody>
             </table></div>}
           <div className="acoes">
             <button type="button" className="secundario" disabled={!cursor} onClick={() => setCursor(undefined)}>Primeira página de documentos</button>

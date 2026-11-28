@@ -43,7 +43,13 @@ describe('contratos de domínio', () => {
     const cpf = cpfSintetico();
     expect(buscarServidoresQuerySchema.parse({ q: '  Árvore  ', tipo: 'nome' }))
       .toEqual({ q: 'Árvore', tipo: 'nome', limite: 50 });
-    expect(buscarServidoresQuerySchema.parse({})).toEqual({ limite: 50 });
+    // Sem termo não há lista de pessoas (FR-005): a consulta é recusada com mensagem própria.
+    for (const semTermo of [{}, { limite: '50' }, { cursor: randomUUID() }, { limite: '50', cursor: randomUUID() }]) {
+      const recusa = buscarServidoresQuerySchema.safeParse(semTermo);
+      expect(recusa.success).toBe(false);
+      expect(recusa.error?.issues.map((problema) => problema.message)).toContain('Informe o termo de busca.');
+    }
+    expect(buscarServidoresQuerySchema.parse({ q: cpf }).q).toBe(cpf);
     expect(buscarServidoresQuerySchema.parse({ q: cpf, tipo: 'cpf', limite: '50' }).limite).toBe(50);
     expect(buscarServidoresQuerySchema.safeParse({ q: '1.000001-2', tipo: 'matricula' }).success).toBe(true);
     for (const entrada of [
@@ -67,14 +73,20 @@ describe('contratos de domínio', () => {
     expect(detalheServidorSchema.safeParse({
       ...detalhe, pessoa: { ...pessoa, cpf: '00000000000' },
     }).success).toBe(false);
+    // A busca devolve só o CPF mascarado (D8); o CPF completo fica na ficha.
     const item = {
-      pessoaId: pessoa.id, vinculoId: randomUUID(), nome: pessoa.nome, cpf: pessoa.cpf,
+      pessoaId: pessoa.id, vinculoId: randomUUID(), nome: pessoa.nome, cpfMascarado: '***.000.001-**',
       matricula: '0002', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'CARGO FICTICIO', orgao: null,
     };
     expect(paginaBuscaServidoresSchema.safeParse({ itens: [item], proximoCursor: null }).success).toBe(true);
-    expect(paginaBuscaServidoresSchema.safeParse({
-      itens: [{ ...item, cpf: '***.***.123-**' }], proximoCursor: null,
-    }).success).toBe(false);
+    for (const mascara of ['***.***.123-**', pessoa.cpf, '000.000.001-00', '***.000.001-00', '***.0000.001-**']) {
+      expect(paginaBuscaServidoresSchema.safeParse({
+        itens: [{ ...item, cpfMascarado: mascara }], proximoCursor: null,
+      }).success).toBe(false);
+    }
+    const { cpfMascarado: _mascarado, ...semMascara } = item;
+    expect(paginaBuscaServidoresSchema.safeParse({ itens: [{ ...semMascara, cpf: pessoa.cpf }], proximoCursor: null }).success).toBe(false);
+    expect(paginaBuscaServidoresSchema.safeParse({ itens: [{ ...item, cpf: pessoa.cpf }], proximoCursor: null }).success).toBe(false);
   });
 
   it('exige confirmação e não permite escolher a regra ou a posse no cálculo de DOF', () => {

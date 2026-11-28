@@ -1,6 +1,7 @@
 import { calcular, linhasDeclaracaoDof, REGRAS_PLANILHA } from '@sisdoc/calculo';
-import { documentoDtcSchema, resultadoCalculoDofSchema, type ConteudoDtc, type TipoDtc} from '@sisdoc/contratos';
+import { buscarServidoresQuerySchema, documentoDtcSchema, mascararCpf, resultadoCalculoDofSchema, type ConteudoDtc, type TipoDtc } from '@sisdoc/contratos';
 import { calcularDtc } from '../../apps/api/dist/calculos/calculo-dtc.js';
+import { perfilPermiteAcao } from '../../apps/api/dist/seguranca/permissoes.js';
 import { cpfSintetico } from '../apoio/dados-sinteticos';
 import { consultaReferenciaValida } from '../apoio/consulta-referencia';
 import type { Page } from 'playwright';
@@ -75,6 +76,31 @@ export function fonte(config: ConfiguracaoVisual) {
     orgao: 'Órgão fictício', admissao: '2020-01-01', numeroVinculo: 1, situacao: 'ATIVO' };
 }
 
+/** Prévia de uma DTC (documento + fonte), como `GET dtc/:id/previa`. */
+export function previaDtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolean) {
+  const { nivel: _nivel, avisoNivel: _aviso, ...comum } = fonte(config);
+  return { documento: dtc(config, tipo, conferida),
+    fonte: { ...comum, nomePai: null, rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null,
+      tituloEleitor: null, endereco: null, periodosIpam: [] }, fonteSelecionadaAlterada: false };
+}
+
+/**
+ * Ações do Histórico pela matriz real de perfis (R12; mesma regra de `emissoes.ts`): a fixture não
+ * inventa permissão. O escopo simulado é o próprio, então o usuário participa da emissão e a vê
+ * (`podeVer`: participa e consulta emissões, ou consulta histórico de terceiros); baixar exige
+ * ainda o PDF disponível.
+ */
+export function acoesHistorico(config: ConfiguracaoVisual, status: 'emitido' | 'cancelado', pdfDisponivel: boolean) {
+  if (config.perfil === 'sem-login') return { podeCopiar: false, podeCancelar: false, podeBaixar: false, podeExcluir: false };
+  const ve = perfilPermiteAcao(config.perfil, 'consultar_emissoes') || perfilPermiteAcao(config.perfil, 'historico_terceiros');
+  return {
+    podeCopiar: perfilPermiteAcao(config.perfil, 'criar_rascunho'),
+    podeCancelar: status === 'emitido' && perfilPermiteAcao(config.perfil, 'cancelar_emitido'),
+    podeBaixar: ve && pdfDisponivel,
+    podeExcluir: perfilPermiteAcao(config.perfil, 'administrar_documentos'),
+  };
+}
+
 export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; trocaSenha?: boolean };
 
 export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: OpcoesFixture = {}) {
@@ -103,8 +129,14 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       return route.fulfill({ status: 401, contentType: 'application/json', body: '{"detail":"Credenciais inválidas. Confira matrícula e senha e tente novamente."}' });
     } else if (p === 'sincronizacao/situacao') dados = situacao;
     else if (p === 'notificacoes/declaracoes') dados = { encaminhados: 2, retornos: 1 };
-    else if (p === 'servidores') dados = { itens: lista((i) => ({ pessoaId, vinculoId: i ? uuid(i) : vinculoId,
-      nome: nomes(config), cpf: cpfSintetico(), matricula: '15', numeroVinculo: i + 1, situacao: 'ATIVO', cargo: 'Cargo fictício',
+    else if (p === 'servidores' && !buscarServidoresQuerySchema.safeParse(Object.fromEntries(url.searchParams)).success) {
+      // Sem termo (ou termo inválido) a API recusa com a mensagem do contrato (FR-005); a tela nunca deveria pedir.
+      inesperadas.push(`${req.method()} ${p}${url.search}`);
+      const erro = buscarServidoresQuerySchema.safeParse(Object.fromEntries(url.searchParams)).error;
+      return route.fulfill({ status: 400, contentType: 'application/json',
+        body: JSON.stringify({ detail: erro?.issues[0]?.message ?? 'Consulta inválida.' }) });
+    } else if (p === 'servidores') dados = { itens: lista((i) => ({ pessoaId, vinculoId: i ? uuid(i) : vinculoId,
+      nome: nomes(config), cpfMascarado: mascararCpf(cpfSintetico()), matricula: '15', numeroVinculo: i + 1, situacao: 'ATIVO', cargo: 'Cargo fictício',
       orgao: 'Órgão fictício' }), quantidadeBusca), proximoCursor: null };
     else if (p === `servidores/${pessoaId}/ficha`) dados = {
       pessoa: { id: pessoaId, nome: nomes(config), cpf: cpfSintetico() },
@@ -144,12 +176,7 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
     else if (p === 'documentos/coordenadores') dados = { itens: [{ id: uuid(60), nome: 'Coordenador fictício', matricula: 'COORD-FICTICIO' }], proximoCursor: null };
     else if (p.endsWith('/preconferencia')) dados = { documentoId, revisao: 1, verificadoEm: agora, status: 'nao_conferido',
       conferenciaDisponivel: true, fontePreviaValidada: true, provaRelatorio: 'c'.repeat(64), bloqueios: [], avisos: [] };
-    else if (p.startsWith('dtc/') && p.endsWith('/previa')) {
-      const { nivel: _nivel, avisoNivel: _aviso, ...comum } = fonte(config);
-      dados = { documento: dtc(config, opcoes.tipo ?? 'DTC_IPAM', opcoes.conferida ?? false),
-        fonte: { ...comum, nomePai: null, rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null,
-          tituloEleitor: null, endereco: null, periodosIpam: [] }, fonteSelecionadaAlterada: false };
-    }
+    else if (p.startsWith('dtc/') && p.endsWith('/previa')) dados = previaDtc(config, opcoes.tipo ?? 'DTC_IPAM', opcoes.conferida ?? false);
     else if (p === 'admin/usuarios') dados = { itens: lista((i) => ({ id: uuid(i), matricula: `VISUAL-${i}`,
       nome: nomes(config), email: null, papel: i ? 'analista' : 'admin', ativo: i % 2 === 0, trocaSenhaObrigatoria: true })),
       proximoCursor: longo ? uuid(51) : null };
@@ -165,8 +192,7 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
         emitidoEm: agora, emitidoPorNome: 'Emitente fictício', status: i % 2 ? 'cancelado' : 'emitido',
         canceladoEm: i % 2 ? agora : null, pdf: { status: i % 2 ? 'falhou' : 'concluido', tentativas: 1,
           erro: i % 2 ? 'Erro fictício. Tente novamente.' : null, disponivel: i % 2 === 0 },
-        nome: nomes(config), matricula: '15-1', revisao: 1, podeCopiar: config.perfil !== 'admin',
-        podeCancelar: config.perfil !== 'analista', podeBaixar: true, podeExcluir: config.perfil === 'admin' })) };
+        nome: nomes(config), matricula: '15-1', revisao: 1, ...acoesHistorico(config, i % 2 ? 'cancelado' : 'emitido', i % 2 === 0) })) };
     else {
       inesperadas.push(`${req.method()} ${p}`);
       return route.fulfill({ status: 501, contentType: 'application/json',

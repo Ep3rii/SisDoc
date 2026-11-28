@@ -11,7 +11,15 @@ const aguardar = async (page: Page, config: ConfiguracaoVisual, seletor: string)
 };
 export type Cenario = CenarioVisual & { alvo?: RegExp; tipo?: 'DTC_IPAM' | 'DTC_COMISSIONADO' | 'DTC_INSS'; conferida?: boolean; trocaSenha?: boolean };
 
+/** Sem termo o Início não lista pessoas (FR-005): toda captura de resultados começa por uma busca. */
+async function buscar(page: Page) {
+  const campo = page.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
+  await campo.fill('Servidor fictício');
+  await campo.press('Enter');
+}
+
 async function ficha(page: Page) {
+  await buscar(page);
   await page.getByRole('button', { name: /^Ver vínculos/ }).first().click();
   await page.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Trocar servidor', exact: true }).waitFor();
@@ -30,9 +38,14 @@ export const cenarios: Cenario[] = [
     } },
   { id: 'troca-senha', rota: '#/inicio', perfis: todos, estados: dados, trocaSenha: true,
     preparar: async (page) => { await page.getByRole('heading', { name: 'Troca obrigatória de senha' }).waitFor(); } },
-  { id: 'inicio', rota: '#/inicio', perfis: todos, estados: listas, zoom: true, alvo: /^servidores$/,
-    preparar: async (page, config) => {
+  { id: 'inicio', rota: '#/inicio', perfis: todos, estados: ['dados'], zoom: true,
+    preparar: async (page) => {
       await page.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).waitFor();
+      await page.getByText('Busque por nome, CPF ou matrícula', { exact: false }).first().waitFor();
+    } },
+  { id: 'busca-servidores', rota: '#/inicio', perfis: todos, estados: listas, zoom: true, alvo: /^servidores$/,
+    preparar: async (page, config) => {
+      await buscar(page);
       await aguardar(page, config, config.estado === 'vazio' ? 'h3' : '.tabela tbody tr');
     } },
   { id: 'ficha-servidor', rota: '#/inicio', perfis: todos, estados: listas, zoom: true, alvo: /\/ficha$/,
@@ -53,11 +66,26 @@ export const cenarios: Cenario[] = [
     await page.locator('summary').filter({ hasText: 'Histórico financeiro' }).waitFor();
     await page.getByRole('heading', { name: 'Dados de referência — DOF e DTCs' }).scrollIntoViewIfNeeded();
   } },
-  ...(['dofs', 'dtcs'] as const).flatMap((grupo) => ['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas'].map((aba): Cenario => ({
+  // A DTC não tem a aba Encaminhadas até a fatia 3.
+  ...(['dofs', 'dtcs'] as const).flatMap((grupo) => ['rascunhos', ...(grupo === 'dofs' ? ['encaminhadas'] : []), 'devolvidas', 'conferidas'].map((aba): Cenario => ({
     id: `${grupo}-${aba}`, rota: `#/${grupo}/${aba}`, perfis: todos, estados: listas, zoom: grupo === 'dofs' && aba === 'rascunhos',
     alvo: /^documentos\/lista$/,
     preparar: async (page, config) => { await aguardar(page, config, '#lista-documentos-titulo'); },
   }))),
+  // Seletor do tipo da nova DTC aberto pelo teclado, com o foco visível na primeira opção:
+  // contraste, foco e quebra a 1024px e com zoom.
+  { id: 'dtcs-nova-dtc', rota: '#/dtcs/rascunhos', perfis: ['analista', 'coordenador'], estados: dados, zoom: true,
+    preparar: async (page) => {
+      await page.locator('#lista-documentos-titulo').waitFor();
+      await page.getByRole('button', { name: 'Nova DTC', exact: true }).focus();
+      await page.keyboard.press('Enter');
+      const primeira = page.getByRole('group', { name: 'Tipo da nova DTC' }).getByRole('button').first();
+      await primeira.waitFor();
+      await page.keyboard.press('Tab');
+      if (!await primeira.evaluate((botao) => botao === document.activeElement && botao.matches(':focus-visible'))) {
+        throw new Error('A primeira opção do tipo da nova DTC não recebeu foco visível pelo teclado.');
+      }
+    } },
   ...(['Dados do servidor', 'Período', 'Tabela ano a ano', 'Blocos de texto', 'Conferência'] as const).map((aba, i): Cenario => ({
     id: ['editor-dof', 'dof-periodo', 'dof-tabela', 'dof-blocos', 'dof-conferencia'][i],
     rota: '#/dofs/rascunhos', perfis: todos, estados: dados, zoom: i === 0,

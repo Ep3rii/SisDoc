@@ -1,6 +1,7 @@
 import { atualizarProcessoDofSchema, processoCorrespondeMascara, type RascunhoDof } from '@sisdoc/contratos';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 type Props = {
   rascunho: RascunhoDof;
@@ -21,6 +22,7 @@ export function ProcessoDof({ rascunho, csrf, bloqueado, somenteLeitura = false,
   const [ocupado, setOcupado] = useState(false);
   const [mensagem, setMensagem] = useState('');
   const ativa = useRef(true);
+  const idMotivoSalvar = useId();
   useEffect(() => {
     ativa.current = true;
     return () => { ativa.current = false; };
@@ -71,6 +73,14 @@ export function ProcessoDof({ rascunho, csrf, bloqueado, somenteLeitura = false,
   }
 
   const alterado = remover || processo.trim().toUpperCase() !== (rascunho.processo ?? '');
+  const semMascara = rascunho.mascarasProcesso.length === 0 && !rascunho.processo;
+  const idAvisoBloqueio = useId();
+  /** Bloqueio por outra aba ou por leitura: o aviso acima explica e o botão aponta para ele (FR-032). */
+  const avisoSecao = ocupado || semMascara ? undefined : bloqueado || somenteLeitura ? idAvisoBloqueio : undefined;
+  /** Motivo de "Salvar processo" desabilitado (FR-032); o aviso de máscara já explica a falta dela. */
+  const motivoSalvar = ocupado || bloqueado || somenteLeitura || semMascara ? null
+    : !alterado ? 'Nenhuma alteração no processo para salvar.'
+      : !motivo.trim() ? 'Informe o motivo da alteração do processo.' : null;
   return (
     <section className="separado" aria-labelledby="processo-dof-titulo">
       <h4 id="processo-dof-titulo">Processo do rascunho</h4>
@@ -78,9 +88,10 @@ export function ProcessoDof({ rascunho, csrf, bloqueado, somenteLeitura = false,
         <p>Máscaras configuradas: {rascunho.mascarasProcesso.join(', ')}. # representa um dígito, @ uma letra e * uma letra ou dígito.</p>
       ) : <p className="aviso erro">Nenhuma máscara de processo está configurada. Solicite a configuração ao administrador.
         {!somenteLeitura && ' Um processo salvo ainda pode ser removido com confirmação e motivo.'}</p>}
-      {bloqueado && <p className="aviso erro">Salve ou descarte as alterações de cálculo e blocos antes de editar o processo.</p>}
+      {bloqueado && <p className="aviso erro" id={idAvisoBloqueio}>Salve ou descarte as alterações de cálculo e blocos antes de editar o processo.</p>}
+      {!bloqueado && somenteLeitura && <p className="aviso" id={idAvisoBloqueio}>Rascunho encaminhado: edição indisponível até o recolhimento do encaminhamento.</p>}
       <form onSubmit={salvar}>
-        <fieldset disabled={ocupado || bloqueado || somenteLeitura || (rascunho.mascarasProcesso.length === 0 && !rascunho.processo)}>
+        <fieldset disabled={ocupado || bloqueado || somenteLeitura || semMascara}>
           <label>Número do processo
             <input value={processo} maxLength={100} required={!remover} disabled={remover || rascunho.mascarasProcesso.length === 0}
               onChange={(evento) => alterar(evento.target.value, motivo)} />
@@ -92,7 +103,11 @@ export function ProcessoDof({ rascunho, csrf, bloqueado, somenteLeitura = false,
           {alterado && <label>Motivo da alteração do processo
             <textarea value={motivo} maxLength={2000} required onChange={(evento) => alterar(processo, evento.target.value)} />
           </label>}
-          <button type="submit" disabled={!alterado || !motivo.trim()}>{ocupado ? 'Salvando...' : 'Salvar processo'}</button>
+          <div className="acoes">
+            <button type="submit" disabled={!alterado || !motivo.trim()} aria-describedby={avisoSecao ?? (motivoSalvar ? idMotivoSalvar : undefined)}>
+              {ocupado ? 'Salvando...' : 'Salvar processo'}</button>
+            <MotivoBloqueio id={idMotivoSalvar} motivo={motivoSalvar} />
+          </div>
         </fieldset>
       </form>
       {mensagem && <p className="aviso sucesso" role="status">{mensagem}</p>}

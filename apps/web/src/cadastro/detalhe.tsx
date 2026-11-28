@@ -4,16 +4,22 @@ import { dataTabela } from '../compartilhado/datas-tabela';
 import { CalculoDof } from '../dof/calculo-dof';
 import type { Servidor } from '../dtc/contexto';
 import { api } from '../infraestrutura/api';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 import type { Props, ProtecaoEdicao } from './contexto';
 import { DocumentosDaPessoa } from './documentos-servidor';
 import { Referencias } from './referencias';
 
 type VinculoComMatricula = VinculoServidor & { matricula: string };
 
+/** Mensagem própria para servidor sem vínculo, em vez de listas e seletores vazios. */
+const SEM_VINCULO = 'Este servidor não tem vínculo cadastrado; não é possível calcular DOF nem preparar DTC.';
+
 /** Ficha da pessoa: matrículas e seus vínculos, dependentes, documentos e consulta dos históricos. */
-export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, onNovaDtc, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
+export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, onVoltarResultados, onNovaDtc, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
   pessoaId: string; vinculoInicial: string | null; csrf: string; podeSalvar: boolean;
   onFechar: () => void; onNovaDtc: (tipo: TipoDtc, servidor: Servidor) => void;
+  /** Volta à lista de resultados guardada em memória, sem refazer a busca. */
+  onVoltarResultados?: () => void;
 }) {
   const [detalhe, setDetalhe] = useState<FichaServidor | null>(null);
   const [referenciaId, setReferenciaId] = useState<string | null>(null);
@@ -44,22 +50,29 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
     csrf={csrf} podeSalvar={podeSalvar} onFechar={() => setVinculoCalculo(null)} onErro={onErro} onLimpar={onLimpar}
     onPendente={onPendente} confirmarSaida={confirmarSaida} />;
   const selecionadoDtc = vinculos.find((item) => item.id === vinculoDtc);
+  /** Motivo dos botões de nova DTC desabilitados, ao lado deles (FR-032). */
+  const motivoNovaDtc = vinculos.length > 1 && !selecionadoDtc ? 'Escolha o vínculo para DTC.' : null;
   const rotulo = (v: VinculoComMatricula) => `Matrícula ${v.matricula} — vínculo ${v.numeroVinculo}`;
   const opcoes = vinculos.map((item) => <option key={item.id} value={item.id}>{rotulo(item)}</option>);
   return <section className="painel ficha-servidor" aria-labelledby="detalhe-titulo">
     <div className="ficha-cabecalho">
       <div><h2 id="detalhe-titulo">Ficha do servidor</h2>
         {detalhe && <><h3>{detalhe.pessoa.nome}</h3>
-          <p>CPF {detalhe.pessoa.cpf} · {detalhe.matriculas.length} matrícula(s) · {detalhe.totalVinculos} vínculo(s)</p></>}
+          <p>CPF <span className="nowrap">{detalhe.pessoa.cpf}</span> · {detalhe.matriculas.length} matrícula(s) · {detalhe.totalVinculos} vínculo(s)</p></>}
       </div>
-      <button type="button" className="secundario" onClick={() => trocarContexto(onFechar)}>Trocar servidor</button>
+      <div className="acoes">
+        {onVoltarResultados && <button type="button" className="secundario" onClick={() => trocarContexto(onVoltarResultados)}>Voltar aos resultados</button>}
+        <button type="button" className="secundario" onClick={() => trocarContexto(onFechar)}>Trocar servidor</button>
+      </div>
     </div>
     {falhou ? <button type="button" className="secundario" onClick={() => { onLimpar(); setVersao((v) => v + 1); }}>Tentar carregar ficha novamente</button>
       : !detalhe ? <p role="status">Carregando ficha...</p> : <>
         {detalhe.matriculas.length === 0 && <p>Nenhuma matrícula cadastrada.</p>}
+        {vinculos.length === 0 && <p className="aviso">{SEM_VINCULO}</p>}
         {detalhe.matriculas.map((matricula) => (
           <section key={matricula.matricula} aria-label={`Matrícula ${matricula.matricula}`}>
             <h3>Matrícula {matricula.matricula}{matricula.matricula2 ? ` (matrícula 2: ${matricula.matricula2})` : ''}</h3>
+            {matricula.vinculos.length === 0 && <p>Nenhum vínculo nesta matrícula.</p>}
             {matricula.vinculos.map((vinculo) => {
               const selecionado = vinculo.id === vinculoInicial;
               return <article className={`ficha-vinculo${selecionado ? ' selecionado' : ''}`} key={vinculo.id}
@@ -86,24 +99,27 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
           </table></div>}
         </section>
         <section className="separado" aria-labelledby="outro-documento"><h3 id="outro-documento">Emitir outro documento</h3>
-          {podeSalvar ? <>
+          {/* Sem vínculo, o aviso do topo da ficha já explica: a seção não repete a mensagem. */}
+          {vinculos.length === 0 ? <p>Indisponível sem vínculo cadastrado.</p> : podeSalvar ? <>
             {vinculos.length > 1 && <label>Vínculo para DTC<select value={vinculoDtc} onChange={(e) => trocarContexto(() => setVinculoDtc(e.target.value))}>
               <option value="">Escolha o vínculo</option>{opcoes}
             </select></label>}
             <div className="acoes">{(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const).map((tipo) =>
-              <button type="button" className="secundario" key={tipo} disabled={!selecionadoDtc} onClick={() => {
+              <button type="button" className="secundario" key={tipo} disabled={!selecionadoDtc}
+                aria-describedby={motivoNovaDtc ? 'motivo-nova-dtc' : undefined} onClick={() => {
                 if (selecionadoDtc) trocarContexto(() => onNovaDtc(tipo, {
                   pessoaId, vinculoId: selecionadoDtc.id, nome: detalhe.pessoa.nome, matricula: selecionadoDtc.matricula,
                 }));
-              }}>{tipo === 'DTC_IPAM' ? 'Nova DTC IPAM' : ROTULOS_DTC[tipo]}</button>)}</div>
+              }}>{tipo === 'DTC_IPAM' ? 'Nova DTC IPAM' : ROTULOS_DTC[tipo]}</button>)}
+              <MotivoBloqueio id="motivo-nova-dtc" motivo={motivoNovaDtc} /></div>
           </> : <p>Seu perfil permite consultar documentos existentes, mas não criar novos.</p>}
         </section>
         <DocumentosDaPessoa pessoaId={pessoaId} onErro={onErro} />
         <section className="separado" aria-label="Históricos e dados completos">
           <h3>Históricos e dados completos ({detalhe.totalHistoricoFuncional} registros funcionais)</h3>
-          <label>Dados de referência do vínculo<select value={referenciaId ?? ''} onChange={(e) => trocarContexto(() => setReferenciaId(e.target.value || null))}>
+          {vinculos.length === 0 ? <p>Sem vínculo, não há históricos para consultar.</p> : <label>Dados de referência do vínculo<select value={referenciaId ?? ''} onChange={(e) => trocarContexto(() => setReferenciaId(e.target.value || null))}>
             <option value="">Selecionar para consultar dados completos</option>{opcoes}
-          </select></label>
+          </select></label>}
           {referenciaId && <Referencias key={referenciaId} pessoaId={pessoaId} vinculoId={referenciaId} onErro={onErro} />}
         </section>
       </>}

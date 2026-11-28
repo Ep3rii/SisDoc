@@ -14,8 +14,10 @@ import { Editor } from './editor';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 
 /** Exibe revisão salva e coordena edição, conferência, devolução e emissão autorizadas. */
-export function Documento({ id, tipo, csrf, papel, onVoltar, onErro, onLimpar, onPendente }: {
+export function Documento({ id, tipo, csrf, papel, focarTitulo = false, onVoltar, onErro, onLimpar, onPendente }: {
   id: string; tipo: TipoDtc; csrf: string; papel: Papel; onVoltar: () => void;
+  /** Leva o foco ao título ao abrir (rascunho criado por "Copiar como rascunho"). */
+  focarTitulo?: boolean;
   onErro: (erro: unknown) => void; onLimpar: () => void; onPendente: (valor: boolean) => void;
 }) {
   const [previa, setPrevia] = useState<PreviaDtc | null>(null);
@@ -27,6 +29,14 @@ export function Documento({ id, tipo, csrf, papel, onVoltar, onErro, onLimpar, o
   const [motivo, setMotivo] = useState('');
   const [emissao, setEmissao] = useState<SituacaoEmissao | null>(null);
   const chave = useRef<{ revisao: number; valor: string } | null>(null);
+  const titulo = useRef<HTMLHeadingElement>(null);
+  const tituloFocado = useRef(false);
+  // O título só existe depois da prévia: o foco vai para ele uma vez, quando aparece.
+  useEffect(() => {
+    if (!focarTitulo || !previa || tituloFocado.current) return;
+    tituloFocado.current = true;
+    titulo.current?.focus();
+  }, [focarTitulo, previa]);
 
   useEffect(() => {
     let corrente = true;
@@ -60,6 +70,9 @@ export function Documento({ id, tipo, csrf, papel, onVoltar, onErro, onLimpar, o
   if (documento.tipo !== tipo) return <p className="aviso erro">Este documento não é uma {ROTULOS_DTC[tipo]}.</p>;
   const servidor = { pessoaId: documento.pessoaId, vinculoId: documento.vinculoId, nome: documento.nome, matricula: documento.matricula };
   const podeEmitir = papel === 'coordenador' || papel === 'admin';
+  /** Motivo do bloqueio de "Conferir" em texto, ao lado do botão (FR-032). */
+  const motivoConferir = ocupado ? null : documento.pendencias.length > 0 ? 'Resolva as pendências acima para conferir.'
+    : !confirmado ? 'Marque a confirmação acima para conferir.' : null;
 
   if (editando) {
     return <Editor tipo={tipo} inicial={documento.conteudo} documento={documento} servidor={servidor} csrf={csrf}
@@ -71,10 +84,10 @@ export function Documento({ id, tipo, csrf, papel, onVoltar, onErro, onLimpar, o
     <section className="area-dof">
       <div className="editor-dof">
         <p className="identificador-documento">{documento.status === 'rascunho' ? 'Rascunho' : 'Conferida'} · revisão {documento.revisao}</p>
-        <h2>{ROTULOS_DTC[tipo]} — {documento.nome}</h2>
+        <h2 ref={titulo} tabIndex={-1}>{ROTULOS_DTC[tipo]} — {documento.nome}</h2>
         <dl className="dados-servidor">
-          <div><dt>Matrícula</dt><dd>{documento.matricula}</dd></div>
-          <div><dt>Admissão</dt><dd>{dataBr(documento.admissao)}</dd></div>
+          <div><dt>Matrícula</dt><dd className="nowrap">{documento.matricula}</dd></div>
+          <div><dt>Admissão</dt><dd className="nowrap">{dataBr(documento.admissao)}</dd></div>
           <div><dt>Autor</dt><dd>{documento.autorNome}</dd></div>
           <div><dt>Processo</dt><dd>{documento.conteudo.processo ?? '—'}</dd></div>
           {documento.resultado.linhasTotais.slice(0, 2).map((linha) => (
@@ -92,12 +105,14 @@ export function Documento({ id, tipo, csrf, papel, onVoltar, onErro, onLimpar, o
           <label className="marcador"><input type="checkbox" checked={confirmado} onChange={(evento) => setConfirmado(evento.target.checked)} />
             Conferi a prévia com os documentos e confirmo os dados</label>
           <div className="acoes"><button type="button" disabled={ocupado || !confirmado || documento.pendencias.length > 0}
+            aria-describedby={motivoConferir ? `motivo-conferir-${id}` : undefined}
             onClick={() => void executar(async () => {
               await api.conferirDtc(csrf, id, { revisao: documento.revisao, provaFonte: fonte.provaFonte, confirmar: true });
               setConfirmado(false);
               setPrevia(null);
               setVersao((atual) => atual + 1);
-            })}>Conferir</button></div>
+            })}>Conferir</button>
+            {motivoConferir && <span id={`motivo-conferir-${id}`} className="motivo-bloqueio">{motivoConferir}</span>}</div>
         </>}
         {documento.status === 'conferido' && podeEmitir && <>
           <div className="acoes">
@@ -115,13 +130,15 @@ export function Documento({ id, tipo, csrf, papel, onVoltar, onErro, onLimpar, o
             onPendente(evento.target.value.trim().length > 0);
           }} /></label>
           <div className="acoes"><button type="button" className="secundario" disabled={ocupado || !motivo.trim()}
+            aria-describedby={!ocupado && !motivo.trim() ? `motivo-devolver-${id}` : undefined}
             onClick={() => void executar(async () => {
               await api.devolverDtc(csrf, id, { revisao: documento.revisao, motivo });
               setMotivo('');
               onPendente(false);
               setPrevia(null);
               setVersao((atual) => atual + 1);
-            })}>Devolver para rascunho</button></div></section>
+            })}>Devolver para rascunho</button>
+            {!ocupado && !motivo.trim() && <span id={`motivo-devolver-${id}`} className="motivo-bloqueio">Informe o motivo da devolução.</span>}</div></section>
         </>}
         <div className="acoes"><button type="button" className="secundario" onClick={onVoltar}>Voltar à lista</button></div>
       </div>

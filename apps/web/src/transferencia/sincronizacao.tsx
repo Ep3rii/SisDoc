@@ -103,7 +103,7 @@ export function SincronizacaoAdmin({ csrf, onErro, onMensagem }: {
       {!situacao ? (!falhou && <p role="status">Carregando situação...</p>) : (
         <div className="painel">
           {!situacao.configurada ? (
-            <p className="aviso atraso">O pull não está configurado. Preencha o bloco <code>sincronizacao</code> da configuração
+            <p className="aviso atraso" id="aviso-pull-nao-configurado">O pull não está configurado. Preencha o bloco <code>sincronizacao</code> da configuração
               externa e reinicie o serviço. A importação por arquivo continua funcionando.</p>
           ) : (
             <dl>
@@ -120,8 +120,10 @@ export function SincronizacaoAdmin({ csrf, onErro, onMensagem }: {
           )}
           <div className="acoes">
             <button type="button" disabled={enviando || !situacao.configurada || situacao.emAndamento}
+              aria-describedby={!situacao.configurada ? 'aviso-pull-nao-configurado' : undefined}
               onClick={() => void iniciar('incremental')}>Pull incremental agora</button>
             <button type="button" className="secundario" disabled={enviando || !situacao.configurada || situacao.emAndamento}
+              aria-describedby={!situacao.configurada ? 'aviso-pull-nao-configurado' : undefined}
               onClick={() => void iniciar('completa')}>Pull completo agora</button>
             <button type="button" className="secundario" onClick={atualizar}>Atualizar</button>
           </div>

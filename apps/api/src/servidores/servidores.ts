@@ -2,7 +2,7 @@
 // correção de dado acontece na origem e chega por carga (princípio II, decisão R7).
 import { NotFoundException } from '@nestjs/common';
 import {
-  cpfSchema, detalheServidorSchema, documentosServidorSchema, fichaServidorSchema, normalizarNomeBusca,
+  cpfSchema, detalheServidorSchema, documentosServidorSchema, fichaServidorSchema, mascararCpf, normalizarNomeBusca,
   type BuscarServidoresQuery, type Configuracao, type DetalheServidor, type DocumentosServidor, type FichaServidor,
   type PaginaBuscaServidores, type ReferenciaServidor, type ReferenciaServidorQuery,
 } from '@sisdoc/contratos';
@@ -51,9 +51,12 @@ export class ServidoresService {
     return cpfSchema.parse(decifrarTexto(this.protetor, pessoaId, 'pessoa', 'cpf_cifrado', cifrado));
   }
 
-  /** Busca por nome, CPF (HMAC), matrícula ou matrícula 2; uma linha por vínculo, em ordem de matrícula e número. */
+  /**
+   * Busca por nome, CPF (HMAC), matrícula ou matrícula 2; uma linha por vínculo, em ordem de matrícula e número.
+   * Sempre com termo (FR-005: não há lista de pessoas sem termo) e com o CPF mascarado (D8).
+   */
   async buscar(sessao: SessaoAutenticada, ip: string, consulta: BuscarServidoresQuery): Promise<PaginaBuscaServidores> {
-    const termo = consulta.q ?? '';
+    const termo = consulta.q;
     const nome = normalizarNomeBusca(termo);
     const cpf = cpfSchema.safeParse(consulta.q);
     const padraoNome = (consulta.tipo === 'nome' || !consulta.tipo) && nome.length >= 3 ? `%${nome.replace(/[#%_]/g, '#$&')}%` : null;
@@ -72,16 +75,17 @@ export class ServidoresService {
         JOIN nucleo.pessoa p ON p.id = v.pessoa_id
         WHERE ($4::uuid IS NULL OR (v.matricula, v.numero_vinculo) >
             (SELECT c.matricula, c.numero_vinculo FROM nucleo.vinculo c WHERE c.id = $4::uuid))
-          AND ($6::boolean OR ($1::text IS NOT NULL AND p.nome_busca LIKE $1 ESCAPE '#')
+          AND (($1::text IS NOT NULL AND p.nome_busca LIKE $1 ESCAPE '#')
             OR ($2::text IS NOT NULL AND (v.matricula = $2 OR m.matricula_2 = $2))
             OR ($3::bytea IS NOT NULL AND p.cpf_hash = $3))
         ORDER BY v.matricula, v.numero_vinculo LIMIT $5
-      `, [padraoNome, matricula, cpfHash, consulta.cursor ?? null, consulta.limite + 1, !consulta.q]);
+      `, [padraoNome, matricula, cpfHash, consulta.cursor ?? null, consulta.limite + 1]);
       await auditarConsultaFuncional(cliente, sessao, 'servidores_pesquisados', 'busca', null, null, ip);
       const itens = resultado.rows.slice(0, consulta.limite);
       return {
         itens: itens.map((linha) => ({
-          pessoaId: linha.pessoa_id, vinculoId: linha.vinculo_id, nome: linha.nome, cpf: this.cpf(linha.pessoa_id, linha.cpf_cifrado),
+          pessoaId: linha.pessoa_id, vinculoId: linha.vinculo_id, nome: linha.nome,
+          cpfMascarado: mascararCpf(this.cpf(linha.pessoa_id, linha.cpf_cifrado)),
           matricula: linha.matricula, numeroVinculo: linha.numero_vinculo, situacao: linha.situacao, cargo: linha.cargo_descricao,
           orgao: linha.orgao,
         })),

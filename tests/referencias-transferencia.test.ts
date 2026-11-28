@@ -115,7 +115,7 @@ async function simular(page: Page, papel: 'admin' | 'analista') {
       trocaSenhaObrigatoria: false }, csrf: 'A'.repeat(43) };
     else if (endpoint === 'sincronizacao/situacao') dados = situacao;
     else if (endpoint === 'admin/cargas') dados = { itens: [], proximoCursor: null };
-    else if (endpoint === 'servidores') dados = { itens: [{ pessoaId, vinculoId, nome: 'Pessoa fictícia', cpf: cpfSintetico(), matricula: 'F1',
+    else if (endpoint === 'servidores') dados = { itens: [{ pessoaId, vinculoId, nome: 'Pessoa fictícia', cpfMascarado: '***.000.001-**', matricula: 'F1',
       numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: 'Setor fictício' }], proximoCursor: null };
     else if (endpoint === `servidores/${pessoaId}/documentos`) dados = { itens: [], proximoCursor: null };
     else if (endpoint === `servidores/${pessoaId}` || endpoint === `servidores/${pessoaId}/ficha`) dados = { pessoa: { id: pessoaId, nome: 'Pessoa fictícia', cpf: cpfSintetico() },
@@ -296,19 +296,27 @@ it('permite ao Cadastro consultar os dados completos e alternar as referências'
   } finally { await page.close(); }
 });
 
-it('lista vínculos previamente e solicita páginas de 50 sem ordenar somente na interface', async () => {
+it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 com CPF mascarado', async () => {
   const page = await browser.newPage();
+  const consultas: URLSearchParams[] = [];
+  const mascara = (indice: number) => `***.${String(indice).padStart(3, '0')}.000-**`;
   const itens = Array.from({ length: 52 }, (_, indice) => ({
-    pessoaId, vinculoId: randomUUID(), nome: `Pessoa fictícia ${indice}`, cpf: cpfSintetico(indice + 910),
+    pessoaId, vinculoId: randomUUID(), nome: `Pessoa fictícia ${indice}`, cpfMascarado: mascara(indice),
     matricula: indice === 2 ? '002' : String(indice), numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: null,
   }));
   try {
     await simular(page, 'analista');
     await page.route('**/api/v1/servidores?**', async (rota) => {
       const query = new URL(rota.request().url()).searchParams;
+      consultas.push(query);
+      // A API recusa consulta sem termo (FR-005): 400 sem itens.
+      if (!query.has('q')) {
+        await rota.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ detail: 'Informe o termo de busca.' }) });
+        return;
+      }
       expect(query.get('limite')).toBe('50');
-      expect(query.has('q')).toBe(false);
-      expect(query.has('tipo')).toBe(false);
+      expect(query.get('q')).toBe('Pessoa');
+      expect(query.get('tipo')).toBe('nome');
       const segunda = query.has('cursor');
       if (segunda) expect(query.get('cursor')).toBe(itens[49].vinculoId);
       await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({
@@ -317,12 +325,18 @@ it('lista vínculos previamente e solicita páginas de 50 sem ordenar somente na
       }) });
     });
     await page.goto(origem);
+    const central = page.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
+    await central.waitFor();
+    await page.getByText('Busque por nome, CPF ou matrícula', { exact: false }).first().waitFor();
+    expect(consultas).toHaveLength(0);
+    expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(0);
+    await central.fill('Pessoa');
+    await central.press('Enter');
     await page.getByRole('button', { name: /^Ver vínculos/ }).first().waitFor();
     expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(50);
     expect(await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).count()).toBe(0);
-    expect(await page.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).count()).toBe(1);
     expect(await page.locator('tbody tr').nth(2).locator('td').nth(2).innerText()).toBe('002');
-    expect(await page.locator('tbody tr').first().locator('td').nth(1).innerText()).toBe(itens[0].cpf);
+    expect(await page.locator('tbody tr').first().locator('td').nth(1).innerText()).toBe(itens[0].cpfMascarado);
     await page.getByRole('button', { name: 'Próxima página de resultados' }).click();
     await page.getByText('Pessoa fictícia 50', { exact: true }).waitFor();
     expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(2);
@@ -330,5 +344,6 @@ it('lista vínculos previamente e solicita páginas de 50 sem ordenar somente na
     await page.getByRole('button', { name: 'Primeira página de resultados' }).click();
     await page.getByText('Pessoa fictícia 0', { exact: true }).waitFor();
     expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(50);
+    expect(consultas.every((query) => query.has('q'))).toBe(true);
   } finally { await page.close(); }
 });

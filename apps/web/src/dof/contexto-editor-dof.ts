@@ -12,6 +12,8 @@ export type Props = {
   podeSalvar: boolean;
   somenteLeitura?: boolean;
   rascunhoInicial?: RascunhoDof;
+  /** Leva o foco ao título do editor ao abrir (rascunho criado por "Copiar como rascunho"). */
+  focarTitulo?: boolean;
   onFechar: (mensagem?: string) => void;
   onErro: (erro: unknown) => void;
   onLimpar: () => void;

@@ -7,10 +7,11 @@ import { VerificacaoConferenciaDof } from './preconferencia-dof';
 import { ProcessoDof } from './processo-dof';
 import { useEditorDof } from './use-editor-dof';
 import { AjustesDeclaracao } from '../compartilhado/ajustes-declaracao';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { renderizarPreviaDof } from '@sisdoc/templates';
 import { dataTabela } from '../compartilhado/datas-tabela';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 /** Apresenta editor e prévia DOF sem desmontar painéis ocultos ou perder edições pendentes. */
 export function CalculoDof(props: Props) {
@@ -18,12 +19,40 @@ export function CalculoDof(props: Props) {
   const { ajustesCadastro, alterarCadastro, fonteEdicao, fonteReferencia, fonteCompleta, referencia, previaLocal, id, rascunho, nome, matricula, admissaoAtual, somenteLeitura, podeSalvar, onErro, onLimpar, resultado, aba, setAba, csrf, calculoPendente, blocosPendentes, encaminhamentoPendente, operacaoEncaminhamento, operacaoConferencia, ocupado, edicaoIndisponivel, setRascunho, onPendente, marcarProcesso, bloqueioCalculo, inicio, setInicio, setTabela, invalidar, fim, setFim, preparar, calcular, tabela, inicioEfetivo, anteriorTs, setAnteriorTs, anteriorPf, setAnteriorPf, origemAnterior, setOrigemAnterior, pagina, anosPagina, abrangencias, valores, atualizar, setPagina, confirmado, setConfirmado, marcarCalculo, resultadoSalvo, mensagem, pedidoCalculado, salvar, bloqueioSalvar, anosExcluidos, confirmouRemocao, setConfirmouRemocao, motivo, setMotivo, destinoPrevia, setFontePrevia, processoPendente, marcarBlocos, setProvaPrevia, setOcupado, provaPrevia, marcarConferencia, onFechar, marcarEncaminhamento, setOperacaoEncaminhamento, setDestinoPrevia, confirmarSaida, rascunhoInicial } = useEditorDof(props);
   const calculoAlterado = Boolean(pedidoCalculado && resultado
     && (!rascunho || JSON.stringify(pedidoCalculado) !== JSON.stringify(rascunho.entrada)));
+  const salvarDesabilitado = bloqueioSalvar || !resultado || !pedidoCalculado || !calculoAlterado || !motivo.trim();
+  const nomeAba = (codigo: typeof abas[number][0]) => abas.find(([atual]) => atual === codigo)?.[1] ?? codigo;
+  /**
+   * Motivo do bloqueio de "Salvar" em texto, ao lado do botão (FR-032), na mesma ordem de
+   * `bloqueioSalvar`: primeiro o que impede editar, depois o que falta no próprio cálculo.
+   * Nada enquanto a gravação corre ("Salvando...").
+   */
+  const semAdmissao = 'Admissão não informada na fonte: corrija o cadastro para calcular.';
+  /** O que impede editar o cálculo agora (comum a Preparar, Calcular e Salvar); operação em andamento vem antes. */
+  const motivoEdicao = ocupado ? null
+    : operacaoEncaminhamento || operacaoConferencia ? 'Aguarde a operação em andamento.'
+      : edicaoIndisponivel ? (somenteLeitura ? 'Rascunho encaminhado: somente leitura.'
+        : `Rascunho encaminhado: recolha o encaminhamento na aba ${nomeAba('conferencia')} para editar.`)
+        : blocosPendentes ? `Salve ou descarte as alterações da aba ${nomeAba('blocos')}.`
+          : processoPendente ? `Salve ou descarte as alterações do processo na aba ${nomeAba('dados')}.`
+            : encaminhamentoPendente ? `Conclua ou descarte o encaminhamento na aba ${nomeAba('conferencia')}.`
+              : null;
+  /** Motivo de "Preparar tabela anual" e "Calcular DOF" bloqueados pelo fieldset (FR-032). */
+  const motivoCalculo = !bloqueioCalculo || ocupado ? null : motivoEdicao ?? (!admissaoAtual ? semAdmissao : null);
+  const motivoSalvar = !salvarDesabilitado || ocupado ? null
+    : motivoEdicao
+      ?? (!resultado || !pedidoCalculado ? (!admissaoAtual ? semAdmissao : 'Calcule a DOF para salvar.')
+        : !calculoAlterado ? 'Nenhuma alteração para salvar.'
+          : !motivo.trim() ? `Informe o motivo na aba ${nomeAba('tabela')}.`
+            : null);
+  // Aberto direto por "Copiar como rascunho": o foco vai para o título do editor (L8).
+  const titulo = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (props.focarTitulo) titulo.current?.focus(); }, [props.focarTitulo]);
   return (
     <section className="estudio-dof" aria-labelledby="calculo-dof-titulo">
       <div className="area-dof">
       <div className="editor-dof">
       <p className="identificador-documento">DOF · Declaração de Ocorrências Funcionais</p>
-      <h2 id="calculo-dof-titulo">DOF — {rascunho?.nome ?? nome}</h2>
+      <h2 id="calculo-dof-titulo" ref={titulo} tabIndex={-1}>DOF — {rascunho?.nome ?? nome}</h2>
       <p>{rascunho?.nome ?? nome} — matrícula {rascunho?.matricula ?? matricula}. Admissão na fonte: {admissaoAtual ? dataTabela(admissaoAtual) : 'não informada'}.</p>
       {rascunho && <p>{somenteLeitura ? 'Rascunho encaminhado' : 'Rascunho'} — revisão {rascunho.revisao}. Ainda não conferido nem emitido.</p>}
       {rascunho && podeSalvar && !somenteLeitura
@@ -76,7 +105,9 @@ export function CalculoDof(props: Props) {
             <label>Início do período<input type="date" value={inicio} required onChange={(evento) => { setInicio(evento.target.value); setTabela(null); invalidar(); }} /></label>
             <label>Fim do período<input type="date" value={fim} required onChange={(evento) => { setFim(evento.target.value); setTabela(null); invalidar(); }} /></label>
           </div>
-          <button type="button" className="secundario" onClick={preparar}>Preparar tabela anual</button>
+          <button type="button" className="secundario" onClick={preparar}
+            aria-describedby={motivoCalculo ? `${id}-motivo-preparar` : undefined}>Preparar tabela anual</button>
+          <MotivoBloqueio id={`${id}-motivo-preparar`} motivo={motivoCalculo} />
         </fieldset>
       </div>
       <div role="tabpanel" id={`${id}-painel-tabela`} aria-labelledby={`${id}-aba-tabela`} hidden={aba !== 'tabela'}>
@@ -123,7 +154,8 @@ export function CalculoDof(props: Props) {
                 else invalidar();
               }} />
                 Confirmei todos os anos e intervalos parciais; campos vazios representam zero.</label>
-              <button type="submit">{ocupado ? 'Calculando...' : 'Calcular DOF'}</button>
+              <button type="submit" aria-describedby={motivoCalculo ? `${id}-motivo-calcular` : undefined}>{ocupado ? 'Calculando...' : 'Calcular DOF'}</button>
+              <MotivoBloqueio id={`${id}-motivo-calcular`} motivo={motivoCalculo} />
             </>
           )}
         </fieldset>
@@ -235,10 +267,9 @@ export function CalculoDof(props: Props) {
         </dl>
         <div className="acoes">
           {podeSalvar && !somenteLeitura && <button type="submit" form={`${id}-salvar`} className="secundario"
-            title={!resultado || !pedidoCalculado ? 'Calcule a DOF e informe o motivo dos lançamentos antes de salvar'
-              : !motivo.trim() ? 'Informe o motivo dos lançamentos ou da alteração na aba Tabela ano a ano' : undefined}
-            disabled={bloqueioSalvar || !resultado || !pedidoCalculado || !calculoAlterado || !motivo.trim()}>{ocupado ? 'Salvando...' : rascunho ? 'Salvar alterações' : 'Salvar rascunho'}</button>}
-          <button type="button" disabled title="Após conferir, abra DOFs conferidas para revisão e emissão pelo coordenador">Emitir PDF · após conferir</button>
+            aria-describedby={motivoSalvar ? `${id}-motivo-salvar` : undefined}
+            disabled={salvarDesabilitado}>{ocupado ? 'Salvando...' : rascunho ? 'Salvar alterações' : 'Salvar rascunho'}</button>}
+          {podeSalvar && !somenteLeitura && motivoSalvar && <span id={`${id}-motivo-salvar`} className="motivo-bloqueio">{motivoSalvar}</span>}
         </div>
       </footer>
       {mensagem && <p className="aviso sucesso" role="status">{mensagem}</p>}

@@ -12,10 +12,11 @@ import {
   aplicarAjustesCadastro, type AjustesCadastro, type ResultadoCalculoDof,
 } from '@sisdoc/contratos';
 import { renderizarPreviaDof } from '@sisdoc/templates';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { api, ErroApi, requisitar, validar } from '../infraestrutura/api';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 type Props = {
   rascunho: RascunhoDof;
@@ -222,6 +223,18 @@ export function BlocosDof({
   }
 
   const alterados = JSON.stringify(blocos) !== JSON.stringify(rascunho.blocos);
+  const idMotivoSalvar = useId();
+  const idMotivoSugestao = useId();
+  /** Um só motivo para os botões "Adicionar ao rascunho" de cada evento, junto do seletor do destino (FR-032). */
+  const motivoSugestao = eventos?.length && !codigoSugestao && !ocupado && !bloqueado && !somenteLeitura
+    ? 'Escolha o destino da sugestão para adicionar um evento.' : null;
+  const idAvisoBloqueio = useId();
+  /** Bloqueio por outra aba ou por leitura: o aviso do topo da seção explica e os botões apontam para ele (FR-032). */
+  const avisoSecao = ocupado ? undefined : bloqueado || somenteLeitura ? idAvisoBloqueio : undefined;
+  /** Motivo de "Salvar blocos" desabilitado (FR-032). */
+  const motivoSalvar = ocupado || bloqueado || somenteLeitura ? null
+    : !alterados ? 'Nenhuma alteração nos blocos para salvar.'
+      : !motivo.trim() ? 'Informe o motivo da alteração dos blocos.' : null;
   const salvos = new Set(rascunho.blocos.map((bloco) => bloco.id));
   return (
     <>
@@ -231,7 +244,8 @@ export function BlocosDof({
       <p>Os blocos começam vazios; nenhum texto oficial foi aprovado. As alterações exigem motivo e ficam apenas no rascunho. Limites técnicos: 200 blocos, 8.000 caracteres por bloco e 20.000 no total.</p>
       <p>Variáveis disponíveis: {'{{nome}}'}, {'{{matricula}}'}, {'{{cpf}}'}, {'{{nascimento}}'}, {'{{nome_mae}}'}, {'{{regime_juridico}}'}, {'{{cargo}}'}, {'{{nivel}}'}, {'{{referencia}}'}, {'{{orgao}}'}, {'{{processo}}'}, {'{{admissao}}'}, {'{{inicio}}'}, {'{{fim}}'}, {'{{dias_periodo}}'}, {'{{tempo_contribuicao}}'} e {'{{efetivo_exercicio}}'}. Variáveis indisponíveis e expressões malformadas são destacadas.</p>
       </details>
-      {bloqueado && <p className="aviso erro">Salve ou descarte as alterações do cálculo e do processo antes de editar os blocos.</p>}
+      {bloqueado && <p className="aviso erro" id={idAvisoBloqueio}>Salve ou descarte as alterações do cálculo e do processo antes de editar os blocos.</p>}
+      {!bloqueado && somenteLeitura && <p className="aviso" id={idAvisoBloqueio}>Rascunho encaminhado: edição indisponível até o recolhimento do encaminhamento.</p>}
       <section className="separado" aria-labelledby="sugestoes-eventos-titulo">
         <h4 id="sugestoes-eventos-titulo">Sugestões revisáveis do histórico funcional</h4>
         <p>Extraia dados dos eventos para um bloco provisório. Escolha o tipo manualmente; a sugestão fica inativa e não calcula períodos ou direitos. Revise e edite antes de ativar. As regras de classificação e cálculo da página 2 ainda não foram homologadas.</p>
@@ -247,6 +261,7 @@ export function BlocosDof({
                 <option key={codigo} value={codigo}>{titulo}</option>)}
             </select>
           </label>
+          <MotivoBloqueio id={idMotivoSugestao} motivo={motivoSugestao} />
           {eventos === null && !falhaEventos && (
             <button type="button" className="secundario" onClick={() => { onLimpar(); void carregarEventos(); }}>
               {carregandoEventos ? 'Carregando eventos...' : 'Carregar eventos funcionais'}
@@ -262,6 +277,7 @@ export function BlocosDof({
                 evento.campos.portaria,
               ].filter(Boolean).join(' · ') || 'Sem data ou ato informado'}</p>
               <button type="button" className="secundario" disabled={!codigoSugestao}
+                aria-describedby={avisoSecao ?? (motivoSugestao ? idMotivoSugestao : undefined)}
                 onClick={() => adicionarSugestao(evento)}>Adicionar ao rascunho como bloco inativo</button>
             </section>)}
             <div className="acoes">
@@ -315,7 +331,11 @@ export function BlocosDof({
             {alterados && <label>Motivo da alteração dos blocos
               <textarea value={motivo} maxLength={2000} required onChange={(evento) => alterar(blocos, evento.target.value)} />
             </label>}
-            <button type="submit" disabled={!alterados || !motivo.trim()}>{ocupado ? 'Salvando...' : 'Salvar blocos'}</button>
+            <div className="acoes">
+              <button type="submit" disabled={!alterados || !motivo.trim()} aria-describedby={avisoSecao ?? (motivoSalvar ? idMotivoSalvar : undefined)}>
+                {ocupado ? 'Salvando...' : 'Salvar blocos'}</button>
+              <MotivoBloqueio id={idMotivoSalvar} motivo={motivoSalvar} />
+            </div>
           </fieldset>
         </form>
       {mensagem && <p className="aviso sucesso" role="status">{mensagem}</p>}

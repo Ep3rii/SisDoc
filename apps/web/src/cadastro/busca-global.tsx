@@ -23,17 +23,21 @@ function inferirConsulta(q: string): Consulta {
   return { q, tipo: SO_DIGITOS_OU_MATRICULA.test(q) ? 'matricula' : 'nome' };
 }
 
-/** Valida critério e termo antes de solicitar navegação para a busca local. */
-export function BuscaGlobal({ onBuscar, onErro, inicio = false }: {
+/**
+ * Valida critério e termo antes de solicitar navegação para a busca local. `termoInicial` mantém no
+ * campo o termo da busca atual (US1 cena 1), vindo só da memória da aba.
+ */
+export function BuscaGlobal({ onBuscar, onErro, inicio = false, termoInicial }: {
   onBuscar: (consulta: Consulta) => void; onErro: (erro: unknown) => void;
-  inicio?: boolean;
+  inicio?: boolean; termoInicial?: string;
 }) {
   const orientacaoId = useId();
   function buscar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const valores = new FormData(evento.currentTarget);
     const termo = valores.get('q');
-    const consulta = inferirConsulta(typeof termo === 'string' ? termo.trim() : '');
+    const digitado = typeof termo === 'string' ? termo.trim() : '';
+    const consulta = inferirConsulta(digitado);
     const resultado = buscarServidoresQuerySchema.safeParse(consulta);
     if (!resultado.success || (consulta.tipo && !resultado.data.tipo) || !resultado.data.q) {
       onErro(new ErroApi(400, consulta.tipo === 'cpf'
@@ -41,12 +45,12 @@ export function BuscaGlobal({ onBuscar, onErro, inicio = false }: {
         : 'Informe nome com ao menos três caracteres, CPF ou matrícula exata, como 15-1.'));
       return;
     }
-    onBuscar(resultado.data.tipo ? { q: resultado.data.q, tipo: resultado.data.tipo } : { q: resultado.data.q });
+    onBuscar(resultado.data.tipo ? { q: resultado.data.q, tipo: resultado.data.tipo, termo: digitado } : { q: resultado.data.q, termo: digitado });
   }
   return (
     <form className={`busca-global${inicio ? ' busca-inicio' : ''}`} onSubmit={buscar} aria-label={inicio ? 'Busca de servidores no Início' : 'Busca de servidores no topo'}>
       <label><span className="sr-only">{inicio ? 'Buscar servidor no Início' : 'Termo de busca'}</span>
-        <input name="q" maxLength={200} required autoComplete="off" autoFocus={inicio}
+        <input name="q" maxLength={200} required autoComplete="off" autoFocus={inicio} defaultValue={termoInicial}
           placeholder="Nome, CPF ou matrícula do servidor" aria-describedby={orientacaoId} aria-keyshortcuts="/" />
       </label>
       <button type="submit" className={inicio ? undefined : 'secundario'}>Buscar</button>
