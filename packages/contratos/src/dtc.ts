@@ -4,6 +4,7 @@ import { cpfSchema, dataFuncionalSchema } from './dominio';
 import { numeroProcessoSchema } from './processo';
 import { ajustesCadastroSchema } from './ajustes-cadastro';
 import { acoesDocumentoSchema } from './lista-documentos';
+import { encaminhamentoDocumentoSchema } from './rascunho-dof';
 
 const revisaoSchema = z.number().int().min(1).max(2147483647);
 export const provaFonteDtcSchema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -270,6 +271,8 @@ export const documentoDtcSchema = z.strictObject({
   resultado: resultadoCalculoDtcSchema,
   mascarasProcesso: z.array(z.string()),
   pendencias: z.array(z.string()),
+  /** Encaminhamento ativo ao coordenador (fatia 3), ou null. */
+  encaminhamento: encaminhamentoDocumentoSchema.nullable(),
 });
 
 export const resumoDtcSchema = documentoDtcSchema.pick({

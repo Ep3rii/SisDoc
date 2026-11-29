@@ -8,6 +8,8 @@ import {
   criarDtcSchema,
   devolverDtcSchema,
   emitirDtcSchema,
+  encaminharDocumentoSchema,
+  recolherDocumentoSchema,
 } from '@sisdoc/contratos';
 import { z } from 'zod';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
@@ -104,6 +106,39 @@ export class DtcController {
     const dados = emitirDtcSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Confira a revisão e reabra a prévia antes de emitir.');
     return this.dtc.emitir(exigirSessao(req), ipRequisicao(req), documentoId, chaveValida.data, dados.data);
+  }
+
+  /** Encaminha a DTC em rascunho a um coordenador (fatia 3; contracts/dtc-encaminhamento-e-devolucao.md §4). */
+  @ExigirAcao('editar_rascunho')
+  @Post(':id/encaminhar')
+  @HttpCode(200)
+  encaminhar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+    const documentoId = identificador(id);
+    const dados = encaminharDocumentoSchema.safeParse(corpo);
+    if (!dados.success) throw new BadRequestException('Informe a revisão e o coordenador destinatário.');
+    return this.dtc.encaminhar(exigirSessao(req), ipRequisicao(req), documentoId, dados.data);
+  }
+
+  /** Retira o encaminhamento ativo (autor ou quem encaminhou), com motivo. */
+  @ExigirAcao('editar_rascunho')
+  @Post(':id/recolher')
+  @HttpCode(200)
+  recolher(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+    const documentoId = identificador(id);
+    const dados = recolherDocumentoSchema.safeParse(corpo);
+    if (!dados.success) throw new BadRequestException('Informe a revisão e o motivo da retirada.');
+    return this.dtc.recolher(exigirSessao(req), ipRequisicao(req), documentoId, dados.data);
+  }
+
+  /** Devolve ao autor a DTC encaminhada (só o destinatário), com motivo. */
+  @ExigirAcao('receber_encaminhamento')
+  @Post(':id/devolver-encaminhamento')
+  @HttpCode(200)
+  devolverEncaminhamento(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+    const documentoId = identificador(id);
+    const dados = recolherDocumentoSchema.safeParse(corpo);
+    if (!dados.success) throw new BadRequestException('Informe a revisão e o motivo da devolução.');
+    return this.dtc.devolverEncaminhamento(exigirSessao(req), ipRequisicao(req), documentoId, dados.data);
   }
 
   @ExigirAcao('criar_rascunho')

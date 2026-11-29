@@ -15,7 +15,28 @@ import { dataBr, Papel } from './contexto';
 import { Editor } from './editor';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { DialogoEmitirAgora } from '../compartilhado/dialogo-emitir-agora';
+import { EncaminhamentoDocumento, type TextosEncaminhamento } from '../compartilhado/encaminhamento-documento';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+
+/** Textos do encaminhamento da DTC ao coordenador (fatia 3; FR-013 para a DTC, US4 cena 3). */
+const TEXTOS_ENCAMINHAMENTO_DTC: TextosEncaminhamento = {
+  prefixo: 'dtc',
+  titulo: 'Envio para conferência',
+  introducao: 'O coordenador escolhido poderá conferir, emitir ou devolver a DTC ao autor. Enquanto ela estiver encaminhada, a edição fica bloqueada. A emissão depende da aprovação formal do modelo.',
+  avisoBloqueio: null,
+  encaminhadoA: (destinatario) => <>Encaminhada a {destinatario}. As edições estão bloqueadas até a retirada ou a devolução.</>,
+  destinatarioIndisponivel: 'O destinatário deixou de ser coordenador ativo. Retire o encaminhamento e escolha outro coordenador.',
+  rotuloMotivo: 'Motivo da retirada',
+  recolher: 'Retirar encaminhamento',
+  recolhendo: 'Retirando...',
+  escolher: 'Enviar para conferência',
+  enviar: 'Enviar para conferência',
+  enviando: 'Enviando...',
+  erroMotivo: 'Informe o motivo da retirada.',
+  erroConexao: 'Não foi possível confirmar a operação. Reabra a DTC e confira antes de tentar novamente.',
+  sucessoEnvio: (revisao) => `DTC enviada para conferência na revisão ${revisao}. Ela não foi conferida nem emitida.`,
+  sucessoRecolhimento: (revisao) => `Encaminhamento retirado na revisão ${revisao}. A DTC pode voltar a ser editada.`,
+};
 
 /** Exibe revisão salva e coordena edição, conferência, devolução e emissão autorizadas. */
 export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, onVoltar, onErro, onLimpar, onPendente }: {
@@ -33,6 +54,7 @@ export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, o
   const [ocupado, setOcupado] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
   const [motivo, setMotivo] = useState('');
+  const [motivoDevolucaoEncaminhamento, setMotivoDevolucaoEncaminhamento] = useState('');
   const [emissao, setEmissao] = useState<SituacaoEmissao | null>(null);
   const [dialogoAberto, setDialogoAberto] = useState(false);
   const botaoEmitirAgora = useRef<HTMLButtonElement>(null);
@@ -82,14 +104,27 @@ export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, o
   const { documento, fonte } = previa;
   if (documento.tipo !== tipo) return <p className="aviso erro">Este documento não é uma {ROTULOS_DTC[tipo]}.</p>;
   const servidor = { pessoaId: documento.pessoaId, vinculoId: documento.vinculoId, nome: documento.nome, matricula: documento.matricula };
-  // DTC conferida: qualquer coordenador emite e devolve (matriz); rascunho: flags do item ou, sem lista, o próprio.
+  // Botões pela matriz e pelas flags do item (matriz + regra de linha da API); sem lista, o rascunho é do próprio.
   const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(papel, acao);
   const conferida = documento.status === 'conferido';
-  const podeEditar = !conferida && (acoes ? acoes.editar : pode('editar_rascunho'));
-  const podeConferir = !conferida && (acoes ? acoes.conferir : pode('conferir'));
-  const podeEmitirAgora = !conferida && (acoes ? acoes.emitir : pode('emitir'));
-  const podeEmitir = conferida && pode('emitir');
-  const podeDevolver = conferida && pode('receber_encaminhamento');
+  const encaminhamento = documento.encaminhamento;
+  // Autor do rascunho, pelas flags do item: retira o encaminhamento ou emite o próprio rascunho sem ser o
+  // destinatário (a API só dá "emitir" no rascunho ao autor ou ao destinatário, que também pode devolver).
+  const autorDoRascunho = !acoes || acoes.retirarEncaminhamento || (acoes.emitir && !acoes.devolver);
+  // Encaminhada (fatia 3): o autor não edita, não confere nem emite até retirar o encaminhamento.
+  const bloqueadaPeloEncaminhamento = Boolean(encaminhamento) && autorDoRascunho;
+  const podeEditar = !conferida && !encaminhamento && (acoes ? acoes.editar : pode('editar_rascunho'));
+  const podeConferir = !conferida && !bloqueadaPeloEncaminhamento && (acoes ? acoes.conferir : pode('conferir'));
+  const podeEmitirAgora = !conferida && !bloqueadaPeloEncaminhamento && (acoes ? acoes.emitir : pode('emitir'));
+  const podeEncaminhar = !conferida && autorDoRascunho && pode('editar_rascunho');
+  const podeDevolverEncaminhamento = !conferida && Boolean(encaminhamento) && !autorDoRascunho && Boolean(acoes?.devolver);
+  const podeEmitir = conferida && (acoes ? acoes.emitir : pode('emitir'));
+  const podeDevolver = conferida && (acoes ? acoes.devolver : pode('receber_encaminhamento'));
+  /** Atualiza o documento na hora (encaminhamento) e relê a prévia, cuja prova da fonte depende da revisão. */
+  const atualizarDocumento = (atualizado: typeof documento) => {
+    setPrevia((atual) => atual ? { ...atual, documento: atualizado } : atual);
+    setVersao((valor) => valor + 1);
+  };
   const motivoEmitirAgora = ocupado ? null : documento.pendencias.length > 0 ? 'Resolva as pendências acima para emitir.'
     : !confirmado ? 'Marque a confirmação acima para emitir.' : null;
   /** Emissão direta: a API confere em nome do emitente e emite na mesma transação (R2). */
@@ -157,9 +192,30 @@ export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, o
             <MotivoBloqueio id={`motivo-emitir-agora-${id}`} motivo={motivoEmitirAgora} />
             <DialogoEmitirAgora aberto={dialogoAberto} ocupado={ocupado} acionador={botaoEmitirAgora}
               resumo={{ tipo: ROTULOS_DTC[tipo], servidor: documento.nome, matricula: documento.matricula,
-                vinculo: documento.numeroVinculo, situacao: 'Rascunho, ainda não conferido' }}
+                vinculo: documento.numeroVinculo,
+                situacao: encaminhamento ? `Rascunho encaminhado a ${encaminhamento.destinatarioNome}` : 'Rascunho, ainda não conferido' }}
               onConfirmar={emitirAgora} onFechar={() => setDialogoAberto(false)} />
           </div>}
+          {podeEncaminhar && <EncaminhamentoDocumento documento={documento} textos={TEXTOS_ENCAMINHAMENTO_DTC} bloqueado={ocupado}
+            encaminhar={(dados) => api.encaminharDtc(csrf, id, dados)} recolher={(dados) => api.recolherDtc(csrf, id, dados)}
+            onAtualizar={atualizarDocumento} onPendente={onPendente} onOcupado={setOcupado} onErro={onErro} onLimpar={onLimpar} />}
+          {podeDevolverEncaminhamento && <section className="zona-perigo"><h3>Devolução ao autor</h3>
+            <p>Encaminhada a você por {documento.autorNome}. A devolução encerra o encaminhamento; a DTC volta ao autor para ajustes.</p>
+            <label>Motivo da devolução<textarea maxLength={2000} value={motivoDevolucaoEncaminhamento} onChange={(evento) => {
+              setMotivoDevolucaoEncaminhamento(evento.target.value);
+              onPendente(evento.target.value.trim().length > 0);
+            }} /></label>
+            <div className="acoes"><button type="button" className="secundario" disabled={ocupado || !motivoDevolucaoEncaminhamento.trim()}
+              aria-describedby={!ocupado && !motivoDevolucaoEncaminhamento.trim() ? `motivo-devolver-encaminhamento-${id}` : undefined}
+              onClick={() => void executar(async () => {
+                await api.devolverEncaminhamentoDtc(csrf, id, { revisao: documento.revisao, motivo: motivoDevolucaoEncaminhamento });
+                setMotivoDevolucaoEncaminhamento('');
+                onPendente(false);
+                // Devolvida, a DTC sai da fila do destinatário: volta à lista.
+                onVoltar();
+              })}>Devolver ao autor</button>
+              <MotivoBloqueio id={`motivo-devolver-encaminhamento-${id}`}
+                motivo={!ocupado && !motivoDevolucaoEncaminhamento.trim() ? 'Informe o motivo da devolução.' : null} /></div></section>}
         </>}
         {documento.status === 'conferido' && podeEmitir && <>
           <div className="acoes">

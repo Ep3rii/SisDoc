@@ -30,7 +30,7 @@ export class ListaDocumentosService {
           JOIN nucleo.pessoa p ON p.id = d.pessoa_id
           JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
           JOIN seguranca.usuario autor ON autor.id = d.criado_por
-          LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id AND e.recolhido_em IS NULL AND d.tipo = 'DOF'
+          LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id AND e.recolhido_em IS NULL
           LEFT JOIN (${consultaRetornosDocumentos}) r ON r.documento_id = d.id
           LEFT JOIN documentos.conferencia_dof c ON c.documento_id = d.id AND c.revisao_documento = d.revisao AND d.tipo = 'DOF'
           LEFT JOIN seguranca.usuario conferente ON conferente.id = c.conferido_por
@@ -66,15 +66,22 @@ export class ListaDocumentosService {
             'somenteLeitura', $4::boolean OR (situacao = 'encaminhadas' AND criado_por <> $3),
             'atualizadoEm', to_char(atualizado_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
             -- Ações = matriz ($10-$13, perfilPermiteAcao) e regra de linha (contracts/listas-documentos.md §1);
-            -- para o admin a matriz nega todas.
+            -- para o admin a matriz nega todas. Fatia 3: a DTC também tem encaminhamento; com ele aberto, só o
+            -- destinatário confere, devolve ou emite a DTC, e o autor só retira o encaminhamento.
             'acoes', jsonb_build_object(
               'editar', $10::boolean AND situacao IN ('rascunhos', 'devolvidas'),
-              'conferir', $11::boolean AND situacao <> 'conferidas' AND (criado_por = $3
-                OR (tipo = 'DOF' AND $5::boolean AND destinatario_id = $3) OR (tipo <> 'DOF' AND $5::boolean)),
+              'conferir', $11::boolean AND situacao <> 'conferidas' AND CASE
+                WHEN tipo = 'DOF' THEN criado_por = $3 OR ($5::boolean AND destinatario_id = $3)
+                WHEN situacao = 'encaminhadas' THEN $5::boolean AND destinatario_id = $3
+                ELSE criado_por = $3 OR $5::boolean END,
               'devolver', $12::boolean AND ((situacao = 'encaminhadas' AND destinatario_id = $3 AND criado_por <> $3)
-                OR (situacao = 'conferidas' AND (tipo <> 'DOF' OR criado_por = $3 OR destinatario_id = $3))),
+                OR (situacao = 'conferidas' AND CASE
+                  WHEN tipo = 'DOF' THEN criado_por = $3 OR destinatario_id = $3
+                    OR (conferido_por = criado_por AND destinatario_id IS NULL)
+                  ELSE destinatario_id IS NULL OR destinatario_id = $3 END)),
               'emitir', $13::boolean AND CASE
-                WHEN situacao = 'conferidas' THEN tipo <> 'DOF' OR criado_por = $3 OR destinatario_id = $3
+                WHEN situacao = 'conferidas' AND tipo <> 'DOF' THEN destinatario_id IS NULL OR destinatario_id = $3
+                WHEN situacao = 'conferidas' THEN criado_por = $3 OR destinatario_id = $3
                   OR (conferido_por = criado_por AND destinatario_id IS NULL)
                 WHEN situacao = 'encaminhadas' THEN destinatario_id = $3 AND criado_por <> $3
                 ELSE criado_por = $3 END,

@@ -15,6 +15,8 @@ import {
   type DevolverDtc,
   type DocumentoDtc,
   type EmitirDtc,
+  type EncaminharDocumento,
+  type RecolherDocumento,
   type PaginaDtc,
   type PreviaDtc,
   type ResultadoCalculoDtc,
@@ -76,6 +78,53 @@ function mudancas(anterior: ConteudoDtc | null, novo: ConteudoDtc): Mudanca[] {
     }
   }
   return resultado;
+}
+
+/**
+ * Ações por item (matriz e regra de linha, contracts/listas-documentos.md §2). Sem encaminhamento: rascunho do
+ * autor (o coordenador também confere), conferida de qualquer coordenador. Com encaminhamento aberto (fatia 3):
+ * só o destinatário confere, devolve ou emite; o autor só retira o encaminhamento.
+ */
+function acoesDtc(
+  sessao: SessaoAutenticada,
+  linha: { status: 'rascunho' | 'conferido'; criado_por: string; destinatario_id: string | null },
+) {
+  const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(sessao.usuario.papel, acao);
+  const autor = linha.criado_por === sessao.usuario.id;
+  const encaminhada = linha.destinatario_id !== null;
+  const destinatario = linha.destinatario_id === sessao.usuario.id;
+  if (linha.status === 'conferido') {
+    const livre = !encaminhada || destinatario;
+    return {
+      editar: false, conferir: false, retirarEncaminhamento: false,
+      devolver: pode('receber_encaminhamento') && livre, emitir: pode('emitir') && livre,
+    };
+  }
+  if (encaminhada) {
+    return {
+      editar: false,
+      conferir: pode('conferir') && destinatario,
+      devolver: pode('receber_encaminhamento') && destinatario && !autor,
+      emitir: pode('emitir') && destinatario && !autor,
+      retirarEncaminhamento: pode('editar_rascunho') && autor,
+    };
+  }
+  return {
+    editar: pode('editar_rascunho'),
+    conferir: pode('conferir') && (autor || sessao.usuario.papel === 'coordenador'),
+    devolver: false,
+    emitir: pode('emitir') && autor,
+    retirarEncaminhamento: false,
+  };
+}
+
+/**
+ * Regra do encaminhamento aberto para conferir, devolver e emitir a DTC (fatia 3): o destinatário segue; o autor
+ * recebe 409 (retira antes); qualquer outro usuário não encontra o documento (404), como na DOF.
+ */
+function regraEncaminhamento(sessao: SessaoAutenticada, linha: LinhaDtc): 'livre' | 'autor' | 'outro' {
+  if (!linha.encaminhamento_id || linha.destinatario_id === sessao.usuario.id) return 'livre';
+  return linha.criado_por === sessao.usuario.id ? 'autor' : 'outro';
 }
 
 export class DtcService {
@@ -191,13 +240,15 @@ export class DtcService {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       const linhas = await cliente.query<{
         id: string; tipo: TipoDtc; nome: string; matricula: string; status: 'rascunho' | 'conferido';
-        revisao: number; atualizado_em: Date; autor_nome: string; criado_por: string;
+        revisao: number; atualizado_em: Date; autor_nome: string; criado_por: string; destinatario_id: string | null;
       }>(`
-        SELECT d.id, d.tipo, p.nome, v.matricula, d.status, d.revisao, d.atualizado_em, autor.nome AS autor_nome, d.criado_por
+        SELECT d.id, d.tipo, p.nome, v.matricula, d.status, d.revisao, d.atualizado_em, autor.nome AS autor_nome, d.criado_por,
+          e.destinatario_id
         FROM documentos.documento d
         JOIN nucleo.pessoa p ON p.id = d.pessoa_id
         JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
         JOIN seguranca.usuario autor ON autor.id = d.criado_por
+        LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id AND e.recolhido_em IS NULL
         WHERE d.tipo = ANY($1::text[]) AND d.status = $2
           AND (d.criado_por = $3 OR $4::boolean OR (d.status = 'rascunho' AND $5::boolean))
           AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x
@@ -208,20 +259,10 @@ export class DtcService {
       await auditarConsultaFuncional(cliente, sessao, 'dtc_listadas', 'documento', null, null, ip);
       return {
         itens: linhas.rows.map((linha) => {
-          const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(sessao.usuario.papel, acao);
-          const autor = linha.criado_por === sessao.usuario.id;
-          const conferida = linha.status === 'conferido';
           return {
             id: linha.id, tipo: linha.tipo, nome: linha.nome, matricula: linha.matricula, status: linha.status,
             revisao: linha.revisao, atualizadoEm: linha.atualizado_em.toISOString(), autorNome: linha.autor_nome,
-            // Matriz e regra de linha: DTC conferida, qualquer coordenador; rascunho, o autor (e o coordenador confere).
-            acoes: {
-              editar: !conferida && pode('editar_rascunho'),
-              conferir: !conferida && pode('conferir') && (autor || sessao.usuario.papel === 'coordenador'),
-              devolver: conferida && pode('receber_encaminhamento'),
-              emitir: pode('emitir') && (conferida || autor),
-              retirarEncaminhamento: false,
-            },
+            acoes: acoesDtc(sessao, linha),
           };
         }),
       };
@@ -288,6 +329,11 @@ export class DtcService {
       if (linha.revisao !== dados.revisao || linha.revisao === REVISAO_MAXIMA) {
         await auditarConsultaFuncional(cliente, sessao, 'dtc_conflito', 'documento', id, linha.pessoa_id, ip);
         return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
+      }
+      if (linha.encaminhamento_id) {
+        // A API bloqueia antes do banco (proteger_conteudo_encaminhado e cargo_encaminhado), com a mensagem da tela.
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_alteracao_encaminhada', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'conflito', mensagem: 'Documento encaminhado: retire o encaminhamento para alterar.' } };
       }
       if (!linha.regra_atual) {
         return { falha: { tipo: 'conflito', mensagem: 'A versão de regra deste rascunho não é a vigente. Crie uma cópia.' } };
@@ -378,6 +424,14 @@ export class DtcService {
         await auditarConsultaFuncional(cliente, sessao, 'conferencia_dtc_nao_encontrada', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho de DTC não encontrado para conferência.' } };
       }
+      const regra = regraEncaminhamento(sessao, linha);
+      if (regra === 'outro') {
+        await auditarConsultaFuncional(cliente, sessao, 'conferencia_dtc_nao_encontrada', 'documento', id, null, ip);
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho de DTC não encontrado para conferência.' } };
+      }
+      if (regra === 'autor') {
+        return { falha: { tipo: 'conflito', mensagem: 'Retire o encaminhamento antes de conferir.' } };
+      }
       if (linha.revisao !== dados.revisao || linha.revisao === REVISAO_MAXIMA) {
         return { falha: { tipo: 'conflito', mensagem: 'A revisão do rascunho mudou ou atingiu o limite. Reabra a prévia antes de conferir.' } };
       }
@@ -446,6 +500,11 @@ export class DtcService {
         await auditarConsultaFuncional(cliente, sessao, 'conferido_dtc_nao_encontrado', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'DTC conferida não encontrada.' } };
       }
+      // Com encaminhamento aberto, só o destinatário devolve (é ele quem encerra o encaminhamento no banco).
+      if (regraEncaminhamento(sessao, linha) !== 'livre') {
+        await auditarConsultaFuncional(cliente, sessao, 'conferido_dtc_nao_encontrado', 'documento', id, null, ip);
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'DTC conferida não encontrada.' } };
+      }
       if (linha.revisao !== dados.revisao || linha.revisao === REVISAO_MAXIMA) {
         return { falha: { tipo: 'conflito', mensagem: 'A revisão da DTC mudou. Reabra a lista de conferidos.' } };
       }
@@ -468,6 +527,17 @@ export class DtcService {
         RETURNING revisao
       `, [id, sessao.usuario.id, linha.revisao]);
       if (!atualizado.rows[0]) throw new Error('A devolução da DTC conferida não pôde ser registrada.');
+      if (linha.encaminhamento_id) {
+        // A devolução da DTC conferida encerra o encaminhamento, com o mesmo motivo, como na DOF.
+        await cliente.query(`
+          UPDATE documentos.encaminhamento_dof SET recolhido_por = $2,
+            recolhido_em = (SELECT devolvido_em FROM documentos.devolucao_conferido_dtc WHERE id = $3),
+            motivo_cifrado = $4 WHERE id = $1 AND recolhido_em IS NULL
+        `, [
+          linha.encaminhamento_id, sessao.usuario.id, devolucaoId,
+          this.cifrar('encaminhamento_dof', linha.encaminhamento_id, 'motivo_cifrado', dados.motivo),
+        ]);
+      }
       await auditarConsultaFuncional(cliente, sessao, 'dtc_conferida_devolvida', 'documento', id, linha.pessoa_id, ip);
       return { valor: resultadoTransicaoDtcSchema.parse({ documentoId: id, revisao: atualizado.rows[0].revisao, status: 'rascunho' }) };
     });
@@ -502,15 +572,28 @@ export class DtcService {
       await confirmarSessao(cliente, sessao, papeisPermitidos('emitir'));
       const repetida = await this.emissaoPorChave(cliente, sessao, ip, id, chave);
       if (repetida) return repetida;
+      // Conferida: o analista só a própria (regra de linha da consulta); o coordenador, qualquer uma.
       let linha = await this.consulta.linha(cliente, sessao, id, { estados: ['conferido'], bloquear: 'alteracao' });
       const direta = !linha;
-      // Emissão direta ("Emitir agora", R2): só o rascunho do próprio emitente (a DTC não tem encaminhamento até B2).
-      if (!linha) linha = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'], bloquear: 'alteracao', somenteAutor: true });
+      // Emissão direta ("Emitir agora", R2): o rascunho do próprio emitente ou, desde a fatia 3, o encaminhado a ele.
       if (!linha) {
+        const rascunho = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'], bloquear: 'alteracao' });
+        linha = rascunho && (rascunho.criado_por === sessao.usuario.id || rascunho.destinatario_id === sessao.usuario.id)
+          ? rascunho : undefined;
+      }
+      const regra = linha ? regraEncaminhamento(sessao, linha) : 'outro';
+      if (!linha || regra === 'outro') {
         const concorrente = await this.emissaoPorChave(cliente, sessao, ip, id, chave);
         if (concorrente) return concorrente;
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_nao_encontrada', 'documento', id, null, ip);
-        return { falha: { tipo: 'nao_encontrado', mensagem: 'DTC conferida não encontrada para emissão.' } };
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'Documento não encontrado.' } };
+      }
+      if (regra === 'autor') {
+        // P6: recolher sozinho esconderia um ato com motivo obrigatório; o autor retira antes de emitir. Conferida
+        // com o encaminhamento aberto (pelo destinatário), não há o que retirar: a emissão cabe ao destinatário.
+        await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_encaminhada', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'conflito', mensagem: direta ? 'Retire o encaminhamento antes de emitir.'
+          : 'A DTC encaminhada e conferida é emitida pelo coordenador destinatário.' } };
       }
       if (direta && dados.revisaoConfirmada !== true) {
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_direta_sem_revisao', 'documento', id, linha.pessoa_id, ip);
@@ -543,7 +626,7 @@ export class DtcService {
         }
         await this.registrarConferencia(cliente, sessao, linha, previa, revisoesPrevia);
         await auditarConsultaFuncional(cliente, sessao, 'dtc_conferida', 'documento', id, linha.pessoa_id, ip, { direta: true });
-        linha = await this.consulta.linha(cliente, sessao, id, { estados: ['conferido'], bloquear: 'alteracao', somenteAutor: true });
+        linha = await this.consulta.linha(cliente, sessao, id, { estados: ['conferido'], bloquear: 'alteracao' });
         if (!linha) throw new Error('DTC conferida na emissão direta não pôde ser recuperada.');
       }
       const revisoes = direta ? await this.consulta.consultarRevisoesFonte(cliente, linha) : revisoesPrevia;
@@ -690,6 +773,138 @@ export class DtcService {
         direta ? { direta: true } : undefined);
       return { valor: await consultarSituacaoEmissao(cliente, emissaoId) };
     }
+  }
+
+  /**
+   * Encaminha a DTC em rascunho do próprio autor a um coordenador ativo (fatia 3), reaproveitando
+   * documentos.encaminhamento_dof e as regras da DOF (rascunhos.ts, encaminhar).
+   */
+  async encaminhar(sessao: SessaoAutenticada, ip: string, id: string, dados: EncaminharDocumento): Promise<DocumentoDtc> {
+    const tentativa = await transacao<Tentativa<DocumentoDtc>>(this.banco, async (cliente) => {
+      await confirmarSessao(cliente, sessao, papeisPermitidos('editar_rascunho'));
+      const proprio = await cliente.query(`
+        SELECT 1 FROM documentos.documento
+        WHERE id = $1 AND criado_por = $2 AND tipo = ANY($3::text[]) AND status = 'rascunho'
+      `, [id, sessao.usuario.id, TIPOS_DTC]);
+      if (proprio.rowCount !== 1) {
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_nao_encontrada', 'documento', id, null, ip);
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho de DTC não encontrado.' } };
+      }
+      if (dados.destinatarioId === sessao.usuario.id) {
+        return { falha: { tipo: 'invalido', mensagem: 'Selecione outro coordenador como destinatário.' } };
+      }
+      await cliente.query('SAVEPOINT destinatario_encaminhamento_dtc');
+      let destinatario: { id: string } | undefined;
+      try {
+        const consulta = await cliente.query<{ id: string }>(`
+          SELECT id FROM seguranca.usuario WHERE id = $1 AND ativo AND papel = 'coordenador' FOR UPDATE NOWAIT
+        `, [dados.destinatarioId]);
+        destinatario = consulta.rows[0];
+        await cliente.query('RELEASE SAVEPOINT destinatario_encaminhamento_dtc');
+      } catch (erro) {
+        await cliente.query('ROLLBACK TO SAVEPOINT destinatario_encaminhamento_dtc');
+        await cliente.query('RELEASE SAVEPOINT destinatario_encaminhamento_dtc');
+        if (erro instanceof DatabaseError && erro.code === '55P03') {
+          return { falha: { tipo: 'conflito', mensagem: 'O destinatário está em outra operação. Tente encaminhar novamente.' } };
+        }
+        throw erro;
+      }
+      if (!destinatario) {
+        return { falha: { tipo: 'invalido', mensagem: 'Selecione um coordenador ativo para receber a DTC.' } };
+      }
+      const linha = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'], bloquear: 'alteracao' });
+      if (!linha || linha.criado_por !== sessao.usuario.id) {
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_nao_encontrada', 'documento', id, null, ip);
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho de DTC não encontrado.' } };
+      }
+      if (linha.revisao !== dados.revisao || linha.revisao === REVISAO_MAXIMA) {
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_conflito', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
+      }
+      if (linha.encaminhamento_id) {
+        return { falha: { tipo: 'conflito', mensagem: 'A DTC já está encaminhada; retire o encaminhamento antes de encaminhar novamente.' } };
+      }
+      await cliente.query(`
+        UPDATE documentos.documento SET atualizado_por = $1, atualizado_em = now(), revisao = revisao + 1 WHERE id = $2
+      `, [sessao.usuario.id, id]);
+      await cliente.query(`
+        INSERT INTO documentos.encaminhamento_dof (id, documento_id, encaminhado_por, destinatario_id)
+        VALUES ($1, $2, $3, $4)
+      `, [randomUUID(), id, sessao.usuario.id, dados.destinatarioId]);
+      await auditarConsultaFuncional(cliente, sessao, 'dtc_encaminhada', 'documento', id, linha.pessoa_id, ip,
+        { destinatarioId: dados.destinatarioId });
+      const relida = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'] });
+      if (!relida) throw new Error('DTC encaminhada não pôde ser recuperada.');
+      return { valor: this.consulta.apresentar(relida) };
+    });
+    return concluir(tentativa);
+  }
+
+  /** Retira o encaminhamento ativo (autor ou quem encaminhou), com motivo cifrado e auditoria. */
+  async recolher(sessao: SessaoAutenticada, ip: string, id: string, dados: RecolherDocumento): Promise<DocumentoDtc> {
+    const tentativa = await transacao<Tentativa<DocumentoDtc>>(this.banco, async (cliente) => {
+      await confirmarSessao(cliente, sessao, papeisPermitidos('editar_rascunho'));
+      const linha = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'], bloquear: 'alteracao' });
+      if (!linha || (linha.criado_por !== sessao.usuario.id && linha.encaminhado_por !== sessao.usuario.id)) {
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_nao_encontrada', 'documento', id, null, ip);
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho de DTC não encontrado.' } };
+      }
+      if (linha.revisao !== dados.revisao || linha.revisao === REVISAO_MAXIMA) {
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_conflito', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
+      }
+      if (!linha.encaminhamento_id) {
+        return { falha: { tipo: 'conflito', mensagem: 'A DTC não possui encaminhamento ativo.' } };
+      }
+      await cliente.query(`
+        UPDATE documentos.encaminhamento_dof
+        SET recolhido_por = $1, recolhido_em = now(), motivo_cifrado = $2 WHERE id = $3
+      `, [sessao.usuario.id, this.cifrar('encaminhamento_dof', linha.encaminhamento_id, 'motivo_cifrado', dados.motivo),
+        linha.encaminhamento_id]);
+      await cliente.query(`
+        UPDATE documentos.documento SET atualizado_por = $1, atualizado_em = now(), revisao = revisao + 1 WHERE id = $2
+      `, [sessao.usuario.id, id]);
+      await auditarConsultaFuncional(cliente, sessao, 'dtc_encaminhamento_recolhido', 'documento', id, linha.pessoa_id, ip,
+        { destinatarioId: linha.destinatario_id ?? undefined });
+      const relida = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'] });
+      if (!relida) throw new Error('DTC com encaminhamento retirado não pôde ser recuperada.');
+      return { valor: this.consulta.apresentar(relida) };
+    });
+    return concluir(tentativa);
+  }
+
+  /** O destinatário devolve ao autor a DTC encaminhada a ele, com motivo cifrado e auditoria. */
+  async devolverEncaminhamento(
+    sessao: SessaoAutenticada, ip: string, id: string, dados: RecolherDocumento,
+  ): Promise<DocumentoDtc> {
+    const tentativa = await transacao<Tentativa<DocumentoDtc>>(this.banco, async (cliente) => {
+      await confirmarSessao(cliente, sessao, papeisPermitidos('receber_encaminhamento'));
+      const linha = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'], bloquear: 'alteracao' });
+      if (!linha || !linha.encaminhamento_id || linha.criado_por === sessao.usuario.id
+          || linha.destinatario_id !== sessao.usuario.id) {
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_nao_encontrada', 'documento', id, null, ip);
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho de DTC não encontrado.' } };
+      }
+      if (linha.revisao !== dados.revisao || linha.revisao === REVISAO_MAXIMA) {
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_conflito', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
+      }
+      const encerrado = await cliente.query(`
+        UPDATE documentos.encaminhamento_dof
+        SET recolhido_por = $1, recolhido_em = now(), motivo_cifrado = $2 WHERE id = $3
+      `, [sessao.usuario.id, this.cifrar('encaminhamento_dof', linha.encaminhamento_id, 'motivo_cifrado', dados.motivo),
+        linha.encaminhamento_id]);
+      if (encerrado.rowCount !== 1) throw new Error('O encaminhamento da DTC não pôde ser devolvido.');
+      await cliente.query(`
+        UPDATE documentos.documento SET atualizado_por = $1, atualizado_em = now(), revisao = revisao + 1 WHERE id = $2
+      `, [sessao.usuario.id, id]);
+      await auditarConsultaFuncional(cliente, sessao, 'dtc_encaminhamento_devolvido', 'documento', id, linha.pessoa_id, ip,
+        { destinatarioId: linha.destinatario_id ?? undefined });
+      const relida = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'] });
+      if (!relida) throw new Error('DTC devolvida não pôde ser recuperada.');
+      return { valor: this.consulta.apresentar(relida) };
+    });
+    return concluir(tentativa);
   }
 
   /** Cria novo pedido a partir de snapshot oficial, recalculando e exigindo novo processo e confirmação. */

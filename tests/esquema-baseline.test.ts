@@ -101,6 +101,20 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     expect(resultado.rows.map((r) => r.coluna)).toEqual([]);
   });
 
+  // Fatia 3 da 002 (contracts/bloqueio-banco.md item 3): só uma trigger nova; nenhuma tabela, coluna ou tipo muda.
+  it('protege os cargos comissionados com encaminhamento aberto (trigger cargo_encaminhado)', async () => {
+    const resultado = await cliente!.query<{ evento: string; momento: string; acao: string }>(`
+      SELECT event_manipulation AS evento, action_timing AS momento, action_statement AS acao
+      FROM information_schema.triggers
+      WHERE event_object_schema = 'documentos' AND event_object_table = 'documento_cargo_comissionado'
+        AND trigger_name = 'cargo_encaminhado'
+      ORDER BY event_manipulation`);
+    expect(resultado.rows.map((linha) => linha.evento)).toEqual(['DELETE', 'INSERT', 'UPDATE']);
+    expect(new Set(resultado.rows.map((linha) => linha.momento))).toEqual(new Set(['BEFORE']));
+    expect(new Set(resultado.rows.map((linha) => linha.acao)))
+      .toEqual(new Set(['EXECUTE FUNCTION documentos.proteger_filho_encaminhado()']));
+  });
+
   it('rejeita CPF do dependente igual ao do titular e campos de férias fora de FERIAS', async () => {
     const hash = randomBytes(32);
     await cliente!.query('BEGIN');

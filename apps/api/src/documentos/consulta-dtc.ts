@@ -45,6 +45,13 @@ export type LinhaDtc = {
   regra_codigo: string;
   regra_versao: string;
   regra_atual: boolean;
+  /** Encaminhamento ativo (documentos.encaminhamento_dof, fatia 3), ou null em todos os campos. */
+  encaminhamento_id: string | null;
+  encaminhado_por: string | null;
+  encaminhado_em: Date | null;
+  destinatario_id: string | null;
+  destinatario_nome: string | null;
+  destinatario_disponivel: boolean | null;
 };
 
 export type RevisoesFonte = { pessoa_revisao: string; vinculo_revisao: string; periodos: PeriodoFonteDtc[] };
@@ -148,13 +155,18 @@ export class ConsultasDtc {
         d.entrada_cifrada, d.resultado_calculo_cifrado, d.processo_cifrado,
         conferente.nome AS conferido_por_nome, d.conferido_em,
         r.codigo AS regra_codigo, r.versao AS regra_versao,
-        (r.codigo = $3 AND r.versao = $4 AND r.configuracao = $5::jsonb) AS regra_atual
+        (r.codigo = $3 AND r.versao = $4 AND r.configuracao = $5::jsonb) AS regra_atual,
+        e.id AS encaminhamento_id, e.encaminhado_por, e.encaminhado_em, e.destinatario_id,
+        destinatario.nome AS destinatario_nome,
+        (destinatario.ativo AND destinatario.papel = 'coordenador') AS destinatario_disponivel
       FROM documentos.documento d
       JOIN nucleo.pessoa p ON p.id = d.pessoa_id
       JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
       JOIN seguranca.usuario autor ON autor.id = d.criado_por
       LEFT JOIN seguranca.usuario conferente ON conferente.id = d.conferido_por
       JOIN documentos.regra_versao r ON r.id = d.regra_versao_id
+      LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id AND e.recolhido_em IS NULL
+      LEFT JOIN seguranca.usuario destinatario ON destinatario.id = e.destinatario_id
       WHERE d.id = $1 AND d.tipo = ANY($6::text[]) AND d.status = ANY($7::text[])
         AND (d.criado_por = $2 OR $8::boolean OR (d.status = 'rascunho' AND $9::boolean))
       ${opcoes.bloquear === 'alteracao' ? 'FOR UPDATE OF d' : opcoes.bloquear === 'leitura' ? 'FOR SHARE OF d' : ''}
@@ -210,6 +222,12 @@ export class ConsultasDtc {
       resultado,
       mascarasProcesso: this.mascarasProcesso,
       pendencias,
+      encaminhamento: linha.encaminhamento_id && linha.destinatario_id && linha.encaminhado_em ? {
+        destinatarioId: linha.destinatario_id,
+        destinatarioNome: linha.destinatario_nome ?? '',
+        destinatarioDisponivel: linha.destinatario_disponivel === true,
+        encaminhadoEm: linha.encaminhado_em.toISOString(),
+      } : null,
     });
   }
 

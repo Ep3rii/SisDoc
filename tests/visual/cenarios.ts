@@ -2,7 +2,7 @@ import type { Page } from 'playwright';
 import type { CenarioVisual, ConfiguracaoVisual, EstadoVisual, PerfilVisual } from './tipos';
 
 const todos: PerfilVisual[] = ['admin', 'analista', 'coordenador'];
-/** Quem edita documentos pela matriz da fatia 2: o admin só consulta (FR-015a, SC-007). */
+/** Quem edita documentos pela matriz (desde a fatia 2): o admin só consulta (FR-015a, SC-007). */
 const editores: PerfilVisual[] = ['analista', 'coordenador'];
 const listas: EstadoVisual[] = ['dados', 'vazio', 'carregando', 'erro', 'lista-longa', 'texto-longo'];
 const dados: EstadoVisual[] = ['dados', 'texto-longo'];
@@ -11,7 +11,9 @@ const aguardar = async (page: Page, config: ConfiguracaoVisual, seletor: string)
   else if (config.estado === 'carregando') await page.getByRole('status').filter({ hasText: /Carregando|Buscando/ }).first().waitFor();
   else await page.locator(seletor).first().waitFor();
 };
-export type Cenario = CenarioVisual & { alvo?: RegExp; tipo?: 'DTC_IPAM' | 'DTC_COMISSIONADO' | 'DTC_INSS'; conferida?: boolean; trocaSenha?: boolean };
+export type Cenario = CenarioVisual & {
+  alvo?: RegExp; tipo?: 'DTC_IPAM' | 'DTC_COMISSIONADO' | 'DTC_INSS'; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean;
+};
 
 /** Sem termo o Início não lista pessoas (FR-005): toda captura de resultados começa por uma busca. */
 async function buscar(page: Page) {
@@ -68,8 +70,8 @@ export const cenarios: Cenario[] = [
     await page.locator('summary').filter({ hasText: 'Histórico financeiro' }).waitFor();
     await page.getByRole('heading', { name: 'Dados de referência — DOF e DTCs' }).scrollIntoViewIfNeeded();
   } },
-  // A DTC não tem a aba Encaminhadas até a fatia 3.
-  ...(['dofs', 'dtcs'] as const).flatMap((grupo) => ['rascunhos', ...(grupo === 'dofs' ? ['encaminhadas'] : []), 'devolvidas', 'conferidas'].map((aba): Cenario => ({
+  // Desde a fatia 3 a DTC também tem a aba Encaminhadas.
+  ...(['dofs', 'dtcs'] as const).flatMap((grupo) => ['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas'].map((aba): Cenario => ({
     id: `${grupo}-${aba}`, rota: `#/${grupo}/${aba}`, perfis: todos, estados: listas, zoom: grupo === 'dofs' && aba === 'rascunhos',
     alvo: /^documentos\/lista$/,
     preparar: async (page, config) => { await aguardar(page, config, '#lista-documentos-titulo'); },
@@ -131,6 +133,21 @@ export const cenarios: Cenario[] = [
     await page.getByRole('button', { name: 'Emitir agora', exact: true }).click();
     await page.getByRole('dialog', { name: 'Emitir agora' }).waitFor();
   } },
+  // Fatia 3 (US4 cena 3): DTC encaminhada. O autor (analista) só retira o encaminhamento; o coordenador
+  // destinatário confere, emite ou devolve ao autor.
+  { id: 'dtc-encaminhada', rota: '#/dtcs/encaminhadas?tipo=DTC_IPAM', perfis: ['analista', 'coordenador'], estados: dados,
+    tipo: 'DTC_IPAM', encaminhada: true, preparar: async (page, config) => {
+      await page.locator('.linha-documento').first().click();
+      await page.locator('.painel-previa iframe').first().waitFor();
+      const esperado = config.perfil === 'analista' ? 'Retirar encaminhamento' : 'Devolver ao autor';
+      await page.getByRole('button', { name: esperado, exact: true }).scrollIntoViewIfNeeded();
+      const proibidos = config.perfil === 'analista' ? ['Editar rascunho', 'Conferir', 'Emitir agora'] : ['Retirar encaminhamento', 'Editar rascunho'];
+      for (const rotulo of proibidos) {
+        if (await page.getByRole('button', { name: rotulo, exact: true }).count()) {
+          throw new Error(`"${rotulo}" visível na DTC encaminhada para o perfil ${config.perfil}.`);
+        }
+      }
+    } },
   { id: 'excluir-documento', rota: '#/dofs/rascunhos', perfis: ['admin'], estados: dados, preparar: async (page) => {
     await page.locator('.menu-acoes-documento > button').first().click();
     await page.getByRole('button', { name: 'Excluir', exact: true }).click();

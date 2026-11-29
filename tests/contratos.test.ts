@@ -18,6 +18,7 @@ import {
   situacaoEmissaoSchema,
   solicitarCalculoDofSchema,
 } from '../packages/contratos/dist/index.js';
+import * as contratos from '../packages/contratos/dist/index.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 
 describe('contratos de domínio', () => {
@@ -298,4 +299,20 @@ describe('contratos de domínio', () => {
       expect(incorporacaoSchema.safeParse(entrada).success).toBe(false);
     }
   });
+
+  // Fatia 3 (contracts/dtc-encaminhamento-e-devolucao.md §4, "Contratos"): nomes neutros, com os da DOF como alias.
+  it('publica os esquemas de encaminhamento com nomes neutros e mantém os nomes da DOF como alias', () => {
+    const publicados = contratos as unknown as Record<string, unknown>;
+    expect(publicados.encaminharDocumentoSchema).toBeDefined();
+    expect(publicados.recolherDocumentoSchema).toBeDefined();
+    expect(publicados.encaminharRascunhoDofSchema).toBe(publicados.encaminharDocumentoSchema);
+    expect(publicados.recolherRascunhoDofSchema).toBe(publicados.recolherDocumentoSchema);
+    const encaminhar = publicados.encaminharDocumentoSchema as typeof contratos.encaminharRascunhoDofSchema;
+    const recolher = publicados.recolherDocumentoSchema as typeof contratos.recolherRascunhoDofSchema;
+    expect(encaminhar.safeParse({ revisao: 2, destinatarioId: randomUUID() }).success).toBe(true);
+    expect(encaminhar.safeParse({ revisao: 2 }).success).toBe(false);
+    expect(recolher.safeParse({ revisao: 2, motivo: 'Motivo sintético' }).success).toBe(true);
+    expect(recolher.safeParse({ revisao: 2 }).success).toBe(false);
+  });
+
 });

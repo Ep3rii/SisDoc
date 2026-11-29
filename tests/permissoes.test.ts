@@ -19,9 +19,9 @@ const reexportado = api as unknown as Partial<MatrizContratos>;
 const papeis: Papel[] = ['analista', 'coordenador', 'admin'];
 
 /**
- * Coluna "depois" de specs/002-telas-operador/data-model.md §3, com os valores da fatia 2
+ * Coluna "depois" de specs/002-telas-operador/data-model.md §3, com os valores da fatia 3
  * (contracts/permissoes-e-emissao.md §1): o admin só consulta documentos; o analista confere
- * o próprio documento (regra de linha, no serviço) e emite só a partir da fatia 3 (B1).
+ * e emite o próprio documento (regra de linha, no serviço; emissão pelo analista com B1).
  */
 const esperado: Record<string, Papel[]> = {
   consultar_pessoa: ['analista', 'coordenador', 'admin'],
@@ -32,7 +32,7 @@ const esperado: Record<string, Papel[]> = {
   editar_rascunho: ['analista', 'coordenador'],
   receber_encaminhamento: ['coordenador'],
   conferir: ['analista', 'coordenador'],
-  emitir: ['coordenador'],
+  emitir: ['analista', 'coordenador'],
   cancelar_rascunho: ['analista', 'coordenador'],
   cancelar_emitido: ['admin'],
   consultar_emissoes: ['analista', 'coordenador', 'admin'],
@@ -59,7 +59,7 @@ function exigirMatriz(): MatrizContratos {
 }
 
 describe('matriz de perfis (fonte única em @sisdoc/contratos)', () => {
-  it('é exatamente a coluna "depois" da fatia 2, sem acesso funcional por hierarquia', () => {
+  it('é exatamente a coluna "depois" da fatia 3, sem acesso funcional por hierarquia', () => {
     const { ACOES, perfilPermiteAcao, papeisPermitidos, matrizPermissoes } = exigirMatriz();
     expect([...ACOES].sort()).toEqual(Object.keys(esperado).sort());
     expect(Object.keys(matrizPermissoes).sort()).toEqual(Object.keys(esperado).sort());
@@ -78,7 +78,7 @@ describe('matriz de perfis (fonte única em @sisdoc/contratos)', () => {
       'administrar_importacao', 'administrar_sincronizacao', 'consultar_documentos', 'consultar_emissoes']) {
       expect(perfilPermiteAcao('admin', acao), acao).toBe(true);
     }
-    expect(perfilPermiteAcao('analista', 'emitir')).toBe(false);
+    expect(perfilPermiteAcao('analista', 'emitir')).toBe(true);
     expect(perfilPermiteAcao('analista', 'conferir')).toBe(true);
     expect(perfilPermiteAcao('coordenador', 'emitir')).toBe(true);
   });

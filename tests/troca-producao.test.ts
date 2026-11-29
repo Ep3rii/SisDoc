@@ -278,6 +278,20 @@ describe.skipIf(!disponivel)('troca do banco da Produção (ensaio)', () => {
       expect((await cliente.query('SELECT count(*)::int AS n FROM seguranca.usuario')).rows[0].n).toBe(3);
       expect((await cliente.query("SELECT to_regclass('importacao.carga') IS NOT NULL AS existe")).rows[0].existe).toBe(true);
       expect((await cliente.query("SELECT to_regnamespace('legado') IS NULL AS ausente")).rows[0].ausente).toBe(true);
+      // Fatia 3 da 002 (T057): o recriar-banco entrega o esquema novo (B1/B2, contracts/bloqueio-banco.md).
+      const gatilho = await cliente.query<{ eventos: string[] }>(`
+        SELECT array_agg(event_manipulation::text ORDER BY event_manipulation) AS eventos FROM information_schema.triggers
+        WHERE event_object_schema = 'documentos' AND event_object_table = 'documento_cargo_comissionado'
+          AND trigger_name = 'cargo_encaminhado'`);
+      expect(gatilho.rows[0].eventos).toEqual(['DELETE', 'INSERT', 'UPDATE']);
+      const emissao = (await cliente.query<{ corpo: string }>(
+        "SELECT pg_get_functiondef('documentos.validar_emissao_aprovacao()'::regprocedure) AS corpo")).rows[0].corpo;
+      expect(emissao).toContain("u.papel = 'analista' AND u.id = dados.autor");
+      expect(emissao).not.toContain("'admin'");
+      const encaminhamento = (await cliente.query<{ corpo: string }>(
+        "SELECT pg_get_functiondef('documentos.validar_encaminhamento_dof()'::regprocedure) AS corpo")).rows[0].corpo;
+      expect(encaminhamento).toContain('tipo_documento IS NULL');
+      expect(encaminhamento).not.toContain("'admin'");
     });
     for (const usuario of USUARIOS) {
       expect(await login(portaApi, usuario.matricula, usuario.senha), usuario.papel).toBe(200);

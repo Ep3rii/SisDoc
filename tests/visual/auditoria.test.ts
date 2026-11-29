@@ -132,7 +132,8 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
           }
           // Matriz da fatia 2 (FR-015a, SC-007): o admin não confere, não emite, não devolve nem encaminha em nenhuma tela.
           if (config.perfil === 'admin') {
-            for (const acao of [/^Conferir/, /^Emitir/, /^Devolver/, /^Encaminhar/, /^Escolher coordenador/, /^Editar rascunho/]) {
+            for (const acao of [/^Conferir/, /^Emitir/, /^Devolver/, /^Encaminhar/, /^Escolher coordenador/, /^Editar rascunho/,
+              /^Enviar para conferência/, /^Retirar encaminhamento/]) {
               // includeHidden: também nos painéis de aba ocultos, que continuam montados.
               expect(await page.getByRole('button', { name: acao, includeHidden: true }).count(),
                 `${acao} visível ao admin em ${cenario.id} ${nome}`).toBe(0);

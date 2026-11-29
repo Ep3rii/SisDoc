@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import {
   dadosFontePreviaDofSchema,
+  encaminharDocumentoSchema,
   encaminharRascunhoDofSchema,
   devolverRascunhoDofSchema,
   paginaConferidosDofSchema,
@@ -8,6 +9,7 @@ import {
   paginaEncaminhamentosDofSchema,
   preconferenciaDofSchema,
   rascunhoDofSchema,
+  recolherDocumentoSchema,
   recolherRascunhoDofSchema,
   resultadoDevolucaoDofSchema,
   ultimaDevolucaoDofSchema,
@@ -28,6 +30,9 @@ describe('contratos de encaminhamento de DOF', () => {
       { revisao: 1, destinatarioId, status: 'conferido' },
     ]) expect(encaminharRascunhoDofSchema.safeParse(invalido).success).toBe(false);
     expect(recolherRascunhoDofSchema.safeParse({ revisao: 1, motivo: 'Ajuste necessário' }).success).toBe(true);
+    // Fatia 3: os nomes neutros (DOF e DTC) são os mesmos esquemas.
+    expect(encaminharDocumentoSchema).toBe(encaminharRascunhoDofSchema);
+    expect(recolherDocumentoSchema).toBe(recolherRascunhoDofSchema);
     expect(devolverRascunhoDofSchema.parse({ revisao: 1, motivo: '  Ajuste necessário  ' }).motivo)
       .toBe('Ajuste necessário');
     for (const invalido of [
@@ -70,7 +75,8 @@ describe('contratos de encaminhamento de DOF', () => {
     expect(paginaEncaminhamentosDofSchema.safeParse({
       itens: [{
         id, pessoaId: randomUUID(), vinculoId: randomUUID(), nome: 'Pessoa fictícia', matricula: 'FICTICIA',
-        revisao: 1, atualizadoEm: '2026-01-01T12:00:00.000Z',
+        // Desde a fatia 3 a fila inclui DTCs: cada item diz o tipo do documento.
+        revisao: 1, atualizadoEm: '2026-01-01T12:00:00.000Z', tipo: 'DOF',
         autorNome: 'Autor fictício', encaminhadoEm: '2026-01-01T12:00:00.000Z',
       }],
       proximoCursor: null,
@@ -215,6 +221,20 @@ describe('criação sem motivo, conferência do autor e escopo do admin na DOF (
     }
     const outroAnalista = await api().requisitar({ metodo: 'GET', rota: 'documentos/conferidos?limite=50', sessao: sessao('analista2') });
     expect(paginaConferidosDofSchema.parse(JSON.parse(outroAnalista.corpo)).itens.some((item) => item.id === rascunho.id)).toBe(false);
+    // Fatia 3 (R14, item opcional decidido): qualquer coordenador ativo devolve a DOF conferida pelo autor sem encaminhamento.
+    const revisaoConferida = (await api().banco.query<{ revisao: number }>(
+      'SELECT revisao FROM documentos.documento WHERE id = $1', [rascunho.id])).rows[0].revisao;
+    const devolucao = { revisao: revisaoConferida, motivo: 'Devolução fictícia por outro coordenador' };
+    const doAnalista = await api().requisitar({
+      metodo: 'POST', rota: `documentos/${rascunho.id}/devolver-conferido`, sessao: sessao('analista2'), corpo: devolucao });
+    expect(doAnalista.status, doAnalista.corpo).toBe(403);
+    const devolvida = await api().requisitar({
+      metodo: 'POST', rota: `documentos/${rascunho.id}/devolver-conferido`, sessao: sessao('coordenador2'), corpo: devolucao });
+    expect(devolvida.status, devolvida.corpo).toBe(201);
+    const situacao = await api().banco.query<{ status: string; devolvido_por: string }>(`
+      SELECT d.status, v.devolvido_por FROM documentos.documento d
+      JOIN documentos.devolucao_conferido_dof v ON v.documento_id = d.id WHERE d.id = $1`, [rascunho.id]);
+    expect(situacao.rows).toEqual([{ status: 'rascunho', devolvido_por: idUsuario('coordenador2') }]);
   });
 
   it('recusa o admin (403) em encaminhar, recolher, devolver e nas filas do coordenador, mantendo a consulta', async () => {

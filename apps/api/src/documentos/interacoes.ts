@@ -33,7 +33,7 @@ export class InteracoesService {
         SELECT
           (SELECT count(DISTINCT d.id) FROM documentos.documento d
             JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id
-            WHERE d.status = 'rascunho' AND d.tipo = 'DOF' AND e.recolhido_em IS NULL
+            WHERE d.status = 'rascunho' AND e.recolhido_em IS NULL
               AND e.destinatario_id = $1 AND $2::boolean
               AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente')) AS encaminhados,
           (SELECT count(*) FROM documentos.documento d JOIN (${retornos}) r ON r.documento_id = d.id

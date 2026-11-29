@@ -18,9 +18,8 @@ export const abasDocumentos: ReadonlyArray<readonly [AbaDocumentos, string]> = [
   ['rascunhos', 'Rascunhos'], ['encaminhadas', 'Encaminhadas'],
   ['devolvidas', 'Devolvidas'], ['conferidas', 'Conferidas'],
 ];
-/** A DTC não tem encaminhamento até a fatia 3: a aba Encaminhadas fica fora da lista de DTCs. */
-export const abasDoGrupo = (grupo: 'DOF' | 'DTC') => grupo === 'DTC'
-  ? abasDocumentos.filter(([codigo]) => codigo !== 'encaminhadas') : abasDocumentos;
+/** Desde a fatia 3 a DTC também tem encaminhamento: as duas listas têm as mesmas abas. */
+export const abasDoGrupo = (_grupo: 'DOF' | 'DTC') => abasDocumentos;
 const TIPOS_DTC: readonly TipoDtc[] = ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'];
 type Item = ListaDocumentos['itens'][number];
 /** Documento a abrir direto ao entrar na lista (rascunho criado por "Copiar como rascunho"). */

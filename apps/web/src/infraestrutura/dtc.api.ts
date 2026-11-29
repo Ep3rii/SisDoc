@@ -9,6 +9,8 @@ import {
   type DevolverDtc,
   type DocumentoDtc,
   type EmitirDtc,
+  type EncaminharDocumento,
+  type RecolherDocumento,
   type PreviaDtc,
   type ResultadoTransicaoDtc,
   type SituacaoEmissao
@@ -35,6 +37,18 @@ export const dtcApi = {
   /** Devolve DTC conferida para edição com motivo obrigatório. */
   async devolverDtc(csrf: string, id: string, dados: DevolverDtc): Promise<ResultadoTransicaoDtc> {
     return validar(resultadoTransicaoDtcSchema, await requisitar(`dtc/${id}/devolver`, 'POST', dados, csrf));
+  },
+  /** Encaminha a DTC em rascunho ao coordenador escolhido (fatia 3). */
+  async encaminharDtc(csrf: string, id: string, dados: EncaminharDocumento): Promise<DocumentoDtc> {
+    return validar(documentoDtcSchema, await requisitar(`dtc/${id}/encaminhar`, 'POST', dados, csrf));
+  },
+  /** Retira o encaminhamento da DTC, com motivo. */
+  async recolherDtc(csrf: string, id: string, dados: RecolherDocumento): Promise<DocumentoDtc> {
+    return validar(documentoDtcSchema, await requisitar(`dtc/${id}/recolher`, 'POST', dados, csrf));
+  },
+  /** O destinatário devolve ao autor a DTC encaminhada, com motivo. */
+  async devolverEncaminhamentoDtc(csrf: string, id: string, dados: RecolherDocumento): Promise<DocumentoDtc> {
+    return validar(documentoDtcSchema, await requisitar(`dtc/${id}/devolver-encaminhamento`, 'POST', dados, csrf));
   },
   /** Emite DTC de forma idempotente sem dispensar aprovação do modelo. */
   async emitirDtc(csrf: string, id: string, chave: string, dados: EmitirDtc): Promise<SituacaoEmissao> {

@@ -76,7 +76,8 @@ export class EmissaoDofService {
         const concorrente = await this.emissaoPorChave(cliente, sessao, ip, id, chave);
         if (concorrente) return concorrente;
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dof_nao_encontrada', 'documento', id, null, ip);
-        return { falha: { tipo: 'nao_encontrado', mensagem: 'DOF conferida não encontrada para emissão.' } };
+        // O analista emite só o próprio documento (fatia 3); fora do escopo, a resposta não revela a existência.
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'Documento não encontrado.' } };
       }
       if (direta && (!dados.provaRelatorio || dados.revisaoConfirmada !== true)) {
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dof_direta_sem_revisao', 'documento', id, linha.pessoa_id, ip);
