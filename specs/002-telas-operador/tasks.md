@@ -272,10 +272,11 @@ decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção 
   conferida, devolvida (inclusive a conferida) ou emitida pelo **destinatário**; outro coordenador recebe 404; o
   autor recebe 409 "Retire o encaminhamento antes de conferir." / "... de emitir." (na DTC conferida com
   encaminhamento aberto, em que não há o que retirar: "A DTC encaminhada e conferida é emitida pelo coordenador
-  destinatário."). A devolução da DTC conferida encerra o encaminhamento com o mesmo motivo, como a DOF. As
+  destinatário."). **Revisto em 29/11/2026** (spec, Clarifications): conferida pelo destinatário, o autor também
+  emite a DTC, como na DOF; a mensagem acima saiu do código e a assimetria abaixo deixou de existir. A devolução da DTC conferida encerra o encaminhamento com o mesmo motivo, como a DOF. As
   rotas novas da DTC respondem 200 (`@HttpCode(200)`, como as demais da DTC) e devolvem o `DocumentoDtc`.
-  **Assimetria registrada**: na DOF, o autor coordenador ainda emite a DOF conferida pelo destinatário com o
-  encaminhamento aberto (regra da fatia 2, não alterada aqui).
+  **Assimetria registrada** (resolvida em 29/11/2026, PR #7): na DOF, o autor coordenador ainda emite a DOF
+  conferida pelo destinatário com o encaminhamento aberto (regra da fatia 2, não alterada aqui).
 - Contratos: `documentoDtcSchema` ganhou `encaminhamento` (mesma forma do da DOF, `encaminhamentoDocumentoSchema`),
   necessário para a tela mostrar "Retirar encaminhamento"; os itens de `GET /documentos/encaminhados` ganharam
   `tipo`, porque a fila passou a misturar DOF e DTC (o teste de contrato da fila ganhou `tipo: 'DOF'`).

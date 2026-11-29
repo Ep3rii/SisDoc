@@ -121,7 +121,8 @@ function acoesDtc(
 
 /**
  * Regra do encaminhamento aberto para conferir, devolver e emitir a DTC (fatia 3): o destinatário segue; o autor
- * recebe 409 (retira antes); qualquer outro usuário não encontra o documento (404), como na DOF.
+ * recebe 409 (retira antes) ao conferir e na emissão direta do rascunho, mas emite a DTC já conferida pelo
+ * destinatário (decisão de 29/11/2026); qualquer outro usuário não encontra o documento (404), como na DOF.
  */
 function regraEncaminhamento(sessao: SessaoAutenticada, linha: LinhaDtc): 'livre' | 'autor' | 'outro' {
   if (!linha.encaminhamento_id || linha.destinatario_id === sessao.usuario.id) return 'livre';
