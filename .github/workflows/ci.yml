@@ -2,9 +2,13 @@
 # Usa somente dados sintéticos e PostgreSQL descartável (embedded-postgres); nenhum segredo.
 name: CI
 
+# Uma execução por commit: commits de PR rodam pelo pull_request; o push só dispara na main
+# (o commit do merge). workflow_dispatch permite rodar sob demanda pelo GitHub.
 on:
   push:
+    branches: [main]
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
