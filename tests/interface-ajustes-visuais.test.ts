@@ -98,7 +98,7 @@ it('mostra salvar rascunho desde a abertura do cálculo sem conceder criação a
         const motivo = pagina.locator(`[id="${descricao}"]`);
         expect(await motivo.isVisible()).toBe(true);
         expect(await motivo.innerText()).toContain('Calcule');
-        expect(await pagina.getByRole('button', { name: /Emitir PDF/ }).count()).toBe(0);
+        expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
       } else expect(await salvar.count()).toBe(0);
       expect(mock.inesperadas).toEqual([]);
     } finally { await pagina.close(); mock.liberar(); }
@@ -217,7 +217,8 @@ it('mostra o motivo do bloqueio ao lado dos botões desabilitados por regra de n
     await buscarNoInicio(pagina);
     await pagina.getByRole('button', { name: /^Ver vínculos/ }).first().click();
     await pagina.getByLabel('Vínculo para DTC').selectOption('');
-    for (const nome of ['Nova DTC IPAM', 'DTC Comissionado', 'DTC INSS']) {
+    // Glossário (fatia 4): "Nova DTC IPAM, Comissionado ou INSS".
+    for (const nome of ['Nova DTC IPAM', 'Nova DTC Comissionado', 'Nova DTC INSS']) {
       const botao = pagina.getByRole('button', { name: nome, exact: true });
       expect(await botao.isDisabled()).toBe(true);
       expect(await motivoDe(botao)).toBe('Escolha o vínculo para DTC.');
@@ -297,6 +298,55 @@ it('volta aos resultados com o foco no botão da linha de origem e alinha as aç
     });
     expect(focado.texto).toMatch(/^Ver vínculos/);
     expect(focado.indice).toBe(1);
+    expect(mock.inesperadas).toEqual([]);
+  } finally { await pagina.close(); mock.liberar(); }
+});
+
+// Fatia 4 (T081; FR-030): "Dados de dd/mm hh:mm" nas telas com dados do cadastro e faixa global só para
+// sessão expirada ou sistema fora do ar; os demais erros ficam na própria tela.
+it('mostra "Dados de dd/mm hh:mm" nos resultados e na ficha do servidor', async () => {
+  const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
+  const mock = await simular(pagina, { perfil: 'analista', estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
+  try {
+    await pagina.goto(`${endereco}#/inicio`);
+    await buscarNoInicio(pagina);
+    const formato = /^Dados de \d{2}\/\d{2} \d{2}:\d{2}$/;
+    expect(await pagina.locator('.dados-de').innerText()).toMatch(formato);
+    await pagina.getByRole('button', { name: /^Ver vínculos/ }).first().click();
+    await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+    await pagina.locator('.ficha-servidor .dados-de').waitFor();
+    expect(await pagina.locator('.ficha-servidor .dados-de').innerText()).toMatch(formato);
+    expect(mock.inesperadas).toEqual([]);
+  } finally { await pagina.close(); mock.liberar(); }
+});
+
+it('usa a faixa global só para sistema fora do ar e sessão expirada; os demais erros ficam na tela', async () => {
+  const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
+  const mock = await simular(pagina, { perfil: 'analista', estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
+  let modo: 'conflito' | 'rede' | 'sessao' = 'conflito';
+  await pagina.route('**/api/v1/emissoes/**', (rota) => {
+    if (modo === 'rede') return rota.abort('failed');
+    return rota.fulfill({ status: modo === 'sessao' ? 401 : 409, contentType: 'application/json',
+      body: JSON.stringify({ detail: modo === 'sessao' ? 'Sessão expirada.' : 'PDF fictício indisponível no momento.' }) });
+  });
+  try {
+    await pagina.goto(`${endereco}#/historico`);
+    const baixar = pagina.getByRole('button', { name: /^Baixar PDF/ }).first();
+    await baixar.click();
+    await pagina.getByRole('alert').filter({ hasText: 'PDF fictício indisponível no momento.' }).waitFor();
+    expect(await pagina.locator('.faixa-global').count()).toBe(0);
+    modo = 'rede';
+    await baixar.click();
+    const faixa = pagina.locator('.faixa-global');
+    await faixa.waitFor();
+    expect(await faixa.getAttribute('role')).toBe('alert');
+    expect(await faixa.innerText()).toMatch(/sem conexão|fora do ar/i);
+    expect(await pagina.getByText('PDF fictício indisponível no momento.').count()).toBe(0);
+    modo = 'sessao';
+    await baixar.click();
+    await pagina.getByRole('button', { name: 'Entrar', exact: true }).waitFor();
+    await expect.poll(() => faixa.innerText()).toMatch(/sessão/i);
+    expect(await faixa.count()).toBe(1);
     expect(mock.inesperadas).toEqual([]);
   } finally { await pagina.close(); mock.liberar(); }
 });

@@ -9,6 +9,8 @@ import { anosDoPeriodo } from '../apps/web/src/dtc/anos-dtc.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { consultaReferenciaValida } from './apoio/consulta-referencia.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
+import { simular } from './visual/fixtures';
+import type { ConfiguracaoVisual } from './visual/tipos';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
 const vinculoId = '22222222-2222-4222-8222-222222222222';
@@ -390,7 +392,7 @@ describe('Editor DTC', () => {
           await pagina.getByRole('button', { name: 'Início', exact: true }).click();
           await busca.fill('15-1'); await busca.press('Enter');
         }
-        await pagina.getByRole('button', { name: tipo === 'DTC_IPAM' ? 'Nova DTC IPAM' : ROTULOS_DTC[tipo], exact: true }).click();
+        await pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}`, exact: true }).click();
         await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} — ${nome}`, exact: true }).waitFor();
         expect(await pagina.getByRole('heading', { name: 'Selecionar servidor', exact: true }).count()).toBe(0);
         expect(await pagina.getByLabel('Matrícula', { exact: true }).inputValue()).toBe('15-1');
@@ -504,7 +506,7 @@ describe('Editor DTC', () => {
           return { fonte: getComputedStyle(elemento).fontFamily, executou: elemento.dataset.executou ?? null };
         })).toEqual({ fonte: 'Arial, sans-serif', executou: null });
         await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} — ${nome}`, exact: true }).waitFor();
-        for (const acao of ['Editar rascunho', 'Conferir', 'Emitir agora', 'Emitir PDF', 'Devolver para rascunho']) {
+        for (const acao of ['Editar rascunho', 'Conferir', 'Emitir agora', `Emitir ${ROTULOS_DTC[tipo]}`, 'Emitir PDF', 'Devolver para rascunho']) {
           expect(await pagina.getByRole('button', { name: acao, exact: true }).count(), acao).toBe(0);
         }
         expect(await pagina.getByRole('checkbox', { name: /Conferi a prévia/ }).count()).toBe(0);
@@ -593,7 +595,8 @@ describe('Editor DTC', () => {
     const chamadas: Array<{ id: string; chave: string; corpo: Record<string, unknown> }> = [];
     const erros: string[] = [];
     pagina.on('pageerror', (erro) => erros.push(erro.message));
-    pagina.on('dialog', (dialogo) => dialogo.accept());
+    const nativos: string[] = [];
+    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
     await pagina.route('**/api/v1/**', async (rota) => {
       const requisicao = rota.request();
       const url = new URL(requisicao.url());
@@ -640,6 +643,11 @@ describe('Editor DTC', () => {
           if (documento.id === ids[1] && numeroTentativa === 1) {
             return rota.fulfill({ status: 409, contentType: 'application/json', body: '{"detail":"Falha temporária simulada"}' });
           }
+          // Segunda tentativa: recusa por modelo sem aprovação, com a mensagem técnica do serviço.
+          if (documento.id === ids[1] && numeroTentativa === 2) {
+            return rota.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail:
+              'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.' }) });
+          }
           resposta = {
             emissaoId: '99999999-9999-4999-8999-999999999999',
             documentoId: documento.id, tipo: documento.tipo, numero: `N° ${numeroTentativa}/2026`,
@@ -676,6 +684,14 @@ describe('Editor DTC', () => {
       await pagina.getByRole('checkbox', { name: /Pessoa DTC fictícia 3/ }).uncheck();
 
       await pagina.getByRole('button', { name: /Emitir 2 documento/ }).click();
+      // O lote confirma no diálogo único, com o resumo do que será emitido (FR-031).
+      const confirmarLote = pagina.getByRole('dialog', { name: 'Emitir em lote' });
+      await confirmarLote.waitFor();
+      expect(await confirmarLote.innerText()).toContain('Pessoa DTC fictícia 1');
+      // O resumo diz o tipo de cada DTC: a lista reúne IPAM, Comissionado e INSS (FR-031).
+      expect(await confirmarLote.innerText()).toContain('DTC IPAM — Pessoa DTC fictícia 1');
+      expect(await confirmarLote.innerText()).toContain('DTC IPAM — Pessoa DTC fictícia 2');
+      await confirmarLote.getByRole('button', { name: 'Emitir 2 documento(s)', exact: true }).click();
       await pagina.getByRole('alert').getByText('Falha temporária simulada').waitFor();
       expect(chamadas).toHaveLength(2);
       expect(chamadas.map((chamada) => chamada.corpo)).toEqual([
@@ -684,11 +700,20 @@ describe('Editor DTC', () => {
       ]);
       expect(chamadas.every((chamada) => /^[A-Za-z0-9._:-]{16,200}$/.test(chamada.chave))).toBe(true);
 
+      // A recusa por modelo sem aprovação aparece no estado unificado, sem a mensagem técnica do serviço.
       await pagina.getByRole('button', { name: /Emitir 1 documento/ }).click();
-      await pagina.getByText('N° 2/2026', { exact: false }).waitFor();
-      expect(chamadas).toHaveLength(3);
+      await pagina.getByRole('dialog', { name: 'Emitir em lote' }).getByRole('button', { name: 'Emitir 1 documento(s)', exact: true }).click();
+      await pagina.getByRole('alert').getByText(/Emissão indisponível: modelo aguardando aprovação/).waitFor();
+      expect(await pagina.locator('.emissao-lote').innerText()).not.toMatch(/npm run|template/);
+      await pagina.getByRole('button', { name: /Emitir 1 documento/ }).click();
+      await pagina.getByRole('dialog', { name: 'Emitir em lote' }).getByRole('button', { name: 'Emitir 1 documento(s)', exact: true }).click();
+      await pagina.getByText('N° 3/2026', { exact: false }).waitFor();
+      expect(nativos).toEqual([]);
+      expect(chamadas).toHaveLength(4);
       expect(chamadas[1].id).toBe(chamadas[2].id);
       expect(chamadas[1].chave).toBe(chamadas[2].chave);
+      expect(chamadas[3].id).toBe(chamadas[1].id);
+      expect(chamadas[3].chave).toBe(chamadas[1].chave);
       expect(erros).toEqual([]);
     } finally {
       await pagina.close({ runBeforeUnload: false });
@@ -880,5 +905,99 @@ describe('Editor DTC', () => {
     } finally {
       await pagina.close({ runBeforeUnload: false });
     }
+  });
+
+  // Fatia 4 (T079; FR-031, FR-033): rótulos de ROTULOS_DTC pelo glossário; emissão e descarte no diálogo único.
+  it('usa os rótulos do glossário na DTC e confirma a emissão e o descarte de alterações no diálogo único', async () => {
+    expect(ROTULOS_DTC).toEqual({ DTC_IPAM: 'DTC IPAM', DTC_COMISSIONADO: 'DTC Comissionado', DTC_INSS: 'DTC INSS' });
+    const abrir = async (config: ConfiguracaoVisual, opcoes: Parameters<typeof simular>[2], rota: string) => {
+      const pagina = await navegador.newPage({ viewport: config.viewport });
+      const nativos: string[] = [];
+      const erros: string[] = [];
+      pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+      pagina.on('pageerror', (erro) => erros.push(erro.message));
+      const mock = await simular(pagina, config, opcoes);
+      await pagina.goto(`${endereco}${rota}`);
+      return { pagina, nativos, erros, mock };
+    };
+    const base = { estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 } as const;
+
+    // Ficha: "Nova DTC IPAM, Comissionado ou INSS" (glossário, Ações).
+    let sessao = await abrir({ ...base, perfil: 'analista' }, {}, '#/inicio');
+    try {
+      const campo = sessao.pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
+      await campo.fill('Servidor fictício');
+      await campo.press('Enter');
+      await sessao.pagina.getByRole('button', { name: /^Ver vínculos/ }).first().click();
+      await sessao.pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+      await sessao.pagina.getByRole('button', { name: 'Nova DTC IPAM', exact: true }).waitFor();
+      for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
+        expect(await sessao.pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}`, exact: true }).count(), tipo).toBe(1);
+      }
+      expect(sessao.mock.inesperadas).toEqual([]);
+    } finally { await sessao.pagina.close({ runBeforeUnload: false }); sessao.mock.liberar(); }
+
+    // Emissão da DTC conferida: diálogo único com o resumo, Esc fecha sem emitir.
+    sessao = await abrir({ ...base, perfil: 'coordenador' }, { tipo: 'DTC_IPAM', conferida: true }, '#/dtcs/conferidas?tipo=DTC_IPAM');
+    try {
+      await sessao.pagina.locator('.linha-documento').first().click();
+      // Mesmo padrão da DOF: o botão e a ação do diálogo dizem "Emitir DTC IPAM"; o selo da situação aparece.
+      const emitir = sessao.pagina.getByRole('button', { name: 'Emitir DTC IPAM', exact: true });
+      await emitir.waitFor();
+      expect(await sessao.pagina.getByRole('button', { name: /Emitir PDF/ }).count()).toBe(0);
+      const selo = sessao.pagina.locator('.selo-documento');
+      expect(await selo.innerText()).toBe('Conferida — aguardando emissão');
+      // Selo estático: sem região viva ao abrir a tela.
+      expect(await selo.getAttribute('role')).toBeNull();
+      // O aviso sobre a emissão oficial só fala do tipo da tela.
+      const sobre = await sessao.pagina.locator('.situacao-implantacao').textContent();
+      expect(sobre).not.toMatch(/Comissionado|INSS/);
+      await emitir.click();
+      const dialogo = sessao.pagina.locator('dialog[data-dialogo="confirmacao"]');
+      await dialogo.waitFor();
+      expect(await sessao.pagina.getByRole('dialog', { name: 'Emitir DTC IPAM', exact: true }).count()).toBe(1);
+      expect(await dialogo.getByRole('button', { name: 'Emitir DTC IPAM', exact: true }).count()).toBe(1);
+      const resumo = await dialogo.innerText();
+      for (const trecho of ['DTC IPAM', 'Matrícula', 'Conferida']) expect(resumo).toContain(trecho);
+      expect(await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((botao) => botao === document.activeElement)).toBe(true);
+      await sessao.pagina.keyboard.press('Escape');
+      await expect.poll(() => dialogo.count()).toBe(0);
+      expect(await emitir.evaluate((botao) => botao === document.activeElement)).toBe(true);
+      expect(sessao.nativos).toEqual([]);
+      // Nenhuma emissão pedida: a fixture registraria a rota de emissão como inesperada.
+      expect(sessao.mock.inesperadas).toEqual([]);
+    } finally { await sessao.pagina.close({ runBeforeUnload: false }); sessao.mock.liberar(); }
+
+    // Editor: uma grafia de siglas com legenda (T/S, P/F, I/P) e descarte confirmado no diálogo único.
+    sessao = await abrir({ ...base, perfil: 'analista' }, { tipo: 'DTC_IPAM' }, '#/dtcs/rascunhos?tipo=DTC_IPAM');
+    try {
+      await sessao.pagina.locator('.linha-documento').first().click();
+      await sessao.pagina.getByRole('button', { name: 'Editar rascunho', exact: true }).click();
+      await sessao.pagina.getByRole('tab', { name: 'Períodos', exact: true }).click();
+      const cabecalhos = await sessao.pagina.locator('.conteudo-aba:not([hidden]) thead th').allTextContents();
+      for (const sigla of ['T/S', 'P/F', 'I/P']) expect(cabecalhos).toContain(sigla);
+      // Nomes acessíveis dos campos anuais em caixa normal, iguais ao cabeçalho ("Faltas em 2021").
+      expect(await sessao.pagina.locator('label').filter({ hasText: /FALTAS|OUTROS/ }).count()).toBe(0);
+      expect(await sessao.pagina.locator('label').filter({ hasText: /Faltas em \d{4}/ }).count()).toBeGreaterThan(0);
+      await sessao.pagina.getByRole('region', { name: 'Legenda das siglas' }).filter({ visible: true }).first().waitFor();
+      await sessao.pagina.getByRole('tab', { name: 'Identificação', exact: true }).click();
+      await sessao.pagina.getByLabel('Nome completo', { exact: true }).fill('Nome alterado e não salvo');
+      await sessao.pagina.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      const descartar = sessao.pagina.getByRole('dialog', { name: 'Descartar alterações', exact: true });
+      await descartar.waitFor();
+      expect(await descartar.innerText()).toContain('DTC IPAM');
+      await sessao.pagina.keyboard.press('Escape');
+      await expect.poll(() => descartar.count()).toBe(0);
+      expect(await sessao.pagina.getByLabel('Nome completo', { exact: true }).inputValue()).toBe('Nome alterado e não salvo');
+      await sessao.pagina.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await descartar.getByRole('button', { name: 'Descartar', exact: true }).click();
+      await sessao.pagina.getByRole('button', { name: 'Editar rascunho', exact: true }).waitFor();
+      // O editor saiu da tela com o botão acionado: o foco vai ao título do documento, não ao <body>.
+      const tituloDtc = sessao.pagina.getByRole('heading', { name: /^DTC IPAM — / });
+      await expect.poll(() => tituloDtc.evaluate((titulo) => titulo === document.activeElement)).toBe(true);
+      expect(sessao.nativos).toEqual([]);
+      expect(sessao.mock.inesperadas).toEqual([]);
+      expect(sessao.erros).toEqual([]);
+    } finally { await sessao.pagina.close({ runBeforeUnload: false }); sessao.mock.liberar(); }
   });
 });

@@ -1,10 +1,11 @@
 import os from 'node:os';
 import path from 'node:path';
-import { criarUsuarioSchema, type CriarUsuario, type UsuarioAdministrativo } from '@sisdoc/contratos';
+import { atualizarUsuarioSchema, criarUsuarioSchema, perfilPermiteAcao, type AtualizarUsuario, type CriarUsuario, type UsuarioAdministrativo } from '@sisdoc/contratos';
 import { chromium, type Browser, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
+import { descricaoPerfil } from '../apps/web/src/administracao/perfis.js';
 
 const csrf = 'a'.repeat(43);
 const usuarioInicial: UsuarioAdministrativo = {
@@ -21,6 +22,8 @@ describe('administração de usuários com API fictícia', () => {
   let falha: boolean;
   let pedido: CriarUsuario | null;
   let erros: string[];
+  let alteracoes: AtualizarUsuario[];
+  let redefinicoes: string[];
 
   beforeAll(async () => {
     servidor = await preview({
@@ -39,7 +42,7 @@ describe('administração de usuários com API fictícia', () => {
   });
   beforeEach(async () => {
     pagina = await navegador.newPage({ viewport: { width: 1366, height: 900 } });
-    usuarios = [usuarioInicial]; falha = false; pedido = null; erros = [];
+    usuarios = [usuarioInicial]; falha = false; pedido = null; erros = []; alteracoes = []; redefinicoes = [];
     pagina.on('pageerror', (erro) => erros.push(erro.message));
     await pagina.route('**/api/v1/**', async (rota) => {
       const req = rota.request();
@@ -61,6 +64,14 @@ describe('administração de usuários com API fictícia', () => {
         const usuario: UsuarioAdministrativo = { ...dados, email: dados.email ?? null,
           id: '33333333-3333-4333-8333-333333333333', ativo: true, trocaSenhaObrigatoria: true };
         usuarios.push(usuario); resposta = usuario;
+      } else if (url.pathname === `/api/v1/admin/usuarios/${usuarioInicial.id}` && req.method() === 'PATCH') {
+        const dados = atualizarUsuarioSchema.parse(req.postDataJSON());
+        alteracoes.push(dados);
+        usuarios = [{ ...usuarios[0], ...dados }];
+        resposta = usuarios[0];
+      } else if (url.pathname === `/api/v1/admin/usuarios/${usuarioInicial.id}/redefinir-senha` && req.method() === 'POST') {
+        redefinicoes.push(String((req.postDataJSON() as { senha: string }).senha));
+        resposta = { redefinida: true };
       } else {
         erros.push(`${req.method()} ${url.pathname}`);
         return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Rota fictícia ausente"}' });
@@ -79,8 +90,11 @@ describe('administração de usuários com API fictícia', () => {
   it('mostra lista primeiro e abre formulário acessível em duas colunas até 640px', async () => {
     expect(await pagina.getByLabel('Senha inicial', { exact: true }).count()).toBe(0);
     expect(await pagina.getByRole('dialog').count()).toBe(0);
+    // Fatia 4 (FR-028): a edição abre num diálogo, que fecha por Esc antes de abrir o de novo usuário.
     await pagina.getByRole('button', { name: 'Editar Usuário fictício' }).click();
-    await pagina.getByRole('heading', { name: 'Editar Usuário fictício' }).waitFor();
+    await pagina.getByRole('dialog', { name: 'Editar Usuário fictício', exact: true }).waitFor();
+    await pagina.keyboard.press('Escape');
+    await expect.poll(() => pagina.getByRole('dialog').count()).toBe(0);
     await pagina.getByRole('button', { name: 'Novo usuário', exact: true }).click();
     const modal = pagina.getByRole('dialog', { name: 'Novo usuário', exact: true });
     await modal.waitFor();
@@ -147,6 +161,92 @@ describe('administração de usuários com API fictícia', () => {
     await pagina.getByRole('button', { name: 'Novo usuário', exact: true }).click();
     expect(await modal.getByLabel('Senha inicial', { exact: true }).inputValue()).toBe('');
     await pagina.keyboard.press('Escape');
+  });
+
+  // Fatia 4 (T077; US8 cena 1; FR-028): criar, editar e redefinir senha em diálogos; descrição dos perfis tirada da matriz.
+  const DESCRICOES = {
+    analista: 'Consulta servidores; prepara DOF e DTC; confere os próprios documentos; encaminha ao coordenador quando quer revisão; emite os próprios documentos.',
+    coordenador: 'Também recebe encaminhamentos, confere, devolve com motivo e emite; vê as emissões de todos.',
+    admin: 'Consulta documentos; cuida de dados, usuários e auditoria; cancela e exclui emissões; não prepara, não confere e não emite.',
+  } as const;
+
+  it('descreve cada perfil com o texto tirado da matriz de permissões (data-model §3)', async () => {
+    for (const [papel, texto] of Object.entries(DESCRICOES)) {
+      expect(descricaoPerfil(papel as keyof typeof DESCRICOES)).toBe(texto);
+    }
+    // A frase acompanha a matriz: sem "emitir", o analista deixa de "emitir os próprios documentos".
+    const semEmitir = (papel: keyof typeof DESCRICOES, acao: Parameters<typeof perfilPermiteAcao>[1]) =>
+      acao === 'emitir' ? false : perfilPermiteAcao(papel, acao);
+    expect(descricaoPerfil('analista', semEmitir)).not.toContain('emite');
+    await pagina.getByRole('button', { name: 'Novo usuário', exact: true }).click();
+    const modal = pagina.getByRole('dialog', { name: 'Novo usuário', exact: true });
+    for (const [papel, texto] of Object.entries(DESCRICOES)) {
+      await modal.getByLabel('Perfil', { exact: true }).selectOption(papel);
+      const descricao = await modal.getByLabel('Perfil', { exact: true }).getAttribute('aria-describedby');
+      expect(descricao).toBeTruthy();
+      expect(await modal.locator(`[id="${descricao}"]`).innerText()).toBe(texto);
+    }
+    await pagina.keyboard.press('Escape');
+  });
+
+  it('mostra as etiquetas "Inativo" e "Troca de senha pendente" e edita em diálogo com a matrícula só para leitura', async () => {
+    usuarios = [{ ...usuarioInicial, ativo: false }];
+    await pagina.getByRole('button', { name: 'Atualizar lista', exact: true }).click();
+    const linha = pagina.getByRole('row').filter({ hasText: 'FICTICIO-01' });
+    await linha.locator('.etiqueta', { hasText: 'Inativo' }).waitFor();
+    expect(await linha.locator('.etiqueta', { hasText: 'Troca de senha pendente' }).count()).toBe(1);
+    const editar = pagina.getByRole('button', { name: 'Editar Usuário fictício' });
+    await editar.click();
+    const modal = pagina.getByRole('dialog', { name: 'Editar Usuário fictício', exact: true });
+    await modal.waitFor();
+    const campoMatricula = modal.getByLabel('Matrícula', { exact: true });
+    expect(await campoMatricula.inputValue()).toBe('FICTICIO-01');
+    expect(await campoMatricula.getAttribute('readonly')).not.toBeNull();
+    expect(await modal.locator('.matricula-destaque').count()).toBe(1);
+    const descricao = await modal.getByLabel('Perfil', { exact: true }).getAttribute('aria-describedby');
+    expect(await modal.locator(`[id="${descricao}"]`).innerText()).toBe(DESCRICOES.analista);
+    await modal.getByLabel('Nome', { exact: true }).fill('Usuário fictício alterado');
+    await modal.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
+    await expect.poll(() => alteracoes.length).toBe(1);
+    expect(alteracoes[0]).toMatchObject({ nome: 'Usuário fictício alterado', ativo: false });
+    await expect.poll(() => pagina.getByRole('dialog').count()).toBe(0);
+  });
+
+  it('pede confirmação no diálogo único para desativar e redefine a senha em diálogo próprio', async () => {
+    const nativos: string[] = [];
+    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    await pagina.getByRole('button', { name: 'Editar Usuário fictício' }).click();
+    const modal = pagina.getByRole('dialog', { name: 'Editar Usuário fictício', exact: true });
+    await modal.getByRole('checkbox', { name: 'Usuário ativo' }).uncheck();
+    await modal.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
+    const confirmar = pagina.locator('dialog[data-dialogo="confirmacao"]');
+    await confirmar.waitFor();
+    expect(await confirmar.getAttribute('aria-labelledby')).toBeTruthy();
+    expect(await pagina.getByRole('dialog', { name: 'Desativar usuário', exact: true }).count()).toBe(1);
+    const resumo = await confirmar.innerText();
+    for (const trecho of ['Usuário fictício', 'FICTICIO-01', 'Analista']) expect(resumo).toContain(trecho);
+    await pagina.keyboard.press('Escape');
+    await expect.poll(() => confirmar.count()).toBe(0);
+    expect(alteracoes).toEqual([]);
+    await modal.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
+    await confirmar.getByRole('button', { name: 'Desativar', exact: true }).click();
+    await expect.poll(() => alteracoes.length).toBe(1);
+    expect(alteracoes[0].ativo).toBe(false);
+    await expect.poll(() => pagina.getByRole('dialog').count()).toBe(0);
+    // A lista é relida e o botão "Editar" que abriu o diálogo sai da tela: o foco vai ao título da lista (WCAG 2.4.3).
+    const titulo = pagina.getByRole('heading', { name: 'Usuários cadastrados', exact: true });
+    await expect.poll(() => titulo.evaluate((elemento) => elemento === document.activeElement)).toBe(true);
+
+    await pagina.getByRole('button', { name: 'Redefinir senha de Usuário fictício', exact: true }).click();
+    const senha = pagina.getByRole('dialog', { name: 'Redefinir senha de Usuário fictício', exact: true });
+    await senha.waitFor();
+    await senha.getByLabel('Nova senha', { exact: true }).fill('NovaSenhaFicticia!123');
+    await senha.getByLabel('Confirme a nova senha', { exact: true }).fill('NovaSenhaFicticia!123');
+    await senha.getByRole('button', { name: 'Redefinir senha', exact: true }).click();
+    await expect.poll(() => redefinicoes).toEqual(['NovaSenhaFicticia!123']);
+    await expect.poll(() => pagina.getByRole('dialog').count()).toBe(0);
+    await expect.poll(() => titulo.evaluate((elemento) => elemento === document.activeElement)).toBe(true);
+    expect(nativos).toEqual([]);
   });
 });
 

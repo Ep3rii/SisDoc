@@ -148,7 +148,7 @@ it('mantém as abas da importação utilizáveis em 375 px sem overflow da pági
     await page.goto(origem);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
     await abrirAdministracao(page, 'Importação');
-    for (const titulo of ['Importar', 'Cargas']) {
+    for (const titulo of ['Importar', 'Importações realizadas']) {
       await page.getByRole('tab', { name: titulo, exact: true }).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
       const caixa = await page.getByRole('tab', { name: titulo, exact: true }).boundingBox();
@@ -167,10 +167,10 @@ it('separa sincronização da importação, sem exportação nem Legado', async 
     await page.getByRole('button', { name: 'Administração', exact: true }).click();
     const secoes = page.getByRole('navigation', { name: 'Seções da Administração' }).getByRole('button');
     await secoes.first().waitFor();
-    expect(await secoes.allTextContents()).toEqual(['Usuários', 'Importação', 'Sincronização', 'Auditoria']);
+    expect(await secoes.allTextContents()).toEqual(['Usuários', 'Importação', 'Atualização automática', 'Auditoria']);
     await abrirAdministracao(page, 'Importação');
     await page.getByRole('heading', { name: 'Importação de dados', exact: true }).waitFor();
-    expect(await page.getByRole('tab').allTextContents()).toEqual(['Importar', 'Cargas']);
+    expect(await page.getByRole('tab').allTextContents()).toEqual(['Importar', 'Importações realizadas']);
     expect(await page.getByText(/Legado|Exportação/).count()).toBe(0);
   } finally { await page.close(); }
 });
@@ -202,17 +202,17 @@ it('valida e grava um pacote ZIP com a validação do mesmo arquivo', async () =
     await page.goto(origem);
     await abrirAdministracao(page, 'Importação');
     await page.getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true }).setInputFiles({ name: 'pacote.zip', mimeType: 'application/zip', buffer });
-    expect(await page.getByLabel(/^Tabela do arquivo/).count()).toBe(0);
-    expect(await page.getByRole('button', { name: 'Gravar carga', exact: true }).isDisabled()).toBe(true);
-    await page.getByRole('button', { name: 'Validar pacote', exact: true }).click();
-    await page.getByRole('heading', { name: 'Validação concluída — nada foi gravado' }).waitFor();
+    expect(await page.getByLabel(/^Planilha do arquivo/).count()).toBe(0);
+    expect(await page.getByRole('button', { name: 'Gravar importação', exact: true }).isDisabled()).toBe(true);
+    await page.getByRole('button', { name: 'Conferir arquivo', exact: true }).click();
+    await page.getByRole('heading', { name: 'Conferência concluída — nada foi gravado' }).waitFor();
     await page.getByRole('cell', { name: 'cpf: Informe um CPF com dígitos verificadores válidos.' }).waitFor();
-    page.once('dialog', (dialog) => void dialog.accept());
-    await page.getByRole('button', { name: 'Gravar carga', exact: true }).click();
-    await page.getByRole('heading', { name: 'Carga gravada' }).waitFor();
+    await page.getByRole('button', { name: 'Gravar importação', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Gravar importação' }).getByRole('button', { name: 'Gravar importação', exact: true }).click();
+    await page.getByRole('heading', { name: 'Importação gravada' }).waitFor();
     expect(pedidos.map((p) => [p.get('modo'), p.get('modoCarga'), p.get('validacao'), p.get('tabela')]))
       .toEqual([['validar', 'incremental', null, null], ['gravar', 'incremental', hash, null]]);
-    expect(await page.getByRole('button', { name: 'Gravar carga', exact: true }).isDisabled()).toBe(true);
+    expect(await page.getByRole('button', { name: 'Gravar importação', exact: true }).isDisabled()).toBe(true);
   } finally { await page.close(); }
 });
 
@@ -235,13 +235,13 @@ it('envia um XLSX de uma tabela com a aba escolhida e a carga completa', async (
     await page.goto(origem);
     await abrirAdministracao(page, 'Importação');
     await page.getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true }).setInputFiles({ name: 'pessoas.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
-    await page.getByLabel(/^Tabela do arquivo/).selectOption('pessoa');
+    await page.getByLabel(/^Planilha do arquivo/).selectOption('pessoa');
     await page.getByRole('button', { name: 'Consultar abas do arquivo' }).click();
     await page.getByLabel('Aba a importar').selectOption('Outra');
-    await page.getByLabel(/^Carga completa/).check();
-    await page.getByRole('button', { name: 'Validar pacote', exact: true }).click();
-    await page.getByText('Nada a incluir ou alterar: o banco já está igual a este pacote.').waitFor();
-    expect(await page.getByRole('button', { name: 'Gravar carga', exact: true }).isDisabled()).toBe(true);
+    await page.getByLabel(/^Conferir ausências/).check();
+    await page.getByRole('button', { name: 'Conferir arquivo', exact: true }).click();
+    await page.getByText('Nada a incluir ou alterar: o cadastro já está igual a este arquivo.').waitFor();
+    expect(await page.getByRole('button', { name: 'Gravar importação', exact: true }).isDisabled()).toBe(true);
     expect([...pedidos[0].entries()]).toEqual([['modo', 'validar'], ['modoCarga', 'completa'], ['tabela', 'pessoa'], ['aba', 'Outra']]);
   } finally { await page.close(); }
 });
@@ -266,12 +266,12 @@ it('lista as cargas e desfaz uma carga mediante confirmação', async () => {
     });
     await page.goto(origem);
     await abrirAdministracao(page, 'Importação');
-    await page.getByRole('tab', { name: 'Cargas', exact: true }).click();
+    await page.getByRole('tab', { name: 'Importações realizadas', exact: true }).click();
     await page.getByRole('cell', { name: 'Gravada', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Ocorrências', exact: true }).click();
     await page.getByRole('cell', { name: 'A matrícula do vínculo não existe ou foi rejeitada.' }).waitFor();
-    page.once('dialog', (dialog) => void dialog.accept());
     await page.getByRole('button', { name: 'Desfazer', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Desfazer importação' }).getByRole('button', { name: 'Desfazer importação', exact: true }).click();
     await page.getByRole('cell', { name: /^Desfeita em/ }).waitFor();
     expect(desfeita).toBe(true);
     expect(await page.getByRole('button', { name: 'Desfazer', exact: true }).count()).toBe(0);
@@ -337,11 +337,11 @@ it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 c
     expect(await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).count()).toBe(0);
     expect(await page.locator('tbody tr').nth(2).locator('td').nth(2).innerText()).toBe('002');
     expect(await page.locator('tbody tr').first().locator('td').nth(1).innerText()).toBe(itens[0].cpfMascarado);
-    await page.getByRole('button', { name: 'Próxima página de resultados' }).click();
+    await page.locator('.paginacao').getByRole('button', { name: 'Próxima', exact: true }).click();
     await page.getByText('Pessoa fictícia 50', { exact: true }).waitFor();
     expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(2);
-    expect(await page.getByRole('button', { name: 'Próxima página de resultados' }).isDisabled()).toBe(true);
-    await page.getByRole('button', { name: 'Primeira página de resultados' }).click();
+    expect(await page.locator('.paginacao').getByRole('button', { name: 'Próxima', exact: true }).isDisabled()).toBe(true);
+    await page.locator('.paginacao').getByRole('button', { name: 'Anterior', exact: true }).click();
     await page.getByText('Pessoa fictícia 0', { exact: true }).waitFor();
     expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(50);
     expect(consultas.every((query) => query.has('q'))).toBe(true);

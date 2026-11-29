@@ -326,28 +326,154 @@ editar usuário abre diálogo com a matrícula só para leitura.
 
 ### Tests for fatia 4 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T075 [P] [US6] Criar `tests/interface-componentes.test.ts` *(NOVO)*, no padrão de `tests/interface-rascunhos.test.ts` (Vite preview + rotas simuladas): `<DialogoConfirmacao>` aberto por "Copiar como rascunho" em Histórico mostra título, resumo do objeto e rótulo da ação; Esc fecha; o foco volta ao botão de origem; nenhuma tecla única dispara a ação (FR-031, FR-034); o "Emitir agora" da DOF e da DTC (diálogo local de T042) passa a usar o mesmo `<DialogoConfirmacao>`, com o resumo do documento; e uma busca no código-fonte compilado (`apps/web/src`) prova que não sobra `window.confirm` nas 7 ações irreversíveis (research.md R12: `emissao-em-lote.tsx:91`, `historico.tsx:69`, `dtc/documento.tsx:106`, `dtc/editor.tsx:69`, `importacao.tsx:116, 205`, `sincronizacao.tsx:81`)
-- [ ] T076 [P] [US1] Em `tests/interface-busca-servidor.test.ts`, provar que os resultados usam `<EstadoConteudo>` (carregando com `role="status"`, erro com `role="alert"` e "Tentar de novo", vazio com frase e próxima ação) no lugar do conteúdo, e que `<Paginacao>` mostra "‹ Anterior · 51–100 · Próxima ›" e volta à página anterior pela pilha de cursores de `usePaginacaoCursor` (FR-030; R12)
-- [ ] T077 [P] [US8] Em `tests/interface-usuarios.test.ts`, provar: criar, editar e redefinir senha em diálogos; no diálogo de edição a matrícula aparece em destaque e só para leitura; desativar pede confirmação no `<DialogoConfirmacao>`; a descrição de cada perfil vem da matriz (texto de [data-model.md](data-model.md) §3, "Descrição dos perfis"); etiquetas "Inativo" e "Troca de senha pendente" (US8 cena 1; FR-028)
-- [ ] T078 [P] [US3] Em `tests/interface-rascunhos.test.ts`, provar os textos do glossário nas listas de DOF (situações no feminino: Rascunho, Encaminhada, Devolvida, Conferida, Emitida, Cancelada; "para conferir"), a legenda das siglas, os avisos unificados por situação, o estado "Emissão indisponível: modelo aguardando aprovação" antes da revisão e "PDF falhou; nova tentativa automática" na linha do documento emitido (FR-018, FR-033; auditoria seção 6; caso-limite "PDF que falhou", plan.md "Cobertura transversal")
-- [ ] T078a [US3] No mesmo `tests/interface-rascunhos.test.ts` (depois de T078, mesmo arquivo), provar que as telas que nomeiam a DOF por extenso usam "Declaração de Ocorrências Funcionais", igual ao modelo aprovado (D7, FR-033): o identificador do documento no editor (hoje `apps/web/src/dof/calculo-dof.tsx:25`), o cabeçalho da lista de DOFs, o diálogo de "Emitir agora" e "Documentos do servidor" na ficha; que o texto vem de uma constante única; e que nenhuma tela usa outro nome por extenso (por exemplo, "Ocupação Funcional"). A sigla "DOF" continua onde a tela é curta. Deve falhar nas telas que ainda usam só a sigla; o PDF não muda (T089)
-- [ ] T079 [P] [US4] Em `tests/interface-dtc.test.ts`, provar os rótulos de `ROTULOS_DTC` revisados pelo glossário e que a emissão e o descarte de alterações da DTC usam `<DialogoConfirmacao>` (FR-031, FR-033)
-- [ ] T080 [P] [US7] Em `tests/interface-cargas.test.ts`, provar os rótulos de `ROTULOS_COLUNAS_CARGA` do glossário ("importação", "atualização automática", "não gravada") e que gravar e desfazer carga e "Atualizar agora" usam `<DialogoConfirmacao>` com resumo (FR-031, FR-033)
-- [ ] T081 [P] [US1] Em `tests/interface-ajustes-visuais.test.ts`, provar a frase "Dados de dd/mm hh:mm" nas telas que mostram dados do cadastro e a faixa global só para sessão expirada ou sistema fora do ar (FR-030)
+- [X] T075 [P] [US6] Criar `tests/interface-componentes.test.ts` *(NOVO)*, no padrão de `tests/interface-rascunhos.test.ts` (Vite preview + rotas simuladas): `<DialogoConfirmacao>` aberto por "Copiar como rascunho" em Histórico mostra título, resumo do objeto e rótulo da ação; Esc fecha; o foco volta ao botão de origem; nenhuma tecla única dispara a ação (FR-031, FR-034); o "Emitir agora" da DOF e da DTC (diálogo local de T042) passa a usar o mesmo `<DialogoConfirmacao>`, com o resumo do documento; e uma busca no código-fonte compilado (`apps/web/src`) prova que não sobra `window.confirm` nas 7 ações irreversíveis (research.md R12: `emissao-em-lote.tsx:91`, `historico.tsx:69`, `dtc/documento.tsx:106`, `dtc/editor.tsx:69`, `importacao.tsx:116, 205`, `sincronizacao.tsx:81`)
+- [X] T076 [P] [US1] Em `tests/interface-busca-servidor.test.ts`, provar que os resultados usam `<EstadoConteudo>` (carregando com `role="status"`, erro com `role="alert"` e "Tentar de novo", vazio com frase e próxima ação) no lugar do conteúdo, e que `<Paginacao>` mostra "‹ Anterior · 51–100 · Próxima ›" e volta à página anterior pela pilha de cursores de `usePaginacaoCursor` (FR-030; R12)
+- [X] T077 [P] [US8] Em `tests/interface-usuarios.test.ts`, provar: criar, editar e redefinir senha em diálogos; no diálogo de edição a matrícula aparece em destaque e só para leitura; desativar pede confirmação no `<DialogoConfirmacao>`; a descrição de cada perfil vem da matriz (texto de [data-model.md](data-model.md) §3, "Descrição dos perfis"); etiquetas "Inativo" e "Troca de senha pendente" (US8 cena 1; FR-028)
+- [X] T078 [P] [US3] Em `tests/interface-rascunhos.test.ts`, provar os textos do glossário nas listas de DOF (situações no feminino: Rascunho, Encaminhada, Devolvida, Conferida, Emitida, Cancelada; "para conferir"), a legenda das siglas, os avisos unificados por situação, o estado "Emissão indisponível: modelo aguardando aprovação" antes da revisão e "PDF falhou; nova tentativa automática" na linha do documento emitido (FR-018, FR-033; auditoria seção 6; caso-limite "PDF que falhou", plan.md "Cobertura transversal")
+- [X] T078a [US3] No mesmo `tests/interface-rascunhos.test.ts` (depois de T078, mesmo arquivo), provar que as telas que nomeiam a DOF por extenso usam "Declaração de Ocorrências Funcionais", igual ao modelo aprovado (D7, FR-033): o identificador do documento no editor (hoje `apps/web/src/dof/calculo-dof.tsx:25`), o cabeçalho da lista de DOFs, o diálogo de "Emitir agora" e "Documentos do servidor" na ficha; que o texto vem de uma constante única; e que nenhuma tela usa outro nome por extenso (por exemplo, "Ocupação Funcional"). A sigla "DOF" continua onde a tela é curta. Deve falhar nas telas que ainda usam só a sigla; o PDF não muda (T089)
+- [X] T079 [P] [US4] Em `tests/interface-dtc.test.ts`, provar os rótulos de `ROTULOS_DTC` revisados pelo glossário e que a emissão e o descarte de alterações da DTC usam `<DialogoConfirmacao>` (FR-031, FR-033)
+- [X] T080 [P] [US7] Em `tests/interface-cargas.test.ts`, provar os rótulos de `ROTULOS_COLUNAS_CARGA` do glossário ("importação", "atualização automática", "não gravada") e que gravar e desfazer carga e "Atualizar agora" usam `<DialogoConfirmacao>` com resumo (FR-031, FR-033)
+- [X] T081 [P] [US1] Em `tests/interface-ajustes-visuais.test.ts`, provar a frase "Dados de dd/mm hh:mm" nas telas que mostram dados do cadastro e a faixa global só para sessão expirada ou sistema fora do ar (FR-030)
 
 ### Implementation for fatia 4
 
-- [ ] T082 [US1] Criar `apps/web/src/compartilhado/estado-conteudo.tsx` *(NOVO)* (`<EstadoConteudo>`) e `apps/web/src/compartilhado/paginacao.tsx` *(NOVO)* (`usePaginacaoCursor()` com pilha `[undefined, c1, c2, …]` e `<Paginacao>`), e aplicá-los nos resultados da busca (`apps/web/src/cadastro/servidores.tsx`) (R12; FR-030); faz passar T076
-- [ ] T083 [US6] Criar `apps/web/src/compartilhado/dialogo-confirmacao.tsx` *(NOVO)* com provedor e `confirmar({ titulo, resumo, rotuloAcao, perigo, motivo? }) => Promise`, sobre `<dialog>`/`showModal`, no padrão de `apps/web/src/administracao/usuarios.tsx:51-65, 233-238`, montado em `apps/web/src/aplicacao/app.tsx`; usar em `apps/web/src/documentos/historico.tsx:69` e trocar por ele o diálogo local de "Emitir agora" criado em T042 (`apps/web/src/dof/preconferencia-dof.tsx`, `apps/web/src/dtc/documento.tsx`), mantendo o resumo do documento (FR-031). A confirmação de saída (`app.tsx:57-58`) continua nativa (R12)
-- [ ] T084 [P] [US3] Trocar o `window.confirm` de `apps/web/src/documentos/emissao-em-lote.tsx:91` pelo `<DialogoConfirmacao>`; aplicar `<EstadoConteudo>`, `<Paginacao>`, situações no feminino, legenda das siglas e avisos unificados por situação (com o estado "modelo sem aprovação" de `apps/web/src/compartilhado/aviso-aprovacao-modelo.tsx` e "PDF falhou; nova tentativa automática") em `apps/web/src/documentos/lista-documentos.tsx` e `apps/web/src/dof/conferidos-dof.tsx`; faz passar T078
-- [ ] T084a [US3] Criar `apps/web/src/compartilhado/glossario.ts` *(NOVO)* com a constante `NOME_DOF = 'Declaração de Ocorrências Funcionais'` e usá-la em `apps/web/src/dof/calculo-dof.tsx:25`, no cabeçalho de `apps/web/src/documentos/lista-documentos.tsx` (depois de T084, mesmo arquivo), no diálogo de "Emitir agora" (`apps/web/src/dof/preconferencia-dof.tsx`) e em `apps/web/src/cadastro/documentos-servidor.tsx` (D7, FR-033); o subtítulo do menu usa a mesma constante na fatia 6 (T116); faz passar T078a
-- [ ] T085 [P] [US4] Trocar os `window.confirm` de `apps/web/src/dtc/documento.tsx:106` e `apps/web/src/dtc/editor.tsx:69` pelo `<DialogoConfirmacao>` e revisar `ROTULOS_DTC` (`packages/contratos/src/dtc.ts` e usos em `apps/web/src/dtc/`) pelo glossário; faz passar T079
-- [ ] T086 [P] [US7] Trocar os `window.confirm` de `apps/web/src/transferencia/importacao.tsx:116, 205` e `apps/web/src/transferencia/sincronizacao.tsx:81` pelo `<DialogoConfirmacao>` com os totais no resumo e revisar `ROTULOS_COLUNAS_CARGA` (`packages/contratos/src/rotulos-carga.ts`) pelo glossário; faz passar T080
-- [ ] T087 [P] [US8] Em `apps/web/src/administracao/usuarios.tsx`, criar, editar e redefinir senha em diálogos, com a descrição dos perfis gerada da matriz de `packages/contratos/src/permissoes.ts`, matrícula só leitura, confirmação ao desativar e etiquetas "Inativo" e "Troca de senha pendente" (FR-028); faz passar T077
-- [ ] T088 [US1] Aplicar "Dados de dd/mm hh:mm" (`apps/web/src/cadastro/detalhe.tsx`) e restringir a faixa global de `apps/web/src/aplicacao/app.tsx` a sessão expirada e sistema fora do ar; substituir os estados locais restantes de carregando/vazio/erro por `<EstadoConteudo>` nas demais telas (`apps/web/src/cadastro/`, `apps/web/src/documentos/`, `apps/web/src/administracao/auditoria.tsx`) (FR-030); faz passar T081; com T083 a T086, faz passar T075
-- [ ] T089 [US3] Confirmar que o PDF não mudou: `tests/modelos-oficiais.test.ts` e `tests/nome-pdf.test.ts` verdes sem alteração (princípio V; SC-010); conferir que os testes de texto exato afetados pelo glossário já foram reescritos em T075–T081 (antes da implementação; nenhuma expectativa ajustada depois para "passar") e que os papéis `status` e `alert` continuam (`tests/visual/cenarios.ts:7-11`)
-- [ ] T090 [US8] Rodar `npm run test:visual`, revisar as capturas com os textos do glossário e os diálogos novos e regerar `tests/visual/baseline.json`
+- [X] T082 [US1] Criar `apps/web/src/compartilhado/estado-conteudo.tsx` *(NOVO)* (`<EstadoConteudo>`) e `apps/web/src/compartilhado/paginacao.tsx` *(NOVO)* (`usePaginacaoCursor()` com pilha `[undefined, c1, c2, …]` e `<Paginacao>`), e aplicá-los nos resultados da busca (`apps/web/src/cadastro/servidores.tsx`) (R12; FR-030); faz passar T076
+- [X] T083 [US6] Criar `apps/web/src/compartilhado/dialogo-confirmacao.tsx` *(NOVO)* com provedor e `confirmar({ titulo, resumo, rotuloAcao, perigo, motivo? }) => Promise`, sobre `<dialog>`/`showModal`, no padrão de `apps/web/src/administracao/usuarios.tsx:51-65, 233-238`, montado em `apps/web/src/aplicacao/app.tsx`; usar em `apps/web/src/documentos/historico.tsx:69` e trocar por ele o diálogo local de "Emitir agora" criado em T042 (`apps/web/src/dof/preconferencia-dof.tsx`, `apps/web/src/dtc/documento.tsx`), mantendo o resumo do documento (FR-031). A confirmação de saída (`app.tsx:57-58`) continua nativa (R12)
+- [X] T084 [P] [US3] Trocar o `window.confirm` de `apps/web/src/documentos/emissao-em-lote.tsx:91` pelo `<DialogoConfirmacao>`; aplicar `<EstadoConteudo>`, `<Paginacao>`, situações no feminino, legenda das siglas e avisos unificados por situação (com o estado "modelo sem aprovação" de `apps/web/src/compartilhado/aviso-aprovacao-modelo.tsx` e "PDF falhou; nova tentativa automática") em `apps/web/src/documentos/lista-documentos.tsx` e `apps/web/src/dof/conferidos-dof.tsx`; faz passar T078
+- [X] T084a [US3] Criar `apps/web/src/compartilhado/glossario.ts` *(NOVO)* com a constante `NOME_DOF = 'Declaração de Ocorrências Funcionais'` e usá-la em `apps/web/src/dof/calculo-dof.tsx:25`, no cabeçalho de `apps/web/src/documentos/lista-documentos.tsx` (depois de T084, mesmo arquivo), no diálogo de "Emitir agora" (`apps/web/src/dof/preconferencia-dof.tsx`) e em `apps/web/src/cadastro/documentos-servidor.tsx` (D7, FR-033); o subtítulo do menu usa a mesma constante na fatia 6 (T116); faz passar T078a
+- [X] T085 [P] [US4] Trocar os `window.confirm` de `apps/web/src/dtc/documento.tsx:106` e `apps/web/src/dtc/editor.tsx:69` pelo `<DialogoConfirmacao>` e revisar `ROTULOS_DTC` (`packages/contratos/src/dtc.ts` e usos em `apps/web/src/dtc/`) pelo glossário; faz passar T079
+- [X] T086 [P] [US7] Trocar os `window.confirm` de `apps/web/src/transferencia/importacao.tsx:116, 205` e `apps/web/src/transferencia/sincronizacao.tsx:81` pelo `<DialogoConfirmacao>` com os totais no resumo e revisar `ROTULOS_COLUNAS_CARGA` (`packages/contratos/src/rotulos-carga.ts`) pelo glossário; faz passar T080
+- [X] T087 [P] [US8] Em `apps/web/src/administracao/usuarios.tsx`, criar, editar e redefinir senha em diálogos, com a descrição dos perfis gerada da matriz de `packages/contratos/src/permissoes.ts`, matrícula só leitura, confirmação ao desativar e etiquetas "Inativo" e "Troca de senha pendente" (FR-028); faz passar T077
+- [X] T088 [US1] Aplicar "Dados de dd/mm hh:mm" (`apps/web/src/cadastro/detalhe.tsx`) e restringir a faixa global de `apps/web/src/aplicacao/app.tsx` a sessão expirada e sistema fora do ar; substituir os estados locais restantes de carregando/vazio/erro por `<EstadoConteudo>` nas demais telas (`apps/web/src/cadastro/`, `apps/web/src/documentos/`, `apps/web/src/administracao/auditoria.tsx`) (FR-030); faz passar T081; com T083 a T086, faz passar T075
+- [X] T089 [US3] Confirmar que o PDF não mudou: `tests/modelos-oficiais.test.ts` e `tests/nome-pdf.test.ts` verdes sem alteração (princípio V; SC-010); conferir que os testes de texto exato afetados pelo glossário já foram reescritos em T075–T081 (antes da implementação; nenhuma expectativa ajustada depois para "passar") e que os papéis `status` e `alert` continuam (`tests/visual/cenarios.ts:7-11`)
+- [X] T090 [US8] Rodar `npm run test:visual`, revisar as capturas com os textos do glossário e os diálogos novos e regerar `tests/visual/baseline.json`
 - [ ] T091 [US8] Implantação da fatia 4: PR próprio, CI verde em Windows e Linux, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8), feita pelo responsável. Pronto quando: nenhum `window.confirm` em ação irreversível; todo estado de lista usa o componente único; capturas com o glossário
+
+**Notas de execução da fatia 4 (29/11/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção mais conservadora):
+
+- TDD: os testes novos e os antigos de texto exato afetados pelo glossário foram escritos ou reescritos antes da
+  implementação e rodaram contra o `src` da origin/main (`f4-antes-*.log`: 18 falhas no primeiro grupo, com
+  `interface-usuarios` sem carregar porque `administracao/perfis.ts` não existia, e 13 no segundo). Na primeira
+  execução depois da implementação apareceram três expectativas antigas que o glossário ou FR-030 também mudam e
+  que tinham escapado da busca: "Nova DTC Comissionado/INSS" (`interface-ajustes-visuais.test.ts`), "Tentar de novo"
+  no lugar de "Tentar carregar documentos novamente" e a espera da área de paginação (`state: 'attached'`, porque a
+  lista vazia não mostra paginação) em `interface-rascunhos.test.ts`; foram reescritas pelo texto da spec, não pelo
+  comportamento obtido. Dois erros dos próprios testes novos foram corrigidos (rota com consulta em T078a; ordem da
+  fixture em T080), e "Vigência da tabela" (tabela de vencimentos, termo do domínio) saiu da verificação de termos
+  de sistema de `ROTULOS_COLUNAS_CARGA`.
+- T075/T083: `<DialogoConfirmacao>` = `ProvedorConfirmacao` (montado em `app.tsx`) + `useConfirmacao()`;
+  `confirmar({ titulo, resumo, rotuloAcao, perigo?, descricao?, motivo? })` resolve `true`/`false` (com `motivo`, o
+  texto digitado ou `null`). Foco inicial em "Cancelar"; Esc recusa; o foco volta ao controle de origem; um pedido
+  novo recusa o anterior; se a tela que pediu sair (Voltar/Avançar, troca de tela, sessão expirada), o pedido aberto
+  é recusado, para que a ação nunca rode sobre uma tela que já não está à vista. O diálogo local da fatia 2 (`dialogo-emitir-agora.tsx`) saiu; o "Emitir agora" da DOF e da
+  DTC usa o diálogo único com o mesmo resumo (Documento, Servidor, Matrícula e vínculo, Situação). "Copiar como
+  rascunho" confirma com "Criar rascunho". Além das 7 confirmações de R12, a emissão da DOF conferida ("Emitir DOF")
+  e da DTC conferida ("Emitir DTC IPAM/Comissionado/INSS", antes "Emitir PDF", que já usava `window.confirm`) confirmam no diálogo (FR-031: "Isso vale para
+  emitir"); o teste antigo da conferência literal passou a confirmar no diálogo. A confirmação de saída continua
+  nativa e síncrona (R12).
+- T076/T082: `<EstadoConteudo>` (carregando com esqueleto e `role="status"`; erro com `role="alert"`, o que falhou,
+  "Nenhum dado foi alterado", a quem recorrer, e "Tentar de novo" fora do alerta; vazio com frase e próxima ação);
+  `usePaginacaoCursor()` e `<Paginacao>` ("‹ Anterior · 51–100 [de N] · Próxima ›"; o total só onde a API o devolve,
+  como nas listas de DOFs e DTCs, que são paginadas por número). A falha ao carregar uma lista fica no estado da tela;
+  só a sessão expirada segue para o tratamento global (`falhaDaLista`). Durante erro ou carregamento, paginação e
+  "Atualizar resultados" somem; na lista vazia, a paginação só aparece fora da primeira página.
+- T077/T087: a descrição dos perfis fica em `administracao/perfis.ts`, com cada trecho condicionado a uma ação da
+  matriz (texto de data-model §3, sem a anotação "(com B1)"). Criar, editar e redefinir senha em diálogos; matrícula em
+  destaque e só leitura; desativar confirma no diálogo único ("Desativar", variante de perigo); etiquetas "Inativo" e
+  "Troca de senha pendente". O parágrafo antigo ("acesso completo ... inclusive aos rascunhos de outros usuários",
+  contrário a D1) foi trocado pela atribuição real do admin. O erro de um diálogo fica no próprio diálogo.
+- T078/T084: situações no feminino e um selo por situação (`SELOS_SITUACAO`: "Rascunho — prévia sem validade",
+  "Encaminhada — para conferir", "Devolvida — para ajustes", "Conferida — aguardando emissão"). A coluna "Situação"
+  das listas de DOFs e DTCs saiu, porque repetia o nome da aba (glossário: "A coluna não repete o nome da aba"); a
+  ordenação por situação deixou de ser oferecida na tela (a API não muda). Legenda das siglas (`LegendaSiglas`: T/S,
+  P/F, I/P, PB, PV e Licença-prêmio, com os significados de `docs/ia/CONTEXTO.md`) na tabela anual e no resultado da
+  DOF e nos períodos da DTC; a DTC passou de "TS/PF/IP" para "T/S, P/F, I/P", a grafia do PDF (o PDF não muda).
+  "PDF falhou; nova tentativa automática" (`PDF_FALHOU`) vale em todo `rotuloPdf` (Histórico e painel da emissão).
+  **Decisão (sem mudança na API):** a web não sabe, antes de emitir, se o modelo do tipo tem aprovação formal; o
+  estado "Emissão indisponível: modelo aguardando aprovação" aparece antes da revisão, com o botão de emitir bloqueado
+  e o motivo ao lado (FR-032), depois que a emissão é recusada por falta de aprovação (409 com a mensagem do serviço;
+  `recusaPorModeloSemAprovacao`), na DOF conferida, no "Emitir agora" da DOF e da DTC, na DTC conferida e, por item,
+  na emissão em lote. A fatia 5 (T099, T102) traz
+  `emissao.motivo = 'modelo_sem_aprovacao'` por item, e o estado passa a aparecer antes de qualquer tentativa.
+- T078a/T084a: `NOME_DOF` em `compartilhado/glossario.ts`, usado no identificador do editor, no subtítulo da lista
+  de DOFs (o título continua "DOFs", sigla onde a tela é curta), no resumo de "Emitir agora" e de "Emitir DOF" e em
+  "Documentos deste servidor" ("DOF — Declaração de Ocorrências Funcionais"; as DTCs pelo `ROTULOS_DTC`, no lugar de
+  `tipo.replaceAll('_', ' ')`). O literal só existe no glossário; o PDF não muda.
+- T079/T085: `ROTULOS_DTC` revisado pelo glossário **sem alteração** ("DTC IPAM", "DTC Comissionado", "DTC INSS");
+  os botões da ficha passaram a "Nova DTC IPAM", "Nova DTC Comissionado" e "Nova DTC INSS". Descartar alterações da
+  DTC confirma no diálogo ("Descartar alterações", variante de perigo).
+- T080/T086: `ROTULOS_COLUNAS_CARGA` revisado **sem alteração** (nenhum termo de sistema). Textos da importação pelo
+  glossário: "arquivo" (pacote), "planilha" (tabela), "Conferir arquivo" (validar), "Gravar importação", aba
+  "Importações realizadas" (era "Cargas"), "Não gravada(s)", "Para conferir", "Conferir ausências" (carga completa),
+  canal "Atualização automática"; a seção "Sincronização" virou "Atualização automática", com "Atualizar agora" e
+  "Atualizar e conferir ausências" (eram "Pull incremental/completo agora") e "Recarregar situação". Gravar e desfazer
+  importação e as duas atualizações confirmam no diálogo com os totais. A guarda visual do admin (`/^Conferir/`)
+  passou a excluir "Conferir arquivo", que confere a importação, não documento.
+- T081/T088: "Dados de dd/mm hh:mm" (`DadosDe`) nos resultados da busca e na ficha. **Decisão (sem mudança na API):**
+  é o momento em que a tela leu o cadastro, no fuso de São Paulo; a data da última importação para todos os perfis
+  exige um campo novo na resposta de situação (auditoria, "inferido") e fica para a fatia que mudar o cabeçalho.
+  Faixa global (`.faixa-global`, `role="alert"`) só para sessão expirada (401 com sessão aberta; no login o 401
+  continua sendo erro de credencial) e sistema fora do ar (sem conexão, 502 ou 504); um 503 com o motivo do serviço e
+  os demais erros ficam na tela. `<EstadoConteudo>` aplicado em cadastro (busca, ficha, documentos do servidor,
+  referências), documentos (lista e Histórico), auditoria, usuários, importações realizadas, atualização automática
+  e prévia da DTC.
+- Pendências do glossário fora do escopo desta fatia: "Histórico" no menu → "Documentos emitidos" e subtítulos do
+  menu (fatia 6, T116); "revisão N" → "salva em dd/mm hh:mm" (fatias 9 e 11, que refazem os editores); estado local
+  de carregamento da seleção de servidor da DTC (`dtc/busca-servidor.tsx`, fora das pastas de T088; a prévia da DOF
+  conferida passou ao `<EstadoConteudo>` na revisão abaixo); o filtro do Histórico continua visível durante o
+  carregamento, porque contém a escolha do grupo e do escopo.
+- T089: `tests/modelos-oficiais.test.ts` e `tests/nome-pdf.test.ts` verdes sem alteração (o PDF, os templates e o
+  snapshot não mudaram); os papéis `status` e `alert` continuam nos estados (`<EstadoConteudo>`) e na faixa global.
+  Ressalva registrada acima: três expectativas antigas de texto exato foram reescritas depois da primeira execução.
+- T090: baseline visual regerada (`SISDOC_VISUAL_PHASE=baseline`, 55 cenários verdes, com axe, contraste, fontes,
+  ações primárias e a guarda da matriz); capturas revisadas: diálogo único de "Emitir agora", lista de DOFs com
+  subtítulo, selo e paginação, edição de usuário em diálogo, estado de erro da busca, importações realizadas e legenda
+  das siglas da tabela anual. Os cenários mudaram só nos nomes da aba "Importações realizadas" e no diálogo de edição de
+  usuário.
+- Correções da revisão da fatia 4 (29/11/2026), cada uma com teste de comportamento (nenhum teste afrouxado; as
+  verificações de ausência de "Emitir PDF" passaram a `/^Emitir (PDF|DOF|DTC)/`):
+  - Faixa global: `informar()` (sucesso) também limpa a faixa de sistema fora do ar; antes, Importação e Atualização
+    automática, que não chamam `onLimpar` antes de agir, mantinham a faixa velha depois do sucesso
+    (`interface-cargas`: rede fora ao gravar, faixa; nova gravação, faixa some).
+  - "Emissão indisponível: modelo aguardando aprovação" também no "Emitir agora" da DOF (`preconferencia-dof.tsx`:
+    aviso antes da revisão, botão bloqueado, motivo ao lado; a conferência continua disponível) e, por item, na
+    emissão em lote (o texto do estado no lugar da mensagem técnica do serviço) (`interface-rascunhos`,
+    `interface-dtc`).
+  - Foco (WCAG 2.4.3): `<Paginacao>` devolve o foco ao botão acionado quando a nova página chega (a tela troca a
+    paginação pelo carregamento) e liga a faixa "51–100" aos botões por `aria-describedby`; com o botão desabilitado,
+    o foco vai ao outro (`interface-componentes`). `useFocoAposRecarga` (`compartilhado/foco-apos-recarga.ts`) dá o
+    alvo substituto quando a ação confirmada tira o acionador da tela: título "Usuários cadastrados" depois de salvar,
+    desativar ou redefinir senha; a lista de importações (ou "Atualizar lista") depois de "Desfazer importação"; o
+    título da DTC depois de descartar ou salvar no editor. "DOF emitida" na DOF conferida recebe o foco, como na DTC
+    (`interface-usuarios`, `interface-cargas`, `interface-dtc`, `interface-rascunhos`).
+  - Atualização automática: motivo ao lado dos botões com uma atualização em andamento ("Há uma atualização em
+    andamento; aguarde e recarregue a situação."). **Decisão (sem mudança na API):** a web traduz pelo glossário os
+    textos que a API grava ou devolve com "pull", "API externa" e data ISO (`textoAtualizacao`: "Pull incremental:" →
+    "Atualização só das alterações:", "Pull completa:" → "Atualização completa (conferir ausências):", recusas 409
+    conhecidas, falhas da API externa → "sistema de origem"); a API, a auditoria e o registro do serviço continuam com
+    o texto técnico, e resultados antigos já gravados também são traduzidos.
+  - Textos: a DTC conferida emite por "Emitir DTC IPAM/Comissionado/INSS" (botão e ação do diálogo, como "Emitir
+    DOF") e mostra o selo "Conferida — aguardando emissão"; o selo (`AvisoSituacao`) deixou de ser região viva. O resumo
+    do lote traz o tipo de cada item ("DTC INSS — Fulano · matrícula 123"; `DocumentoElegivelLote.tipo`). Modo e
+    ausência pelo canal na importação: "Só as alterações" e "Ausente na origem (conferir ausências)" para a
+    atualização automática; "Só o arquivo" e "Ausente do arquivo" continuam para o arquivo. Rótulos anuais da DTC em
+    caixa normal ("Faltas em 2021", "Outros em 2021").
+  - A quem recorrer pelo perfil: `<EstadoConteudo recorrer>`; as telas só do administrador (auditoria, usuários,
+    importações realizadas, atualização automática) e a faixa global para o admin dizem "consulte o registro do
+    serviço ou o suporte de TI" (`RECORRER_ADMIN`); o operador continua com "contate o administrador".
+  - `<EstadoConteudo>` também na prévia da DOF conferida (a falha fica na tela, com o detalhe, sem o erro global) e
+    na emissão em lote (lista vazia com a próxima ação, carregamento e falha da prévia de cada item), como T084/T088
+    previam. **Pendência registrada (fatia 5):** o aviso "Sobre a emissão oficial" agora mostra só o trecho dos tipos
+    da tela (a DOF não fala de DTC; a DTC Comissionado e a INSS só o próprio trecho) e some quando "Emissão
+    indisponível" já está na tela, mas continua aparecendo para todo tipo, porque a web só sabe da aprovação do modelo
+    pela recusa; o aviso "só para o tipo que ainda não tem aprovação" depende de `emissao.motivo` por item (T099,
+    T102).
+  - Testes rodados: `npm run typecheck`, `tsc -p tsconfig.tests.json`, `interface-componentes`, `interface-cargas`,
+    `interface-usuarios`, `interface-busca-servidor`, `interface-dtc`, `interface-ajustes-visuais`,
+    `interface-rascunhos` e a auditoria visual (55 cenários verdes contra a baseline existente, sem regerar; logs
+    `f4-*` desta revisão).
+- T091 (PR, CI, merge e Produção) fica com o responsável.
 
 **Checkpoint**: componentes únicos e glossário em vigor.
 

@@ -1,12 +1,18 @@
-import type { SituacaoEmissao } from '@sisdoc/contratos';
+import { ROTULOS_DTC, type SituacaoEmissao } from '@sisdoc/contratos';
 import { useState } from 'react';
-import { AvisoAprovacaoModelo } from '../compartilhado/aviso-aprovacao-modelo';
+import { AvisoAprovacaoModelo, type TipoDocumento } from '../compartilhado/aviso-aprovacao-modelo';
+import { EstadoConteudo } from '../compartilhado/estado-conteudo';
+import { EMISSAO_INDISPONIVEL_MODELO, recusaPorModeloSemAprovacao } from '../compartilhado/glossario';
 import { PainelEmissao } from './emissao';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { ErroApi } from '../infraestrutura/api';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { useConfirmacao } from '../compartilhado/dialogo-confirmacao';
 
-export type DocumentoElegivelLote = { id: string; nome: string; matricula: string; revisao: number };
+export type DocumentoElegivelLote = { id: string; tipo: TipoDocumento; nome: string; matricula: string; revisao: number };
+
+/** Sigla do tipo no resumo e nos itens do lote: a lista de DTCs reúne IPAM, Comissionado e INSS (FR-031). */
+const rotuloTipo = (tipo: TipoDocumento) => tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[tipo];
 type PreviaLote = { documentoId: string; revisao: number; provaFonte: string; html: string; fonteElegivel: boolean };
 type ItemLote = {
   documento: DocumentoElegivelLote;
@@ -23,6 +29,8 @@ type ItemLote = {
 };
 
 function mensagemErro(erro: unknown): string {
+  // A recusa por modelo sem aprovação usa o estado unificado, sem a mensagem técnica do serviço.
+  if (recusaPorModeloSemAprovacao(erro)) return `${EMISSAO_INDISPONIVEL_MODELO}. O modelo deste tipo ainda não tem aprovação formal registrada.`;
   if (erro instanceof ErroApi) return erro.message;
   if (erro instanceof Error) return erro.message;
   return 'Falha inesperada. O item não foi confirmado como emitido.';
@@ -40,6 +48,7 @@ export function EmissaoEmLote({ documentos, carregar, emitir, onConcluido, onErr
 }) {
   const [itens, setItens] = useState<Record<string, ItemLote>>({});
   const [ocupado, setOcupado] = useState(false);
+  const confirmar = useConfirmacao();
   const selecionados = Object.values(itens).filter((item) => item.selecionado && !item.situacao);
   const prontos = selecionados.length > 0 && selecionados.every((item) =>
     item.previa?.fonteElegivel && item.revisado && !item.carregando && !item.erroPrevia);
@@ -95,7 +104,13 @@ export function EmissaoEmLote({ documentos, carregar, emitir, onConcluido, onErr
 
   async function emitirLote() {
     if (!prontos || ocupado) return;
-    if (!window.confirm(`Emitir ${selecionados.length} documento(s)? Cada item terá conferência, número e resultado próprios. Falhas não cancelam os itens já emitidos.`)) return;
+    // Emissão irreversível: confirmação no diálogo único, com o que será emitido (FR-031).
+    if (!await confirmar({
+      titulo: 'Emitir em lote', rotuloAcao: `Emitir ${selecionados.length} documento(s)`,
+      descricao: 'Cada item terá conferência, número e resultado próprios. Falhas não cancelam os itens já emitidos.',
+      resumo: [['Documentos', <ul className="lista-resumo">{selecionados.map((item) => <li key={item.documento.id}>
+        {rotuloTipo(item.documento.tipo)} — {item.documento.nome} · matrícula <span className="nowrap">{item.documento.matricula}</span></li>)}</ul>]],
+    })) return;
     onLimpar();
     onPendente(true);
     setOcupado(true);
@@ -126,24 +141,22 @@ export function EmissaoEmLote({ documentos, carregar, emitir, onConcluido, onErr
   const resultados = Object.values(itens).filter((item) => item.situacao || item.erroEmissao);
   return <details className="emissao-lote">
     <summary>Emitir em lote · {documentos.length} documento(s) elegível(is) carregado(s)</summary>
-    <AvisoAprovacaoModelo />
+    <AvisoAprovacaoModelo tipos={documentos.map((documento) => documento.tipo)} />
     <p>Selecione documentos conferidos, revise cada prévia e confirme individualmente. As emissões são sequenciais, mantêm números e auditoria próprios; uma falha não desfaz as anteriores.</p>
-    {documentos.length === 0 ? <p>Nenhum documento elegível carregado.</p> : <fieldset disabled={ocupado}>
+    {documentos.length === 0 ? <EstadoConteudo tipo="vazio" texto="Nenhum documento conferido pronto para emitir nesta página."
+      proximo="Confira um documento ou mude de página para emitir em lote." /> : <fieldset disabled={ocupado}>
       <legend>Documentos conferidos carregados</legend>
       {documentos.map((documento) => <label className="marcador" key={documento.id}>
         <input type="checkbox" checked={Boolean(itens[documento.id]?.selecionado)}
           onChange={(evento) => selecionar(documento, evento.target.checked)} />
-        {documento.nome} · matrícula {documento.matricula} · revisão {documento.revisao}
+        {rotuloTipo(documento.tipo)} — {documento.nome} · matrícula {documento.matricula} · revisão {documento.revisao}
       </label>)}
       {selecionados.map((item) => <section key={item.documento.id} className="grupo-formulario">
-        <h4>{item.documento.nome} · revisão {item.documento.revisao}</h4>
-        {item.carregando ? <p role="status">Carregando prévia e conferindo a fonte atual...</p> : item.erroPrevia ? <>
-          <p className="aviso erro" role="alert">{item.erroPrevia}</p>
-          <button type="button" className="secundario" onClick={() => {
-            onLimpar();
-            selecionar(item.documento, true);
-          }}>Tentar carregar prévia novamente</button>
-        </> : item.previa && <>
+        <h4>{rotuloTipo(item.documento.tipo)} — {item.documento.nome} · revisão {item.documento.revisao}</h4>
+        {item.carregando ? <EstadoConteudo tipo="carregando" texto="Carregando prévia e conferindo a fonte atual..." />
+          : item.erroPrevia ? <EstadoConteudo tipo="erro" titulo="Não foi possível carregar a prévia deste documento."
+            detalhe={item.erroPrevia} onTentarDeNovo={() => { onLimpar(); selecionar(item.documento, true); }} />
+          : item.previa && <>
           {!item.previa.fonteElegivel && <p className="aviso erro" role="alert">
             A fonte mudou ou não pôde ser validada após a conferência. Este documento não pode ser emitido; atualize e confira novamente.
           </p>}
@@ -181,7 +194,7 @@ export function EmissaoEmLote({ documentos, carregar, emitir, onConcluido, onErr
     {resultados.length > 0 && <section aria-label="Resultado das emissões em lote">
       <h3>Resultado do lote</h3>
       {resultados.map((item) => <div key={item.documento.id} className="resultado-lote">
-        <strong>{item.documento.nome} · matrícula {item.documento.matricula}</strong>
+        <strong>{rotuloTipo(item.documento.tipo)} — {item.documento.nome} · matrícula {item.documento.matricula}</strong>
         {item.situacao ? <PainelEmissao situacao={item.situacao} onErro={onErro} onLimpar={onLimpar} /> :
           <p className="aviso erro" role="alert">{item.erroEmissao}</p>}
       </div>)}

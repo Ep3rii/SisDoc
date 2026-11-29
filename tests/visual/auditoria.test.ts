@@ -120,7 +120,7 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
           expect(await page.getByText('O servidor retornou dados inválidos. Contate o administrador.', { exact: true }).count()).toBe(0);
           if (config.estado !== 'erro') expect(await page.locator('.conteudo > p[role="alert"]').count()).toBe(0);
           if (fase !== 'baseline' && cenario.id === 'importacao-cargas' && config.estado === 'erro') {
-            expect(await page.getByRole('status').filter({ hasText: 'Carregando cargas' }).count()).toBe(0);
+            expect(await page.getByRole('status').filter({ hasText: 'Carregando importações' }).count()).toBe(0);
             // A falha da lista não pode esconder a nova tentativa.
             expect(await page.getByRole('tabpanel').filter({ visible: true })
               .getByRole('button', { name: 'Tentar de novo', exact: true }).isVisible()).toBe(true);
@@ -132,7 +132,8 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
           }
           // Matriz da fatia 2 (FR-015a, SC-007): o admin não confere, não emite, não devolve nem encaminha em nenhuma tela.
           if (config.perfil === 'admin') {
-            for (const acao of [/^Conferir/, /^Emitir/, /^Devolver/, /^Encaminhar/, /^Escolher coordenador/, /^Editar rascunho/,
+            // "Conferir arquivo" é a conferência da importação (glossário: validar → conferir), não de documento.
+            for (const acao of [/^Conferir(?! arquivo)/, /^Emitir/, /^Devolver/, /^Encaminhar/, /^Escolher coordenador/, /^Editar rascunho/,
               /^Enviar para conferência/, /^Retirar encaminhamento/]) {
               // includeHidden: também nos painéis de aba ocultos, que continuam montados.
               expect(await page.getByRole('button', { name: acao, includeHidden: true }).count(),

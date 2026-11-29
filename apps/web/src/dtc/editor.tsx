@@ -22,7 +22,15 @@ import { AjustesDeclaracao } from '../compartilhado/ajustes-declaracao';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { Abas } from '../compartilhado/abas';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { useConfirmacao } from '../compartilhado/dialogo-confirmacao';
+import { LegendaSiglas } from '../compartilhado/legenda-siglas';
 import { anosDoPeriodo } from './anos-dtc';
+
+/**
+ * Rótulos dos campos anuais: uma grafia de siglas na tela para DOF e DTC (glossário); o PDF segue o modelo.
+ * Palavras em caixa normal, iguais ao cabeçalho da tabela ("Faltas em 2021"); só as siglas ficam em maiúsculas.
+ */
+const ROTULOS_CAMPOS = { faltas: 'Faltas', ts: 'T/S', pf: 'P/F', ip: 'I/P', outros: 'Outros', pb: 'PB', pv: 'PV', licencaPremio: 'Licença-prêmio' } as const;
 import { cargoVazio, DESCRICOES, inssPadrao, periodoVazio, Servidor, textoOuNulo } from './contexto';
 
 function fonteDaReferencia(referencia: ReferenciaServidor, periodosIpam: FonteEmissaoDtc['periodosIpam']): FonteEmissaoDtc {
@@ -58,6 +66,7 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
   const [confirmacao, setConfirmacao] = useState(false);
   const [ocupado, setOcupado] = useState(false);
   const [fonte, setFonte] = useState<FonteEmissaoDtc | null>(null);
+  const confirmar = useConfirmacao();
   /** Pendências locais do editor, somadas antes de avisar a aplicação. */
   const pendencias = useRef({ conteudo: false });
   function marcar(secao: keyof typeof pendencias.current, valor: boolean) {
@@ -65,9 +74,12 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
     onPendente(Object.values(pendencias.current).some(Boolean));
   }
   /** Descarta as edições só com confirmação quando há algo pendente, sem pedir de novo ao voltar. */
-  function cancelar() {
-    if (Object.values(pendencias.current).some(Boolean)
-        && !window.confirm('Descartar as alterações desta DTC que ainda não foram salvas?')) return;
+  async function cancelar() {
+    if (Object.values(pendencias.current).some(Boolean) && !await confirmar({
+      titulo: 'Descartar alterações', rotuloAcao: 'Descartar', perigo: true,
+      descricao: 'As alterações desta DTC que ainda não foram salvas serão perdidas. O rascunho salvo continua como estava.',
+      resumo: [['Documento', ROTULOS_DTC[tipo]], ['Servidor', servidor.nome], ['Matrícula', <span className="nowrap">{servidor.matricula}</span>]],
+    })) return;
     pendencias.current = { conteudo: false };
     onPendente(false);
     onCancelar();
@@ -182,6 +194,7 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
         { id: 'periodos', titulo: 'Períodos', conteudo: <>
       <fieldset>
         <legend><strong>Períodos ({conteudo.periodos.length} de {MAXIMO_PERIODOS_DTC})</strong></legend>
+        <LegendaSiglas />
         {conteudo.periodos.map((periodo, indice) => (
           <details className="grupo-formulario" key={indice} open>
             <summary>{indice + 1}º período — datas, deduções e incorporações</summary>
@@ -201,14 +214,14 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
             </div>
             {periodo.anos.length > 0 && <div className="tabela"><table>
               <caption className="sr-only">Ocorrências anuais do {indice + 1}º período</caption>
-              <thead><tr><th scope="col">Ano</th><th scope="col">Faltas</th><th scope="col">TS</th><th scope="col">PF</th>
-                <th scope="col">IP</th><th scope="col">Outros</th><th scope="col">PB *</th>
+              <thead><tr><th scope="col">Ano</th><th scope="col">Faltas</th><th scope="col">T/S</th><th scope="col">P/F</th>
+                <th scope="col">I/P</th><th scope="col">Outros</th><th scope="col">PB *</th>
                 <th scope="col">PV *</th><th scope="col">Licença-prêmio *</th></tr></thead>
               <tbody>{periodo.anos.map((linha) => (
                 <tr key={linha.ano}><th scope="row">{linha.ano}{linha.abrangencia === 'intervalo_declarado' ? ' (parcial)' : ''}</th>
                   {(['faltas', 'ts', 'pf', 'ip', 'outros', 'pb', 'pv', 'licencaPremio'] as const).map((campo) => (
                     <td key={campo}><label className="sr-only" htmlFor={`p${indice}-${linha.ano}-${campo}`}>
-                      {campo === 'licencaPremio' ? 'Licença-prêmio' : campo.toUpperCase()} em {linha.ano}</label>
+                      {ROTULOS_CAMPOS[campo]} em {linha.ano}</label>
                       <input id={`p${indice}-${linha.ano}-${campo}`} className="dias-anuais" type="number" min={0}
                         max={['pb', 'pv', 'licencaPremio'].includes(campo) ? Number.MAX_SAFE_INTEGER : 366}
                         value={linha[campo]} onChange={(evento) => alterarAno(indice, linha.ano, campo, evento.target.value)} /></td>
@@ -311,7 +324,7 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
           aria-describedby={motivoSalvar && aba === 'conferencia' ? idMotivoSalvar : undefined}>
           {ocupado ? 'Salvando...' : 'Salvar rascunho'}</button>
         {aba === 'conferencia' && <MotivoBloqueio id={idMotivoSalvar} motivo={motivoSalvar} />}
-        <button type="button" className="secundario" disabled={ocupado} onClick={cancelar}>Cancelar</button>
+        <button type="button" className="secundario" disabled={ocupado} onClick={() => void cancelar()}>Cancelar</button>
       </div>
     </form></div>
     <aside className="painel-previa previa-documento" aria-label="Prévia do documento">

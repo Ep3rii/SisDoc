@@ -8,7 +8,7 @@ export const telaAdministrativa = (tela: Tela) => ['usuarios', 'auditoria', 'sin
 export const secoesAdministracao = [
   ['usuarios', 'Usuários', 'gerenciar_usuarios'],
   ['importacao', 'Importação', 'administrar_importacao'],
-  ['sincronizacao', 'Sincronização', 'administrar_sincronizacao'],
+  ['sincronizacao', 'Atualização automática', 'administrar_sincronizacao'],
   ['auditoria', 'Auditoria', 'consultar_auditoria'],
 ] as const satisfies ReadonlyArray<readonly [Tela, string, Acao]>;
 

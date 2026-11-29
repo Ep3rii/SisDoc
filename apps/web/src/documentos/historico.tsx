@@ -7,6 +7,8 @@ import { baixarPdfEmissao, rotuloPdf } from './emissao';
 import { usePendencias } from '../compartilhado/pendencias';
 import { ExclusaoDocumento } from './exclusao-documento';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { useConfirmacao } from '../compartilhado/dialogo-confirmacao';
+import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 
 type Props = {
   csrf: string;
@@ -26,7 +28,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
   const [grupo, setGrupo] = useState<GrupoHistorico>('DOF');
   const [escopo, setEscopo] = useState<'proprio' | 'todos'>(escopos[0] ?? 'proprio');
   const [dados, setDados] = useState<HistoricoEmissoes | null>(null);
-  const [falhou, setFalhou] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
   const [ocupado, setOcupado] = useState(false);
   const [mensagem, setMensagem] = useState('');
@@ -35,6 +37,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
   const [confirmado, setConfirmado] = useState(false);
   const ativa = useRef(true);
   const pendencias = usePendencias(onPendente);
+  const confirmar = useConfirmacao();
   const filtro = useFiltroLista(dados?.itens ?? [], (item) =>
     `${item.tipo} ${item.numero} ${item.nome ?? ''} ${item.matricula ?? ''} ${item.emitidoPorNome} ${item.status === 'cancelado' ? 'Cancelada' : 'Emitida'} ${dataTabela(item.emitidoEm)}`);
 
@@ -46,11 +49,11 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
   useEffect(() => {
     let corrente = true;
     setDados(null);
-    setFalhou(false);
+    setFalha(null);
     api.historico(grupo, escopo).then((resultado) => {
       if (corrente) setDados(resultado);
     }).catch((erro: unknown) => {
-      if (corrente) { setFalhou(true); onErro(erro); }
+      if (corrente) setFalha(falhaDaLista(erro, onErro));
     });
     return () => { corrente = false; };
   }, [grupo, escopo, versao, onErro]);
@@ -71,7 +74,13 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
   async function copiar(item: ItemHistorico) {
     // A cópia abre outra tela: a saída é confirmada antes de criar o rascunho; recusada, nada é criado.
     if (onAbrirCopia && !confirmarSaida()) return;
-    if (!window.confirm(`Criar um novo rascunho a partir da emissão ${item.numero}? A emissão original não é alterada.`)) return;
+    // Confirmação no diálogo único, com o resumo da emissão de origem (FR-031).
+    if (!await confirmar({
+      titulo: 'Copiar como rascunho', rotuloAcao: 'Criar rascunho',
+      descricao: 'Cria um rascunho novo com os dados desta emissão. A emissão original não é alterada.',
+      resumo: [['Documento', item.tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[item.tipo]], ['Número', <span className="nowrap">{item.numero}</span>],
+        ['Servidor', item.nome ?? '—'], ['Matrícula', <span className="nowrap">{item.matricula ?? '—'}</span>]],
+    })) return;
     try {
       onLimpar();
       setOcupado(true);
@@ -178,12 +187,12 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
         {onAbrirRascunhos && mensagem.includes('Meus rascunhos') && <>{' '}
           <button type="button" className="secundario" onClick={onAbrirRascunhos}>Abrir Meus rascunhos</button></>}
       </p>}
-      {falhou ? (
-        <button type="button" className="secundario" onClick={() => { onLimpar(); setVersao((atual) => atual + 1); }}>
-          Tentar carregar o Histórico novamente
-        </button>
-      ) : !dados ? <p role="status">Carregando Histórico...</p> : dados.itens.length === 0 ? (
-        <p>{grupo === 'DTC' ? 'Nenhuma DTC emitida encontrada.' : 'Nenhuma DOF emitida encontrada.'}</p>
+      {falha !== null ? (
+        <EstadoConteudo tipo="erro" titulo="Não foi possível carregar o Histórico." detalhe={falha}
+          onTentarDeNovo={() => { onLimpar(); setVersao((atual) => atual + 1); }} />
+      ) : !dados ? <EstadoConteudo tipo="carregando" texto="Carregando Histórico..." /> : dados.itens.length === 0 ? (
+        <EstadoConteudo tipo="vazio" texto={grupo === 'DTC' ? 'Nenhuma DTC emitida encontrada.' : 'Nenhuma DOF emitida encontrada.'}
+          proximo="Troque o grupo ou o escopo acima para ver outras emissões." />
       ) : (
         <div className="tabela"><table>
           <thead><tr><th scope="col">Tipo</th><th scope="col">Número</th><th scope="col">Nome</th><th scope="col">Matrícula</th>

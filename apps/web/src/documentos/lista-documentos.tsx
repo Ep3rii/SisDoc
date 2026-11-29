@@ -13,6 +13,9 @@ import { api } from '../infraestrutura/api';
 import { EmissaoEmLote } from './emissao-em-lote';
 import { usePendencias } from '../compartilhado/pendencias';
 import { ExclusaoDocumento } from './exclusao-documento';
+import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
+import { NOME_DOF, SELOS_SITUACAO } from '../compartilhado/glossario';
+import { Paginacao } from '../compartilhado/paginacao';
 
 export const abasDocumentos: ReadonlyArray<readonly [AbaDocumentos, string]> = [
   ['rascunhos', 'Rascunhos'], ['encaminhadas', 'Encaminhadas'],
@@ -41,7 +44,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   const [dados, setDados] = useState<ListaDocumentos | null>(null);
   /** Exclusão e emissão em lote convivem na lista: cada uma limpa só a própria pendência. */
   const pendencias = usePendencias(onPendente);
-  const [falhou, setFalhou] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
   const [pagina, setPagina] = useState(1);
   const [ordem, setOrdem] = useState<ConsultaListaDocumentos['ordem']>('atualizadoEm');
   const [direcao, setDirecao] = useState<'asc' | 'desc'>('desc');
@@ -119,12 +122,12 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
       const pedido = ++sequencia;
       try {
         const resultado = await api.listarDocumentos({ grupo, aba, tipo, pagina, ordem, direcao, limite: 50 });
-        if (corrente && pedido === sequencia) { setDados(resultado); setFalhou(false); }
+        if (corrente && pedido === sequencia) { setDados(resultado); setFalha(null); }
       } catch (erro) {
-        if (corrente && pedido === sequencia) { setFalhou(true); setDados(null); onErro(erro); }
+        if (corrente && pedido === sequencia) { setFalha(falhaDaLista(erro, onErro)); setDados(null); }
       }
     }
-    setDados(null); setFalhou(false);
+    setDados(null); setFalha(null);
     void atualizar();
     const intervalo = window.setInterval(() => { if (document.visibilityState !== 'hidden') void atualizar(); }, 30000);
     window.addEventListener('sisdoc:alteracao', atualizar);
@@ -189,11 +192,13 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
 
   const colunas: ReadonlyArray<readonly [ConsultaListaDocumentos['ordem'], string]> = [
-    ['nome', 'Servidor'], ['matricula', 'Matrícula'], ['autor', 'Autor'], ['situacao', 'Situação'], ['atualizadoEm', 'Atualizado'],
+    // Sem coluna "Situação": ela repetiria o nome da aba (glossário); a situação vem no selo da aba.
+    ['nome', 'Servidor'], ['matricula', 'Matrícula'], ['autor', 'Autor'], ['atualizadoEm', 'Atualizado'],
   ];
   return <section className="painel" aria-labelledby="lista-documentos-titulo">
     <div className="ficha-cabecalho">
-      <h2 id="lista-documentos-titulo">{grupo === 'DOF' ? 'DOFs' : 'DTCs'}</h2>
+      <div><h2 id="lista-documentos-titulo">{grupo === 'DOF' ? 'DOFs' : 'DTCs'}</h2>
+        <p className="subtitulo-lista">{grupo === 'DOF' ? NOME_DOF : 'IPAM, Comissionado e INSS'}</p></div>
       {podeCriar && <button type="button" ref={botaoNovaDtc} aria-expanded={grupo === 'DTC' ? escolhendoTipo : undefined}
         aria-controls={grupo === 'DTC' ? 'tipos-nova-dtc' : undefined} onClick={() => {
           if (grupo === 'DTC') { setEscolhendoTipo((atual) => !atual); return; }
@@ -223,6 +228,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
         </span>
       </button>)}
     </nav>
+    <p className="selo-situacao">{SELOS_SITUACAO[aba]}</p>
     {mensagem && <p role="status" className="aviso sucesso">{mensagem}</p>}
     {abrindo && <p role="status">Abrindo documento...</p>}
     {exclusao && <section ref={painelExclusao} className="confirmacao-exclusao" aria-label={`Excluir documento de ${exclusao.nome}`}>
@@ -253,13 +259,13 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
           ? api.emitirDof(csrf, item.id, chave, { revisao: item.revisao, provaFonte })
           : api.emitirDtc(csrf, item.id, chave, { revisao: item.revisao, provaFonte })}
         onConcluido={() => setVersao((v) => v + 1)} onErro={onErro} onLimpar={onLimpar} onPendente={pendencias.parte('lote')} />}
-    {falhou ? <button type="button" className="secundario" onClick={() => {
+    {falha !== null ? <EstadoConteudo tipo="erro" titulo="Não foi possível carregar os documentos." detalhe={falha} onTentarDeNovo={() => {
       onLimpar(); setVersao((v) => v + 1);
-    }}>Tentar carregar documentos novamente</button> : !dados ? <p role="status">Carregando documentos...</p> : <>
-      {!dados.itens.length ? <div className="estado-vazio"><p>Nenhum documento nesta aba.</p>
+    }} /> : !dados ? <EstadoConteudo tipo="carregando" texto="Carregando documentos..." /> : <>
+      {!dados.itens.length ? <EstadoConteudo tipo="vazio" texto="Nenhum documento nesta aba." acao={<>
         <button type="button" className="secundario" onClick={onBuscarServidor}>Buscar servidor</button>
         {pagina > 1 && <button type="button" className="secundario" onClick={() => mudarPagina(1)}>Primeira página</button>}
-      </div> : <div className="tabela tabela-documentos"><table>
+      </>} /> : <div className="tabela tabela-documentos"><table>
         <thead><tr>{colunas.map(([campo, rotulo]) => <th key={campo} scope="col"
           aria-sort={ordem === campo ? (direcao === 'asc' ? 'ascending' : 'descending') : 'none'}>
           <button type="button" className="secundario ordenar-coluna" onClick={() => {
@@ -274,7 +280,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
             onClick={(e) => { e.stopPropagation(); void abrir(item); }} aria-label={`Abrir ${item.tipo} de ${item.nome}`}>
             {item.nome}</button>{item.tipo !== 'DOF' && <small>{ROTULOS_DTC[item.tipo]}</small>}</td>
           <td><span className="nowrap">{item.matricula}</span> · vínculo {item.numeroVinculo}</td><td>{item.autorNome}</td>
-          <td>{abasDocumentos.find(([codigo]) => codigo === item.situacao)?.[1]}</td><td className="nowrap">{dataTabela(item.atualizadoEm)}</td>
+          <td className="nowrap">{dataTabela(item.atualizadoEm)}</td>
           {podeExcluir && <td className="menu-acoes-documento" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="secundario" aria-label={`Ações de ${item.nome}`}
               aria-expanded={menu === item.id} aria-controls={`acoes-${item.id}`} onKeyDown={(e) => {
@@ -288,10 +294,10 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
           </td>}
         </tr>)}</tbody>
       </table></div>}
-      <div className="acoes paginacao-documentos">
-        <button type="button" className="secundario" disabled={pagina === 1} onClick={() => mudarPagina(pagina - 1)}>Anterior</button>
-        <span role="status">{dados.total} documentos · Página {dados.pagina} de {Math.max(1, dados.totalPaginas)}</span>
-        <button type="button" className="secundario" disabled={pagina >= dados.totalPaginas} onClick={() => mudarPagina(pagina + 1)}>Próxima</button>
+      <div className="paginacao-documentos">
+        {(dados.total > 0 || pagina > 1) && <Paginacao rotulo={`Páginas de ${grupo === 'DOF' ? 'DOFs' : 'DTCs'}`} indice={pagina - 1} tamanho={50}
+          quantidade={dados.itens.length} total={dados.total} temProxima={pagina < dados.totalPaginas}
+          onAnterior={() => mudarPagina(pagina - 1)} onProxima={() => mudarPagina(pagina + 1)} />}
       </div>
     </>}
   </section>;
