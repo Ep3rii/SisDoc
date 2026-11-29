@@ -56,7 +56,7 @@ Reaproveita `documentos.encaminhamento_dof` (sem tabela nova) e as regras da DOF
 | `POST /dtc/:id/recolher` | `editar_rascunho` | `{ revisao, motivo }` | só o autor ou quem encaminhou, com encaminhamento ativo | `dtc_encaminhamento_recolhido` |
 | `POST /dtc/:id/devolver-encaminhamento` | `receber_encaminhamento` | `{ revisao, motivo }` | só o destinatário | `dtc_encaminhamento_devolvido` |
 | `POST /dtc/:id/conferir` | `conferir` | como hoje | aceita também o destinatário do encaminhamento | `dtc_conferida` (atual) |
-| `POST /dtc/:id/emitir` | `emitir` | ver [permissoes-e-emissao.md](permissoes-e-emissao.md) | aceita o destinatário; autor com encaminhamento aberto recebe 409 "Retire o encaminhamento antes de emitir." | `dtc_emitida` |
+| `POST /dtc/:id/emitir` | `emitir` | ver [permissoes-e-emissao.md](permissoes-e-emissao.md) | aceita o destinatário; no rascunho encaminhado, o autor recebe 409 "Retire o encaminhamento antes de emitir."; conferida pelo destinatário com o encaminhamento aberto, o autor também emite (decisão de 29/11/2026); outro coordenador recebe 404 | `dtc_emitida` |
 
 - **Contratos**: `encaminharRascunhoDofSchema` e `recolherRascunhoDofSchema`
   (`rascunho-dof.ts:53-61`) passam a ser reexportados com nomes neutros

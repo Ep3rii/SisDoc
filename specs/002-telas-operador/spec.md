@@ -34,6 +34,10 @@ Esta spec fixa o **que** muda e **como se verifica**. O detalhe tela a tela fica
 - Q: (P1) O termo de busca pode ser perdido ao recarregar a página (F5), para não ser gravado no navegador? → A: **Sim.** O termo fica só na memória da aba aberta, nunca em armazenamento do navegador, no endereço ou no título. Voltar e Avançar mantêm os resultados; o F5 na tela de **resultados** pede "Faça a busca de novo". A ficha e as demais telas sobrevivem ao F5 (FR-001, FR-002).
 - Q: O analista pode conferir o próprio documento? O que a emissão mostra como "conferência"? → A: **O analista também confere o próprio documento, DOF e DTC**, como o coordenador. A conferência registra literalmente quem conferiu e quando: "Conferida pelo autor" quando o próprio autor conferiu, "Conferida por X" quando um coordenador conferiu, e "Emitida sem conferência" quando o autor emitiu direto, sem passar por "Conferir". A indicação é derivada na leitura dos registros que já existem, sem gravar valor derivado. Sai a regra anterior do plano, que só contava como conferência a feita por outra pessoa (FR-015b).
 
+### Session 29/11/2026
+
+- Q: Com o encaminhamento aberto, quem emite a DOF ou a DTC já conferida pelo coordenador destinatário? → A: **DOF e DTC iguais: o autor (analista ou coordenador) e o destinatário emitem.** O coordenador tem como função básica avaliar os analistas, mas pode emitir se quiser. A emissão mostra "Conferida por {coordenador}". No rascunho encaminhado, o autor continua retirando o encaminhamento antes de emitir direto; conferir e devolver continuam com o destinatário.
+
 ## User Scenarios & Testing *(mandatory)*
 
 Perfis, depois das Clarifications:

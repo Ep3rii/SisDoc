@@ -67,7 +67,8 @@ export class ListaDocumentosService {
             'atualizadoEm', to_char(atualizado_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
             -- Ações = matriz ($10-$13, perfilPermiteAcao) e regra de linha (contracts/listas-documentos.md §1);
             -- para o admin a matriz nega todas. Fatia 3: a DTC também tem encaminhamento; com ele aberto, só o
-            -- destinatário confere, devolve ou emite a DTC, e o autor só retira o encaminhamento.
+            -- destinatário confere ou devolve; no rascunho, o autor só retira o encaminhamento; conferida, o autor
+            -- também emite, como na DOF (decisão de 29/11/2026).
             'acoes', jsonb_build_object(
               'editar', $10::boolean AND situacao IN ('rascunhos', 'devolvidas'),
               'conferir', $11::boolean AND situacao <> 'conferidas' AND CASE
@@ -80,7 +81,7 @@ export class ListaDocumentosService {
                     OR (conferido_por = criado_por AND destinatario_id IS NULL)
                   ELSE destinatario_id IS NULL OR destinatario_id = $3 END)),
               'emitir', $13::boolean AND CASE
-                WHEN situacao = 'conferidas' AND tipo <> 'DOF' THEN destinatario_id IS NULL OR destinatario_id = $3
+                WHEN situacao = 'conferidas' AND tipo <> 'DOF' THEN destinatario_id IS NULL OR destinatario_id = $3 OR criado_por = $3
                 WHEN situacao = 'conferidas' THEN criado_por = $3 OR destinatario_id = $3
                   OR (conferido_por = criado_por AND destinatario_id IS NULL)
                 WHEN situacao = 'encaminhadas' THEN destinatario_id = $3 AND criado_por <> $3
