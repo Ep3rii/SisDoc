@@ -121,10 +121,11 @@ export class RascunhosService {
   ): Promise<PaginaEncaminhamentosDof> {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('receber_encaminhamento'));
+      // Fatia 3: a fila inclui DTCs encaminhadas (contracts/dtc-encaminhamento-e-devolucao.md §4).
       const consulta = await cliente.query<Pick<LinhaRascunho, 'id' | 'pessoa_id' | 'vinculo_id' | 'nome' | 'matricula' | 'revisao' | 'atualizado_em'> & {
-        autor_nome: string; encaminhado_em: Date;
+        tipo: 'DOF' | 'DTC_IPAM' | 'DTC_COMISSIONADO' | 'DTC_INSS'; autor_nome: string; encaminhado_em: Date;
       }>(`
-        SELECT d.id, d.pessoa_id, d.vinculo_id, p.nome, v.matricula, d.revisao, d.atualizado_em,
+        SELECT d.id, d.tipo, d.pessoa_id, d.vinculo_id, p.nome, v.matricula, d.revisao, d.atualizado_em,
           u.nome AS autor_nome, e.encaminhado_em
         FROM documentos.encaminhamento_dof e
         JOIN documentos.documento d ON d.id = e.documento_id
@@ -132,7 +133,7 @@ export class RascunhosService {
         JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
         JOIN seguranca.usuario u ON u.id = d.criado_por
         WHERE e.destinatario_id = $1 AND e.recolhido_em IS NULL
-          AND d.tipo = 'DOF' AND d.status = 'rascunho'
+          AND d.status = 'rascunho'
           AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x
             WHERE x.documento_id = d.id AND x.status = 'pendente')
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
@@ -141,7 +142,7 @@ export class RascunhosService {
       await auditarConsultaFuncional(cliente, sessao, 'encaminhamentos_listados', 'documento', null, null, ip);
       return {
         itens: consulta.rows.slice(0, limite).map((linha) => ({
-          id: linha.id, pessoaId: linha.pessoa_id, vinculoId: linha.vinculo_id, nome: linha.nome,
+          id: linha.id, tipo: linha.tipo, pessoaId: linha.pessoa_id, vinculoId: linha.vinculo_id, nome: linha.nome,
           matricula: linha.matricula, revisao: linha.revisao, atualizadoEm: linha.atualizado_em.toISOString(),
           autorNome: linha.autor_nome, encaminhadoEm: linha.encaminhado_em.toISOString(),
         })),
@@ -411,7 +412,9 @@ export class RascunhosService {
   ): Promise<ResultadoDevolucaoConferidoDof> {
     const tentativa = await transacao<Tentativa<ResultadoDevolucaoConferidoDof>>(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('receber_encaminhamento'));
-      const linha = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', true, 'conferido');
+      // Fatia 3 (R14): além do autor e do destinatário, qualquer coordenador ativo devolve a DOF conferida pelo
+      // próprio autor sem encaminhamento aberto (o banco aceita desde validar_devolucao_conferido_dof da fatia 3).
+      const linha = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', true, 'conferido', false, true);
       if (!linha) {
         await auditarConsultaFuncional(cliente, sessao, 'conferido_dof_nao_encontrado', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'DOF conferida não encontrada.' } };

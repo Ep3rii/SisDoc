@@ -1857,15 +1857,16 @@ describe('interface de rascunhos com API sintética', () => {
     expect(estado.escritas).toBe(0);
   });
 
-  it('o analista vê Conferir no próprio documento e não no de outro autor; não vê "Emitir agora" (fatia 2)', async () => {
+  it('o analista vê Conferir e "Emitir agora" no próprio documento (matriz da fatia 3) e não no de outro autor', async () => {
     semearRascunho(usuarioId);
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     await verificarPendencias();
     expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória', exact: true }).count()).toBe(1);
-    expect(await pagina.getByRole('button', { name: 'Emitir agora', exact: true, includeHidden: true }).count()).toBe(0);
-    // Sem "Emitir agora", os textos lembram que a verificação e a conferência não autorizam emissão.
-    expect(await pagina.getByText(/não autoriza emissão/).count()).toBeGreaterThan(0);
+    // Fatia 3: "Emitir agora" aparece só porque a matriz mudou (emitir = analista, coordenador), sem mudança de tela.
+    expect(await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).count()).toBe(1);
+    expect(await pagina.getByText(/não autoriza emissão/).count()).toBe(0);
+    expect(await pagina.getByText(/Para emitir direto, use Emitir agora/).count()).toBe(1);
     // Outro analista: como na API, a lista não lhe oferece o rascunho de outro autor.
     estado.outroAnalista = true;
     await pagina.reload();

@@ -20,7 +20,7 @@ const base = {
   editar_rascunho: ['analista', 'coordenador'],
   receber_encaminhamento: ['coordenador'],
   conferir: ['analista', 'coordenador'],
-  emitir: ['coordenador'],
+  emitir: ['analista', 'coordenador'],
   cancelar_rascunho: ['analista', 'coordenador'],
   cancelar_emitido: ['admin'],
   consultar_emissoes: ['analista', 'coordenador', 'admin'],

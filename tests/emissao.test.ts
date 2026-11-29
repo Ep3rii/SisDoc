@@ -423,9 +423,8 @@ describe('emissão da DOF em recursos descartáveis', () => {
 
     const alvo = emissoesPendentes.shift();
     if (!alvo) throw new Error('DOF conferida sintética ausente.');
-    for (const quem of ['analista']) {
-      expect((await emitir(alvo, randomUUID(), quem)).status).toBe(403);
-    }
+    // Fatia 3: o analista emite só o próprio documento; o que não é o autor recebe 404 (regra de linha).
+    expect((await emitir(alvo, randomUUID(), 'analista2')).status).toBe(404);
     expect((await emitir(alvo, randomUUID(), 'coordenador2')).status).toBe(404);
     const semChave = await requisitar({
       metodo: 'POST', rota: `documentos/${alvo.documentoId}/emitir`, sessao: sessao('coordenador'),
@@ -1078,7 +1077,7 @@ describe('emissão da DOF em recursos descartáveis', () => {
     });
   });
 
-  it('conferência: emissão direta recusa encaminhamento aberto, prévia não confirmada e o analista (matriz da fatia 2)', async () => {
+  it('conferência: emissão direta recusa encaminhamento aberto, prévia não confirmada e o analista que não é o autor', async () => {
     const alvo = await prepararRascunho('Pessoa Recusa Direta Fictícia', 'coordenador2');
     const revisao = await encaminhar(alvo.documentoId, alvo.revisao, 'coordenador2', 'coordenador');
     const provas = await provasPreconferencia(alvo.documentoId, 'coordenador2');
@@ -1110,10 +1109,12 @@ describe('emissão da DOF em recursos descartáveis', () => {
     expect((await emitirDireto(proprio.documentoId, { ...provasProprio, revisao: provasProprio.revisao - 1 }, randomUUID(), 'coordenador2'))
       .status).toBe(409);
 
+    // Fatia 3 (US3 cena 6): o analista emite só o próprio documento; o de outro autor responde 404.
     const doAnalista = await prepararRascunho('Pessoa Analista Emite Fictícia', 'analista');
     const provasAnalista = await provasPreconferencia(doAnalista.documentoId, 'analista');
-    const analista = await emitirDireto(doAnalista.documentoId, provasAnalista, randomUUID(), 'analista');
-    expect(analista.status, analista.corpo).toBe(403);
+    const analista = await emitirDireto(doAnalista.documentoId, provasAnalista, randomUUID(), 'analista2');
+    expect(analista.status, analista.corpo).toBe(404);
+    expect(JSON.parse(analista.corpo).detail).toBe('Documento não encontrado.');
     for (const id of [alvo.documentoId, proprio.documentoId, doAnalista.documentoId]) {
       const linha = await banco().query<{ status: string }>('SELECT status FROM documentos.documento WHERE id = $1', [id]);
       expect(linha.rows[0].status).toBe('rascunho');
@@ -1158,6 +1159,54 @@ describe('emissão da DOF em recursos descartáveis', () => {
       metodo: 'GET', rota: 'historico?tipo=DOF&escopo=todos', sessao: sessao('coordenador'),
     })).corpo));
     expect(historico.itens.find((item) => item.emissaoId === emitida.emissaoId)).toMatchObject({ conferencia: 'autor' });
+  });
+
+  it('conferência: analista autor emite o próprio rascunho direto ("Emitida sem conferência") ou depois de conferi-lo ("Conferida pelo autor")', async () => {
+    // Emissão direta pelo analista autor (US3 cena 6; contracts/permissoes-e-emissao.md §2, §8).
+    const direto = await prepararRascunho('Pessoa Analista Direta Fictícia', 'analista');
+    const provas = await provasPreconferencia(direto.documentoId, 'analista');
+    const resposta = await emitirDireto(direto.documentoId, provas, randomUUID(), 'analista');
+    expect(resposta.status, resposta.corpo).toBe(200);
+    const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
+    expect(emitida).toMatchObject({
+      documentoId: direto.documentoId, status: 'emitido', autorNome: 'Operador sintético analista',
+      emitidoPorNome: 'Operador sintético analista', conferencia: 'sem_conferencia', conferidoPorNome: null, conferidoEm: null,
+    });
+    const snapshot = await snapshotDe(emitida.emissaoId);
+    expect(snapshot.assinaturas.autor.id).toBe(idUsuario('analista'));
+    expect(snapshot.assinaturas.emitente.id).toBe(idUsuario('analista'));
+    expect((await tempos(direto.documentoId)).mesmo_ato).toBe(true);
+    const emitente = await banco().query<{ emitido_por: string }>(
+      'SELECT emitido_por FROM documentos.emissao WHERE documento_id = $1', [direto.documentoId]);
+    expect(emitente.rows).toEqual([{ emitido_por: idUsuario('analista') }]);
+
+    // Conferência em ato próprio e emissão depois, ambas pelo analista autor.
+    const conferido = await prepararRascunho('Pessoa Analista Confere Emite Fictícia', 'analista');
+    const provasConferencia = await provasPreconferencia(conferido.documentoId, 'analista');
+    const conferencia = await requisitar({
+      metodo: 'POST', rota: `documentos/${conferido.documentoId}/conferir`, sessao: sessao('analista'),
+      corpo: { revisao: provasConferencia.revisao, provaFonte: provasConferencia.provaFonte,
+        provaRelatorio: provasConferencia.provaRelatorio, confirmar: true },
+    });
+    expect(conferencia.status, conferencia.corpo).toBe(201);
+    const resultado = resultadoConferenciaDofSchema.parse(JSON.parse(conferencia.corpo));
+    const previa = await requisitar({
+      metodo: 'GET', rota: `documentos/${conferido.documentoId}/dados-previa-conferida`, sessao: sessao('analista'),
+    });
+    expect(previa.status, previa.corpo).toBe(200);
+    const dados = previaConferidaDofSchema.parse(JSON.parse(previa.corpo));
+    const alvo = { documentoId: conferido.documentoId, revisao: dados.revisao, provaFonte: dados.fonte.provaFonte };
+    // Outro analista não emite a DOF conferida de outro autor.
+    const alheia = await emitir(alvo, randomUUID(), 'analista2');
+    expect(alheia.status, alheia.corpo).toBe(404);
+    expect(JSON.parse(alheia.corpo).detail).toBe('Documento não encontrado.');
+    const depois = await emitir(alvo, randomUUID(), 'analista');
+    expect(depois.status, depois.corpo).toBe(200);
+    expect(situacaoEmissaoSchema.parse(JSON.parse(depois.corpo))).toMatchObject({
+      autorNome: 'Operador sintético analista', emitidoPorNome: 'Operador sintético analista',
+      conferencia: 'autor', conferidoPorNome: 'Operador sintético analista', conferidoEm: resultado.conferidoEm,
+    });
+    expect((await tempos(conferido.documentoId)).mesmo_ato).toBe(false);
   });
 
   it('conferência: os padrões de tempo das colunas sustentam a regra do "mesmo ato"', async () => {

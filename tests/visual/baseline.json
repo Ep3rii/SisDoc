@@ -4,9 +4,9 @@
   "telasExecutadas": [
     "login",
     "troca-senha",
+    "busca-servidores",
     "inicio",
     "ficha-servidor",
-    "busca-servidores",
     "documentos-servidor",
     "referencias-cadastro",
     "referencias-financeiro",
@@ -15,6 +15,7 @@
     "dofs-devolvidas",
     "dofs-conferidas",
     "dtcs-rascunhos",
+    "dtcs-encaminhadas",
     "dtcs-devolvidas",
     "dtcs-conferidas",
     "dtcs-nova-dtc",
@@ -27,6 +28,7 @@
     "preview-pagina-inteira",
     "dof-admin-leitura",
     "dof-emitir-agora",
+    "dtc-encaminhada",
     "excluir-documento",
     "emissao-lote",
     "dtc_ipam-detalhe",
@@ -41,12 +43,12 @@
     "dtc_comissionado-editor-4",
     "dtc_comissionado-conferida",
     "dtc_inss-detalhe",
-    "dtc_inss-editor-1",
     "dtc_inss-editor-2",
+    "dtc_inss-editor-1",
     "dtc_inss-editor-3",
     "dtc_inss-editor-4",
-    "usuarios",
     "dtc_inss-conferida",
+    "usuarios",
     "novo-usuario",
     "editar-usuario",
     "auditoria",
@@ -56,7 +58,7 @@
     "historico-emissoes"
   ],
   "temaEscuro": "não suportado",
-  "total": 1528,
+  "total": 1616,
   "registros": [
     {
       "tela": "auditoria",
@@ -8819,6 +8821,166 @@
       "problemas": []
     },
     {
+      "tela": "dtc-encaminhada",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/analista-1024x768-dados.png",
+      "axe": "resultados/dtc-encaminhada-analista-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/analista-1024x768-texto-longo.png",
+      "axe": "resultados/dtc-encaminhada-analista-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/analista-1280x720-dados.png",
+      "axe": "resultados/dtc-encaminhada-analista-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/analista-1280x720-texto-longo.png",
+      "axe": "resultados/dtc-encaminhada-analista-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/analista-1366x768-dados.png",
+      "axe": "resultados/dtc-encaminhada-analista-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/analista-1366x768-texto-longo.png",
+      "axe": "resultados/dtc-encaminhada-analista-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/analista-1920x1080-dados.png",
+      "axe": "resultados/dtc-encaminhada-analista-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/analista-1920x1080-texto-longo.png",
+      "axe": "resultados/dtc-encaminhada-analista-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/coordenador-1024x768-dados.png",
+      "axe": "resultados/dtc-encaminhada-coordenador-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/coordenador-1024x768-texto-longo.png",
+      "axe": "resultados/dtc-encaminhada-coordenador-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/coordenador-1280x720-dados.png",
+      "axe": "resultados/dtc-encaminhada-coordenador-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/coordenador-1280x720-texto-longo.png",
+      "axe": "resultados/dtc-encaminhada-coordenador-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/coordenador-1366x768-dados.png",
+      "axe": "resultados/dtc-encaminhada-coordenador-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/coordenador-1366x768-texto-longo.png",
+      "axe": "resultados/dtc-encaminhada-coordenador-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/coordenador-1920x1080-dados.png",
+      "axe": "resultados/dtc-encaminhada-coordenador-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-encaminhada",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtc-encaminhada/coordenador-1920x1080-texto-longo.png",
+      "axe": "resultados/dtc-encaminhada-coordenador-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
       "tela": "dtcs-conferidas",
       "perfil": "admin",
       "estado": "carregando",
@@ -10256,6 +10418,726 @@
       "zoom": 100,
       "captura": "screenshots/dtcs-devolvidas/coordenador-1920x1080-vazio.png",
       "axe": "resultados/dtcs-devolvidas-coordenador-1920x1080-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "carregando",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1024x768-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1024x768-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1024x768-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "erro",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1024x768-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1024x768-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "lista-longa",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1024x768-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1024x768-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1024x768-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "vazio",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1024x768-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1024x768-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "carregando",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1280x720-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1280x720-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1280x720-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "erro",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1280x720-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1280x720-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "lista-longa",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1280x720-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1280x720-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1280x720-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "vazio",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1280x720-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1280x720-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "carregando",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1366x768-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1366x768-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1366x768-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "erro",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1366x768-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1366x768-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "lista-longa",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1366x768-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1366x768-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1366x768-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "vazio",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1366x768-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1366x768-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "carregando",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1920x1080-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1920x1080-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1920x1080-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "erro",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1920x1080-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1920x1080-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "lista-longa",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1920x1080-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1920x1080-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1920x1080-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "admin",
+      "estado": "vazio",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/admin-1920x1080-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-admin-1920x1080-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "carregando",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1024x768-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1024x768-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1024x768-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "erro",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1024x768-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1024x768-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "lista-longa",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1024x768-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1024x768-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1024x768-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "vazio",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1024x768-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1024x768-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "carregando",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1280x720-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1280x720-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1280x720-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "erro",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1280x720-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1280x720-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "lista-longa",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1280x720-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1280x720-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1280x720-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "vazio",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1280x720-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1280x720-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "carregando",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1366x768-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1366x768-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1366x768-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "erro",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1366x768-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1366x768-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "lista-longa",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1366x768-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1366x768-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1366x768-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "vazio",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1366x768-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1366x768-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "carregando",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1920x1080-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1920x1080-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1920x1080-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "erro",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1920x1080-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1920x1080-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "lista-longa",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1920x1080-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1920x1080-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1920x1080-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "analista",
+      "estado": "vazio",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/analista-1920x1080-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-analista-1920x1080-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "carregando",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1024x768-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1024x768-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1024x768-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "erro",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1024x768-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1024x768-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "lista-longa",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1024x768-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1024x768-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1024x768-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "vazio",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1024x768-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1024x768-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "carregando",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1280x720-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1280x720-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1280x720-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "erro",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1280x720-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1280x720-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "lista-longa",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1280x720-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1280x720-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1280x720-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "vazio",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1280x720-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1280x720-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "carregando",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1366x768-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1366x768-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1366x768-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "erro",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1366x768-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1366x768-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "lista-longa",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1366x768-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1366x768-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1366x768-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "vazio",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1366x768-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1366x768-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "carregando",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1920x1080-carregando.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1920x1080-carregando.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1920x1080-dados.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "erro",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1920x1080-erro.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1920x1080-erro.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "lista-longa",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1920x1080-lista-longa.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1920x1080-lista-longa.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1920x1080-texto-longo.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtcs-encaminhadas",
+      "perfil": "coordenador",
+      "estado": "vazio",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtcs-encaminhadas/coordenador-1920x1080-vazio.png",
+      "axe": "resultados/dtcs-encaminhadas-coordenador-1920x1080-vazio.json",
       "problemas": []
     },
     {

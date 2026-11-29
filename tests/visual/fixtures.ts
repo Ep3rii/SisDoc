@@ -46,7 +46,12 @@ export function dof(config: ConfiguracaoVisual) {
     inicioAjustadoConfirmado: false, blocos: [], processo: '1234/2026', mascarasProcesso: ['####/####'], encaminhamento: null };
 }
 
-export function dtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolean) {
+/** Encaminhamento ativo das capturas da DTC encaminhada (fatia 3), ao coordenador da lista de destinatários. */
+export const encaminhamentoVisual = {
+  destinatarioId: usuarioId, destinatarioNome: 'Coordenador fictício', destinatarioDisponivel: true, encaminhadoEm: agora,
+};
+
+export function dtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolean, encaminhada = false) {
   const conteudo: ConteudoDtc = {
     periodos: [{ inicio: '2020-01-01', fim: '2021-12-31',
       anos: [2020, 2021].map((ano) => ({ ano, abrangencia: 'ano_civil',
@@ -65,7 +70,8 @@ export function dtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolea
   return documentoDtcSchema.parse({ id: documentoId, tipo, pessoaId, vinculoId, nome: nomes(config), matricula: '15-1', numeroVinculo: 1,
     admissao: '2020-01-01', status: conferida ? 'conferido' : 'rascunho', revisao: 1, criadoEm: agora, atualizadoEm: agora,
     autorNome: 'Autor fictício', conferidoPorNome: conferida ? 'Conferente fictício' : null,
-    conferidoEm: conferida ? agora : null, conteudo, resultado: calculo.resultado, mascarasProcesso: ['####/####'], pendencias: [] });
+    conferidoEm: conferida ? agora : null, conteudo, resultado: calculo.resultado, mascarasProcesso: ['####/####'], pendencias: [],
+    encaminhamento: encaminhada ? encaminhamentoVisual : null });
 }
 
 export function fonte(config: ConfiguracaoVisual) {
@@ -76,9 +82,9 @@ export function fonte(config: ConfiguracaoVisual) {
 }
 
 /** Prévia de uma DTC (documento + fonte), como `GET dtc/:id/previa`. */
-export function previaDtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolean) {
+export function previaDtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolean, encaminhada = false) {
   const { nivel: _nivel, avisoNivel: _aviso, ...comum } = fonte(config);
-  return { documento: dtc(config, tipo, conferida),
+  return { documento: dtc(config, tipo, conferida, encaminhada),
     fonte: { ...comum, nomePai: null, rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null,
       tituloEleitor: null, endereco: null, periodosIpam: [] }, fonteSelecionadaAlterada: false };
 }
@@ -103,27 +109,30 @@ export function acoesHistorico(config: ConfiguracaoVisual, status: 'emitido' | '
 /**
  * Ações por item da lista com a matriz única de @sisdoc/contratos e a mesma regra de linha da API
  * (contracts/listas-documentos.md §1-§2). Nas capturas, o usuário é o autor dos documentos, exceto o
- * coordenador na aba Encaminhadas, que os recebe como destinatário. O admin só consulta (todas falsas).
+ * coordenador na aba Encaminhadas, que os recebe como destinatário (DOF e, desde a fatia 3, DTC).
+ * O admin só consulta (todas falsas).
  */
 export function acoesLista(config: ConfiguracaoVisual, grupo: 'DOF' | 'DTC', aba: string) {
   const perfil = config.perfil;
   if (perfil === 'sem-login') return { editar: false, conferir: false, devolver: false, emitir: false, retirarEncaminhamento: false };
   const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(perfil, acao);
-  const destinatario = grupo === 'DOF' && aba === 'encaminhadas' && perfil === 'coordenador';
+  const destinatario = aba === 'encaminhadas' && perfil === 'coordenador';
   const autor = !destinatario;
   if (aba === 'conferidas') {
     return { editar: false, conferir: false, devolver: pode('receber_encaminhamento') && (grupo === 'DTC' || autor),
       emitir: pode('emitir'), retirarEncaminhamento: false };
   }
   if (aba === 'encaminhadas') {
-    return { editar: false, conferir: pode('conferir') && (autor || destinatario), devolver: pode('receber_encaminhamento') && destinatario,
+    // Na DTC encaminhada, o autor só retira o encaminhamento; na DOF, o autor ainda pode conferir.
+    return { editar: false, conferir: pode('conferir') && (destinatario || (grupo === 'DOF' && autor)),
+      devolver: pode('receber_encaminhamento') && destinatario,
       emitir: pode('emitir') && destinatario, retirarEncaminhamento: pode('editar_rascunho') && autor };
   }
   return { editar: pode('editar_rascunho'), conferir: pode('conferir') && autor, devolver: false,
     emitir: pode('emitir') && autor, retirarEncaminhamento: false };
 }
 
-export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; trocaSenha?: boolean };
+export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean };
 
 export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: OpcoesFixture = {}) {
   const inesperadas: string[] = [];
@@ -181,16 +190,16 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       const aba = url.searchParams.get('aba') ?? 'rascunhos';
       const grupo = url.searchParams.get('grupo');
       const tipo = grupo === 'DTC' ? opcoes.tipo ?? 'DTC_IPAM' : 'DOF';
-      dados = { itens: grupo === 'DTC' && aba === 'encaminhadas' ? [] : lista((i) => ({ id: i ? uuid(i) : documentoId, pessoaId, vinculoId, tipo,
+      dados = { itens: lista((i) => ({ id: i ? uuid(i) : documentoId, pessoaId, vinculoId, tipo,
         nome: nomes(config), matricula: `15-${i + 1}`, numeroVinculo: 1, autorNome: 'Autor fictício', situacao: aba, revisao: 1, atualizadoEm: agora,
         somenteLeitura: config.perfil === 'admin' || (aba === 'encaminhadas' && config.perfil === 'coordenador'),
         acoes: acoesLista(config, grupo === 'DTC' ? 'DTC' : 'DOF', aba),
         conferenciaDof: tipo === 'DOF' && aba === 'conferidas' ? { id: i ? uuid(i) : documentoId,
           pessoaId, vinculoId, nome: nomes(config), matricula: '15-1', revisao: 1, atualizadoEm: agora,
           autorNome: 'Autor fictício', conferidoEm: agora, conferidoPorNome: 'Conferente fictício', fonteSelecionadaAlterada: false } : null })),
-        contagens: { rascunhos: count, encaminhadas: grupo === 'DTC' ? 0 : count, devolvidas: count, conferidas: count },
-        total: grupo === 'DTC' && aba === 'encaminhadas' ? 0 : count + (longo ? 1 : 0),
-        totalPaginas: grupo === 'DTC' && aba === 'encaminhadas' ? 0 : longo ? 2 : count ? 1 : 0, pagina: 1 };
+        contagens: { rascunhos: count, encaminhadas: count, devolvidas: count, conferidas: count },
+        total: count + (longo ? 1 : 0),
+        totalPaginas: longo ? 2 : count ? 1 : 0, pagina: 1 };
     } else if (p === `documentos/${documentoId}`) dados = dof(config);
     else if (p.endsWith('/dados-previa')) dados = fonte(config);
     else if (p.endsWith('/dados-previa-conferida')) dados = { documentoId, revisao: 1, status: 'conferido', nome: nomes(config),
@@ -199,7 +208,9 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
     else if (p === 'documentos/coordenadores') dados = { itens: [{ id: uuid(60), nome: 'Coordenador fictício', matricula: 'COORD-FICTICIO' }], proximoCursor: null };
     else if (p.endsWith('/preconferencia')) dados = { documentoId, revisao: 1, verificadoEm: agora, status: 'nao_conferido',
       conferenciaDisponivel: true, fontePreviaValidada: true, provaRelatorio: 'c'.repeat(64), bloqueios: [], avisos: [] };
-    else if (p.startsWith('dtc/') && p.endsWith('/previa')) dados = previaDtc(config, opcoes.tipo ?? 'DTC_IPAM', opcoes.conferida ?? false);
+    else if (p.startsWith('dtc/') && p.endsWith('/previa')) {
+      dados = previaDtc(config, opcoes.tipo ?? 'DTC_IPAM', opcoes.conferida ?? false, opcoes.encaminhada ?? false);
+    }
     else if (p === 'admin/usuarios') dados = { itens: lista((i) => ({ id: uuid(i), matricula: `VISUAL-${i}`,
       nome: nomes(config), email: null, papel: i ? 'analista' : 'admin', ativo: i % 2 === 0, trocaSenhaObrigatoria: true })),
       proximoCursor: longo ? uuid(51) : null };

@@ -50,14 +50,28 @@ export const atualizarProcessoDofSchema = z.strictObject({
   }
 });
 
-export const encaminharRascunhoDofSchema = z.strictObject({
+/** Encaminhamento ao coordenador, igual na DOF e na DTC (fatia 3; contracts/dtc-encaminhamento-e-devolucao.md §4). */
+export const encaminharDocumentoSchema = z.strictObject({
   revisao: revisaoSchema,
   destinatarioId: z.uuid(),
 });
 
-export const recolherRascunhoDofSchema = z.strictObject({
+/** Retirada (recolhimento) do encaminhamento pelo autor ou por quem encaminhou, com motivo. */
+export const recolherDocumentoSchema = z.strictObject({
   revisao: revisaoSchema,
   motivo: motivoSchema,
+});
+
+/** Nomes anteriores, mantidos como alias dos nomes neutros. */
+export const encaminharRascunhoDofSchema = encaminharDocumentoSchema;
+export const recolherRascunhoDofSchema = recolherDocumentoSchema;
+
+/** Encaminhamento ativo de um documento (DOF ou DTC), lido de documentos.encaminhamento_dof. */
+export const encaminhamentoDocumentoSchema = z.strictObject({
+  destinatarioId: z.uuid(),
+  destinatarioNome: z.string(),
+  destinatarioDisponivel: z.boolean(),
+  encaminhadoEm: z.iso.datetime(),
 });
 
 export const devolverRascunhoDofSchema = recolherRascunhoDofSchema;
@@ -150,6 +164,8 @@ export const paginaCoordenadoresDofSchema = z.strictObject({
 
 export const paginaEncaminhamentosDofSchema = z.strictObject({
   itens: z.array(resumoRascunhoDofSchema.extend({
+    /** Desde a fatia 3 a fila inclui DTCs encaminhadas; o tipo diz qual tela abre o documento. */
+    tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),
     autorNome: z.string(),
     encaminhadoEm: z.iso.datetime(),
   })),
@@ -306,12 +322,7 @@ export const rascunhoDofSchema = resumoRascunhoDofSchema.extend({
   blocos: blocosDofSchema,
   processo: numeroProcessoSchema.nullable(),
   mascarasProcesso: z.array(mascaraProcessoSchema).max(10),
-  encaminhamento: z.strictObject({
-    destinatarioId: z.uuid(),
-    destinatarioNome: z.string(),
-    destinatarioDisponivel: z.boolean(),
-    encaminhadoEm: z.iso.datetime(),
-  }).nullable(),
+  encaminhamento: encaminhamentoDocumentoSchema.nullable(),
 }).superRefine((rascunho, contexto) => {
   if (rascunho.inicioAjustadoConfirmado
       && (rascunho.entrada.inicio >= rascunho.resultado.admissaoConsiderada
@@ -328,8 +339,11 @@ export type BlocoRascunhoDof = z.infer<typeof blocoRascunhoDofSchema>;
 export type AtualizarBlocosDof = z.infer<typeof atualizarBlocosDofSchema>;
 export type CriarRascunhoDof = z.infer<typeof criarRascunhoDofSchema>;
 export type AtualizarRascunhoDof = z.infer<typeof atualizarRascunhoDofSchema>;
-export type EncaminharRascunhoDof = z.infer<typeof encaminharRascunhoDofSchema>;
-export type RecolherRascunhoDof = z.infer<typeof recolherRascunhoDofSchema>;
+export type EncaminharDocumento = z.infer<typeof encaminharDocumentoSchema>;
+export type RecolherDocumento = z.infer<typeof recolherDocumentoSchema>;
+export type EncaminhamentoDocumento = z.infer<typeof encaminhamentoDocumentoSchema>;
+export type EncaminharRascunhoDof = EncaminharDocumento;
+export type RecolherRascunhoDof = RecolherDocumento;
 export type DevolverRascunhoDof = z.infer<typeof devolverRascunhoDofSchema>;
 export type DevolverConferidoDof = z.infer<typeof devolverConferidoDofSchema>;
 export type ResultadoDevolucaoDof = z.infer<typeof resultadoDevolucaoDofSchema>;

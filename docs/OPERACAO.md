@@ -329,6 +329,31 @@ mesmo roteiro passar no ensaio em ambiente descartável
 ([ensaio-troca.md](../specs/000-baseline/ensaio-troca.md)). Tempo-alvo: até
 30 minutos de indisponibilidade.
 
+### Troca da fatia 3 da spec 002 (analista emite; DTC encaminhada)
+
+A fatia 3 da spec 002-telas-operador muda funções do banco (sem tabela, coluna
+ou dado novo): o **analista passa a emitir o próprio documento**, a **DTC pode
+ser encaminhada a um coordenador** (com os cargos protegidos enquanto o
+encaminhamento estiver aberto), qualquer coordenador ativo devolve a DOF
+conferida pelo próprio autor e o administrador sai das regras de conferência,
+devolução e encaminhamento no banco
+([bloqueio-banco.md](../specs/002-telas-operador/contracts/bloqueio-banco.md)).
+O projeto não tem migrações: a Produção recebe o esquema novo por este mesmo
+`npm run recriar-banco`, por decisão do responsável de 27/11/2026, com
+autorização explícita no momento da troca. **Pré-condição:** a Produção ainda
+**não tem servidores nem documentos** (nenhuma carga real); se já houver carga,
+pare e peça nova decisão, porque o banco volta vazio. Perdem-se só a auditoria
+e o registro das aprovações de modelo; os usuários e as senhas ficam. Depois da
+troca, refaça as quatro aprovações (`npm run aprovar-modelo`, seção
+**Depois**, passo 1) e confira com `npm run verificar-instalacao` que nenhum
+tipo ficou pendente. O ensaio `tests/troca-producao.test.ts` confere que o
+banco recriado tem a trigger `cargo_encaminhado` e a regra do analista autor.
+Avise os operadores do que muda nas telas: o analista vê **Emitir agora** no
+próprio rascunho (DOF e DTC) e a emissão mostra "Emitida sem conferência" ou
+"Conferida pelo autor"; a DTC ganha **Enviar para conferência** (com a escolha
+do coordenador), **Retirar encaminhamento** e a aba **Encaminhadas**; o
+coordenador destinatário confere, emite ou devolve ao autor a DTC encaminhada.
+
 ### Antes (dia anterior)
 
 1. Avise os operadores sobre a janela de manutenção e sobre o que muda:
