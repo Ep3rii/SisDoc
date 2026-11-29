@@ -1,10 +1,15 @@
 import type { PreconferenciaDof, RascunhoDof, SituacaoEmissao } from '@sisdoc/contratos';
 import { useEffect, useRef, useState } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
-import { DialogoEmitirAgora, type ResumoEmissao } from '../compartilhado/dialogo-emitir-agora';
+import { useConfirmacao } from '../compartilhado/dialogo-confirmacao';
+import { AvisoModeloSemAprovacao } from '../compartilhado/aviso-aprovacao-modelo';
+import { DESCRICAO_EMITIR_AGORA, EMISSAO_INDISPONIVEL_MODELO, NOME_DOF, recusaPorModeloSemAprovacao } from '../compartilhado/glossario';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 const PREVIA_ALTERADA = 'O rascunho mudou durante a verificação ou a prévia foi alterada. Reabra e verifique novamente.';
+
+/** Resumo do documento mostrado na confirmação de "Emitir agora" (FR-031): servidor, matrícula e vínculo, situação. */
+export type ResumoEmissao = { servidor: string; matricula: string; vinculo: number | null; situacao: string };
 
 type Props = {
   rascunho: RascunhoDof;
@@ -27,14 +32,15 @@ export function VerificacaoConferenciaDof({
   rascunho, csrf, bloqueado, provaFonte, onOcupado, onConferido, onErro, onLimpar,
   podeConferir = false, podeEmitir = false, resumo, onEmitido,
 }: Props) {
-  const [dialogoAberto, setDialogoAberto] = useState(false);
-  const botaoEmitir = useRef<HTMLButtonElement>(null);
+  const confirmar = useConfirmacao();
   const chaveEmissao = useRef<{ revisao: number; valor: string } | null>(null);
   const [resultado, setResultado] = useState<{ relatorio: PreconferenciaDof; provaFonte?: string } | null>(null);
   const [ocupado, setOcupado] = useState(false);
   /** Operação de escrita em curso: só a conferência mostra "Conferindo..." no botão dela. */
   const [operacao, setOperacao] = useState<'conferir' | 'emitir' | null>(null);
   const [confirmou, setConfirmou] = useState(false);
+  /** "Emitir agora" recusado porque o modelo da DOF não tem aprovação formal: mesmo estado da DTC (FR-032). */
+  const [modeloSemAprovacao, setModeloSemAprovacao] = useState(false);
   const ativa = useRef(true);
   const estadoAtual = useRef({ id: rascunho.id, revisao: rascunho.revisao, bloqueado, provaFonte });
   estadoAtual.current = { id: rascunho.id, revisao: rascunho.revisao, bloqueado, provaFonte };
@@ -116,7 +122,15 @@ export function VerificacaoConferenciaDof({
 
   /** Emissão direta: a API confere em nome do emitente e emite na mesma transação (R2). */
   async function emitirAgora() {
-    if (!relatorio || !provaFonte || !relatorio.provaRelatorio || !confirmou || relatorio.bloqueios.length > 0) return;
+    if (!relatorio || !provaFonte || !relatorio.provaRelatorio || !confirmou || relatorio.bloqueios.length > 0 || !resumo
+      || modeloSemAprovacao) return;
+    // Diálogo único (T083): resumo do documento e foco inicial fora da ação irreversível (FR-031, FR-034).
+    if (!await confirmar({
+      titulo: 'Emitir agora', rotuloAcao: 'Emitir agora', descricao: DESCRICAO_EMITIR_AGORA,
+      resumo: [['Documento', `DOF — ${NOME_DOF}`], ['Servidor', resumo.servidor],
+        ['Matrícula e vínculo', <><span className="nowrap">{resumo.matricula}</span>{resumo.vinculo !== null ? ` · vínculo ${resumo.vinculo}` : ''}</>],
+        ['Situação', resumo.situacao]],
+    }) || !ativa.current) return;
     if (chaveEmissao.current?.revisao !== rascunho.revisao) {
       chaveEmissao.current = { revisao: rascunho.revisao, valor: crypto.randomUUID() };
     }
@@ -131,10 +145,10 @@ export function VerificacaoConferenciaDof({
       if (situacao.documentoId !== rascunho.id) {
         throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte o Histórico antes de tentar novamente.');
       }
-      if (ativa.current) { setDialogoAberto(false); onEmitido?.(situacao); }
+      if (ativa.current) onEmitido?.(situacao);
     } catch (erro) {
-      if (ativa.current) {
-        setDialogoAberto(false);
+      if (ativa.current && recusaPorModeloSemAprovacao(erro)) setModeloSemAprovacao(true);
+      else if (ativa.current) {
         onErro(erro instanceof ErroApi && erro.status === 0
           ? new ErroApi(0, 'Não foi possível confirmar a emissão. Tente novamente: a mesma solicitação não gera número duplicado.')
           : erro);
@@ -147,6 +161,9 @@ export function VerificacaoConferenciaDof({
   if (!podeConferir) return null;
   /** "Emitir agora" oferecido: os textos não dizem que a verificação "não autoriza emissão" (FR-033). */
   const emissaoDireta = podeEmitir && resumo !== undefined;
+  /** Motivo de "Emitir agora" bloqueado, ao lado do botão (FR-032); nada durante a operação. */
+  const motivoEmitirAgora = ocupado || bloqueado ? null : modeloSemAprovacao ? `${EMISSAO_INDISPONIVEL_MODELO}.`
+    : !confirmou ? 'Marque a revisão acima para emitir.' : null;
   return (
     <section className="separado" aria-labelledby="preconferencia-titulo">
       <h4 id="preconferencia-titulo">Verificação de pendências</h4>
@@ -178,6 +195,7 @@ export function VerificacaoConferenciaDof({
               <p>{emissaoDireta
                 ? 'A conferência registra sua revisão dos dados e avisos disponíveis. Ela é provisória e não aprova regras ou modelo. Para emitir direto, use Emitir agora; a conferência fica registrada no mesmo ato.'
                 : 'A conferência registra sua revisão dos dados e avisos disponíveis. Ela é provisória, não aprova regras ou modelo e não autoriza emissão.'}</p>
+              {emissaoDireta && modeloSemAprovacao && <AvisoModeloSemAprovacao tipo="DOF" />}
               <label className="marcador">
                 <input type="checkbox" checked={confirmou} disabled={ocupado || bloqueado}
                   onChange={(evento) => setConfirmou(evento.target.checked)} />
@@ -193,14 +211,11 @@ export function VerificacaoConferenciaDof({
                   motivo={!confirmou && !ocupado && !bloqueado ? 'Marque a revisão acima para conferir.' : null} />
               </div>
               {podeEmitir && resumo && <div className="acoes">
-                <button type="button" ref={botaoEmitir} className="secundario" disabled={!confirmou || ocupado || bloqueado}
-                  aria-describedby={!confirmou && !ocupado && !bloqueado ? 'motivo-emitir-agora-dof' : undefined}
-                  onClick={() => setDialogoAberto(true)}>Emitir agora</button>
-                <MotivoBloqueio id="motivo-emitir-agora-dof"
-                  motivo={!confirmou && !ocupado && !bloqueado ? 'Marque a revisão acima para emitir.' : null} />
+                <button type="button" className="secundario" disabled={!confirmou || ocupado || bloqueado || modeloSemAprovacao}
+                  aria-describedby={motivoEmitirAgora ? 'motivo-emitir-agora-dof' : undefined}
+                  onClick={() => void emitirAgora()}>{operacao === 'emitir' ? 'Emitindo...' : 'Emitir agora'}</button>
+                <MotivoBloqueio id="motivo-emitir-agora-dof" motivo={motivoEmitirAgora} />
               </div>}
-              {resumo && <DialogoEmitirAgora aberto={dialogoAberto} resumo={resumo} ocupado={ocupado} acionador={botaoEmitir}
-                onConfirmar={() => void emitirAgora()} onFechar={() => setDialogoAberto(false)} />}
             </>
           )}
         </div>

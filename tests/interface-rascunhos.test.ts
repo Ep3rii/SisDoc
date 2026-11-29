@@ -1,3 +1,4 @@
+import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { calcular, linhasDeclaracaoDof, REGRAS_PLANILHA } from '@sisdoc/calculo';
@@ -653,7 +654,7 @@ async function selecionarAba(pagina: Page, nome: 'Dados do servidor' | 'Período
 
 async function abrirRascunho(pagina: Page) {
   await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
-  await pagina.locator('.paginacao-documentos').waitFor();
+  await pagina.locator('.paginacao-documentos').waitFor({ state: 'attached' }); // só existe com a lista carregada (fatia 4)
   if (!await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()) {
     const encaminhadas = pagina.getByRole('button', { name: /^Encaminhadas/ });
     if ((await encaminhadas.textContent())?.includes('1')) await encaminhadas.click();
@@ -712,14 +713,15 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await menu.getByRole('button').allTextContents()).toEqual(['Início', 'DOFs', 'DTCs', 'Histórico', 'Administração']);
     await menu.getByRole('button', { name: 'DOFs', exact: true }).click();
     await pagina.getByRole('button', { name: /Rascunhos 52/ }).waitFor();
-    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Situação', 'Atualizado ↓', 'Ações']);
+    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Atualizado ↓', 'Ações']);
     expect(await pagina.locator('tbody tr').count()).toBe(50);
     expect(await pagina.locator('tbody tr').first().textContent()).toContain('Pessoa fictícia 52');
     await pagina.getByRole('button', { name: 'Servidor', exact: true }).click();
     await pagina.locator('th[aria-sort="ascending"]').getByRole('button', { name: 'Servidor', exact: true }).waitFor();
     await expect.poll(() => pagina.locator('tbody tr').first().textContent()).toContain('Pessoa fictícia 01');
     await pagina.getByRole('button', { name: 'Próxima', exact: true }).click();
-    await pagina.getByText('52 documentos · Página 2 de 2', { exact: true }).waitFor();
+    await expect.poll(async () => (await pagina.locator('.paginacao').textContent())?.replace(/\s+/g, ' ').trim())
+      .toBe('‹ Anterior · 51–52 de 52 · Próxima ›');
     expect(await pagina.locator('tbody tr').count()).toBe(2);
     expect(await pagina.locator('tbody tr').first().textContent()).toContain('Pessoa fictícia 51');
     expect(await pagina.getByRole('button', { name: /Rascunhos 52/ }).count()).toBe(1);
@@ -803,12 +805,12 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Histórico', exact: true }).click();
     const copiar = pagina.getByRole('button', { name: /^Copiar como rascunho/ });
     await copiar.waitFor();
-    pagina.once('dialog', (dialogo) => void dialogo.accept());
     await copiar.click();
+    await pagina.getByRole('dialog', { name: 'Copiar como rascunho' }).getByRole('button', { name: 'Criar rascunho', exact: true }).click();
     await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
     expect(estado.rascunho?.id).toBe(documentoId);
     expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
-    expect(await pagina.getByRole('button', { name: /Emitir PDF/ }).count()).toBe(0);
+    expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
     await pagina.getByText('DOF/2026/7', { exact: false }).first().waitFor();
     // O foco vai para o título do editor aberto, não fica perdido no corpo da página.
     expect(await pagina.getByRole('heading', { name: /^DOF —/ }).evaluate((titulo) => document.activeElement === titulo)).toBe(true);
@@ -833,8 +835,8 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Histórico', exact: true }).click();
     const copiar = pagina.getByRole('button', { name: /^Copiar como rascunho/ });
     await copiar.waitFor();
-    pagina.once('dialog', (dialogo) => void dialogo.accept());
     await copiar.click();
+    await pagina.getByRole('dialog', { name: 'Copiar como rascunho' }).getByRole('button', { name: 'Criar rascunho', exact: true }).click();
     const titulo = pagina.getByRole('heading', { name: `${ROTULOS_DTC.DTC_IPAM} — ${nomes(config)}`, exact: true });
     await titulo.waitFor();
     expect(copias).toBe(1);
@@ -873,11 +875,16 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.getByLabel('Motivo da exclusão').inputValue()).toBe('Motivo fictício em andamento');
     aceitar = true;
     await pagina.getByRole('button', { name: /^Copiar como rascunho/ }).click();
-    await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
-    // Saída confirmada primeiro, depois a criação; nada é perguntado após a cópia.
-    expect(dialogos).toHaveLength(3);
+    // Saída confirmada primeiro (nativa, R12), depois a criação no diálogo único; nada é perguntado após a cópia.
+    const criar = pagina.getByRole('dialog', { name: 'Copiar como rascunho' });
+    await criar.waitFor();
+    expect(await criar.innerText()).toContain('DOF/2026/7');
+    expect(dialogos).toHaveLength(2);
     expect(dialogos[1]).toMatch(/^Há alterações não salvas/);
-    expect(dialogos[2]).toMatch(/^Criar um novo rascunho a partir da emissão DOF\/2026\/7/);
+    expect(estado.escritas).toBe(0);
+    await criar.getByRole('button', { name: 'Criar rascunho', exact: true }).click();
+    await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
+    expect(dialogos).toHaveLength(2);
     expect(estado.escritas).toBe(1);
   });
 
@@ -915,7 +922,7 @@ describe('interface de rascunhos com API sintética', () => {
     const conferencia = await pagina.getByRole('tab', { name: 'Conferência', exact: true }).boundingBox();
     if (!conferencia) throw new Error('A aba de conferência não está visível.');
     expect(conferencia.x + conferencia.width).toBeLessThanOrEqual(editor.x + editor.width);
-    expect(await pagina.getByRole('button', { name: /Emitir PDF/ }).count()).toBe(0);
+    expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
     expect(await pagina.getByRole('button', { name: 'DTCs', exact: true }).isDisabled()).toBe(false);
     expect(await pagina.getByRole('button', { name: /Histórico/ }).isDisabled()).toBe(false);
     const dados = pagina.getByRole('tab', { name: 'Dados do servidor', exact: true });
@@ -1645,10 +1652,12 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('alert').getByText('Falha sintética de prévia.').waitFor();
     estado.falhaPreviaConferida = false;
     estado.revisaoPreviaInvalida = true;
-    await pagina.getByRole('button', { name: 'Tentar carregar prévia novamente' }).click();
+    // A falha da prévia fica no estado único da tela (FR-030): o que falhou e "Tentar de novo".
+    await pagina.getByRole('alert').getByText('Não foi possível carregar a prévia da DOF conferida.').waitFor();
+    await pagina.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
     await pagina.getByRole('alert').getByText('A DOF conferida mudou.', { exact: false }).waitFor();
     estado.revisaoPreviaInvalida = false;
-    await pagina.getByRole('button', { name: 'Tentar carregar prévia novamente' }).click();
+    await pagina.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
     const quadroConferido = pagina.frameLocator('iframe[title="Prévia atual da DOF conferida"]');
     await quadroConferido.getByText(/PRÉVIA PROVISÓRIA/).waitFor();
     await pagina.getByText('A pessoa ou o vínculo mudou após a conferência.', { exact: false }).waitFor();
@@ -1766,7 +1775,7 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('alert').getByText('Falha sintética de listagem.').waitFor();
     estado.falhaListagem = false;
     estado.extras = 52;
-    await pagina.getByRole('button', { name: 'Tentar carregar documentos novamente' }).click();
+    await pagina.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
     await pagina.getByRole('button', { name: 'Próxima', exact: true }).waitFor();
     expect(await pagina.locator('tbody tr').count()).toBe(50);
     await pagina.getByRole('button', { name: 'Próxima', exact: true }).click();
@@ -1871,7 +1880,7 @@ describe('interface de rascunhos com API sintética', () => {
     estado.outroAnalista = true;
     await pagina.reload();
     await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
-    await pagina.locator('.paginacao-documentos').waitFor();
+    await pagina.locator('.paginacao-documentos').waitFor({ state: 'attached' }); // só existe com a lista carregada (fatia 4)
     expect(await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()).toBe(0);
     // Coordenador que não é autor nem destinatário: abre e edita o rascunho compartilhado, mas não confere nem emite.
     estado.outroAnalista = false;
@@ -1955,7 +1964,153 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia e confirmo a emissão desta DOF' }).check();
     await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).click();
-    await pagina.getByRole('heading', { name: 'DOF emitida', exact: true }).waitFor();
+    await pagina.getByRole('dialog', { name: 'Emitir DOF' }).getByRole('button', { name: 'Emitir DOF', exact: true }).click();
+    const tituloEmitida = pagina.getByRole('heading', { name: 'DOF emitida', exact: true });
+    await tituloEmitida.waitFor();
+    // O botão "Emitir DOF" saiu da tela: o foco vai ao título "DOF emitida", como na DTC (WCAG 2.4.3).
+    await expect.poll(() => tituloEmitida.evaluate((titulo) => titulo === document.activeElement)).toBe(true);
     await pagina.getByText(texto, { exact: true }).waitFor();
+  });
+
+  // Fatia 4 (T078; FR-018, FR-033; auditoria seção 6): textos do glossário nas listas e telas de DOF.
+  it('mostra o selo da situação no feminino, sem coluna que repete a aba, e a legenda das siglas da tabela anual', async () => {
+    estado.papel = 'analista';
+    semearRascunho(usuarioId);
+    await pagina.goto(endereco);
+    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
+    const abas = pagina.getByRole('navigation', { name: 'Situações de DOFs' }).getByRole('button');
+    expect((await abas.allTextContents()).map((texto) => texto.replace(/\s*\d+$/, ''))).toEqual(['Rascunhos', 'Encaminhadas', 'Devolvidas', 'Conferidas']);
+    // A coluna "Situação" repetiria o nome da aba; a situação vem num selo único, no feminino.
+    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Atualizado ↓']);
+    expect(await pagina.locator('.selo-situacao').innerText()).toBe('Rascunho — prévia sem validade');
+    for (const [aba, selo] of [['Encaminhadas', 'Encaminhada — para conferir'], ['Devolvidas', 'Devolvida — para ajustes'],
+      ['Conferidas', 'Conferida — aguardando emissão']] as const) {
+      await pagina.getByRole('button', { name: new RegExp(`^${aba}`) }).click();
+      await expect.poll(() => pagina.locator('.selo-situacao').innerText()).toBe(selo);
+    }
+    await pagina.getByRole('button', { name: /^Rascunhos/ }).click();
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
+    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    await selecionarAba(pagina, 'Tabela ano a ano');
+    const legenda = pagina.getByRole('region', { name: 'Legenda das siglas' }).filter({ visible: true }).first();
+    await legenda.waitFor();
+    const textoLegenda = await legenda.innerText();
+    for (const trecho of ['T/S', 'Licença para tratamento de saúde', 'P/F', 'Licença por doença em pessoa da família',
+      'I/P', 'Licença para interesse particular', 'PB', 'Incorporação de tempo público', 'PV', 'Incorporação de tempo privado',
+      'Licença-prêmio', 'Incorporação de licença-prêmio']) expect(textoLegenda).toContain(trecho);
+  });
+
+  it('mostra "Emissão indisponível: modelo aguardando aprovação" antes da revisão e "PDF falhou; nova tentativa automática" no Histórico', async () => {
+    estado.papel = 'coordenador';
+    semearRascunho(coordenadorId);
+    estado.conferido = { conferidoEm: new Date().toISOString(), conferidoPorNome: 'Operador Ficticio', revisaoFonte: estado.revisaoFonte };
+    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) => responder(rota, 409, {
+      detail: 'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.' }));
+    await pagina.goto(endereco);
+    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await pagina.getByRole('button', { name: /^Conferidas/ }).click();
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
+    const aviso = pagina.locator('.aviso-situacao');
+    await aviso.first().waitFor();
+    expect(await aviso.first().innerText()).toContain('Conferida — aguardando emissão');
+    // Selo estático: sem região viva ao abrir a tela.
+    expect(await aviso.first().getAttribute('role')).toBeNull();
+    // O aviso sobre a emissão oficial da DOF não fala de DTC.
+    const sobre = pagina.locator('.situacao-implantacao');
+    expect(await sobre.textContent()).not.toMatch(/DTC/);
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia e confirmo a emissão desta DOF' }).check();
+    await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).click();
+    await pagina.getByRole('dialog', { name: 'Emitir DOF' }).getByRole('button', { name: 'Emitir DOF', exact: true }).click();
+    const indisponivel = pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' });
+    await indisponivel.waitFor();
+    // O estado aparece antes da revisão (acima da confirmação) e explica o botão bloqueado (FR-032).
+    expect(await indisponivel.evaluate((elemento) => {
+      const caixa = [...document.querySelectorAll('label')].find((rotulo) => rotulo.textContent?.includes('Revisei a prévia e confirmo'));
+      return Boolean(caixa && (elemento.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING));
+    })).toBe(true);
+    const emitir = pagina.getByRole('button', { name: 'Emitir DOF', exact: true });
+    expect(await emitir.isDisabled()).toBe(true);
+    expect(await motivoDe(emitir)).toBe('Emissão indisponível: modelo aguardando aprovação.');
+    // Um aviso por assunto: com a recusa explicada, o aviso geral sobre a aprovação sai; nada de termo técnico.
+    expect(await sobre.count()).toBe(0);
+    expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template/);
+
+    await pagina.route((url) => url.pathname === '/api/v1/historico', (rota) => responder(rota, 200, {
+      grupo: 'DOF', escopo: 'proprio', itens: [{ emissaoId: emissaoOrigemId, documentoId: documentoOrigemId, tipo: 'DOF',
+        numero: 'DOF/2026/7', emitidoEm: '2026-01-02T12:00:00.000Z', emitidoPorNome: 'Coordenador Ficticio', autorNome: 'Autor fictício',
+        conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z',
+        status: 'emitido', canceladoEm: null, pdf: { status: 'falhou', tentativas: 1, erro: 'Erro fictício.', disponivel: false },
+        nome, matricula, revisao: 3, podeCopiar: false, podeCancelar: false, podeBaixar: true, podeExcluir: false }] }));
+    pagina.once('dialog', (dialogo) => void dialogo.accept());
+    await pagina.getByRole('button', { name: 'Histórico', exact: true }).click();
+    const linha = pagina.getByRole('row').filter({ hasText: 'DOF/2026/7' });
+    await linha.waitFor();
+    expect(await linha.innerText()).toContain('PDF falhou; nova tentativa automática');
+  });
+
+  it('"Emitir agora" da DOF recusado por modelo sem aprovação mostra o mesmo estado da DTC: aviso antes da revisão e botão bloqueado', async () => {
+    estado.papel = 'coordenador';
+    semearRascunho(coordenadorId);
+    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) => responder(rota, 409, {
+      detail: 'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.' }));
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    await verificarPendencias();
+    await pagina.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
+    const emitirAgora = pagina.getByRole('button', { name: 'Emitir agora', exact: true });
+    await emitirAgora.click();
+    await pagina.getByRole('dialog', { name: 'Emitir agora' }).getByRole('button', { name: 'Emitir agora', exact: true }).click();
+    const indisponivel = pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' });
+    await indisponivel.waitFor();
+    expect(await indisponivel.innerText()).toContain('O modelo de DOF ainda não tem aprovação formal');
+    // Antes da revisão (acima da confirmação), como na DTC e na DOF conferida (FR-032).
+    expect(await indisponivel.evaluate((elemento) => {
+      const caixa = [...document.querySelectorAll('label')].find((rotulo) => rotulo.textContent?.includes('Revisei a prévia, os dados'));
+      return Boolean(caixa && (elemento.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING));
+    })).toBe(true);
+    expect(await emitirAgora.isDisabled()).toBe(true);
+    expect(await motivoDe(emitirAgora)).toBe('Emissão indisponível: modelo aguardando aprovação.');
+    // A recusa não vai para o erro global com a mensagem técnica do serviço.
+    expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template|Emissão operacional bloqueada/);
+    // A conferência continua disponível: só a emissão fica bloqueada.
+    expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória', exact: true }).isEnabled()).toBe(true);
+  });
+
+  // Fatia 4 (T078a; D7, FR-033): o nome por extenso da DOF vem de uma constante única, igual ao do modelo aprovado.
+  it('nomeia a DOF por extenso com "Declaração de Ocorrências Funcionais" vindo de uma constante única', async () => {
+    const raiz = path.join(process.cwd(), 'apps', 'web', 'src');
+    const ler = (arquivo: string) => readFileSync(path.join(raiz, arquivo), 'utf8');
+    const listar = (pasta: string): string[] => readdirSync(path.join(raiz, pasta), { withFileTypes: true }).flatMap((item) =>
+      item.isDirectory() ? listar(path.join(pasta, item.name)) : /\.tsx?$/.test(item.name) ? [path.join(pasta, item.name)] : []);
+    const glossario = ler('compartilhado/glossario.ts');
+    expect(glossario).toContain("export const NOME_DOF = 'Declaração de Ocorrências Funcionais';");
+    const comLiteral = listar('').filter((arquivo) => ler(arquivo).includes('Declaração de Ocorrências Funcionais'))
+      .map((arquivo) => arquivo.replaceAll('\\', '/'));
+    expect(comLiteral).toEqual(['compartilhado/glossario.ts']);
+    expect(listar('').filter((arquivo) => /Ocupação Funcional|ocorrências funcionais/.test(ler(arquivo)))).toEqual([]);
+    for (const arquivo of ['dof/calculo-dof.tsx', 'documentos/lista-documentos.tsx', 'dof/preconferencia-dof.tsx', 'cadastro/documentos-servidor.tsx']) {
+      expect(ler(arquivo), arquivo).toContain('NOME_DOF');
+    }
+    estado.papel = 'analista';
+    semearRascunho(usuarioId);
+    await pagina.route((url) => url.pathname === `/api/v1/servidores/${pessoaId}/documentos`, (rota) => responder(rota, 200, { itens: [{
+      id: documentoId, vinculoId, matricula, numeroVinculo: 1, tipo: 'DOF', situacao: 'emitido', atualizadoEm: '2026-01-02T12:00:00.000Z',
+      numero: 'DOF/2026/7', emissaoId: emissaoOrigemId }], proximoCursor: null }));
+    await pagina.goto(endereco);
+    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
+    expect(await pagina.locator('.subtitulo-lista').innerText()).toBe('Declaração de Ocorrências Funcionais');
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
+    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    expect(await pagina.locator('.editor-dof .identificador-documento').first().textContent()).toBe('DOF · Declaração de Ocorrências Funcionais');
+    await pagina.getByRole('button', { name: 'Início', exact: true }).click();
+    await pagina.getByLabel('Termo de busca').fill('Pessoa');
+    await pagina.locator('.cabecalho').getByRole('button', { name: 'Buscar', exact: true }).click();
+    await pagina.getByRole('button', { name: /Ver vínculos/ }).click();
+    const linha = pagina.getByRole('row').filter({ hasText: 'DOF/2026/7' });
+    await linha.waitFor();
+    expect(await linha.innerText()).toContain('DOF — Declaração de Ocorrências Funcionais');
+    expect(await linha.innerText()).toContain('Emitida');
   });
 });

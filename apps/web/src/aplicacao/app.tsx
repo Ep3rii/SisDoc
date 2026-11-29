@@ -6,6 +6,8 @@ import type { Consulta } from '../cadastro/contexto';
 import type { Servidor } from '../dtc/contexto';
 import type { DocumentoInicial } from '../documentos/lista-documentos';
 import '../compartilhado/estilos.css';
+import { ProvedorConfirmacao } from '../compartilhado/dialogo-confirmacao';
+import { RECORRER_ADMIN } from '../compartilhado/estado-conteudo';
 import { api, ErroApi } from '../infraestrutura/api';
 import { AvisoSincronizacao, EstadoSincronizacao, SincronizacaoAdmin } from '../transferencia/sincronizacao';
 import { hashRota, lerRota, podeAbrirTela, secoesPermitidas, telaAdministrativa, type Rota, type Tela } from './rotas';
@@ -17,6 +19,12 @@ const Historico = lazy(() => import('../documentos/historico').then((m) => ({ de
 const ListaDocumentosTela = lazy(() => import('../documentos/lista-documentos').then((m) => ({ default: m.ListaDocumentosTela })));
 const ImportacaoAdmin = lazy(() => import('../transferencia/importacao').then((m) => ({ default: m.ImportacaoAdmin })));
 const nomesPerfis = { admin: 'Administrador', analista: 'Analista', coordenador: 'Coordenador' };
+
+/** Sistema fora do ar: sem conexão ou o proxy sem resposta da API (502, 504). Um 503 com o motivo do serviço fica na tela. */
+function sistemaForaDoAr(problema: unknown): boolean {
+  return problema instanceof ErroApi && ((problema.status === 0 && problema.message.startsWith('Não foi possível conectar ao SisDoc'))
+    || problema.status === 502 || problema.status === 504);
+}
 
 class ProtecaoTela extends Component<{ children: ReactNode; confirmarSaida: () => boolean }, { falhou: boolean }> {
   state = { falhou: false };
@@ -37,6 +45,11 @@ export function App() {
   const [carregando, setCarregando] = useState(true);
   const [mensagem, setMensagem] = useState('');
   const [erro, setErro] = useState('');
+  /** Faixa global: só sessão expirada ou sistema fora do ar (FR-030). */
+  const [faixa, setFaixa] = useState('');
+  const temSessao = useRef(false);
+  /** Perfil da sessão: a faixa de falta de conexão diz a quem recorrer conforme o perfil (FR-030). */
+  const papelSessao = useRef<string | null>(null);
   const [tela, setTela] = useState<Tela>('busca');
   const [aba, setAba] = useState<AbaDocumentos>('rascunhos');
   const [tipoDtc, setTipoDtc] = useState<TipoDtc | undefined>();
@@ -60,17 +73,27 @@ export function App() {
     || window.confirm('Há alterações não salvas. Se uma gravação estiver em andamento, ela ainda poderá ser concluída. Deseja sair mesmo assim?'), []);
   const tratarErro = useCallback((problema: unknown) => {
     setMensagem('');
-    if (problema instanceof ErroApi && problema.status === 401) {
+    // Faixa global só para sessão expirada ou sistema fora do ar (FR-030); os demais erros ficam na tela.
+    if (problema instanceof ErroApi && problema.status === 401 && temSessao.current) {
+      const pendente = pendencias.current;
       setSessao(null);
       setConsulta(null);
-      if (pendencias.current) {
-        registrarPendencia(false);
-        setErro('A sessão terminou. As alterações não salvas foram descartadas; entre novamente.');
-        return;
-      }
+      registrarPendencia(false);
+      setErro('');
+      setFaixa(pendente ? 'A sessão expirou. As alterações não salvas foram descartadas; entre novamente.'
+        : 'A sessão expirou. Entre novamente para continuar.');
+      return;
     }
+    if (sistemaForaDoAr(problema)) {
+      setErro('');
+      setFaixa('Sem conexão com o SisDoc: o sistema está fora do ar ou a rede caiu. Verifique a conexão e tente de novo; '
+        + `as alterações não salvas continuam na tela. ${papelSessao.current === 'admin' ? RECORRER_ADMIN : 'Se continuar, contate o administrador.'}`);
+      return;
+    }
+    setFaixa('');
     setErro(problema instanceof Error ? problema.message : 'Erro inesperado. Contate o administrador.');
   }, [registrarPendencia]);
+  useEffect(() => { temSessao.current = sessao !== null; papelSessao.current = sessao?.usuario.papel ?? null; }, [sessao]);
 
   useEffect(() => {
     const mudar = () => aoMudarHash.current();
@@ -141,6 +164,7 @@ export function App() {
     setConsulta(null);
     setSessao(resultado);
     setErro('');
+    setFaixa('');
     setMensagem('');
     setServidorDtc(undefined);
     setTela('busca');
@@ -153,13 +177,16 @@ export function App() {
     setErro('');
     setMensagem(texto);
   };
+  /** Sucesso de uma ação: limpa o erro e a faixa global de sistema fora do ar, que já não vale (FR-030). */
   const informar = (texto: string) => {
     setErro('');
+    setFaixa('');
     setMensagem(texto);
   };
   const limparMensagens = () => {
     setErro('');
     setMensagem('');
+    setFaixa('');
   };
   const aplicarRota = (rota: Rota, busca: Consulta | null = null) => {
     setTela(rota.tela); setAba(rota.aba); setTipoDtc(rota.tipo);
@@ -210,6 +237,7 @@ export function App() {
     ? ['proprio', 'todos'] : ['proprio'];
 
   return (
+    <ProvedorConfirmacao>
     <div className={`pagina${sessao ? '' : ' sem-sessao'}`}>
       {sessao && <aside className={`barra-lateral${menuAberto ? ' aberta' : ''}`} aria-label="Menu principal">
         <div className="identidade"><span className="marca">SisDoc</span><span>SEMAD · Declarações funcionais</span></div>
@@ -244,6 +272,7 @@ export function App() {
           </span>
         )}
       </header>
+      {faixa && <div className="faixa-global aviso erro" role="alert">{faixa}</div>}
       {!sessao && (erro || mensagem) && <div className="mensagens-sessao">
         {erro && <p className="aviso erro" role="alert">{erro}</p>}
         {mensagem && <p className="aviso sucesso" role="status">{mensagem}</p>}
@@ -310,5 +339,6 @@ export function App() {
       </main>
       </div>
     </div>
+    </ProvedorConfirmacao>
   );
 }

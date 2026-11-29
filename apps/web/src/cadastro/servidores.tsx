@@ -2,6 +2,9 @@ import {
   type PaginaBuscaServidores, type TipoDtc
 } from '@sisdoc/contratos';
 import { useEffect, useRef, useState } from 'react';
+import { DadosDe } from '../compartilhado/dados-de';
+import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
+import { Paginacao, usePaginacaoCursor } from '../compartilhado/paginacao';
 import { api } from '../infraestrutura/api';
 import { Consulta, Props, ProtecaoEdicao } from './contexto';
 import { Detalhe } from './detalhe';
@@ -16,14 +19,17 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
   onNovaDtc: (tipo: TipoDtc, servidor: Servidor) => void;
 }) {
   const [pagina, setPagina] = useState<PaginaBuscaServidores | null>(null);
-  const [cursor, setCursor] = useState<string | undefined>();
+  const [lidoEm, setLidoEm] = useState<Date | null>(null);
+  /** Pilha de cursores dos resultados (R12): "Anterior" repete a página anterior com o cursor dela. */
+  const paginacao = usePaginacaoCursor();
   const [pessoaId, setPessoaId] = useState<string | null>(null);
   const [vinculoInicial, setVinculoInicial] = useState<string | null>(null);
-  const [falhou, setFalhou] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
   /** Vínculo da linha de onde a ficha foi aberta: recebe o foco ao voltar aos resultados. */
   const focoAoVoltar = useRef<string | null>(null);
   const tituloResultados = useRef<HTMLHeadingElement>(null);
+  const { cursor } = paginacao;
   useEffect(() => {
     if (pessoaId || focoAoVoltar.current === null) return;
     const origem = document.querySelector<HTMLButtonElement>(`button[data-vinculo="${focoAoVoltar.current}"]`);
@@ -40,7 +46,7 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
     let ativa = true;
     const termo = consulta;
     setPagina(null);
-    setFalhou(false);
+    setFalha(null);
     async function buscar() {
       const resultado = await api.buscarServidores(termo.q, termo.tipo, cursor);
       const primeiro = resultado.itens[0];
@@ -48,6 +54,7 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
       const unicaPessoa = !!primeiro && !resultado.proximoCursor && resultado.itens.every((item) => item.pessoaId === primeiro.pessoaId);
       if (ativa) {
         setPagina(resultado);
+        setLidoEm(new Date());
         if (!cursor && termo.tipo !== 'nome' && primeiro && unicaPessoa) {
           setPessoaId(primeiro.pessoaId);
           setVinculoInicial(primeiro.vinculoId);
@@ -55,7 +62,7 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
       }
     }
     buscar().catch((erro: unknown) => {
-      if (ativa) { setFalhou(true); onErro(erro); }
+      if (ativa) setFalha(falhaDaLista(erro, onErro));
     });
     return () => { ativa = false; };
   }, [consulta, cursor, versao, onErro]);
@@ -68,11 +75,17 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
       {!pessoaId && !consulta && <p className="estado-vazio">Busque por nome, CPF ou matrícula no campo acima ou no topo da tela.</p>}
       {!pessoaId && consulta && <p>Os resultados são locais: uma linha por vínculo (matrícula + número do vínculo).</p>}
       {!pessoaId && <p className="aviso">Dados pessoais completos para atividades autorizadas do setor. O acesso é auditado.</p>}
-      {!pessoaId && consulta && <div className="acoes"><button type="button" className="secundario" onClick={() => setVersao((atual) => atual + 1)}>Atualizar resultados</button></div>}
-      {!pessoaId && consulta && (falhou ? <button type="button" className="secundario" onClick={() => { onLimpar(); setVersao((atual) => atual + 1); }}>Tentar buscar novamente</button> : !pagina ? <p role="status">Buscando...</p> : pagina && (
+      {!pessoaId && consulta && (falha !== null ? <EstadoConteudo tipo="erro" titulo="Não foi possível buscar os servidores." detalhe={falha}
+        onTentarDeNovo={() => { onLimpar(); setVersao((atual) => atual + 1); }} />
+        : !pagina ? <EstadoConteudo tipo="carregando" texto="Buscando servidores..." /> : (
         <>
-          <h3 ref={tituloResultados} tabIndex={-1}>Resultados</h3>
-          {pagina.itens.length === 0 ? <p>Nenhum vínculo encontrado.</p> : (
+          <div className="ficha-cabecalho">
+            <h3 ref={tituloResultados} tabIndex={-1}>Resultados</h3>
+            {lidoEm && <DadosDe momento={lidoEm} />}
+          </div>
+          <div className="acoes"><button type="button" className="secundario" onClick={() => setVersao((atual) => atual + 1)}>Atualizar resultados</button></div>
+          {pagina.itens.length === 0 ? <EstadoConteudo tipo="vazio" texto="Nenhum vínculo encontrado para este termo."
+            proximo="Confira o termo ou busque por CPF ou matrícula." /> : (
             <div className="tabela"><table>
               <thead><tr><th scope="col">Nome</th><th scope="col">CPF</th><th scope="col">Matrícula</th><th scope="col">Vínculo</th>
                 <th scope="col">Situação</th><th scope="col">Cargo</th><th scope="col">Órgão</th><th scope="col">Detalhes</th></tr></thead>
@@ -88,12 +101,13 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
               ))}</tbody>
             </table></div>
           )}
-          <div className="acoes">
-            <button type="button" className="secundario" disabled={!cursor}
-              onClick={() => trocarContexto(() => { setPessoaId(null); setCursor(undefined); })}>Primeira página de resultados</button>
-            <button type="button" className="secundario" disabled={!pagina.proximoCursor}
-              onClick={() => trocarContexto(() => { setPessoaId(null); setCursor(pagina.proximoCursor ?? undefined); })}>Próxima página de resultados</button>
-          </div>
+          {(pagina.itens.length > 0 || paginacao.indice > 0) && <Paginacao rotulo="Páginas de resultados" indice={paginacao.indice}
+            tamanho={50} quantidade={pagina.itens.length} temProxima={Boolean(pagina.proximoCursor)}
+            onAnterior={() => trocarContexto(() => { setPessoaId(null); paginacao.voltar(); })}
+            onProxima={() => trocarContexto(() => {
+              setPessoaId(null);
+              if (pagina.proximoCursor) paginacao.avancar(pagina.proximoCursor);
+            })} />}
         </>
       ))}
       {pessoaId && <Detalhe key={pessoaId} pessoaId={pessoaId} vinculoInicial={vinculoInicial} csrf={csrf} podeSalvar={podeSalvar}

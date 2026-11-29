@@ -193,14 +193,15 @@ export const cenarios: Cenario[] = [
     await page.getByRole('dialog', { name: 'Novo usuário', exact: true }).waitFor();
   } },
   { id: 'editar-usuario', rota: '#/administracao/usuarios', perfis: ['admin'], estados: dados, preparar: async (page) => {
+    // Fatia 4 (FR-028): a edição abre num diálogo, com a matrícula só para leitura.
     await page.getByRole('button', { name: /^Editar / }).first().click();
-    await page.getByRole('button', { name: 'Redefinir senha', exact: true }).scrollIntoViewIfNeeded();
+    await page.getByRole('dialog', { name: /^Editar / }).waitFor();
   } },
   { id: 'auditoria', rota: '#/administracao/auditoria', perfis: ['admin'], estados: listas, alvo: /^admin\/auditoria$/,
     preparar: async (page, config) => { await aguardar(page, config, '#auditoria-titulo'); } },
   { id: 'sincronizacao', rota: '#/administracao/sincronizacao', perfis: ['admin'], estados: listas, alvo: /^sincronizacao\/situacao$/,
     preparar: async (page, config) => { await aguardar(page, config, '#sincronizacao-titulo'); } },
-  ...(['Importar', 'Cargas'] as const).map((aba, i): Cenario => ({
+  ...(['Importar', 'Importações realizadas'] as const).map((aba, i): Cenario => ({
     id: ['importacao', 'importacao-cargas'][i], rota: '#/administracao/importacao', perfis: ['admin'], estados: i === 1 ? listas : dados,
     alvo: /^admin\/cargas$/,
     preparar: async (page, config) => {

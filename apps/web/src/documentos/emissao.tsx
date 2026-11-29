@@ -3,12 +3,13 @@ import { useEffect, useId, useState } from 'react';
 import { api } from '../infraestrutura/api';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 import { textoConferencia } from './texto-conferencia';
+import { PDF_FALHOU } from '../compartilhado/glossario';
 
 const rotulosPdf: Record<SituacaoEmissao['pdf']['status'], string> = {
   pendente: 'Na fila de geração',
   processando: 'Sendo gerado',
   concluido: 'Disponível',
-  falhou: 'Falhou; nova tentativa automática',
+  falhou: PDF_FALHOU,
 };
 
 /** Traduz estado de geração e destaca falha persistente após o limite de tentativas. */

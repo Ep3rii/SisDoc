@@ -5,6 +5,8 @@ import { CalculoDof } from '../dof/calculo-dof';
 import type { Servidor } from '../dtc/contexto';
 import { api } from '../infraestrutura/api';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { DadosDe } from '../compartilhado/dados-de';
+import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import type { Props, ProtecaoEdicao } from './contexto';
 import { DocumentosDaPessoa } from './documentos-servidor';
 import { Referencias } from './referencias';
@@ -25,14 +27,15 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
   const [referenciaId, setReferenciaId] = useState<string | null>(null);
   const [vinculoDtc, setVinculoDtc] = useState('');
   const [vinculoCalculo, setVinculoCalculo] = useState<{ id: string; matricula: string; admissao: string } | null>(null);
-  const [falhou, setFalhou] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
+  const [lidoEm, setLidoEm] = useState<Date | null>(null);
   const [versao, setVersao] = useState(0);
   const trocarContexto = (acao: () => void) => {
     if (confirmarSaida()) { onPendente(false); acao(); }
   };
   useEffect(() => {
     let ativa = true;
-    setDetalhe(null); setFalhou(false);
+    setDetalhe(null); setFalha(null);
     api.fichaServidor(pessoaId).then((ficha) => {
       if (!ativa) return;
       const vinculos = ficha.matriculas.flatMap((m) => m.vinculos);
@@ -40,7 +43,8 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
       setVinculoDtc(selecionado?.id ?? '');
       setReferenciaId(selecionado?.id ?? null);
       setDetalhe(ficha);
-    }).catch((erro: unknown) => { if (ativa) { setFalhou(true); onErro(erro); } });
+      setLidoEm(new Date());
+    }).catch((erro: unknown) => { if (ativa) setFalha(falhaDaLista(erro, onErro)); });
     return () => { ativa = false; };
   }, [pessoaId, vinculoInicial, versao, onErro]);
 
@@ -58,15 +62,17 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
     <div className="ficha-cabecalho">
       <div><h2 id="detalhe-titulo">Ficha do servidor</h2>
         {detalhe && <><h3>{detalhe.pessoa.nome}</h3>
-          <p>CPF <span className="nowrap">{detalhe.pessoa.cpf}</span> · {detalhe.matriculas.length} matrícula(s) · {detalhe.totalVinculos} vínculo(s)</p></>}
+          <p>CPF <span className="nowrap">{detalhe.pessoa.cpf}</span> · {detalhe.matriculas.length} matrícula(s) · {detalhe.totalVinculos} vínculo(s)</p>
+          {lidoEm && <DadosDe momento={lidoEm} />}</>}
       </div>
       <div className="acoes">
         {onVoltarResultados && <button type="button" className="secundario" onClick={() => trocarContexto(onVoltarResultados)}>Voltar aos resultados</button>}
         <button type="button" className="secundario" onClick={() => trocarContexto(onFechar)}>Trocar servidor</button>
       </div>
     </div>
-    {falhou ? <button type="button" className="secundario" onClick={() => { onLimpar(); setVersao((v) => v + 1); }}>Tentar carregar ficha novamente</button>
-      : !detalhe ? <p role="status">Carregando ficha...</p> : <>
+    {falha !== null ? <EstadoConteudo tipo="erro" titulo="Não foi possível carregar a ficha do servidor." detalhe={falha}
+      onTentarDeNovo={() => { onLimpar(); setVersao((v) => v + 1); }} />
+      : !detalhe ? <EstadoConteudo tipo="carregando" texto="Carregando ficha..." /> : <>
         {detalhe.matriculas.length === 0 && <p>Nenhuma matrícula cadastrada.</p>}
         {vinculos.length === 0 && <p className="aviso">{SEM_VINCULO}</p>}
         {detalhe.matriculas.map((matricula) => (
@@ -110,7 +116,7 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
                 if (selecionadoDtc) trocarContexto(() => onNovaDtc(tipo, {
                   pessoaId, vinculoId: selecionadoDtc.id, nome: detalhe.pessoa.nome, matricula: selecionadoDtc.matricula,
                 }));
-              }}>{tipo === 'DTC_IPAM' ? 'Nova DTC IPAM' : ROTULOS_DTC[tipo]}</button>)}
+              }}>{`Nova ${ROTULOS_DTC[tipo]}`}</button>)}
               <MotivoBloqueio id="motivo-nova-dtc" motivo={motivoNovaDtc} /></div>
           </> : <p>Seu perfil permite consultar documentos existentes, mas não criar novos.</p>}
         </section>
