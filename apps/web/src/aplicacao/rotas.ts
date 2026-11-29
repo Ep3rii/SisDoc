@@ -1,8 +1,27 @@
-import { abaDocumentosSchema, type AbaDocumentos, type TipoDtc } from '@sisdoc/contratos';
+import { abaDocumentosSchema, perfilPermiteAcao, type AbaDocumentos, type Acao, type Papel, type TipoDtc } from '@sisdoc/contratos';
 
 export type Tela = 'busca' | 'dofs' | 'dtcs' | 'historico' | 'usuarios' | 'auditoria' | 'sincronizacao' | 'importacao';
 export type Rota = { tela: Tela; aba: AbaDocumentos; tipo?: TipoDtc };
 export const telaAdministrativa = (tela: Tela) => ['usuarios', 'auditoria', 'sincronizacao', 'importacao'].includes(tela);
+
+/** Seções da Administração, na ordem da navegação, com a ação da matriz que cada uma exige (FR-035). */
+export const secoesAdministracao = [
+  ['usuarios', 'Usuários', 'gerenciar_usuarios'],
+  ['importacao', 'Importação', 'administrar_importacao'],
+  ['sincronizacao', 'Sincronização', 'administrar_sincronizacao'],
+  ['auditoria', 'Auditoria', 'consultar_auditoria'],
+] as const satisfies ReadonlyArray<readonly [Tela, string, Acao]>;
+
+/** Seções da Administração que a matriz autoriza ao perfil. */
+export function secoesPermitidas(papel: Papel) {
+  return secoesAdministracao.filter(([, , acao]) => perfilPermiteAcao(papel, acao));
+}
+
+/** A tela pode ser aberta pelo perfil: as administrativas exigem a ação da matriz; as demais, não. */
+export function podeAbrirTela(papel: Papel, tela: Tela): boolean {
+  const secao = secoesAdministracao.find(([destino]) => destino === tela);
+  return !secao || perfilPermiteAcao(papel, secao[2]);
+}
 const aliases: Record<string, AbaDocumentos> = {
   rascunhos: 'rascunhos', 'dofs-conferidas': 'conferidas', conferidos: 'conferidas',
   encaminhados: 'encaminhadas', 'todos-os-encaminhados': 'encaminhadas', 'todos-encaminhados': 'encaminhadas', 'encaminhados-a-mim': 'encaminhadas',

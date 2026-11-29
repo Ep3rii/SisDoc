@@ -130,6 +130,17 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
             expect(await page.getByRole('button', { name: /^Cancelar emissão/ }).count(),
               `Cancelar emissão visível ao coordenador em ${cenario.id} ${nome}`).toBe(0);
           }
+          // Matriz da fatia 2 (FR-015a, SC-007): o admin não confere, não emite, não devolve nem encaminha em nenhuma tela.
+          if (config.perfil === 'admin') {
+            for (const acao of [/^Conferir/, /^Emitir/, /^Devolver/, /^Encaminhar/, /^Escolher coordenador/, /^Editar rascunho/]) {
+              // includeHidden: também nos painéis de aba ocultos, que continuam montados.
+              expect(await page.getByRole('button', { name: acao, includeHidden: true }).count(),
+                `${acao} visível ao admin em ${cenario.id} ${nome}`).toBe(0);
+            }
+            // "Emitir em lote" é um <summary>, sem papel de botão.
+            expect(await page.locator('summary', { hasText: 'Emitir em lote' }).count(),
+              `Emitir em lote visível ao admin em ${cenario.id} ${nome}`).toBe(0);
+          }
           await page.screenshot({ path: path.join(pasta, `${nome}.png`), animations: 'disabled' });
           await page.evaluate(axe.source);
           const acessibilidade = await page.evaluate(async () => window.axe.run(document, {

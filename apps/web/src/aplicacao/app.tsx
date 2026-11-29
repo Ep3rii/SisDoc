@@ -1,4 +1,4 @@
-import { type AbaDocumentos, type TipoDtc, type RespostaSessao } from '@sisdoc/contratos';
+import { perfilPermiteAcao, type AbaDocumentos, type TipoDtc, type RespostaSessao } from '@sisdoc/contratos';
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Login, TrocaSenha } from '../autenticacao/acesso';
 import { BuscaGlobal } from '../cadastro/busca-global';
@@ -8,7 +8,7 @@ import type { DocumentoInicial } from '../documentos/lista-documentos';
 import '../compartilhado/estilos.css';
 import { api, ErroApi } from '../infraestrutura/api';
 import { AvisoSincronizacao, EstadoSincronizacao, SincronizacaoAdmin } from '../transferencia/sincronizacao';
-import { hashRota, lerRota, telaAdministrativa, type Rota, type Tela } from './rotas';
+import { hashRota, lerRota, podeAbrirTela, secoesPermitidas, telaAdministrativa, type Rota, type Tela } from './rotas';
 
 const Usuarios = lazy(() => import('../administracao/usuarios').then((m) => ({ default: m.Usuarios })));
 const Auditoria = lazy(() => import('../administracao/auditoria').then((m) => ({ default: m.Auditoria })));
@@ -109,7 +109,7 @@ export function App() {
       if (ativa) {
         setSessao(resultado);
         const rota = lerRota(window.location.hash || `#${window.location.pathname}`);
-        if (telaAdministrativa(rota.tela) && resultado.usuario.papel !== 'admin') {
+        if (!podeAbrirTela(resultado.usuario.papel, rota.tela)) {
           rota.tela = 'busca'; setErro('Administração disponível apenas para administradores.');
         }
         setTela(rota.tela); setAba(rota.aba); setTipoDtc(rota.tipo);
@@ -177,7 +177,7 @@ export function App() {
     if (!sessao || sessao.usuario.trocaSenhaObrigatoria) return;
     if (!confirmarSaida()) { window.history.replaceState(null, '', hashRota({ tela, aba, tipo: tipoDtc })); return; }
     const rota = lerRota(window.location.hash);
-    const acessoNegado = telaAdministrativa(rota.tela) && sessao.usuario.papel !== 'admin';
+    const acessoNegado = !podeAbrirTela(sessao.usuario.papel, rota.tela);
     if (acessoNegado) rota.tela = 'busca';
     aplicarRota(rota);
     if (acessoNegado) setErro('Administração disponível apenas para administradores.');
@@ -202,10 +202,12 @@ export function App() {
     const hash = hashRota(rota);
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   };
-  const podeSalvar = sessao?.usuario.papel === 'analista' || sessao?.usuario.papel === 'coordenador' || sessao?.usuario.papel === 'admin';
-  const podeEmitir = sessao?.usuario.papel === 'coordenador' || sessao?.usuario.papel === 'admin';
-  const escoposHistorico: ReadonlyArray<'proprio' | 'todos'> = podeEmitir ? ['proprio', 'todos']
-    : sessao?.usuario.papel === 'analista' ? ['proprio'] : ['todos'];
+  // Botões pela matriz única de @sisdoc/contratos (FR-035): nenhum papel fixo no código da tela.
+  const podeSalvar = Boolean(sessao && perfilPermiteAcao(sessao.usuario.papel, 'criar_rascunho'));
+  /** Seções da Administração que a matriz autoriza (FR-035); vazio esconde o botão "Administração". */
+  const secoesAdministracao = sessao ? secoesPermitidas(sessao.usuario.papel) : [];
+  const escoposHistorico: ReadonlyArray<'proprio' | 'todos'> = sessao && perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros')
+    ? ['proprio', 'todos'] : ['proprio'];
 
   return (
     <div className={`pagina${sessao ? '' : ' sem-sessao'}`}>
@@ -220,8 +222,8 @@ export function App() {
               <button type="button" aria-current={tela === 'dofs' ? 'page' : undefined} onClick={() => navegar('dofs')}>DOFs</button>
               <button type="button" aria-current={tela === 'dtcs' ? 'page' : undefined} onClick={() => navegar('dtcs')}>DTCs</button>
               <button type="button" aria-current={tela === 'historico' ? 'page' : undefined} onClick={() => navegar('historico')}>Histórico</button>
-              {sessao.usuario.papel === 'admin' && <button type="button"
-                aria-current={telaAdministrativa(tela) ? 'page' : undefined} onClick={() => navegar('usuarios')}>Administração</button>}
+              {secoesAdministracao.length > 0 && <button type="button"
+                aria-current={telaAdministrativa(tela) ? 'page' : undefined} onClick={() => navegar(secoesAdministracao[0][0])}>Administração</button>}
             </nav>
           </>
         )}
@@ -259,26 +261,26 @@ export function App() {
           <ProtecaoTela key={`${tela}-${chaveTela}`} confirmarSaida={confirmarSaida}>
           <Suspense fallback={<p role="status">Carregando tela...</p>}>
             {alteracoesPendentes && <p className="etiqueta" role="status">Há alterações não salvas.</p>}
-            {sessao.usuario.papel === 'admin' && telaAdministrativa(tela) && <>
+            {telaAdministrativa(tela) && podeAbrirTela(sessao.usuario.papel, tela) && <>
               <h2>Administração</h2>
               <nav className="abas-documentos" aria-label="Seções da Administração">
-                {([['usuarios', 'Usuários'], ['importacao', 'Importação'], ['sincronizacao', 'Sincronização'], ['auditoria', 'Auditoria']] as const)
+                {secoesAdministracao
                   .map(([destino, rotulo]) => <button type="button" className="secundario" key={destino}
                     aria-current={tela === destino ? 'page' : undefined} onClick={() => navegar(destino)}>{rotulo}</button>)}
               </nav>
             </>}
             {sessao && <AvisoSincronizacao key={`situacao-${chaveTela}`} />}
-            {sessao.usuario.papel === 'admin' && tela === 'sincronizacao' && (
+            {tela === 'sincronizacao' && perfilPermiteAcao(sessao.usuario.papel, 'administrar_sincronizacao') && (
               <SincronizacaoAdmin key={chaveTela} csrf={sessao.csrf} onErro={tratarErro} onMensagem={informar} />
             )}
-            {sessao.usuario.papel === 'admin' && tela === 'importacao' && (
+            {tela === 'importacao' && perfilPermiteAcao(sessao.usuario.papel, 'administrar_importacao') && (
               <ImportacaoAdmin key={chaveTela} csrf={sessao.csrf} onErro={tratarErro} onMensagem={informar} />
             )}
             {sessao && tela === 'busca' && <Servidores key={chaveTela} csrf={sessao.csrf}
-              podeSalvar={podeSalvar && sessao.usuario.papel !== 'admin'}
+              podeSalvar={podeSalvar}
               consulta={consulta} onBuscar={buscarServidor} onTrocarServidor={() => navegar('busca')}
               onNovaDtc={(tipo, servidor) => {
-                if (sessao.usuario.papel === 'admin' || !confirmarSaida()) return;
+                if (!podeSalvar || !confirmarSaida()) return;
                 navegar('dtcs', null, 'rascunhos', tipo); setServidorDtc({ servidor, tipo });
               }}
               onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />}
@@ -292,13 +294,13 @@ export function App() {
               <Historico key={chaveTela} csrf={sessao.csrf} escopos={escoposHistorico}
                 onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida}
                 {...(podeSalvar ? { onAbrirRascunhos: () => navegar('dofs') } : {})}
-                {...(podeSalvar && sessao.usuario.papel !== 'admin' ? { onAbrirCopia: abrirCopia } : {})} />
+                {...(podeSalvar ? { onAbrirCopia: abrirCopia } : {})} />
             )}
-            {sessao.usuario.papel === 'admin' && tela === 'usuarios' && (
+            {tela === 'usuarios' && perfilPermiteAcao(sessao.usuario.papel, 'gerenciar_usuarios') && (
               <Usuarios sessao={sessao} onErro={tratarErro} onMensagem={informar} onSessaoEncerrada={encerrarLocal}
                 onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />
             )}
-            {(sessao.usuario.papel === 'admin' && tela === 'auditoria') && (
+            {tela === 'auditoria' && perfilPermiteAcao(sessao.usuario.papel, 'consultar_auditoria') && (
               <Auditoria onErro={tratarErro} />
             )}
           </Suspense>

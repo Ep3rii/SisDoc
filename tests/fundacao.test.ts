@@ -2611,6 +2611,57 @@ describe('fundação em recursos descartáveis', () => {
           corpo: { revisao: 2, processo: '1234/5678', motivo: 'Processo fictício' }, ...autor,
         });
         expect(processo.status, processo.corpo).toBe(200);
+        // Fatia 2 (FR-015a; contracts/permissoes-e-emissao.md §5): o admin não escreve em documento.
+        // Cada recusa vem acompanhada de uma leitura do admin que continua 200 (plan.md "Riscos").
+        {
+          const administrador = sessao('administrador');
+          const rotaDocumento = `/api/v1/documentos/${rascunho.id}`;
+          const leituraAdmin = async (rotaLeitura: string) => {
+            const resposta = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: rotaLeitura, cookie: administrador.cookie });
+            expect(resposta.status, `${rotaLeitura}: ${resposta.corpo}`).toBe(200);
+            return resposta;
+          };
+          for (const escrita of [
+            { metodo: 'PATCH' as const, rota: rotaDocumento, corpo: { calculo, admissaoEsperada: '1980-01-01', revisao: 3, motivo: 'Edição administrativa' } },
+            { metodo: 'PATCH' as const, rota: `${rotaDocumento}/blocos`, corpo: { revisao: 3, blocos: [bloco], motivo: 'Blocos administrativos' } },
+            { metodo: 'PATCH' as const, rota: `${rotaDocumento}/processo`, corpo: { revisao: 3, processo: '4321/8765', motivo: 'Processo administrativo' } },
+            { metodo: 'POST' as const, rota: `${rotaDocumento}/confirmar-inicio`, corpo: { revisao: 3, confirmar: true } },
+            { metodo: 'PATCH' as const, rota: `/api/v1/dtc/${randomUUID()}`, corpo: { revisao: 1, motivo: 'Edição administrativa de DTC' } },
+          ]) {
+            const recusa = await requisitarApi(portaHttps, caPem, { ...escrita, ...administrador });
+            expect(recusa.status, `${escrita.metodo} ${escrita.rota}: ${recusa.corpo}`).toBe(403);
+            expect(JSON.parse(recusa.corpo).detail).toBe('Seu perfil não permite esta ação.');
+            const lido = rascunhoDofSchema.parse(JSON.parse((await leituraAdmin(rotaDocumento)).corpo));
+            expect(lido.revisao).toBe(3);
+          }
+          await leituraAdmin(`${rotaDocumento}/dados-previa`);
+          await leituraAdmin('/api/v1/documentos/lista?grupo=DOF');
+          // Confirmações de início antigas feitas por admin continuam legíveis (consulta-dof.ts, perfilConfirmante).
+          const legado = await requisitarApi(portaHttps, caPem, {
+            metodo: 'POST', rota: '/api/v1/documentos',
+            corpo: { calculo: { ...calculo, inicio: '1979-01-01' }, admissaoEsperada: '1980-01-01', motivo: 'Rascunho com confirmação antiga' }, ...autor,
+          });
+          expect(legado.status, legado.corpo).toBe(201);
+          const legadoId = rascunhoDofSchema.parse(JSON.parse(legado.corpo)).id;
+          const confirmacaoAntiga = {
+            inicio: '1979-01-01', admissao: '1980-01-01', confirmadoPor: porChave('administrador').id,
+            confirmadoEm: new Date().toISOString(), perfilConfirmante: 'admin',
+          };
+          await cliente.query('UPDATE documentos.documento SET confirmacao_inicio_cifrada = $2 WHERE id = $1', [
+            legadoId, protetor.cifrar(Buffer.from(JSON.stringify(confirmacaoAntiga), 'utf8'), {
+              schema: 'documentos', tabela: 'documento', registroId: legadoId, campo: 'confirmacao_inicio_cifrada',
+            }),
+          ]);
+          const lidoLegado = rascunhoDofSchema.parse(JSON.parse((await leituraAdmin(`/api/v1/documentos/${legadoId}`)).corpo));
+          expect(lidoLegado.inicioAjustadoConfirmado).toBe(true);
+          const doAutor = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: `/api/v1/documentos/${legadoId}`, cookie: autor.cookie });
+          expect(doAutor.status, doAutor.corpo).toBe(200);
+          expect(rascunhoDofSchema.parse(JSON.parse(doAutor.corpo)).inicioAjustadoConfirmado).toBe(true);
+          const confirmarAdmin = await requisitarApi(portaHttps, caPem, {
+            metodo: 'POST', rota: `/api/v1/documentos/${legadoId}/confirmar-inicio`, corpo: { revisao: lidoLegado.revisao, confirmar: true }, ...administrador,
+          });
+          expect(confirmarAdmin.status, confirmarAdmin.corpo).toBe(403);
+        }
         const rota = `/api/v1/documentos/${rascunho.id}`;
         const destinatarioId = porChave('primeiro-coordenador').id;
         const outroCoordenadorId = porChave('segundo-coordenador').id;

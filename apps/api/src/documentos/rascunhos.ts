@@ -33,7 +33,7 @@ import {
   type UltimaDevolucaoDof
 } from '@sisdoc/contratos';
 import { randomUUID, timingSafeEqual } from 'node:crypto';
-import { DatabaseError, type Pool } from 'pg';
+import { DatabaseError, type Pool, type PoolClient } from 'pg';
 import { transacao } from '../banco';
 import { calcularDofNaTransacao } from '../calculos/calculos';
 import { TEMPLATE_DOF_PROVISORIO, VERSAO_BLOCO_VAZIO } from '../esquema/constantes';
@@ -42,12 +42,16 @@ import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos } from '../seguranca/permissoes';
 import { ProtetorDados } from '../seguranca/protecao-dados';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
+import { registrarConferenciaDof } from './conferencia-dof';
 import { ConsultasDof } from './consulta-dof';
 import { confirmacaoInicioProtegidaSchema, entradaOrdenada, mudancas, tentarBloqueioFonte, type DadosPrevia, type LinhaRascunho, type Mudanca } from './contexto-dof';
 import { EmissaoDofService } from './emissao-dof';
 import { EscritaDof } from './escrita-dof';
 import { verificarPreconferenciaDof } from './preconferencia';
 import { concluir, type Tentativa } from './resultado-transacao';
+
+/** Texto fixo do registro da criação da DOF sem motivo (D4; o mesmo padrão da DTC). */
+export const MOTIVO_CRIACAO_DOF = 'Criação do rascunho de DOF.';
 
 export class RascunhosService {
   private readonly protetor: ProtetorDados;
@@ -127,13 +131,13 @@ export class RascunhosService {
         JOIN nucleo.pessoa p ON p.id = d.pessoa_id
         JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
         JOIN seguranca.usuario u ON u.id = d.criado_por
-        WHERE (e.destinatario_id = $1 OR $4::boolean) AND e.recolhido_em IS NULL
+        WHERE e.destinatario_id = $1 AND e.recolhido_em IS NULL
           AND d.tipo = 'DOF' AND d.status = 'rascunho'
           AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x
             WHERE x.documento_id = d.id AND x.status = 'pendente')
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id LIMIT $3
-      `, [sessao.usuario.id, cursor ?? null, limite + 1, sessao.usuario.papel === 'admin']);
+      `, [sessao.usuario.id, cursor ?? null, limite + 1]);
       await auditarConsultaFuncional(cliente, sessao, 'encaminhamentos_listados', 'documento', null, null, ip);
       return {
         itens: consulta.rows.slice(0, limite).map((linha) => ({
@@ -168,15 +172,17 @@ export class RascunhosService {
         WHERE d.tipo = 'DOF' AND d.status = 'conferido'
           AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x
             WHERE x.documento_id = d.id AND x.status = 'pendente')
-          AND (d.criado_por = $1 OR $4::boolean OR EXISTS (
+          AND (d.criado_por = $1 OR EXISTS (
             SELECT 1 FROM documentos.encaminhamento_dof e
             JOIN seguranca.usuario u ON u.id = e.destinatario_id
             WHERE e.documento_id = d.id AND e.destinatario_id = $1 AND e.recolhido_em IS NULL
-              AND u.ativo AND u.papel IN ('coordenador', 'admin')
-          ))
+              AND u.ativo AND u.papel = 'coordenador'
+          ) OR ($4::boolean AND c.conferido_por = d.criado_por AND NOT EXISTS (
+            SELECT 1 FROM documentos.encaminhamento_dof e WHERE e.documento_id = d.id AND e.recolhido_em IS NULL
+          )))
           AND ($2::uuid IS NULL OR d.id > $2::uuid)
         ORDER BY d.id LIMIT $3
-      `, [sessao.usuario.id, cursor ?? null, limite + 1, sessao.usuario.papel === 'admin']);
+      `, [sessao.usuario.id, cursor ?? null, limite + 1, sessao.usuario.papel === 'coordenador']);
       await auditarConsultaFuncional(cliente, sessao, 'conferidos_dof_listados', 'documento', null, null, ip);
       return {
         itens: consulta.rows.slice(0, limite).map((linha) => ({
@@ -279,7 +285,7 @@ export class RascunhosService {
       this.banco, async (cliente) => {
         await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
         const linha = await this.consulta.linha(
-          cliente, id, sessao.usuario.id, 'leitura', true, estado, estado === 'rascunho',
+          cliente, id, sessao.usuario.id, 'leitura', true, estado, estado === 'rascunho', estado === 'conferido',
         );
         if (!linha) {
           await auditarConsultaFuncional(cliente, sessao, 'rascunho_nao_encontrado', 'documento', id, null, ip);
@@ -290,7 +296,7 @@ export class RascunhosService {
           return { falha: { tipo: 'conflito', mensagem: 'A fonte está sendo atualizada. Aguarde e abra a prévia novamente.' } };
         }
         const atual = await this.consulta.linha(
-          cliente, id, sessao.usuario.id, 'leitura', true, estado, estado === 'rascunho',
+          cliente, id, sessao.usuario.id, 'leitura', true, estado, estado === 'rascunho', estado === 'conferido',
         );
         if (!atual) throw new Error('Rascunho não pôde ser recuperado durante a abertura da prévia.');
         const leitura = await this.consulta.lerFonte(cliente, atual, estado);
@@ -364,7 +370,7 @@ export class RascunhosService {
     const tentativa = await transacao<Tentativa<ResultadoConferenciaDof>>(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('conferir'));
       const linha = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', true);
-      if (!linha) {
+      if (!linha || (sessao.usuario.papel !== 'coordenador' && linha.criado_por !== sessao.usuario.id)) {
         await auditarConsultaFuncional(cliente, sessao, 'conferencia_dof_nao_encontrada', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho não encontrado para conferência.' } };
       }
@@ -383,43 +389,16 @@ export class RascunhosService {
         await auditarConsultaFuncional(cliente, sessao, 'conferencia_dof_fonte_alterada', 'documento', id, atual.pessoa_id, ip);
         return { falha: { tipo: 'conflito', mensagem: 'A fonte mudou desde a prévia. Feche e reabra a prévia antes de conferir.' } };
       }
-      const rascunho = await this.consulta.apresentar(cliente, atual);
-      const relatorio = await verificarPreconferenciaDof(
-        cliente, sessao, ip, rascunho, atual.regra_atual, this.protetor, dados.provaFonte,
+      const conferido = await registrarConferenciaDof(
+        cliente, sessao, ip, { consulta: this.consulta, protetor: this.protetor }, atual, revisoes,
+        dados.provaFonte, dados.provaRelatorio, { prefixoAuditoria: 'conferencia_dof', verbo: 'conferir' },
       );
-      if (!relatorio.provaRelatorio) throw new Error('Relatório vinculado à prévia não possui prova.');
-      const recebida = Buffer.from(dados.provaRelatorio, 'hex');
-      const esperada = Buffer.from(relatorio.provaRelatorio, 'hex');
-      if (recebida.length !== esperada.length || !timingSafeEqual(recebida, esperada)) {
-        await auditarConsultaFuncional(cliente, sessao, 'conferencia_dof_relatorio_alterado', 'documento', id, atual.pessoa_id, ip);
-        return { falha: { tipo: 'conflito', mensagem: 'As pendências ou os avisos mudaram. Verifique-os novamente antes de conferir.' } };
-      }
-      if (relatorio.bloqueios.length > 0) {
-        await auditarConsultaFuncional(cliente, sessao, 'conferencia_dof_com_pendencias', 'documento', id, atual.pessoa_id, ip);
-        return { falha: { tipo: 'conflito', mensagem: 'Há pendências que impedem a conferência. Consulte o relatório e corrija-as.' } };
-      }
-      const conferenciaId = randomUUID();
-      await cliente.query(`
-        INSERT INTO documentos.conferencia_dof
-          (id, documento_id, revisao_documento, revisao_pessoa, revisao_vinculo, conferido_por, avisos)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-      `, [
-        conferenciaId, id, atual.revisao + 1, revisoes.pessoa_revisao, revisoes.vinculo_revisao,
-        sessao.usuario.id, relatorio.avisos.map((aviso) => aviso.codigo),
-      ]);
-      const atualizado = await cliente.query<{ revisao: number; conferido_em: Date }>(`
-        UPDATE documentos.documento SET status = 'conferido', conferido_por = $2,
-          conferido_em = (SELECT conferido_em FROM documentos.conferencia_dof WHERE id = $3),
-          atualizado_por = $2, atualizado_em = now(), revisao = revisao + 1
-        WHERE id = $1 AND status = 'rascunho' AND revisao = $4
-        RETURNING revisao, conferido_em
-      `, [id, sessao.usuario.id, conferenciaId, atual.revisao]);
-      if (!atualizado.rows[0]) throw new Error('A transição para conferido não pôde ser registrada.');
+      if ('falha' in conferido) return conferido;
       await auditarConsultaFuncional(cliente, sessao, 'dof_conferida', 'documento', id, atual.pessoa_id, ip);
       return {
         valor: resultadoConferenciaDofSchema.parse({
-          documentoId: id, revisao: atualizado.rows[0].revisao, status: 'conferido',
-          conferidoEm: atualizado.rows[0].conferido_em.toISOString(),
+          documentoId: id, revisao: conferido.revisao, status: 'conferido',
+          conferidoEm: conferido.conferidoEm.toISOString(),
         }),
       };
     });
@@ -483,6 +462,41 @@ export class RascunhosService {
     return concluir(tentativa);
   }
 
+  /** Insere blocos novos na transação existente, com a versão provisória do catálogo de cada código. */
+  private async inserirBlocos(
+    cliente: PoolClient, id: string, novos: Array<{ bloco: AtualizarBlocosDof['blocos'][number]; ordem: number }>,
+  ): Promise<void> {
+    if (novos.length === 0) return;
+    const codigos = [...new Set(novos.map(({ bloco }) => bloco.codigo))];
+    const catalogo = await cliente.query<{ id: string; codigo: CodigoBlocoDof }>(`
+      SELECT v.id, t.codigo FROM documentos.bloco_texto t
+      JOIN documentos.bloco_versao v ON v.bloco_id = t.id
+      WHERE t.ativo AND t.codigo = ANY($1::text[]) AND v.versao = $2
+        AND t.tipos_documento @> ARRAY['DOF']::text[]
+    `, [codigos, VERSAO_BLOCO_VAZIO]);
+    if (catalogo.rows.length !== codigos.length) {
+      throw new ServiceUnavailableException('As versões provisórias dos blocos não estão disponíveis.');
+    }
+    const versoes = new Map(catalogo.rows.map((item) => [item.codigo, item.id]));
+    for (const { bloco, ordem } of novos) {
+      const versao = versoes.get(bloco.codigo);
+      if (!versao) throw new Error('Versão de bloco provisório ausente.');
+      const texto = this.escrita.cifrar('documento_bloco', bloco.id, 'texto_final_cifrado', bloco.texto);
+      try {
+        await cliente.query(`
+          INSERT INTO documentos.documento_bloco
+            (id, documento_id, bloco_versao_id, ordem, ativo, texto_final_cifrado)
+          VALUES ($1, $2, $3, $4, $5, $6)
+        `, [bloco.id, id, versao, ordem, bloco.ativo, texto]);
+      } catch (erro) {
+        if (erro instanceof DatabaseError && erro.code === '23505' && erro.constraint === 'documento_bloco_pkey') {
+          throw new ConflictException('Identificador de bloco já utilizado; reabra e adicione o bloco novamente.');
+        }
+        throw erro;
+      }
+    }
+  }
+
   /** Cria rascunho autorizado calculado pela fonte bloqueada e registra período e ajustes na mesma transação. */
   async criar(sessao: SessaoAutenticada, ip: string, dados: CriarRascunhoDof): Promise<RascunhoDof> {
     const tentativa = await transacao<Tentativa<RascunhoDof>>(this.banco, async (cliente) => {
@@ -491,6 +505,13 @@ export class RascunhosService {
       if (!await tentarBloqueioFonte(cliente)) {
         await auditarConsultaFuncional(cliente, sessao, 'rascunho_fonte_ocupada', 'vinculo', entrada.vinculoId, null, ip);
         return { falha: { tipo: 'conflito', mensagem: 'A fonte está sendo atualizada. Aguarde e tente salvar novamente.' } };
+      }
+      const processo = dados.processo ?? null;
+      if (processo !== null && this.mascarasProcesso.length === 0) {
+        throw new ServiceUnavailableException('Nenhuma máscara de processo foi configurada. Solicite a configuração ao administrador.');
+      }
+      if (processo !== null && !this.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processo, mascara))) {
+        return { falha: { tipo: 'invalido', mensagem: 'O número do processo não corresponde às máscaras configuradas.' } };
       }
       const calculo = await calcularDofNaTransacao(cliente, sessao, ip, entrada, dados.admissaoEsperada);
       if ('erro' in calculo) return { falha: { tipo: 'invalido', mensagem: calculo.erro } };
@@ -521,7 +542,24 @@ export class RascunhosService {
         INSERT INTO documentos.documento_periodo (id, documento_id, ordem, inicio, fim)
         VALUES ($1, $2, 1, $3, $4)
       `, [randomUUID(), id, entrada.inicio, entrada.fim]);
-      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, dados.motivo, mudancas(null, entrada));
+      // O primeiro salvamento é a criação, decidida pelo servidor (D4, R5): o motivo é dispensado e, sem ele,
+      // fica registrado o texto fixo; quem e quando ficam em ajuste_campo.usuario_id/em e na auditoria.
+      const motivo = dados.motivo ?? MOTIVO_CRIACAO_DOF;
+      const alteracoes = mudancas(null, entrada);
+      const blocos = dados.blocos ?? [];
+      if (blocos.length > 0) {
+        await this.inserirBlocos(cliente, id, blocos.map((bloco, indice) => ({ bloco, ordem: indice + 1 })));
+        for (const [indice, bloco] of blocos.entries()) {
+          alteracoes.push({ campo: `blocos.${bloco.id}`, anterior: null, novo: { ...bloco, ordem: indice + 1 } });
+        }
+      }
+      if (processo !== null) {
+        await cliente.query('UPDATE documentos.documento SET processo_cifrado = $1 WHERE id = $2 AND revisao = 1', [
+          this.escrita.cifrar('documento', id, 'processo_cifrado', processo), id,
+        ]);
+        alteracoes.push({ campo: 'processo', anterior: null, novo: processo });
+      }
+      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, motivo, alteracoes);
       await auditarConsultaFuncional(cliente, sessao, 'rascunho_criado', 'documento', id, entrada.pessoaId, ip);
       const linha = await this.consulta.linha(cliente, id, sessao.usuario.id);
       if (!linha) throw new Error('Rascunho recém-criado não pôde ser recuperado.');
@@ -642,44 +680,21 @@ export class RascunhosService {
         }
       }
       if (alteracoes.length === 0) return { falha: { tipo: 'conflito', mensagem: 'Nenhuma alteração foi identificada nos blocos.' } };
-      const criados = dados.blocos.filter((bloco) => !antigos.has(bloco.id));
-      const codigos = [...new Set(criados.map((bloco) => bloco.codigo))];
-      const catalogo = await cliente.query<{ id: string; codigo: CodigoBlocoDof }>(`
-        SELECT v.id, t.codigo FROM documentos.bloco_texto t
-        JOIN documentos.bloco_versao v ON v.bloco_id = t.id
-        WHERE t.ativo AND t.codigo = ANY($1::text[]) AND v.versao = $2
-          AND t.tipos_documento @> ARRAY['DOF']::text[]
-      `, [codigos, VERSAO_BLOCO_VAZIO]);
-      if (catalogo.rows.length !== codigos.length) {
-        throw new ServiceUnavailableException('As versões provisórias dos blocos não estão disponíveis.');
-      }
-      const versoes = new Map(catalogo.rows.map((item) => [item.codigo, item.id]));
       const alterados = new Set(alteracoes.map((alteracao) => alteracao.campo));
+      const blocosNovos: Array<{ bloco: AtualizarBlocosDof['blocos'][number]; ordem: number }> = [];
       for (const [indice, bloco] of dados.blocos.entries()) {
         if (!alterados.has(`blocos.${bloco.id}`)) continue;
-        const texto = this.escrita.cifrar('documento_bloco', bloco.id, 'texto_final_cifrado', bloco.texto);
         if (antigos.has(bloco.id)) {
+          const texto = this.escrita.cifrar('documento_bloco', bloco.id, 'texto_final_cifrado', bloco.texto);
           await cliente.query(`
             UPDATE documentos.documento_bloco SET ordem = $1, ativo = $2, texto_final_cifrado = $3
             WHERE id = $4 AND documento_id = $5
           `, [indice + 1, bloco.ativo, texto, bloco.id, id]);
         } else {
-          const versao = versoes.get(bloco.codigo);
-          if (!versao) throw new Error('Versão de bloco provisório ausente.');
-          try {
-            await cliente.query(`
-              INSERT INTO documentos.documento_bloco
-                (id, documento_id, bloco_versao_id, ordem, ativo, texto_final_cifrado)
-              VALUES ($1, $2, $3, $4, $5, $6)
-            `, [bloco.id, id, versao, indice + 1, bloco.ativo, texto]);
-          } catch (erro) {
-            if (erro instanceof DatabaseError && erro.code === '23505' && erro.constraint === 'documento_bloco_pkey') {
-              throw new ConflictException('Identificador de bloco já utilizado; reabra e adicione o bloco novamente.');
-            }
-            throw erro;
-          }
+          blocosNovos.push({ bloco, ordem: indice + 1 });
         }
       }
+      await this.inserirBlocos(cliente, id, blocosNovos);
       await cliente.query(`
         UPDATE documentos.documento SET atualizado_por = $1, atualizado_em = now(), revisao = revisao + 1 WHERE id = $2
       `, [sessao.usuario.id, id]);
@@ -756,11 +771,11 @@ export class RascunhosService {
         await auditarConsultaFuncional(cliente, sessao, 'rascunho_conflito', 'documento', id, linha.pessoa_id, ip);
         return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
       }
-      // A edição é compartilhada (decisão 030), mas a confirmação do início é do autor ou do administrador
-      // (decisão 012); a apresentação do rascunho recusa confirmações de outros usuários.
-      if (linha.criado_por !== sessao.usuario.id && sessao.usuario.papel !== 'admin') {
+      // A edição é compartilhada (decisão 030), mas a confirmação do início é do autor (decisão 012; desde a
+      // fatia 2 o admin não escreve em documento). Confirmações antigas do admin continuam legíveis.
+      if (linha.criado_por !== sessao.usuario.id) {
         await auditarConsultaFuncional(cliente, sessao, 'confirmacao_inicio_negada', 'documento', id, linha.pessoa_id, ip);
-        return { falha: { tipo: 'proibido', mensagem: 'Somente o autor do rascunho ou o administrador confirma o ajuste do início.' } };
+        return { falha: { tipo: 'proibido', mensagem: 'Somente o autor do rascunho confirma o ajuste do início.' } };
       }
       if (!await tentarBloqueioFonte(cliente)) {
         await auditarConsultaFuncional(cliente, sessao, 'confirmacao_inicio_fonte_ocupada', 'documento', id, linha.pessoa_id, ip);
@@ -787,7 +802,6 @@ export class RascunhosService {
         admissao: rascunho.admissao,
         confirmadoPor: sessao.usuario.id,
         confirmadoEm: tempo.rows[0].confirmado_em.toISOString(),
-        ...(sessao.usuario.papel === 'admin' ? { perfilConfirmante: 'admin' } : {}),
       });
       await cliente.query(`
         UPDATE documentos.documento SET confirmacao_inicio_cifrada = $1, atualizado_por = $2,
@@ -809,8 +823,8 @@ export class RascunhosService {
       await confirmarSessao(cliente, sessao, papeisPermitidos('editar_rascunho'));
       const proprio = await cliente.query(`
         SELECT 1 FROM documentos.documento
-        WHERE id = $1 AND (criado_por = $2 OR $3::boolean) AND tipo = 'DOF' AND status = 'rascunho'
-      `, [id, sessao.usuario.id, sessao.usuario.papel === 'admin']);
+        WHERE id = $1 AND criado_por = $2 AND tipo = 'DOF' AND status = 'rascunho'
+      `, [id, sessao.usuario.id]);
       if (proprio.rowCount !== 1) {
         await auditarConsultaFuncional(cliente, sessao, 'rascunho_nao_encontrado', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho não encontrado.' } };
@@ -909,8 +923,8 @@ export class RascunhosService {
       await confirmarSessao(cliente, sessao, papeisPermitidos('receber_encaminhamento'));
       const linha = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', true);
       const encaminhamento = linha ? await this.consulta.encaminhamento(cliente, id) : undefined;
-      if (!linha || !encaminhamento || (sessao.usuario.papel !== 'admin'
-          && (linha.criado_por === sessao.usuario.id || encaminhamento.destinatario_id !== sessao.usuario.id))) {
+      if (!linha || !encaminhamento
+          || linha.criado_por === sessao.usuario.id || encaminhamento.destinatario_id !== sessao.usuario.id) {
         await auditarConsultaFuncional(cliente, sessao, 'rascunho_nao_encontrado', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho não encontrado.' } };
       }

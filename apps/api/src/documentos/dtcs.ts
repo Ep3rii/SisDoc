@@ -32,12 +32,12 @@ import { TEMPLATES_OFICIAIS } from '@sisdoc/templates';
 import { CHAVE_BLOQUEIO_FONTE_DOF } from '../esquema/constantes';
 import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
-import { papeisPermitidos } from '../seguranca/permissoes';
+import { papeisPermitidos, perfilPermiteAcao } from '../seguranca/permissoes';
 import { ProtetorDados } from '../seguranca/protecao-dados';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
-import { ConsultasDtc, TIPOS_DTC } from './consulta-dtc';
+import { ConsultasDtc, TIPOS_DTC, type LinhaDtc, type RevisoesFonte as RevisoesFonteDtc } from './consulta-dtc';
 import { consultarSituacaoEmissao, MENSAGEM_SEM_APROVACAO } from './emissoes';
-import { concluir, type Tentativa } from './resultado-transacao';
+import { concluir, FalhaComDesfazimento, type Tentativa } from './resultado-transacao';
 
 const REVISAO_MAXIMA = 2147483647;
 type Mudanca = { campo: string; anterior: unknown; novo: unknown };
@@ -191,9 +191,9 @@ export class DtcService {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       const linhas = await cliente.query<{
         id: string; tipo: TipoDtc; nome: string; matricula: string; status: 'rascunho' | 'conferido';
-        revisao: number; atualizado_em: Date; autor_nome: string;
+        revisao: number; atualizado_em: Date; autor_nome: string; criado_por: string;
       }>(`
-        SELECT d.id, d.tipo, p.nome, v.matricula, d.status, d.revisao, d.atualizado_em, autor.nome AS autor_nome
+        SELECT d.id, d.tipo, p.nome, v.matricula, d.status, d.revisao, d.atualizado_em, autor.nome AS autor_nome, d.criado_por
         FROM documentos.documento d
         JOIN nucleo.pessoa p ON p.id = d.pessoa_id
         JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
@@ -207,10 +207,23 @@ export class DtcService {
         sessao.usuario.papel === 'coordenador' || sessao.usuario.papel === 'admin', consulta.estado === 'rascunho']);
       await auditarConsultaFuncional(cliente, sessao, 'dtc_listadas', 'documento', null, null, ip);
       return {
-        itens: linhas.rows.map((linha) => ({
-          id: linha.id, tipo: linha.tipo, nome: linha.nome, matricula: linha.matricula, status: linha.status,
-          revisao: linha.revisao, atualizadoEm: linha.atualizado_em.toISOString(), autorNome: linha.autor_nome,
-        })),
+        itens: linhas.rows.map((linha) => {
+          const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(sessao.usuario.papel, acao);
+          const autor = linha.criado_por === sessao.usuario.id;
+          const conferida = linha.status === 'conferido';
+          return {
+            id: linha.id, tipo: linha.tipo, nome: linha.nome, matricula: linha.matricula, status: linha.status,
+            revisao: linha.revisao, atualizadoEm: linha.atualizado_em.toISOString(), autorNome: linha.autor_nome,
+            // Matriz e regra de linha: DTC conferida, qualquer coordenador; rascunho, o autor (e o coordenador confere).
+            acoes: {
+              editar: !conferida && pode('editar_rascunho'),
+              conferir: !conferida && pode('conferir') && (autor || sessao.usuario.papel === 'coordenador'),
+              devolver: conferida && pode('receber_encaminhamento'),
+              emitir: pode('emitir') && (conferida || autor),
+              retirarEncaminhamento: false,
+            },
+          };
+        }),
       };
     });
   }
@@ -385,31 +398,43 @@ export class DtcService {
       if ('erro' in leitura) {
         return { falha: { tipo: 'conflito', mensagem: 'Os dados da fonte não puderam ser validados ou o vínculo não existe mais na fonte.' } };
       }
-      const conferenciaId = randomUUID();
-      await this.registrarAjustes(cliente, id, sessao.usuario.id, 'Prova da fonte validada na conferência de DTC.', [{
-        campo: `dtc.provaFonte.${linha.revisao + 1}`, anterior: null,
-        novo: this.consulta.assinarFonte({ ...linha, revisao: linha.revisao + 1 }, revisoes).toString('hex'),
-      }]);
-      await cliente.query(`
-        INSERT INTO documentos.conferencia_dtc
-          (id, documento_id, revisao_documento, revisao_pessoa, revisao_vinculo, conferido_por, avisos)
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-      `, [
-        conferenciaId, id, linha.revisao + 1, revisoes.pessoa_revisao, revisoes.vinculo_revisao, sessao.usuario.id,
-        [...new Set(documento.resultado.avisos.map((aviso) => aviso.codigo))].slice(0, 40),
-      ]);
-      const atualizado = await cliente.query<{ revisao: number }>(`
-        UPDATE documentos.documento SET status = 'conferido', conferido_por = $2,
-          conferido_em = (SELECT conferido_em FROM documentos.conferencia_dtc WHERE id = $3),
-          atualizado_por = $2, atualizado_em = now(), revisao = revisao + 1
-        WHERE id = $1 AND status = 'rascunho' AND revisao = $4
-        RETURNING revisao
-      `, [id, sessao.usuario.id, conferenciaId, linha.revisao]);
-      if (!atualizado.rows[0]) throw new Error('A transição para conferido não pôde ser registrada.');
+      const revisao = await this.registrarConferencia(cliente, sessao, linha, documento, revisoes);
       await auditarConsultaFuncional(cliente, sessao, 'dtc_conferida', 'documento', id, linha.pessoa_id, ip);
-      return { valor: resultadoTransicaoDtcSchema.parse({ documentoId: id, revisao: atualizado.rows[0].revisao, status: 'conferido' }) };
+      return { valor: resultadoTransicaoDtcSchema.parse({ documentoId: id, revisao, status: 'conferido' }) };
     });
     return concluir(tentativa);
+  }
+
+  /**
+   * Passo interno da conferência da DTC, no cliente da transação chamadora (R2): grava a prova da fonte da nova
+   * revisão (registrarAjustes), a `conferencia_dtc` com `conferido_por` = sessão e a transição para conferido.
+   * O insert não informa `conferido_em` (padrão clock_timestamp(), regra do "mesmo ato").
+   */
+  private async registrarConferencia(
+    cliente: PoolClient, sessao: SessaoAutenticada, linha: LinhaDtc, documento: DocumentoDtc, revisoes: RevisoesFonteDtc,
+  ): Promise<number> {
+    const conferenciaId = randomUUID();
+    await this.registrarAjustes(cliente, linha.id, sessao.usuario.id, 'Prova da fonte validada na conferência de DTC.', [{
+      campo: `dtc.provaFonte.${linha.revisao + 1}`, anterior: null,
+      novo: this.consulta.assinarFonte({ ...linha, revisao: linha.revisao + 1 }, revisoes).toString('hex'),
+    }]);
+    await cliente.query(`
+      INSERT INTO documentos.conferencia_dtc
+        (id, documento_id, revisao_documento, revisao_pessoa, revisao_vinculo, conferido_por, avisos)
+      VALUES ($1, $2, $3, $4, $5, $6, $7)
+    `, [
+      conferenciaId, linha.id, linha.revisao + 1, revisoes.pessoa_revisao, revisoes.vinculo_revisao, sessao.usuario.id,
+      [...new Set(documento.resultado.avisos.map((aviso) => aviso.codigo))].slice(0, 40),
+    ]);
+    const atualizado = await cliente.query<{ revisao: number }>(`
+      UPDATE documentos.documento SET status = 'conferido', conferido_por = $2,
+        conferido_em = (SELECT conferido_em FROM documentos.conferencia_dtc WHERE id = $3),
+        atualizado_por = $2, atualizado_em = now(), revisao = revisao + 1
+      WHERE id = $1 AND status = 'rascunho' AND revisao = $4
+      RETURNING revisao
+    `, [linha.id, sessao.usuario.id, conferenciaId, linha.revisao]);
+    if (!atualizado.rows[0]) throw new Error('A transição para conferido não pôde ser registrada.');
+    return atualizado.rows[0].revisao;
   }
 
   /** Devolve conferido a rascunho com motivo cifrado, limpando conferência atual sem apagar seu histórico. */
@@ -477,24 +502,93 @@ export class DtcService {
       await confirmarSessao(cliente, sessao, papeisPermitidos('emitir'));
       const repetida = await this.emissaoPorChave(cliente, sessao, ip, id, chave);
       if (repetida) return repetida;
-      const linha = await this.consulta.linha(cliente, sessao, id, { estados: ['conferido'], bloquear: 'alteracao' });
+      let linha = await this.consulta.linha(cliente, sessao, id, { estados: ['conferido'], bloquear: 'alteracao' });
+      const direta = !linha;
+      // Emissão direta ("Emitir agora", R2): só o rascunho do próprio emitente (a DTC não tem encaminhamento até B2).
+      if (!linha) linha = await this.consulta.linha(cliente, sessao, id, { estados: ['rascunho'], bloquear: 'alteracao', somenteAutor: true });
       if (!linha) {
         const concorrente = await this.emissaoPorChave(cliente, sessao, ip, id, chave);
         if (concorrente) return concorrente;
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_nao_encontrada', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'DTC conferida não encontrada para emissão.' } };
       }
-      if (linha.revisao !== dados.revisao) {
+      if (direta && dados.revisaoConfirmada !== true) {
+        await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_direta_sem_revisao', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'invalido', mensagem: 'Revise a prévia e confirme antes de emitir.' } };
+      }
+      if (linha.revisao !== dados.revisao || (direta && linha.revisao === REVISAO_MAXIMA)) {
         return { falha: { tipo: 'conflito', mensagem: 'A revisão da DTC mudou. Reabra a lista de conferidos antes de emitir.' } };
       }
       if (!await tentarBloqueioFonte(cliente)) {
         return { falha: { tipo: 'conflito', mensagem: 'A fonte está sendo atualizada. Aguarde e tente emitir novamente.' } };
       }
-      const revisoes = await this.consulta.consultarRevisoesFonte(cliente, linha);
-      if (!this.consulta.fonteCorresponde(linha, revisoes, dados.provaFonte)) {
+      const revisoesPrevia = await this.consulta.consultarRevisoesFonte(cliente, linha);
+      if (!this.consulta.fonteCorresponde(linha, revisoesPrevia, dados.provaFonte)) {
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_fonte_alterada', 'documento', id, linha.pessoa_id, ip);
         return { falha: { tipo: 'conflito', mensagem: 'A fonte ou a revisão mudou desde a prévia. Reabra a prévia antes de emitir.' } };
       }
+      if (direta) {
+        // Toda recusa possível vem antes de gravar a conferência do emitente (nenhuma DTC fica conferida sem emissão).
+        const previa = this.consulta.apresentar(linha);
+        if (previa.pendencias.length > 0 || !previa.conteudo.processo) {
+          await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_com_pendencias', 'documento', id, linha.pessoa_id, ip);
+          return { falha: { tipo: 'conflito', mensagem: `Há pendências que impedem a emissão. ${previa.pendencias.join(' ')}`.trim() } };
+        }
+        if ('erro' in await this.consulta.lerFonte(cliente, linha)) {
+          return { falha: { tipo: 'conflito', mensagem: 'Os dados da fonte não puderam ser validados ou o vínculo não existe mais na fonte.' } };
+        }
+        if (!await this.aprovacaoDtc(cliente, id, linha.tipo)) {
+          await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_bloqueada_sem_aprovacao', 'documento', id, linha.pessoa_id, ip);
+          return { falha: { tipo: 'conflito', mensagem: MENSAGEM_SEM_APROVACAO } };
+        }
+        await this.registrarConferencia(cliente, sessao, linha, previa, revisoesPrevia);
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_conferida', 'documento', id, linha.pessoa_id, ip, { direta: true });
+        linha = await this.consulta.linha(cliente, sessao, id, { estados: ['conferido'], bloquear: 'alteracao', somenteAutor: true });
+        if (!linha) throw new Error('DTC conferida na emissão direta não pôde ser recuperada.');
+      }
+      const revisoes = direta ? await this.consulta.consultarRevisoesFonte(cliente, linha) : revisoesPrevia;
+      const resultado = await this.emitirConferida(cliente, sessao, ip, id, chave, linha, revisoes, direta);
+      if (direta && 'falha' in resultado) throw new FalhaComDesfazimento(resultado.falha);
+      return resultado;
+    });
+    try {
+      return concluir(await executar());
+    } catch (erro) {
+      // A transação já foi desfeita; a recusa chega ao operador com a mensagem dela (409), não como erro interno.
+      if (erro instanceof FalhaComDesfazimento) return concluir({ falha: erro.falha });
+      if (erro instanceof DatabaseError && erro.code === '23505' && erro.constraint === 'emissao_chave_idempotencia_key') {
+        return concluir(await executar());
+      }
+      throw erro;
+    }
+  }
+
+  /** Aprovação formal vigente da regra do documento e do modelo oficial do tipo de DTC, ou undefined. */
+  private async aprovacaoDtc(cliente: PoolClient, id: string, tipo: TipoDtc) {
+    const aprovacoes = await cliente.query<{
+      id: string; aprovado_por: string; referencia_decisao: string; aprovado_em: Date;
+      regra_id: string; regra_codigo: string; regra_versao: string; template_id: string; template_versao: string;
+      autor_id: string; autor_nome: string;
+    }>(`
+      SELECT a.id, a.aprovado_por, a.referencia_decisao, a.aprovado_em,
+        r.id AS regra_id, r.codigo AS regra_codigo, r.versao AS regra_versao,
+        t.id AS template_id, t.versao AS template_versao, autor.id AS autor_id, autor.nome AS autor_nome
+      FROM documentos.documento d
+      JOIN documentos.regra_versao r ON r.id = d.regra_versao_id
+      JOIN seguranca.usuario autor ON autor.id = d.criado_por
+      JOIN documentos.template_versao t ON t.tipo = d.tipo AND t.versao = $2
+      JOIN documentos.aprovacao_modelo a ON a.tipo = d.tipo AND a.regra_versao_id = r.id AND a.template_versao_id = t.id
+      WHERE d.id = $1
+    `, [id, TEMPLATES_OFICIAIS[tipo]]);
+    return aprovacoes.rows[0];
+  }
+
+  /** Emite a DTC conferida já bloqueada: valida a fonte conferida, pendências e aprovação; grava número e snapshot. */
+  private async emitirConferida(
+    cliente: PoolClient, sessao: SessaoAutenticada, ip: string, id: string, chave: string,
+    linha: LinhaDtc, revisoes: RevisoesFonteDtc, direta: boolean,
+  ): Promise<Tentativa<SituacaoEmissao>> {
+    {
       const conferencia = await cliente.query<{
         revisao_pessoa: string; revisao_vinculo: string; conferido_por: string; conferente_nome: string;
       }>(`
@@ -517,22 +611,7 @@ export class DtcService {
       if ('erro' in leitura) {
         return { falha: { tipo: 'conflito', mensagem: 'Os dados da fonte não puderam ser validados. Solicite a verificação da fonte antes de emitir.' } };
       }
-      const aprovacoes = await cliente.query<{
-        id: string; aprovado_por: string; referencia_decisao: string; aprovado_em: Date;
-        regra_id: string; regra_codigo: string; regra_versao: string; template_id: string; template_versao: string;
-        autor_id: string; autor_nome: string;
-      }>(`
-        SELECT a.id, a.aprovado_por, a.referencia_decisao, a.aprovado_em,
-          r.id AS regra_id, r.codigo AS regra_codigo, r.versao AS regra_versao,
-          t.id AS template_id, t.versao AS template_versao, autor.id AS autor_id, autor.nome AS autor_nome
-        FROM documentos.documento d
-        JOIN documentos.regra_versao r ON r.id = d.regra_versao_id
-        JOIN seguranca.usuario autor ON autor.id = d.criado_por
-        JOIN documentos.template_versao t ON t.tipo = d.tipo AND t.versao = $2
-        JOIN documentos.aprovacao_modelo a ON a.tipo = d.tipo AND a.regra_versao_id = r.id AND a.template_versao_id = t.id
-        WHERE d.id = $1
-      `, [id, TEMPLATES_OFICIAIS[linha.tipo]]);
-      const aprovacao = aprovacoes.rows[0];
+      const aprovacao = await this.aprovacaoDtc(cliente, id, linha.tipo);
       if (!aprovacao) {
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_bloqueada_sem_aprovacao', 'documento', id, linha.pessoa_id, ip);
         return { falha: { tipo: 'conflito', mensagem: MENSAGEM_SEM_APROVACAO } };
@@ -607,16 +686,9 @@ export class DtcService {
         WHERE id = $1 AND status = 'conferido' AND revisao = $3
       `, [id, sessao.usuario.id, linha.revisao]);
       if (atualizado.rowCount !== 1) throw new Error('A transição para emitido não pôde ser registrada.');
-      await auditarConsultaFuncional(cliente, sessao, 'dtc_emitida', 'documento', id, linha.pessoa_id, ip);
+      await auditarConsultaFuncional(cliente, sessao, 'dtc_emitida', 'documento', id, linha.pessoa_id, ip,
+        direta ? { direta: true } : undefined);
       return { valor: await consultarSituacaoEmissao(cliente, emissaoId) };
-    });
-    try {
-      return concluir(await executar());
-    } catch (erro) {
-      if (erro instanceof DatabaseError && erro.code === '23505' && erro.constraint === 'emissao_chave_idempotencia_key') {
-        return concluir(await executar());
-      }
-      throw erro;
     }
   }
 
@@ -638,7 +710,7 @@ export class DtcService {
       `, [documentoId, TIPOS_DTC]);
       const linha = origem.rows[0];
       if (!linha || !(linha.criado_por === sessao.usuario.id || linha.emitido_por === sessao.usuario.id
-          || sessao.usuario.papel === 'coordenador' || sessao.usuario.papel === 'admin')) {
+          || (perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros') && perfilPermiteAcao(sessao.usuario.papel, 'criar_rascunho')))) {
         await auditarConsultaFuncional(cliente, sessao, 'copia_emissao_nao_encontrada', 'documento', documentoId, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'DTC emitida não encontrada para cópia.' } };
       }

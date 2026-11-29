@@ -3,7 +3,7 @@ import type { Pool } from 'pg';
 import { transacao } from '../banco';
 import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
-import { papeisPermitidos } from '../seguranca/permissoes';
+import { papeisPermitidos, perfilPermiteAcao } from '../seguranca/permissoes';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { consultaRetornosDocumentos } from './interacoes';
 
@@ -20,7 +20,7 @@ export class ListaDocumentosService {
         WITH classificados AS (
           SELECT d.id, d.pessoa_id, d.vinculo_id, d.tipo, p.nome, v.matricula, v.numero_vinculo, autor.nome AS autor_nome,
             d.criado_por, d.revisao, d.atualizado_em, e.destinatario_id,
-            c.conferido_em, conferente.nome AS conferido_por_nome,
+            c.conferido_em, c.conferido_por, conferente.nome AS conferido_por_nome,
             (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_alterada,
             CASE WHEN d.status = 'conferido' THEN 'conferidas'
               WHEN e.documento_id IS NOT NULL THEN 'encaminhadas'
@@ -45,7 +45,8 @@ export class ListaDocumentosService {
             WHEN situacao = 'devolvidas' THEN criado_por = $3 OR $4::boolean
             WHEN situacao = 'encaminhadas' THEN criado_por = $3 OR $4::boolean OR (destinatario_id = $3 AND $5::boolean)
             WHEN tipo <> 'DOF' THEN criado_por = $3 OR $4::boolean OR $5::boolean
-            ELSE conferido_em IS NOT NULL AND (criado_por = $3 OR $4::boolean OR (destinatario_id = $3 AND $5::boolean))
+            ELSE conferido_em IS NOT NULL AND (criado_por = $3 OR $4::boolean OR (destinatario_id = $3 AND $5::boolean)
+              OR ($5::boolean AND conferido_por = criado_por AND destinatario_id IS NULL))
           END
         ), contagens AS (
           SELECT count(*) FILTER (WHERE situacao = 'rascunhos')::int AS rascunhos,
@@ -62,8 +63,22 @@ export class ListaDocumentosService {
             'id', id, 'pessoaId', pessoa_id, 'vinculoId', vinculo_id, 'tipo', tipo,
             'nome', nome, 'matricula', matricula, 'numeroVinculo', numero_vinculo, 'autorNome', autor_nome,
             'situacao', situacao, 'revisao', revisao,
-            'somenteLeitura', situacao = 'encaminhadas' AND criado_por <> $3 AND NOT $4::boolean,
+            'somenteLeitura', $4::boolean OR (situacao = 'encaminhadas' AND criado_por <> $3),
             'atualizadoEm', to_char(atualizado_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+            -- Ações = matriz ($10-$13, perfilPermiteAcao) e regra de linha (contracts/listas-documentos.md §1);
+            -- para o admin a matriz nega todas.
+            'acoes', jsonb_build_object(
+              'editar', $10::boolean AND situacao IN ('rascunhos', 'devolvidas'),
+              'conferir', $11::boolean AND situacao <> 'conferidas' AND (criado_por = $3
+                OR (tipo = 'DOF' AND $5::boolean AND destinatario_id = $3) OR (tipo <> 'DOF' AND $5::boolean)),
+              'devolver', $12::boolean AND ((situacao = 'encaminhadas' AND destinatario_id = $3 AND criado_por <> $3)
+                OR (situacao = 'conferidas' AND (tipo <> 'DOF' OR criado_por = $3 OR destinatario_id = $3))),
+              'emitir', $13::boolean AND CASE
+                WHEN situacao = 'conferidas' THEN tipo <> 'DOF' OR criado_por = $3 OR destinatario_id = $3
+                  OR (conferido_por = criado_por AND destinatario_id IS NULL)
+                WHEN situacao = 'encaminhadas' THEN destinatario_id = $3 AND criado_por <> $3
+                ELSE criado_por = $3 END,
+              'retirarEncaminhamento', $10::boolean AND situacao = 'encaminhadas' AND criado_por = $3),
             'conferenciaDof', CASE WHEN tipo = 'DOF' AND situacao = 'conferidas' THEN jsonb_build_object(
               'id', id, 'pessoaId', pessoa_id, 'vinculoId', vinculo_id, 'nome', nome, 'matricula', matricula,
               'revisao', revisao, 'autorNome', autor_nome,
@@ -79,7 +94,9 @@ export class ListaDocumentosService {
         ) AS dados`,
       [consulta.grupo, consulta.tipo ?? null, sessao.usuario.id, sessao.usuario.papel === 'admin',
         sessao.usuario.papel === 'coordenador', consulta.aba, consulta.limite,
-        (consulta.pagina - 1) * consulta.limite, consulta.pagina]);
+        (consulta.pagina - 1) * consulta.limite, consulta.pagina,
+        perfilPermiteAcao(sessao.usuario.papel, 'editar_rascunho'), perfilPermiteAcao(sessao.usuario.papel, 'conferir'),
+        perfilPermiteAcao(sessao.usuario.papel, 'receber_encaminhamento'), perfilPermiteAcao(sessao.usuario.papel, 'emitir')]);
       await auditarConsultaFuncional(cliente, sessao, 'lista_documentos_consultada', 'documento', null, null, ip);
       return listaDocumentosSchema.parse(resultado.rows[0].dados);
     });

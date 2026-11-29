@@ -63,7 +63,7 @@ it.each(['Usuários', 'Auditoria', 'Histórico'] as const)('padroniza filtro e a
         if (menu === 'Auditoria') return { id, usuarioId: null, acao: exibido, entidade: 'documento',
           entidadeId: null, em: '2026-11-01T12:00:00.000Z' };
         return { emissaoId: id, documentoId: randomUUID(), tipo: 'DOF', numero: nome, emitidoEm: '2026-11-01T12:00:00.000Z',
-          emitidoPorNome: 'Operador fictício', status: 'emitido', canceladoEm: null,
+          emitidoPorNome: 'Operador fictício', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z', status: 'emitido', canceladoEm: null,
           pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
           nome: exibido, matricula: nome, revisao: 1, podeCopiar: false, podeBaixar: true, podeCancelar: true, podeExcluir: true };
       });

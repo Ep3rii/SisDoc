@@ -1,14 +1,21 @@
 import { randomUUID } from 'node:crypto';
 import {
+  dadosFontePreviaDofSchema,
   encaminharRascunhoDofSchema,
   devolverRascunhoDofSchema,
+  paginaConferidosDofSchema,
   paginaCoordenadoresDofSchema,
   paginaEncaminhamentosDofSchema,
+  preconferenciaDofSchema,
+  rascunhoDofSchema,
   recolherRascunhoDofSchema,
   resultadoDevolucaoDofSchema,
   ultimaDevolucaoDofSchema,
 } from '@sisdoc/contratos';
-import { describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { inserirFonteSintetica } from './apoio/fonte-sintetica.js';
+import { iniciarServicoDescartavel, type ServicoDescartavel, type SessaoTeste } from './apoio/servico-descartavel';
 
 describe('contratos de encaminhamento de DOF', () => {
   it('exige revisão válida, destinatário identificado e motivo para recolher ou devolver', () => {
@@ -69,5 +76,176 @@ describe('contratos de encaminhamento de DOF', () => {
       proximoCursor: null,
     }).success).toBe(true);
     expect(paginaEncaminhamentosDofSchema.safeParse({ itens: [], proximoCursor: 'inválido' }).success).toBe(false);
+  });
+});
+
+describe('criação sem motivo, conferência do autor e escopo do admin na DOF (fatia 2)', () => {
+  let servico: ServicoDescartavel | undefined;
+  const usuarios = new Map<string, { id: string; sessao: SessaoTeste }>();
+  let contador = 0;
+
+  const api = () => {
+    if (!servico) throw new Error('Serviço descartável indisponível.');
+    return servico;
+  };
+  const sessao = (chave: string) => {
+    const usuario = usuarios.get(chave);
+    if (!usuario) throw new Error(`Usuário sintético ${chave} ausente.`);
+    return usuario.sessao;
+  };
+  const idUsuario = (chave: string) => {
+    const usuario = usuarios.get(chave);
+    if (!usuario) throw new Error(`Usuário sintético ${chave} ausente.`);
+    return usuario.id;
+  };
+
+  async function calculo(nome: string) {
+    contador += 1;
+    const { pessoaId, vinculoId } = await inserirFonteSintetica(api().banco, api().protetor, {
+      nome, cpf: cpfSintetico(930000000 + contador), matricula: `ENC${contador}`,
+    });
+    return {
+      pessoaId, vinculoId, inicio: '1980-01-01', fim: '2024-12-31', confirmacaoDados: true,
+      anos: Array.from({ length: 45 }, (_, indice) => ({
+        ano: 1980 + indice, abrangencia: 'intervalo_declarado', faltas: 0, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0,
+      })),
+    };
+  }
+
+  async function criar(nome: string, autor: string, extras: Record<string, unknown> = {}) {
+    const resposta = await api().requisitar({
+      metodo: 'POST', rota: 'documentos', sessao: sessao(autor),
+      corpo: { calculo: await calculo(nome), admissaoEsperada: '1980-01-01', ...extras },
+    });
+    expect(resposta.status, resposta.corpo).toBe(201);
+    return rascunhoDofSchema.parse(JSON.parse(resposta.corpo));
+  }
+
+  async function motivosDe(documentoId: string) {
+    const linhas = await api().banco.query<{ id: string; campo: string; motivo_cifrado: Buffer; usuario_id: string; em: Date }>(
+      'SELECT id, campo, motivo_cifrado, usuario_id, em FROM documentos.ajuste_campo WHERE documento_id = $1 ORDER BY campo',
+      [documentoId]);
+    return linhas.rows.map((linha) => ({
+      campo: linha.campo, usuarioId: linha.usuario_id, em: linha.em,
+      motivo: JSON.parse(api().protetor.decifrar(linha.motivo_cifrado, {
+        schema: 'documentos', tabela: 'ajuste_campo', registroId: linha.id, campo: 'motivo_cifrado',
+      }).toString('utf8')) as string,
+    }));
+  }
+
+  beforeAll(async () => {
+    servico = await iniciarServicoDescartavel('encdof');
+    for (const [chave, papel] of [
+      ['analista', 'analista'], ['analista2', 'analista'], ['coordenador', 'coordenador'], ['coordenador2', 'coordenador'], ['admin', 'admin'],
+    ] as const) {
+      usuarios.set(chave, await servico.criarUsuario(chave, papel));
+    }
+  }, 300000);
+
+  afterAll(async () => {
+    if (servico) await servico.encerrar();
+  });
+
+  it('cria a DOF sem motivo com o texto fixo, grava o motivo informado e aceita blocos e processo na criação', async () => {
+    const semMotivo = await criar('Pessoa Criação Sem Motivo Fictícia', 'analista');
+    expect(semMotivo.revisao).toBe(1);
+    const registros = await motivosDe(semMotivo.id);
+    expect(registros.length).toBeGreaterThan(0);
+    for (const registro of registros) {
+      expect(registro).toMatchObject({ motivo: 'Criação do rascunho de DOF.', usuarioId: idUsuario('analista') });
+      expect(registro.em).toBeInstanceOf(Date);
+    }
+    const auditoria = await api().banco.query(
+      "SELECT count(*)::int AS total FROM seguranca.auditoria WHERE acao = 'rascunho_criado' AND entidade_id = $1", [semMotivo.id]);
+    expect(auditoria.rows[0].total).toBe(1);
+
+    const comMotivo = await criar('Pessoa Criação Com Motivo Fictícia', 'analista', { motivo: 'Motivo informado na criação' });
+    expect((await motivosDe(comMotivo.id)).every((registro) => registro.motivo === 'Motivo informado na criação')).toBe(true);
+
+    const bloco = { id: randomUUID(), codigo: 'complementares', ativo: true, texto: 'Bloco fictício da criação' };
+    const completo = await criar('Pessoa Criação Completa Fictícia', 'coordenador', { blocos: [bloco], processo: '1234/5678' });
+    expect(completo).toMatchObject({ revisao: 1, processo: '1234/5678', blocos: [bloco] });
+    const campos = (await motivosDe(completo.id)).map((registro) => registro.campo);
+    expect(campos).toEqual(expect.arrayContaining([`blocos.${bloco.id}`, 'processo']));
+    expect((await motivosDe(completo.id)).every((registro) => registro.motivo === 'Criação do rascunho de DOF.')).toBe(true);
+  });
+
+  it('exige motivo nas alterações seguintes do rascunho (PATCH, blocos e processo)', async () => {
+    const rascunho = await criar('Pessoa Alteração Sem Motivo Fictícia', 'analista');
+    const rota = `documentos/${rascunho.id}`;
+    for (const pedido of [
+      { rota, corpo: { calculo: rascunho.entrada, admissaoEsperada: '1980-01-01', revisao: rascunho.revisao } },
+      { rota: `${rota}/blocos`, corpo: { revisao: rascunho.revisao, blocos: [] } },
+      { rota: `${rota}/processo`, corpo: { revisao: rascunho.revisao, processo: '1234/5678' } },
+    ]) {
+      const resposta = await api().requisitar({ metodo: 'PATCH', ...pedido, sessao: sessao('analista') });
+      expect(resposta.status, `${pedido.rota}: ${resposta.corpo}`).toBe(400);
+    }
+    const intacto = await api().banco.query('SELECT revisao FROM documentos.documento WHERE id = $1', [rascunho.id]);
+    expect(intacto.rows[0].revisao).toBe(rascunho.revisao);
+  });
+
+  it('o analista confere a própria DOF; outro analista recebe 404; a DOF conferida pelo autor aparece aos coordenadores', async () => {
+    const rascunho = await criar('Pessoa Conferência Autor Fictícia', 'analista', { processo: '1234/5678' });
+    // Outro analista lê o rascunho compartilhado, mas não o confere (R14).
+    expect((await api().requisitar({ metodo: 'GET', rota: `documentos/${rascunho.id}`, sessao: sessao('analista2') })).status).toBe(200);
+    const previa = await api().requisitar({ metodo: 'GET', rota: `documentos/${rascunho.id}/dados-previa`, sessao: sessao('analista') });
+    expect(previa.status, previa.corpo).toBe(200);
+    const fonte = dadosFontePreviaDofSchema.parse(JSON.parse(previa.corpo));
+    const relatorio = await api().requisitar({
+      metodo: 'GET', rota: `documentos/${rascunho.id}/preconferencia`, sessao: sessao('analista'), provaFonte: fonte.provaFonte,
+    });
+    expect(relatorio.status, relatorio.corpo).toBe(200);
+    const pre = preconferenciaDofSchema.parse(JSON.parse(relatorio.corpo));
+    expect(pre.bloqueios).toEqual([]);
+    const corpo = { revisao: rascunho.revisao, provaFonte: fonte.provaFonte, provaRelatorio: pre.provaRelatorio, confirmar: true };
+    const alheia = await api().requisitar({ metodo: 'POST', rota: `documentos/${rascunho.id}/conferir`, sessao: sessao('analista2'), corpo });
+    expect(alheia.status, alheia.corpo).toBe(404);
+    expect(JSON.parse(alheia.corpo).detail).toBe('Rascunho não encontrado para conferência.');
+    const propria = await api().requisitar({ metodo: 'POST', rota: `documentos/${rascunho.id}/conferir`, sessao: sessao('analista'), corpo });
+    expect(propria.status, propria.corpo).toBe(201);
+    const conferencia = await api().banco.query<{ conferido_por: string }>(
+      'SELECT conferido_por FROM documentos.conferencia_dof WHERE documento_id = $1', [rascunho.id]);
+    expect(conferencia.rows).toEqual([{ conferido_por: idUsuario('analista') }]);
+    for (const coordenador of ['coordenador', 'coordenador2']) {
+      const lista = await api().requisitar({ metodo: 'GET', rota: 'documentos/conferidos?limite=50', sessao: sessao(coordenador) });
+      expect(lista.status, lista.corpo).toBe(200);
+      expect(paginaConferidosDofSchema.parse(JSON.parse(lista.corpo)).itens.find((item) => item.id === rascunho.id))
+        .toMatchObject({ conferidoPorNome: 'Operador sintético analista', autorNome: 'Operador sintético analista' });
+    }
+    const outroAnalista = await api().requisitar({ metodo: 'GET', rota: 'documentos/conferidos?limite=50', sessao: sessao('analista2') });
+    expect(paginaConferidosDofSchema.parse(JSON.parse(outroAnalista.corpo)).itens.some((item) => item.id === rascunho.id)).toBe(false);
+  });
+
+  it('recusa o admin (403) em encaminhar, recolher, devolver e nas filas do coordenador, mantendo a consulta', async () => {
+    const rascunho = await criar('Pessoa Escopo Admin Fictícia', 'analista', { processo: '1234/5678' });
+    const rota = `documentos/${rascunho.id}`;
+    const admin = sessao('admin');
+    const encaminhar = await api().requisitar({
+      metodo: 'POST', rota: `${rota}/encaminhar`, sessao: admin, corpo: { revisao: rascunho.revisao, destinatarioId: idUsuario('coordenador') },
+    });
+    expect(encaminhar.status, encaminhar.corpo).toBe(403);
+    const encaminhado = await api().requisitar({
+      metodo: 'POST', rota: `${rota}/encaminhar`, sessao: sessao('analista'),
+      corpo: { revisao: rascunho.revisao, destinatarioId: idUsuario('coordenador') },
+    });
+    expect(encaminhado.status, encaminhado.corpo).toBe(201);
+    const revisao = rascunhoDofSchema.parse(JSON.parse(encaminhado.corpo)).revisao;
+    for (const destino of ['recolher', 'devolver', 'devolver-conferido']) {
+      const resposta = await api().requisitar({
+        metodo: 'POST', rota: `${rota}/${destino}`, sessao: admin, corpo: { revisao, motivo: 'Tentativa administrativa fictícia' },
+      });
+      expect(resposta.status, `${destino}: ${resposta.corpo}`).toBe(403);
+    }
+    for (const fila of ['documentos/encaminhados?limite=50', 'documentos/coordenadores?limite=50', 'documentos/conferidos?limite=50']) {
+      expect((await api().requisitar({ metodo: 'GET', rota: fila, sessao: admin })).status, fila).toBe(403);
+    }
+    const lido = await api().requisitar({ metodo: 'GET', rota, sessao: admin });
+    expect(lido.status, lido.corpo).toBe(200);
+    expect(rascunhoDofSchema.parse(JSON.parse(lido.corpo)).encaminhamento?.destinatarioId).toBe(idUsuario('coordenador'));
+    expect((await api().requisitar({ metodo: 'GET', rota: `${rota}/dados-previa`, sessao: admin })).status).toBe(200);
+    const encaminhamentos = await api().banco.query(
+      'SELECT count(*)::int AS total FROM documentos.encaminhamento_dof WHERE documento_id = $1 AND recolhido_em IS NULL', [rascunho.id]);
+    expect(encaminhamentos.rows[0].total).toBe(1);
   });
 });

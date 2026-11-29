@@ -9,6 +9,7 @@ import { setTimeout as delay } from 'node:timers/promises';
 import {
   dadosFontePreviaDofSchema,
   historicoEmissoesSchema,
+  listaDocumentosSchema,
   preconferenciaDofSchema,
   previaConferidaDofSchema,
   rascunhoDofSchema,
@@ -154,14 +155,14 @@ describe('emissão da DOF em recursos descartáveis', () => {
     return { pessoaId, vinculoId };
   }
 
-  // Cria, completa e encaminha a DOF ao coordenador, que a confere; devolve a prova atual para emitir.
-  async function prepararConferida(nome = 'Pessoa Emissão Fictícia', autor = 'analista', coordenador = 'coordenador', ajustesCadastro?: AjustesCadastro): Promise<{
-    documentoId: string; revisao: number; provaFonte: string;
+  // Cria a DOF com processo (e, se pedido, início ajustado confirmado pelo próprio autor); devolve id e revisão.
+  async function prepararRascunho(nome: string, autor: string, ajustesCadastro?: AjustesCadastro, inicioAjustado = false): Promise<{
+    documentoId: string; revisao: number;
   }> {
     const { pessoaId, vinculoId } = await criarFonte(nome);
     const calculo = {
       ...(ajustesCadastro ? { ajustesCadastro } : {}),
-      pessoaId, vinculoId, inicio: coordenador === 'admin' ? '1979-01-01' : '1980-01-01', fim: '2024-12-31', confirmacaoDados: true,
+      pessoaId, vinculoId, inicio: inicioAjustado ? '1979-01-01' : '1980-01-01', fim: '2024-12-31', confirmacaoDados: true,
       anos: Array.from({ length: 45 }, (_, indice) => ({
         ano: 1980 + indice, abrangencia: 'intervalo_declarado',
         faltas: indice === 3 ? 2 : 0, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0,
@@ -173,9 +174,10 @@ describe('emissão da DOF em recursos descartáveis', () => {
     });
     expect(criado.status, criado.corpo).toBe(201);
     let rascunho = rascunhoDofSchema.parse(JSON.parse(criado.corpo));
-    if (coordenador === 'admin') {
+    if (inicioAjustado) {
+      // A confirmação do início é do autor (decisão 012); o admin deixou de escrever em documentos (fatia 2).
       const confirmado = await requisitar({
-        metodo: 'POST', rota: `documentos/${rascunho.id}/confirmar-inicio`, sessao: sessao('admin'),
+        metodo: 'POST', rota: `documentos/${rascunho.id}/confirmar-inicio`, sessao: sessao(autor),
         corpo: { revisao: rascunho.revisao, confirmar: true },
       });
       expect(confirmado.status, confirmado.corpo).toBe(201);
@@ -183,19 +185,49 @@ describe('emissão da DOF em recursos descartáveis', () => {
       expect(rascunho.inicioAjustadoConfirmado).toBe(true);
     }
     const processo = await requisitar({
-      metodo: 'PATCH', rota: `documentos/${rascunho.id}/processo`, sessao: sessao(coordenador === 'admin' ? 'admin' : autor),
+      metodo: 'PATCH', rota: `documentos/${rascunho.id}/processo`, sessao: sessao(autor),
       corpo: { revisao: rascunho.revisao, processo: '1234/5678', motivo: 'Processo fictício' },
     });
     expect(processo.status, processo.corpo).toBe(200);
-    let revisao = rascunhoDofSchema.parse(JSON.parse(processo.corpo)).revisao;
-    if (autor !== coordenador && coordenador !== 'admin') {
-      const encaminhado = await requisitar({
-        metodo: 'POST', rota: `documentos/${rascunho.id}/encaminhar`, sessao: sessao(autor),
-        corpo: { revisao, destinatarioId: idUsuario(coordenador) },
-      });
-      expect(encaminhado.status, encaminhado.corpo).toBe(201);
-      revisao = rascunhoDofSchema.parse(JSON.parse(encaminhado.corpo)).revisao;
-    }
+    return { documentoId: rascunho.id, revisao: rascunhoDofSchema.parse(JSON.parse(processo.corpo)).revisao };
+  }
+
+  // Encaminha o rascunho ao coordenador indicado e devolve a nova revisão.
+  async function encaminhar(documentoId: string, revisao: number, autor: string, destinatario: string): Promise<number> {
+    const encaminhado = await requisitar({
+      metodo: 'POST', rota: `documentos/${documentoId}/encaminhar`, sessao: sessao(autor),
+      corpo: { revisao, destinatarioId: idUsuario(destinatario) },
+    });
+    expect(encaminhado.status, encaminhado.corpo).toBe(201);
+    return rascunhoDofSchema.parse(JSON.parse(encaminhado.corpo)).revisao;
+  }
+
+  // Provas da prévia e da pré-conferência que a emissão direta exige (contracts/permissoes-e-emissao.md §3).
+  async function provasPreconferencia(documentoId: string, quem: string): Promise<{
+    revisao: number; provaFonte: string; provaRelatorio: string;
+  }> {
+    const previa = await requisitar({ metodo: 'GET', rota: `documentos/${documentoId}/dados-previa`, sessao: sessao(quem) });
+    expect(previa.status, previa.corpo).toBe(200);
+    const fonte = dadosFontePreviaDofSchema.parse(JSON.parse(previa.corpo));
+    const relatorio = await requisitar({
+      metodo: 'GET', rota: `documentos/${documentoId}/preconferencia`, sessao: sessao(quem), provaFonte: fonte.provaFonte,
+    });
+    expect(relatorio.status, relatorio.corpo).toBe(200);
+    const pre = preconferenciaDofSchema.parse(JSON.parse(relatorio.corpo));
+    expect(pre.bloqueios).toEqual([]);
+    if (!pre.provaRelatorio) throw new Error('Pré-conferência sem prova do relatório.');
+    return { revisao: fonte.revisao, provaFonte: fonte.provaFonte, provaRelatorio: pre.provaRelatorio };
+  }
+
+  // Cria, completa e encaminha a DOF ao coordenador, que a confere; devolve a prova atual para emitir.
+  // Com o mesmo usuário como autor e coordenador, o coordenador confere o próprio rascunho sem encaminhar.
+  async function prepararConferida(nome = 'Pessoa Emissão Fictícia', autor = 'analista', coordenador = 'coordenador', ajustesCadastro?: AjustesCadastro): Promise<{
+    documentoId: string; revisao: number; provaFonte: string;
+  }> {
+    const preparado = await prepararRascunho(nome, autor, ajustesCadastro, Boolean(ajustesCadastro?.admissao));
+    const rascunho = { id: preparado.documentoId };
+    let revisao = preparado.revisao;
+    if (autor !== coordenador) revisao = await encaminhar(rascunho.id, revisao, autor, coordenador);
     const previa = await requisitar({ metodo: 'GET', rota: `documentos/${rascunho.id}/dados-previa`, sessao: sessao(coordenador) });
     expect(previa.status, previa.corpo).toBe(200);
     const fonte = dadosFontePreviaDofSchema.parse(JSON.parse(previa.corpo));
@@ -327,9 +359,10 @@ describe('emissão da DOF em recursos descartáveis', () => {
     const bloqueada = await emitir(alvo, randomUUID());
     expect(bloqueada.status, bloqueada.corpo).toBe(409);
     expect(JSON.parse(bloqueada.corpo).detail).toBe(MENSAGEM_SEM_APROVACAO);
+    // Fatia 2: o admin só consulta documentos; a emissão é recusada pela matriz antes da regra de aprovação.
     const adminBloqueada = await emitir(alvo, randomUUID(), 'admin');
-    expect(adminBloqueada.status, adminBloqueada.corpo).toBe(409);
-    expect(JSON.parse(adminBloqueada.corpo).detail).toBe(MENSAGEM_SEM_APROVACAO);
+    expect(adminBloqueada.status, adminBloqueada.corpo).toBe(403);
+    expect(JSON.parse(adminBloqueada.corpo).detail).toBe('Seu perfil não permite esta ação.');
     expect(MENSAGEM_SEM_APROVACAO).toContain('npm run aprovar-modelo');
     const comFlag = await requisitar({
       metodo: 'POST', rota: `documentos/${alvo.documentoId}/emitir`, sessao: sessao('coordenador'), chave: randomUUID(),
@@ -341,7 +374,7 @@ describe('emissão da DOF em recursos descartáveis', () => {
     expect((await banco().query('SELECT count(*)::int AS total FROM documentos.numeracao')).rows[0].total).toBe(0);
     expect((await banco().query('SELECT status FROM documentos.documento WHERE id = $1', [alvo.documentoId])).rows[0].status)
       .toBe('conferido');
-    expect(await auditorias('emissao_dof_bloqueada_sem_aprovacao', alvo.documentoId)).toBe(2);
+    expect(await auditorias('emissao_dof_bloqueada_sem_aprovacao', alvo.documentoId)).toBe(1);
 
     const aplicativo = new Client({
       host: '127.0.0.1', port: portaBanco, database: 'sisdoc_emissao', user: 'sisdoc_aplicativo', password: senhaAplicativo,
@@ -725,31 +758,66 @@ describe('emissão da DOF em recursos descartáveis', () => {
     expect(numeracao.rows).toEqual([{ ultimo_numero: '7' }]);
   });
 
-  it('admin edita, confere e emite DOF de outro autor sem encaminhamento, preservando controles', async () => {
-    const alvo = await prepararConferida('Pessoa Acesso Admin Fictícia', 'analista2', 'admin');
-    const linha = await banco().query(`
-      SELECT d.criado_por, d.conferido_por, count(e.id)::int AS encaminhamentos
-      FROM documentos.documento d LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id
-      WHERE d.id = $1 GROUP BY d.id
-    `, [alvo.documentoId]);
-    expect(linha.rows[0]).toEqual({
-      criado_por: idUsuario('analista2'), conferido_por: idUsuario('admin'), encaminhamentos: 0,
-    });
-    expect((await emitir({ ...alvo, revisao: alvo.revisao - 1 }, randomUUID(), 'admin')).status).toBe(409);
+  it('admin não edita, não confere nem emite DOF de outro autor (403), mas consulta e cancela', async () => {
+    // Fatia 2 (D1, FR-015a): o admin só consulta documentos; toda escrita de documento recebe 403 pela matriz.
+    const rascunho = await prepararRascunho('Pessoa Acesso Admin Fictícia', 'analista2');
+    const rota = `documentos/${rascunho.documentoId}`;
+    const recusas: Array<{ metodo: 'POST' | 'PATCH' | 'GET'; rota: string; corpo?: unknown; chave?: string }> = [
+      { metodo: 'PATCH', rota, corpo: { revisao: rascunho.revisao, motivo: 'Edição administrativa fictícia' } },
+      { metodo: 'PATCH', rota: `${rota}/blocos`, corpo: { revisao: rascunho.revisao, blocos: [], motivo: 'Blocos administrativos fictícios' } },
+      { metodo: 'PATCH', rota: `${rota}/processo`, corpo: { revisao: rascunho.revisao, processo: '9999/9999', motivo: 'Processo administrativo' } },
+      { metodo: 'POST', rota: `${rota}/confirmar-inicio`, corpo: { revisao: rascunho.revisao, confirmar: true } },
+      { metodo: 'POST', rota: `${rota}/encaminhar`, corpo: { revisao: rascunho.revisao, destinatarioId: idUsuario('coordenador') } },
+      { metodo: 'POST', rota: `${rota}/conferir`, corpo: { revisao: rascunho.revisao, provaFonte: 'a'.repeat(64), provaRelatorio: 'b'.repeat(64), confirmar: true } },
+      { metodo: 'GET', rota: `${rota}/preconferencia` },
+      { metodo: 'POST', rota: `${rota}/emitir`, chave: randomUUID(), corpo: { revisao: rascunho.revisao, provaFonte: 'a'.repeat(64), provaRelatorio: 'b'.repeat(64), revisaoConfirmada: true } },
+    ];
+    for (const recusa of recusas) {
+      const resposta = await requisitar({ ...recusa, sessao: sessao('admin') });
+      expect(resposta.status, `${recusa.metodo} ${recusa.rota}: ${resposta.corpo}`).toBe(403);
+    }
+    // Ao lado de cada recusa, a consulta do admin continua (plan.md "Riscos").
+    const leitura = await requisitar({ metodo: 'GET', rota, sessao: sessao('admin') });
+    expect(leitura.status, leitura.corpo).toBe(200);
+    expect(rascunhoDofSchema.parse(JSON.parse(leitura.corpo)).revisao).toBe(rascunho.revisao);
+    expect((await requisitar({ metodo: 'GET', rota: `${rota}/dados-previa`, sessao: sessao('admin') })).status).toBe(200);
+    const intacto = await banco().query<{ revisao: number; status: string; conferido_por: string | null }>(
+      'SELECT revisao, status, conferido_por FROM documentos.documento WHERE id = $1', [rascunho.documentoId]);
+    expect(intacto.rows[0]).toEqual({ revisao: rascunho.revisao, status: 'rascunho', conferido_por: null });
+
+    const encaminhada = await prepararConferida('Pessoa Devolução Admin Fictícia', 'analista2');
+    for (const recusa of [
+      { rota: `documentos/${encaminhada.documentoId}/devolver-conferido`, corpo: { revisao: encaminhada.revisao, motivo: 'Devolução administrativa fictícia' } },
+      { rota: `documentos/${encaminhada.documentoId}/emitir`, corpo: { revisao: encaminhada.revisao, provaFonte: encaminhada.provaFonte }, chave: randomUUID() },
+    ]) {
+      const resposta = await requisitar({ metodo: 'POST', ...recusa, sessao: sessao('admin') });
+      expect(resposta.status, `${recusa.rota}: ${resposta.corpo}`).toBe(403);
+    }
     const semCsrf = await requisitar({
-      metodo: 'POST', rota: `documentos/${alvo.documentoId}/emitir`, cookie: sessao('admin').cookie, chave: randomUUID(),
-      corpo: { revisao: alvo.revisao, provaFonte: alvo.provaFonte },
+      metodo: 'POST', rota: `documentos/${encaminhada.documentoId}/emitir`, cookie: sessao('admin').cookie, chave: randomUUID(),
+      corpo: { revisao: encaminhada.revisao, provaFonte: encaminhada.provaFonte },
     });
     expect(semCsrf.status).toBe(403);
-    const resposta = await emitir(alvo, randomUUID(), 'admin');
+    // A DOF conferida continua legível ao admin (consulta), sem que ele possa emiti-la ou devolvê-la.
+    const conferidaLida = await requisitar({
+      metodo: 'GET', rota: `documentos/${encaminhada.documentoId}/dados-previa-conferida`, sessao: sessao('admin'),
+    });
+    expect(conferidaLida.status, conferidaLida.corpo).toBe(200);
+    expect(previaConferidaDofSchema.parse(JSON.parse(conferidaLida.corpo)).revisao).toBe(encaminhada.revisao);
+    expect(await auditorias('dof_emitida', encaminhada.documentoId)).toBe(0);
+
+    // O coordenador destinatário emite; o admin cancela a emissão (sem mudança) e o snapshot fica preservado.
+    const resposta = await emitir(encaminhada, randomUUID(), 'coordenador');
     expect(resposta.status, resposta.corpo).toBe(200);
     const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
     const snapshot = await banco().query<{ snapshot_cifrado: Buffer; emitido_por: string }>(
       'SELECT snapshot_cifrado, emitido_por FROM documentos.emissao WHERE id = $1', [emitida.emissaoId],
     );
-    expect(snapshot.rows[0].emitido_por).toBe(idUsuario('admin'));
+    expect(snapshot.rows[0].emitido_por).toBe(idUsuario('coordenador'));
+    const situacaoAdmin = await requisitar({ metodo: 'GET', rota: `emissoes/${emitida.emissaoId}`, sessao: sessao('admin') });
+    expect(situacaoAdmin.status, situacaoAdmin.corpo).toBe(200);
     const copiarComoAdmin = await requisitar({
-      metodo: 'POST', rota: `documentos/${alvo.documentoId}/copia`, sessao: sessao('admin'), corpo: { confirmar: true },
+      metodo: 'POST', rota: `documentos/${encaminhada.documentoId}/copia`, sessao: sessao('admin'), corpo: { confirmar: true },
     });
     expect(copiarComoAdmin.status, copiarComoAdmin.corpo).toBe(403);
     expect((await requisitar({
@@ -759,10 +827,10 @@ describe('emissão da DOF em recursos descartáveis', () => {
       metodo: 'POST', rota: 'dtc', sessao: sessao('admin'), corpo: {},
     })).status).toBe(403);
     expect((await requisitar({
-      metodo: 'POST', rota: `dtc/${alvo.documentoId}/copia`, sessao: sessao('admin'), corpo: { confirmar: true },
+      metodo: 'POST', rota: `dtc/${encaminhada.documentoId}/copia`, sessao: sessao('admin'), corpo: { confirmar: true },
     })).status).toBe(403);
     const cancelada = await requisitar({
-      metodo: 'POST', rota: `documentos/${alvo.documentoId}/cancelar`, sessao: sessao('admin'),
+      metodo: 'POST', rota: `documentos/${encaminhada.documentoId}/cancelar`, sessao: sessao('admin'),
       corpo: { motivo: 'Cancelamento administrativo fictício', confirmar: true },
     });
     expect(cancelada.status, cancelada.corpo).toBe(200);
@@ -770,44 +838,37 @@ describe('emissão da DOF em recursos descartáveis', () => {
       'SELECT snapshot_cifrado FROM documentos.emissao WHERE id = $1', [emitida.emissaoId],
     );
     expect(preservado.rows[0].snapshot_cifrado).toEqual(snapshot.rows[0].snapshot_cifrado);
-    expect(await auditorias('dof_emitida', alvo.documentoId)).toBe(1);
-    const encaminhada = await prepararConferida('Pessoa Devolução Admin Fictícia', 'analista2');
-    const devolvida = await requisitar({
-      metodo: 'POST', rota: `documentos/${encaminhada.documentoId}/devolver-conferido`, sessao: sessao('admin'),
-      corpo: { revisao: encaminhada.revisao, motivo: 'Devolução administrativa fictícia' },
-    });
-    expect(devolvida.status, devolvida.corpo).toBe(201);
-    const aberta = await requisitar({
-      metodo: 'GET', rota: `documentos/${encaminhada.documentoId}`, sessao: sessao('admin'),
-    });
-    expect(aberta.status, aberta.corpo).toBe(200);
-    const rascunho = rascunhoDofSchema.parse(JSON.parse(aberta.corpo));
-    expect(rascunho.encaminhamento).toBeNull();
-    const reenviada = await requisitar({
-      metodo: 'POST', rota: `documentos/${rascunho.id}/encaminhar`, sessao: sessao('admin'),
-      corpo: { revisao: rascunho.revisao, destinatarioId: idUsuario('coordenador2') },
-    });
-    expect(reenviada.status, reenviada.corpo).toBe(201);
-    const recolhida = await requisitar({
-      metodo: 'POST', rota: `documentos/${rascunho.id}/recolher`, sessao: sessao('admin'),
-      corpo: { revisao: rascunhoDofSchema.parse(JSON.parse(reenviada.corpo)).revisao, motivo: 'Recolhimento administrativo fictício' },
-    });
-    expect(recolhida.status, recolhida.corpo).toBe(201);
-    expect(rascunhoDofSchema.parse(JSON.parse(recolhida.corpo)).encaminhamento).toBeNull();
+    expect(await auditorias('dof_emitida', encaminhada.documentoId)).toBe(1);
+
+    // Encaminhada aberta: o admin não devolve nem recolhe, e não lista a fila de encaminhados (403).
+    const aberta = await prepararRascunho('Pessoa Encaminhada Admin Fictícia', 'analista2');
+    const revisaoAberta = await encaminhar(aberta.documentoId, aberta.revisao, 'analista2', 'coordenador2');
+    for (const destino of ['devolver', 'recolher']) {
+      const recusa = await requisitar({
+        metodo: 'POST', rota: `documentos/${aberta.documentoId}/${destino}`, sessao: sessao('admin'),
+        corpo: { revisao: revisaoAberta, motivo: 'Tentativa administrativa fictícia' },
+      });
+      expect(recusa.status, `${destino}: ${recusa.corpo}`).toBe(403);
+    }
+    const lidaAberta = await requisitar({ metodo: 'GET', rota: `documentos/${aberta.documentoId}`, sessao: sessao('admin') });
+    expect(lidaAberta.status, lidaAberta.corpo).toBe(200);
+    expect(rascunhoDofSchema.parse(JSON.parse(lidaAberta.corpo)).encaminhamento?.destinatarioId).toBe(idUsuario('coordenador2'));
   });
 
   it('não oferece admin como destinatário nem aceita envio direto, mas mantém sua consulta global', async () => {
     const alvo = await prepararConferida('Pessoa Encaminhamento Coordenador Fictícia', 'analista2');
+    // Fatia 2: quem devolve a DOF conferida é o coordenador destinatário, não o admin.
     const devolvida = await requisitar({
-      metodo: 'POST', rota: `documentos/${alvo.documentoId}/devolver-conferido`, sessao: sessao('admin'),
+      metodo: 'POST', rota: `documentos/${alvo.documentoId}/devolver-conferido`, sessao: sessao('coordenador'),
       corpo: { revisao: alvo.revisao, motivo: 'Reabrir para teste de destinatário fictício' },
     });
     expect(devolvida.status, devolvida.corpo).toBe(201);
     const aberta = await requisitar({ metodo: 'GET', rota: `documentos/${alvo.documentoId}`, sessao: sessao('admin') });
+    expect(aberta.status, aberta.corpo).toBe(200);
     const rascunho = rascunhoDofSchema.parse(JSON.parse(aberta.corpo));
     const proprioCoordenador = await prepararConferida('Pessoa Autor Coordenador Fictícia', 'coordenador2', 'coordenador2');
     const reaberta = await requisitar({
-      metodo: 'POST', rota: `documentos/${proprioCoordenador.documentoId}/devolver-conferido`, sessao: sessao('admin'),
+      metodo: 'POST', rota: `documentos/${proprioCoordenador.documentoId}/devolver-conferido`, sessao: sessao('coordenador2'),
       corpo: { revisao: proprioCoordenador.revisao, motivo: 'Reabrir autoria coordenador para teste' },
     });
     expect(reaberta.status).toBe(201);
@@ -827,6 +888,7 @@ describe('emissão da DOF em recursos descartáveis', () => {
       });
       expect(envio.status, envio.corpo).toBe(400);
     }
+    expect((await requisitar({ metodo: 'GET', rota: 'documentos/coordenadores?limite=50', sessao: sessao('admin') })).status).toBe(403);
     await expect(banco().query(`INSERT INTO documentos.encaminhamento_dof
       (id, documento_id, encaminhado_por, destinatario_id) VALUES ($1, $2, $3, $4)`,
     [randomUUID(), rascunho.id, idUsuario('analista2'), idUsuario('admin')])).rejects.toMatchObject({ code: '23514' });
@@ -835,14 +897,20 @@ describe('emissão da DOF em recursos descartáveis', () => {
       corpo: { revisao: rascunho.revisao, destinatarioId: idUsuario('coordenador2') },
     });
     expect(enviada.status, enviada.corpo).toBe(201);
-    const consulta = await requisitar({ metodo: 'GET', rota: 'documentos/encaminhados?limite=50', sessao: sessao('admin') });
-    expect(consulta.status).toBe(200);
-    expect(JSON.parse(consulta.corpo).itens.some((item: { id: string }) => item.id === rascunho.id)).toBe(true);
+    // A fila de encaminhados é de quem recebe (receber_encaminhamento); o admin consulta pela lista, só leitura.
+    expect((await requisitar({ metodo: 'GET', rota: 'documentos/encaminhados?limite=50', sessao: sessao('admin') })).status).toBe(403);
+    const consulta = await requisitar({ metodo: 'GET', rota: 'documentos/lista?grupo=DOF&aba=encaminhadas', sessao: sessao('admin') });
+    expect(consulta.status, consulta.corpo).toBe(200);
+    const item = listaDocumentosSchema.parse(JSON.parse(consulta.corpo)).itens.find((linha) => linha.id === rascunho.id);
+    expect(item).toMatchObject({
+      somenteLeitura: true,
+      acoes: { editar: false, conferir: false, devolver: false, emitir: false, retirarEncaminhamento: false },
+    });
   });
 
   it('apaga documento e PDF após confirmação ativa, mantém auditoria e nunca reutiliza o número', async () => {
-    const alvo = await prepararConferida('Pessoa Exclusão Física Fictícia', 'analista2', 'admin');
-    const emitidaResposta = await emitir(alvo, randomUUID(), 'admin');
+    const alvo = await prepararConferida('Pessoa Exclusão Física Fictícia', 'coordenador2', 'coordenador2');
+    const emitidaResposta = await emitir(alvo, randomUUID(), 'coordenador2');
     expect(emitidaResposta.status, emitidaResposta.corpo).toBe(200);
     const emitida = situacaoEmissaoSchema.parse(JSON.parse(emitidaResposta.corpo));
     await worker.ciclo();
@@ -892,8 +960,8 @@ describe('emissão da DOF em recursos descartáveis', () => {
 
   it('conserva ajustes de identidade e admissão no snapshot e na cópia sem alterar o cadastro', async () => {
     const ajustesCadastro = { nome: 'Nome ajustado para DOF fictícia', cpf: cpfSintetico(920000099), admissao: '1980-02-01' };
-    const alvo = await prepararConferida('Nome canônico DOF fictício', 'analista', 'admin', ajustesCadastro);
-    const resposta = await emitir(alvo, randomUUID(), 'admin');
+    const alvo = await prepararConferida('Nome canônico DOF fictício', 'analista', 'coordenador', ajustesCadastro);
+    const resposta = await emitir(alvo, randomUUID(), 'coordenador');
     expect(resposta.status, resposta.corpo).toBe(200);
     const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
     const linha = await banco().query<{ snapshot_cifrado: Buffer }>(
@@ -914,5 +982,195 @@ describe('emissão da DOF em recursos descartáveis', () => {
     const rascunho = rascunhoDofSchema.parse(JSON.parse(reaberto.corpo));
     expect(rascunho.entrada.ajustesCadastro).toEqual(ajustesCadastro);
     expect(rascunho.resultado.admissaoConsiderada).toBe(ajustesCadastro.admissao);
+  });
+  // Fatia 2 (FR-015b): a conferência é mostrada literalmente e derivada na leitura (contracts/permissoes-e-emissao.md §6).
+  async function snapshotDe(emissaoId: string) {
+    const linha = await banco().query<{ snapshot_cifrado: Buffer }>('SELECT snapshot_cifrado FROM documentos.emissao WHERE id = $1', [emissaoId]);
+    return snapshotEmissaoDofSchema.parse(JSON.parse(protetor.decifrar(linha.rows[0].snapshot_cifrado, {
+      schema: 'documentos', tabela: 'emissao', registroId: emissaoId, campo: 'snapshot_cifrado',
+    }).toString('utf8')));
+  }
+
+  async function tempos(documentoId: string) {
+    const linha = await banco().query<{ conferido_em: Date; emitido_em: Date; mesmo_ato: boolean; revisao: number }>(`
+      SELECT d.conferido_em, e.emitido_em, d.conferido_em >= e.emitido_em AS mesmo_ato, d.revisao
+      FROM documentos.documento d JOIN documentos.emissao e ON e.documento_id = d.id WHERE d.id = $1
+    `, [documentoId]);
+    return linha.rows[0];
+  }
+
+  function emitirDireto(documentoId: string, provas: { revisao: number; provaFonte: string; provaRelatorio: string },
+    chave: string, quem: string, extras: Record<string, unknown> = { revisaoConfirmada: true }) {
+    return requisitar({
+      metodo: 'POST', rota: `documentos/${documentoId}/emitir`, sessao: sessao(quem), chave,
+      corpo: { revisao: provas.revisao, provaFonte: provas.provaFonte, provaRelatorio: provas.provaRelatorio, ...extras },
+    });
+  }
+
+  it('conferência: coordenador emite o próprio rascunho direto e a emissão mostra "Emitida sem conferência"', async () => {
+    const alvo = await prepararRascunho('Pessoa Emissão Direta Fictícia', 'coordenador2');
+    const provas = await provasPreconferencia(alvo.documentoId, 'coordenador2');
+    expect(provas.revisao).toBe(alvo.revisao);
+    const chave = randomUUID();
+    const [primeira, concorrente] = await Promise.all([
+      emitirDireto(alvo.documentoId, provas, chave, 'coordenador2'),
+      emitirDireto(alvo.documentoId, provas, chave, 'coordenador2'),
+    ]);
+    expect(primeira.status, primeira.corpo).toBe(200);
+    expect(concorrente.status, concorrente.corpo).toBe(200);
+    const emitida = situacaoEmissaoSchema.parse(JSON.parse(primeira.corpo));
+    expect(situacaoEmissaoSchema.parse(JSON.parse(concorrente.corpo)).emissaoId).toBe(emitida.emissaoId);
+    expect(emitida).toMatchObject({
+      documentoId: alvo.documentoId, status: 'emitido', autorNome: 'Operador sintético coordenador2',
+      emitidoPorNome: 'Operador sintético coordenador2', conferencia: 'sem_conferencia', conferidoPorNome: null, conferidoEm: null,
+    });
+    // Idempotência: a mesma chave devolve a mesma emissão, e a revisão sobe uma vez (revisao + 1) nos dois retornos.
+    const repetida = await emitirDireto(alvo.documentoId, provas, chave, 'coordenador2');
+    expect(repetida.status, repetida.corpo).toBe(200);
+    expect(situacaoEmissaoSchema.parse(JSON.parse(repetida.corpo))).toEqual(emitida);
+    expect((await banco().query('SELECT count(*)::int AS total FROM documentos.emissao WHERE documento_id = $1',
+      [alvo.documentoId])).rows[0].total).toBe(1);
+    const snapshot = await snapshotDe(emitida.emissaoId);
+    expect(snapshot.revisao).toBe(alvo.revisao + 1);
+    expect(snapshot.assinaturas.autor.id).toBe(idUsuario('coordenador2'));
+    expect(snapshot.assinaturas.conferente.id).toBe(idUsuario('coordenador2'));
+    expect(snapshot.assinaturas.emitente.id).toBe(idUsuario('coordenador2'));
+    const registro = await tempos(alvo.documentoId);
+    expect(registro.revisao).toBe(alvo.revisao + 1);
+    // Regra do "mesmo ato" (data-model.md §2.4): na emissão direta, conferido_em >= emitido_em.
+    expect(registro.mesmo_ato).toBe(true);
+    const conferencias = await banco().query<{ conferido_por: string; revisao_documento: number }>(
+      'SELECT conferido_por, revisao_documento FROM documentos.conferencia_dof WHERE documento_id = $1', [alvo.documentoId]);
+    expect(conferencias.rows).toEqual([{ conferido_por: idUsuario('coordenador2'), revisao_documento: alvo.revisao + 1 }]);
+    const auditoria = await banco().query<{ detalhes: { direta?: boolean } }>(
+      "SELECT detalhes FROM seguranca.auditoria WHERE acao = 'dof_emitida' AND entidade_id = $1", [alvo.documentoId]);
+    expect(auditoria.rows).toHaveLength(1);
+    expect(auditoria.rows[0].detalhes).toMatchObject({ direta: true });
+    const consultada = await requisitar({ metodo: 'GET', rota: `emissoes/${emitida.emissaoId}`, sessao: sessao('admin') });
+    expect(consultada.status, consultada.corpo).toBe(200);
+    expect(situacaoEmissaoSchema.parse(JSON.parse(consultada.corpo))).toMatchObject({
+      conferencia: 'sem_conferencia', conferidoPorNome: null, conferidoEm: null, autorNome: 'Operador sintético coordenador2',
+    });
+  });
+
+  it('conferência: analista encaminha, coordenador confere e emite, e a emissão mostra "Conferida por"', async () => {
+    const alvo = await prepararConferida('Pessoa Conferida Coordenador Fictícia', 'analista', 'coordenador');
+    const resposta = await emitir(alvo, randomUUID(), 'coordenador');
+    expect(resposta.status, resposta.corpo).toBe(200);
+    const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
+    const registro = await tempos(alvo.documentoId);
+    expect(emitida).toMatchObject({
+      autorNome: 'Operador sintético analista', conferencia: 'coordenador', conferidoPorNome: 'Operador sintético coordenador',
+      conferidoEm: registro.conferido_em.toISOString(),
+    });
+    expect(registro.mesmo_ato).toBe(false);
+    const auditoria = await banco().query<{ detalhes: { direta?: boolean } }>(
+      "SELECT detalhes FROM seguranca.auditoria WHERE acao = 'dof_emitida' AND entidade_id = $1", [alvo.documentoId]);
+    expect(auditoria.rows[0].detalhes.direta).not.toBe(true);
+    // P5: o coordenador destinatário que emite direto uma DOF encaminhada a ele fica como conferente.
+    const encaminhado = await prepararRascunho('Pessoa Destinatário Direto Fictícia', 'analista');
+    await encaminhar(encaminhado.documentoId, encaminhado.revisao, 'analista', 'coordenador');
+    const provas = await provasPreconferencia(encaminhado.documentoId, 'coordenador');
+    const direta = await emitirDireto(encaminhado.documentoId, provas, randomUUID(), 'coordenador');
+    expect(direta.status, direta.corpo).toBe(200);
+    expect(situacaoEmissaoSchema.parse(JSON.parse(direta.corpo))).toMatchObject({
+      conferencia: 'coordenador', conferidoPorNome: 'Operador sintético coordenador', autorNome: 'Operador sintético analista',
+    });
+  });
+
+  it('conferência: emissão direta recusa encaminhamento aberto, prévia não confirmada e o analista (matriz da fatia 2)', async () => {
+    const alvo = await prepararRascunho('Pessoa Recusa Direta Fictícia', 'coordenador2');
+    const revisao = await encaminhar(alvo.documentoId, alvo.revisao, 'coordenador2', 'coordenador');
+    const provas = await provasPreconferencia(alvo.documentoId, 'coordenador2');
+    expect(provas.revisao).toBe(revisao);
+    const aberta = await emitirDireto(alvo.documentoId, provas, randomUUID(), 'coordenador2');
+    expect(aberta.status, aberta.corpo).toBe(409);
+    expect(JSON.parse(aberta.corpo).detail).toBe('Retire o encaminhamento antes de emitir.');
+
+    const proprio = await prepararRascunho('Pessoa Sem Confirmação Fictícia', 'coordenador2');
+    const provasProprio = await provasPreconferencia(proprio.documentoId, 'coordenador2');
+    for (const extras of [{ revisaoConfirmada: true, provaRelatorio: undefined }, {}]) {
+      const resposta = await emitirDireto(proprio.documentoId, provasProprio, randomUUID(), 'coordenador2', extras);
+      expect(resposta.status, resposta.corpo).toBe(400);
+      expect(JSON.parse(resposta.corpo).detail).toBe('Revise a prévia e confirme antes de emitir.');
+    }
+    const semRelatorio = await requisitar({
+      metodo: 'POST', rota: `documentos/${proprio.documentoId}/emitir`, sessao: sessao('coordenador2'), chave: randomUUID(),
+      corpo: { revisao: provasProprio.revisao, provaFonte: provasProprio.provaFonte, revisaoConfirmada: true },
+    });
+    expect(semRelatorio.status, semRelatorio.corpo).toBe(400);
+    expect(JSON.parse(semRelatorio.corpo).detail).toBe('Revise a prévia e confirme antes de emitir.');
+    const relatorioAlterado = await emitirDireto(proprio.documentoId, { ...provasProprio, provaRelatorio: 'f'.repeat(64) }, randomUUID(), 'coordenador2');
+    expect(relatorioAlterado.status, relatorioAlterado.corpo).toBe(409);
+    // A recusa fala da ação que o operador pediu (emitir), não da conferência interna.
+    expect(JSON.parse(relatorioAlterado.corpo).detail).toBe('As pendências ou os avisos mudaram. Verifique-os novamente antes de emitir.');
+    expect((await banco().query(
+      "SELECT count(*)::int AS total FROM seguranca.auditoria WHERE acao = 'emissao_dof_direta_relatorio_alterado' AND entidade_id = $1",
+      [proprio.documentoId])).rows[0].total).toBe(1);
+    expect((await emitirDireto(proprio.documentoId, { ...provasProprio, revisao: provasProprio.revisao - 1 }, randomUUID(), 'coordenador2'))
+      .status).toBe(409);
+
+    const doAnalista = await prepararRascunho('Pessoa Analista Emite Fictícia', 'analista');
+    const provasAnalista = await provasPreconferencia(doAnalista.documentoId, 'analista');
+    const analista = await emitirDireto(doAnalista.documentoId, provasAnalista, randomUUID(), 'analista');
+    expect(analista.status, analista.corpo).toBe(403);
+    for (const id of [alvo.documentoId, proprio.documentoId, doAnalista.documentoId]) {
+      const linha = await banco().query<{ status: string }>('SELECT status FROM documentos.documento WHERE id = $1', [id]);
+      expect(linha.rows[0].status).toBe('rascunho');
+      expect((await banco().query('SELECT count(*)::int AS total FROM documentos.conferencia_dof WHERE documento_id = $1', [id]))
+        .rows[0].total).toBe(0);
+    }
+  });
+
+  it('conferência: analista confere a própria DOF e, emitida por um coordenador, aparece como "Conferida pelo autor"', async () => {
+    const alvo = await prepararRascunho('Pessoa Conferida Autor Fictícia', 'analista');
+    const provas = await provasPreconferencia(alvo.documentoId, 'analista');
+    const conferido = await requisitar({
+      metodo: 'POST', rota: `documentos/${alvo.documentoId}/conferir`, sessao: sessao('analista'),
+      corpo: { revisao: provas.revisao, provaFonte: provas.provaFonte, provaRelatorio: provas.provaRelatorio, confirmar: true },
+    });
+    expect(conferido.status, conferido.corpo).toBe(201);
+    const resultado = resultadoConferenciaDofSchema.parse(JSON.parse(conferido.corpo));
+    // R14: a DOF conferida pelo autor sem encaminhamento aparece em Conferidas para os coordenadores, que podem emiti-la.
+    const lista = await requisitar({ metodo: 'GET', rota: 'documentos/conferidos?limite=50', sessao: sessao('coordenador2') });
+    expect(lista.status, lista.corpo).toBe(200);
+    expect(JSON.parse(lista.corpo).itens.some((item: { id: string }) => item.id === alvo.documentoId)).toBe(true);
+    const previa = await requisitar({ metodo: 'GET', rota: `documentos/${alvo.documentoId}/dados-previa-conferida`, sessao: sessao('coordenador2') });
+    expect(previa.status, previa.corpo).toBe(200);
+    const dados = previaConferidaDofSchema.parse(JSON.parse(previa.corpo));
+    expect(dados.revisao).toBe(resultado.revisao);
+    const resposta = await emitir({ documentoId: alvo.documentoId, revisao: dados.revisao, provaFonte: dados.fonte.provaFonte },
+      randomUUID(), 'coordenador2');
+    expect(resposta.status, resposta.corpo).toBe(200);
+    const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
+    expect(emitida).toMatchObject({
+      autorNome: 'Operador sintético analista', emitidoPorNome: 'Operador sintético coordenador2',
+      conferencia: 'autor', conferidoPorNome: 'Operador sintético analista', conferidoEm: resultado.conferidoEm,
+    });
+    const registro = await tempos(alvo.documentoId);
+    // Conferência em ato anterior: conferido_em < emitido_em.
+    expect(registro.mesmo_ato).toBe(false);
+    expect(registro.conferido_em.getTime()).toBeLessThan(registro.emitido_em.getTime());
+    const snapshot = await snapshotDe(emitida.emissaoId);
+    expect(snapshot.assinaturas.conferente.id).toBe(idUsuario('analista'));
+    expect(snapshot.assinaturas.emitente.id).toBe(idUsuario('coordenador2'));
+    const historico = historicoEmissoesSchema.parse(JSON.parse((await requisitar({
+      metodo: 'GET', rota: 'historico?tipo=DOF&escopo=todos', sessao: sessao('coordenador'),
+    })).corpo));
+    expect(historico.itens.find((item) => item.emissaoId === emitida.emissaoId)).toMatchObject({ conferencia: 'autor' });
+  });
+
+  it('conferência: os padrões de tempo das colunas sustentam a regra do "mesmo ato"', async () => {
+    const padroes = await banco().query<{ table_name: string; column_name: string; column_default: string | null }>(`
+      SELECT table_name, column_name, column_default FROM information_schema.columns
+      WHERE table_schema = 'documentos' AND ((table_name = 'emissao' AND column_name = 'emitido_em')
+        OR (table_name IN ('conferencia_dof', 'conferencia_dtc') AND column_name = 'conferido_em'))
+      ORDER BY table_name
+    `);
+    expect(padroes.rows.map((linha) => [linha.table_name, linha.column_default])).toEqual([
+      ['conferencia_dof', 'clock_timestamp()'],
+      ['conferencia_dtc', 'clock_timestamp()'],
+      ['emissao', 'now()'],
+    ]);
   });
 });

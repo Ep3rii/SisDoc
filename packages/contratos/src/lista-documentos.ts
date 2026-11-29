@@ -13,6 +13,15 @@ export const consultaListaDocumentosSchema = z.strictObject({
   pagina: z.coerce.number().int().min(1).max(1000000).default(1),
 }).refine((dados) => dados.grupo === 'DTC' || !dados.tipo, 'Tipo DTC só pode ser usado no grupo DTC.');
 
+/** O que o usuário da sessão pode fazer no item: matriz (perfilPermiteAcao) e regra de linha da API. */
+export const acoesDocumentoSchema = z.strictObject({
+  editar: z.boolean(),
+  conferir: z.boolean(),
+  devolver: z.boolean(),
+  emitir: z.boolean(),
+  retirarEncaminhamento: z.boolean(),
+});
+
 export const listaDocumentosSchema = z.strictObject({
   itens: z.array(z.strictObject({
     id: z.uuid(),
@@ -28,6 +37,7 @@ export const listaDocumentosSchema = z.strictObject({
     atualizadoEm: z.iso.datetime(),
     somenteLeitura: z.boolean(),
     conferenciaDof: paginaConferidosDofSchema.shape.itens.element.nullable(),
+    acoes: acoesDocumentoSchema,
   })),
   contagens: z.strictObject({
     rascunhos: z.number().int().nonnegative(),
@@ -43,3 +53,4 @@ export const listaDocumentosSchema = z.strictObject({
 export type AbaDocumentos = z.infer<typeof abaDocumentosSchema>;
 export type ConsultaListaDocumentos = z.infer<typeof consultaListaDocumentosSchema>;
 export type ListaDocumentos = z.infer<typeof listaDocumentosSchema>;
+export type AcoesDocumento = z.infer<typeof acoesDocumentoSchema>;

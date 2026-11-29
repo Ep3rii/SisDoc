@@ -47,7 +47,7 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
   const vinculos: VinculoComMatricula[] = detalhe?.matriculas.flatMap((m) => m.vinculos.map((v) => ({ ...v, matricula: m.matricula }))) ?? [];
   if (vinculoCalculo && detalhe) return <CalculoDof key={vinculoCalculo.id} pessoaId={pessoaId} vinculoId={vinculoCalculo.id}
     nome={detalhe.pessoa.nome} matricula={vinculoCalculo.matricula} admissao={vinculoCalculo.admissao}
-    csrf={csrf} podeSalvar={podeSalvar} onFechar={() => setVinculoCalculo(null)} onErro={onErro} onLimpar={onLimpar}
+    csrf={csrf} podeSalvar={podeSalvar} podeConferir={podeSalvar} onFechar={() => setVinculoCalculo(null)} onErro={onErro} onLimpar={onLimpar}
     onPendente={onPendente} confirmarSaida={confirmarSaida} />;
   const selecionadoDtc = vinculos.find((item) => item.id === vinculoDtc);
   /** Motivo dos botões de nova DTC desabilitados, ao lado deles (FR-032). */

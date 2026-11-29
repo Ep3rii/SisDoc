@@ -3,6 +3,7 @@ import {
   historicoEmissoesSchema,
   situacaoEmissaoSchema,
   type CancelarEmitido,
+  type ConferenciaEmissao,
   type Configuracao,
   type ConsultaHistorico,
   type HistoricoEmissoes,
@@ -42,6 +43,11 @@ type LinhaSituacao = {
   sha256: Buffer | null;
   nome: string;
   matricula: string;
+  autor_nome: string;
+  conferido_por: string | null;
+  conferido_por_nome: string | null;
+  conferido_em: Date | null;
+  mesmo_ato: boolean | null;
 };
 export type PdfEmissao = { nome: string; conteudo: Buffer };
 
@@ -57,20 +63,37 @@ const consultaSituacao = `
   SELECT e.id, e.documento_id, d.pessoa_id, d.revisao, e.tipo, e.numero_formatado, e.emitido_em, e.emitido_por,
     emitente.nome AS emitido_por_nome, d.criado_por, d.status, d.cancelado_em,
     j.status AS pdf_status, j.tentativas, j.erro_sanitizado, p.id AS artefato_id, p.sha256,
-    pessoa.nome, v.matricula
+    pessoa.nome, v.matricula,
+    autor.nome AS autor_nome, d.conferido_por, conferente.nome AS conferido_por_nome, d.conferido_em,
+    d.conferido_em >= e.emitido_em AS mesmo_ato
   FROM documentos.emissao e
   JOIN documentos.emissao_aprovacao a ON a.emissao_id = e.id
   JOIN documentos.documento d ON d.id = e.documento_id
   JOIN nucleo.pessoa pessoa ON pessoa.id = d.pessoa_id
   JOIN nucleo.vinculo v ON v.id = d.vinculo_id
   JOIN seguranca.usuario emitente ON emitente.id = e.emitido_por
+  JOIN seguranca.usuario autor ON autor.id = d.criado_por
+  LEFT JOIN seguranca.usuario conferente ON conferente.id = d.conferido_por
   JOIN documentos.job_pdf j ON j.emissao_id = e.id
   LEFT JOIN documentos.artefato_pdf p ON p.emissao_id = e.id
 `;
 
+/**
+ * Conferência literal, derivada na leitura (FR-015b; contracts/permissoes-e-emissao.md §6; nada é gravado):
+ * `coordenador` se quem conferiu não é o autor; senão `sem_conferencia` se a conferência foi gravada no mesmo
+ * ato da emissão (emissão direta: `conferido_em` usa clock_timestamp() e `emitido_em` usa now(), o início da
+ * transação, logo conferido_em >= emitido_em); senão `autor` (o autor conferiu em ato próprio, antes).
+ */
+export function conferenciaLiteral(linha: Pick<LinhaSituacao, 'criado_por' | 'conferido_por' | 'mesmo_ato'>): ConferenciaEmissao {
+  if (linha.conferido_por !== null && linha.conferido_por !== linha.criado_por) return 'coordenador';
+  if (linha.conferido_por === null || linha.mesmo_ato !== false) return 'sem_conferencia';
+  return 'autor';
+}
+
 function apresentarSituacao(linha: LinhaSituacao): SituacaoEmissao {
   const disponivel = linha.pdf_status === 'concluido' && linha.artefato_id !== null;
   let erro = linha.erro_sanitizado;
+  const conferencia = conferenciaLiteral(linha);
   if (linha.pdf_status === 'falhou' && linha.tentativas >= MAXIMO_TENTATIVAS_PDF) {
     erro = 'A geração do PDF falhou repetidamente. Solicite ao administrador a verificação do Chromium e do diretório de PDFs; o número da emissão está preservado.';
   }
@@ -84,6 +107,10 @@ function apresentarSituacao(linha: LinhaSituacao): SituacaoEmissao {
     status: linha.status,
     canceladoEm: linha.cancelado_em?.toISOString() ?? null,
     pdf: { status: linha.pdf_status, tentativas: linha.tentativas, erro, disponivel },
+    autorNome: linha.autor_nome,
+    conferencia,
+    conferidoPorNome: conferencia === 'sem_conferencia' ? null : linha.conferido_por_nome,
+    conferidoEm: conferencia === 'sem_conferencia' ? null : linha.conferido_em?.toISOString() ?? null,
   });
 }
 
@@ -218,7 +245,7 @@ export class EmissoesService {
           nome: ve ? linha.nome : null,
           matricula: ve ? linha.matricula : null,
           podeCopiar: perfilPermiteAcao(papel, 'criar_rascunho')
-            && (participa || papel === 'coordenador' || papel === 'admin'),
+            && (participa || perfilPermiteAcao(papel, 'historico_terceiros')),
           podeCancelar: linha.status === 'emitido' && perfilPermiteAcao(papel, 'cancelar_emitido'),
           podeBaixar: ve && situacao.pdf.disponivel,
           revisao: linha.revisao,

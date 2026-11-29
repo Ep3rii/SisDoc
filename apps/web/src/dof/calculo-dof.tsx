@@ -12,14 +12,24 @@ import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { renderizarPreviaDof } from '@sisdoc/templates';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { PainelEmissao } from '../documentos/emissao';
+import type { SituacaoEmissao } from '@sisdoc/contratos';
 
 /** Apresenta editor e prévia DOF sem desmontar painéis ocultos ou perder edições pendentes. */
 export function CalculoDof(props: Props) {
   const [processoEdicao, setProcessoEdicao] = useState<string | null | undefined>(undefined);
+  const [emitida, setEmitida] = useState<SituacaoEmissao | null>(null);
   const { ajustesCadastro, alterarCadastro, fonteEdicao, fonteReferencia, fonteCompleta, referencia, previaLocal, id, rascunho, nome, matricula, admissaoAtual, somenteLeitura, podeSalvar, onErro, onLimpar, resultado, aba, setAba, csrf, calculoPendente, blocosPendentes, encaminhamentoPendente, operacaoEncaminhamento, operacaoConferencia, ocupado, edicaoIndisponivel, setRascunho, onPendente, marcarProcesso, bloqueioCalculo, inicio, setInicio, setTabela, invalidar, fim, setFim, preparar, calcular, tabela, inicioEfetivo, anteriorTs, setAnteriorTs, anteriorPf, setAnteriorPf, origemAnterior, setOrigemAnterior, pagina, anosPagina, abrangencias, valores, atualizar, setPagina, confirmado, setConfirmado, marcarCalculo, resultadoSalvo, mensagem, pedidoCalculado, salvar, bloqueioSalvar, anosExcluidos, confirmouRemocao, setConfirmouRemocao, motivo, setMotivo, destinoPrevia, setFontePrevia, processoPendente, marcarBlocos, setProvaPrevia, setOcupado, provaPrevia, marcarConferencia, onFechar, marcarEncaminhamento, setOperacaoEncaminhamento, setDestinoPrevia, confirmarSaida, rascunhoInicial } = useEditorDof(props);
   const calculoAlterado = Boolean(pedidoCalculado && resultado
     && (!rascunho || JSON.stringify(pedidoCalculado) !== JSON.stringify(rascunho.entrada)));
-  const salvarDesabilitado = bloqueioSalvar || !resultado || !pedidoCalculado || !calculoAlterado || !motivo.trim();
+  // A criação dispensa o motivo (D4, FR-011); só a alteração de um rascunho salvo o exige.
+  const exigeMotivo = Boolean(rascunho) && calculoAlterado;
+  const salvarDesabilitado = bloqueioSalvar || !resultado || !pedidoCalculado || !calculoAlterado || (exigeMotivo && !motivo.trim());
+  /** Ações vindas da lista (flags da API) ou, na DOF nova do próprio autor, da matriz. */
+  /** Ações vindas de quem abre o editor; sem a flag, a ação fica negada (FR-035). */
+  const podeConferir = props.podeConferir ?? false;
+  const podeEmitir = props.podeEmitir ?? false;
+  const podeDevolver = props.podeDevolver ?? false;
   const nomeAba = (codigo: typeof abas[number][0]) => abas.find(([atual]) => atual === codigo)?.[1] ?? codigo;
   /**
    * Motivo do bloqueio de "Salvar" em texto, ao lado do botão (FR-032), na mesma ordem de
@@ -30,7 +40,7 @@ export function CalculoDof(props: Props) {
   /** O que impede editar o cálculo agora (comum a Preparar, Calcular e Salvar); operação em andamento vem antes. */
   const motivoEdicao = ocupado ? null
     : operacaoEncaminhamento || operacaoConferencia ? 'Aguarde a operação em andamento.'
-      : edicaoIndisponivel ? (somenteLeitura ? 'Rascunho encaminhado: somente leitura.'
+      : edicaoIndisponivel ? (somenteLeitura ? (rascunho?.encaminhamento ? 'Rascunho encaminhado: somente leitura.' : 'Somente leitura.')
         : `Rascunho encaminhado: recolha o encaminhamento na aba ${nomeAba('conferencia')} para editar.`)
         : blocosPendentes ? `Salve ou descarte as alterações da aba ${nomeAba('blocos')}.`
           : processoPendente ? `Salve ou descarte as alterações do processo na aba ${nomeAba('dados')}.`
@@ -42,11 +52,24 @@ export function CalculoDof(props: Props) {
     : motivoEdicao
       ?? (!resultado || !pedidoCalculado ? (!admissaoAtual ? semAdmissao : 'Calcule a DOF para salvar.')
         : !calculoAlterado ? 'Nenhuma alteração para salvar.'
-          : !motivo.trim() ? `Informe o motivo na aba ${nomeAba('tabela')}.`
+          : exigeMotivo && !motivo.trim() ? `Informe o motivo na aba ${nomeAba('tabela')}.`
             : null);
   // Aberto direto por "Copiar como rascunho": o foco vai para o título do editor (L8).
   const titulo = useRef<HTMLHeadingElement>(null);
   useEffect(() => { if (props.focarTitulo) titulo.current?.focus(); }, [props.focarTitulo]);
+  // Emitida por "Emitir agora": o botão que abriu o diálogo saiu da tela; o foco vai para o novo título.
+  const tituloEmitida = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (emitida) tituloEmitida.current?.focus(); }, [emitida]);
+  if (emitida) {
+    return (
+      <section className="painel" aria-labelledby="dof-emitida-titulo">
+        <h2 id="dof-emitida-titulo" ref={tituloEmitida} tabIndex={-1}>DOF emitida</h2>
+        <p>{rascunho?.nome ?? nome} — matrícula {rascunho?.matricula ?? matricula}.</p>
+        <PainelEmissao situacao={emitida} onErro={onErro} onLimpar={onLimpar} />
+        <button type="button" className="secundario" onClick={() => { onPendente(false); onFechar(); }}>Voltar às DOFs</button>
+      </section>
+    );
+  }
   return (
     <section className="estudio-dof" aria-labelledby="calculo-dof-titulo">
       <div className="area-dof">
@@ -54,7 +77,7 @@ export function CalculoDof(props: Props) {
       <p className="identificador-documento">DOF · Declaração de Ocorrências Funcionais</p>
       <h2 id="calculo-dof-titulo" ref={titulo} tabIndex={-1}>DOF — {rascunho?.nome ?? nome}</h2>
       <p>{rascunho?.nome ?? nome} — matrícula {rascunho?.matricula ?? matricula}. Admissão na fonte: {admissaoAtual ? dataTabela(admissaoAtual) : 'não informada'}.</p>
-      {rascunho && <p>{somenteLeitura ? 'Rascunho encaminhado' : 'Rascunho'} — revisão {rascunho.revisao}. Ainda não conferido nem emitido.</p>}
+      {rascunho && <p>{somenteLeitura && rascunho.encaminhamento ? 'Rascunho encaminhado' : 'Rascunho'} — revisão {rascunho.revisao}. Ainda não conferido nem emitido.</p>}
       {rascunho && podeSalvar && !somenteLeitura
         && <UltimaDevolucaoDof rascunho={rascunho} onErro={onErro} onLimpar={onLimpar} />}
       {rascunho && admissaoAtual !== rascunho.resultado.admissaoConsiderada && (
@@ -124,6 +147,13 @@ export function CalculoDof(props: Props) {
                   <label>Origem do acumulado anterior<input required value={origemAnterior} onChange={(evento) => { setOrigemAnterior(evento.target.value); invalidar(); }} /></label>
                 </div>
               )}
+            </>
+          )}
+        </fieldset>
+        {/* A tabela fica fora do fieldset desabilitado: em leitura a região continua rolável pelo teclado e a
+            paginação dos anos continua disponível; cada campo é desabilitado individualmente. */}
+        {tabela && (
+          <>
               <p>{tabela.anos.length} ano(s) no intervalo efetivo. Exibindo {pagina * tamanhoPagina + 1} a {Math.min((pagina + 1) * tamanhoPagina, tabela.anos.length)}. Valores são dias, não datas.</p>
               <div className="tabela" role="region" aria-label="Tabela anual da DOF" tabIndex={0}><table>
                 <thead><tr><th scope="col">Ano</th><th scope="col">Intervalo</th>{campos.map(([campo, titulo]) => <th key={campo} scope="col">{titulo}</th>)}</tr></thead>
@@ -138,6 +168,7 @@ export function CalculoDof(props: Props) {
                       <th scope="row">{ano}</th><td>{dataTabela(comeco)} a {dataTabela(termino)}{abrangencias[ano] === 'ano_civil' ? ' — lançamento anual integral' : ''}</td>
                       {campos.map(([campo, titulo]) => (
                         <td key={campo}><input className="dias-anuais" type="number" min="0" step="1" inputMode="numeric"
+                          disabled={bloqueioCalculo}
                           aria-label={`${titulo} em ${ano}`} value={valores[ano]?.[campo] ?? ''}
                           onChange={(evento) => atualizar(ano, campo, evento.target.value)} /></td>
                       ))}
@@ -149,6 +180,11 @@ export function CalculoDof(props: Props) {
                 <button type="button" className="secundario" disabled={pagina === 0} onClick={() => setPagina((atual) => atual - 1)}>Anos anteriores</button>
                 <button type="button" className="secundario" disabled={(pagina + 1) * tamanhoPagina >= tabela.anos.length} onClick={() => setPagina((atual) => atual + 1)}>Próximos anos</button>
               </div>
+          </>
+        )}
+        <fieldset disabled={bloqueioCalculo}>
+          {tabela && (
+            <>
               <label className="marcador"><input type="checkbox" checked={confirmado} required onChange={(evento) => {
                 if (evento.target.checked) { setConfirmado(true); marcarCalculo(true); }
                 else invalidar();
@@ -192,7 +228,7 @@ export function CalculoDof(props: Props) {
                 </label>
               </>
             )}
-            {calculoAlterado && <label>Motivo dos lançamentos ou da alteração
+            {exigeMotivo && <label>Motivo dos lançamentos ou da alteração
               <textarea value={motivo} onChange={(evento) => { setMotivo(evento.target.value); marcarCalculo(true); }} maxLength={2000} required />
             </label>}
           </fieldset>
@@ -213,6 +249,9 @@ export function CalculoDof(props: Props) {
       </div>
       <div role="tabpanel" id={`${id}-painel-conferencia`} aria-labelledby={`${id}-aba-conferencia`} hidden={aba !== 'conferencia'}>
       {!rascunho && <p>Salve o rascunho antes de encaminhar ou conferir a DOF.</p>}
+      {rascunho && somenteLeitura && !podeConferir && !(rascunho.encaminhamento && podeDevolver) && (
+        <p className="aviso">Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.</p>
+      )}
       {rascunho && (podeSalvar || somenteLeitura) && (
         <ConfirmacaoInicioDof rascunho={rascunho} csrf={csrf}
           bloqueado={calculoPendente || blocosPendentes || processoPendente || encaminhamentoPendente
@@ -220,8 +259,12 @@ export function CalculoDof(props: Props) {
           somenteLeitura={edicaoIndisponivel}
           onAtualizar={setRascunho} onOcupado={setOcupado} onErro={onErro} onLimpar={onLimpar} />
       )}
-      {rascunho && (podeSalvar || somenteLeitura) && (
-        <VerificacaoConferenciaDof rascunho={rascunho} csrf={csrf}
+      {rascunho && podeConferir && (
+        <VerificacaoConferenciaDof rascunho={rascunho} csrf={csrf} podeConferir={podeConferir} podeEmitir={podeEmitir}
+          resumo={{ tipo: 'DOF — Declaração de Ocorrências Funcionais', servidor: rascunho.nome, matricula: rascunho.matricula,
+            vinculo: fonteCompleta?.numeroVinculo ?? null,
+            situacao: rascunho.encaminhamento ? `Rascunho encaminhado a ${rascunho.encaminhamento.destinatarioNome}` : 'Rascunho, ainda não conferido' }}
+          onEmitido={(situacao) => { marcarConferencia(false); onPendente(false); setEmitida(situacao); }}
           provaFonte={provaPrevia?.documentoId === rascunho.id && provaPrevia.revisao === rascunho.revisao
             ? provaPrevia.provaFonte : undefined}
           bloqueado={calculoPendente || blocosPendentes || processoPendente || encaminhamentoPendente
@@ -238,7 +281,7 @@ export function CalculoDof(props: Props) {
           onAtualizar={setRascunho} onPendente={marcarEncaminhamento} onOcupado={setOperacaoEncaminhamento}
           onErro={onErro} onLimpar={onLimpar} />
       )}
-      {rascunho && somenteLeitura && rascunho.encaminhamento && (
+      {rascunho && somenteLeitura && rascunho.encaminhamento && podeDevolver && (
         <DevolverRascunhoDof rascunho={rascunho} csrf={csrf}
           bloqueado={ocupado || operacaoConferencia} onPendente={marcarEncaminhamento} onOcupado={setOperacaoEncaminhamento}
           onDevolvido={() => onFechar('Rascunho devolvido para ajustes. Ele continua não conferido.')}
@@ -276,7 +319,7 @@ export function CalculoDof(props: Props) {
       <div className="acoes"><button type="button" className="secundario" disabled={ocupado || operacaoEncaminhamento || operacaoConferencia} onClick={() => {
         if (confirmarSaida()) { onPendente(false); onFechar(); }
       }}>
-        {somenteLeitura ? 'Voltar aos encaminhados' : rascunhoInicial ? 'Voltar aos rascunhos' : 'Fechar cálculo'}
+        {somenteLeitura && rascunho?.encaminhamento ? 'Voltar aos encaminhados' : rascunhoInicial ? 'Voltar aos rascunhos' : 'Fechar cálculo'}
       </button></div>
     </section>
   );

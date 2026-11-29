@@ -1,5 +1,7 @@
 import {
+  perfilPermiteAcao,
   ROTULOS_DTC,
+  type AcoesDocumento,
   type PreviaDtc,
   type SituacaoEmissao,
   type TipoDtc
@@ -12,10 +14,14 @@ import { api, ErroApi } from '../infraestrutura/api';
 import { dataBr, Papel } from './contexto';
 import { Editor } from './editor';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
+import { DialogoEmitirAgora } from '../compartilhado/dialogo-emitir-agora';
+import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 
 /** Exibe revisão salva e coordena edição, conferência, devolução e emissão autorizadas. */
-export function Documento({ id, tipo, csrf, papel, focarTitulo = false, onVoltar, onErro, onLimpar, onPendente }: {
+export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, onVoltar, onErro, onLimpar, onPendente }: {
   id: string; tipo: TipoDtc; csrf: string; papel: Papel; onVoltar: () => void;
+  /** Flags do item da lista (matriz + regra de linha da API). Sem elas, o rascunho é do próprio usuário (cópia). */
+  acoes?: AcoesDocumento;
   /** Leva o foco ao título ao abrir (rascunho criado por "Copiar como rascunho"). */
   focarTitulo?: boolean;
   onErro: (erro: unknown) => void; onLimpar: () => void; onPendente: (valor: boolean) => void;
@@ -28,6 +34,8 @@ export function Documento({ id, tipo, csrf, papel, focarTitulo = false, onVoltar
   const [confirmado, setConfirmado] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [emissao, setEmissao] = useState<SituacaoEmissao | null>(null);
+  const [dialogoAberto, setDialogoAberto] = useState(false);
+  const botaoEmitirAgora = useRef<HTMLButtonElement>(null);
   const chave = useRef<{ revisao: number; valor: string } | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
   const tituloFocado = useRef(false);
@@ -37,6 +45,9 @@ export function Documento({ id, tipo, csrf, papel, focarTitulo = false, onVoltar
     tituloFocado.current = true;
     titulo.current?.focus();
   }, [focarTitulo, previa]);
+  // Emitida: o botão que abriu a emissão saiu da tela; o foco vai para o título da tela de emissão.
+  const tituloEmitida = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { if (emissao) tituloEmitida.current?.focus(); }, [emissao]);
 
   useEffect(() => {
     let corrente = true;
@@ -62,14 +73,38 @@ export function Documento({ id, tipo, csrf, papel, focarTitulo = false, onVoltar
     }
   }
 
-  if (emissao) return <section className="painel"><PainelEmissao situacao={emissao} onErro={onErro} onLimpar={onLimpar} />
+  if (emissao) return <section className="painel" aria-labelledby={`dtc-emitida-${id}`}>
+    <h2 id={`dtc-emitida-${id}`} ref={tituloEmitida} tabIndex={-1}>{ROTULOS_DTC[tipo]} emitida</h2>
+    <PainelEmissao situacao={emissao} onErro={onErro} onLimpar={onLimpar} />
     <button type="button" className="secundario" onClick={onVoltar}>Voltar à lista</button></section>;
   if (falhou) return <button type="button" className="secundario" onClick={() => setVersao((atual) => atual + 1)}>Tentar novamente</button>;
   if (!previa) return <p role="status">Carregando prévia...</p>;
   const { documento, fonte } = previa;
   if (documento.tipo !== tipo) return <p className="aviso erro">Este documento não é uma {ROTULOS_DTC[tipo]}.</p>;
   const servidor = { pessoaId: documento.pessoaId, vinculoId: documento.vinculoId, nome: documento.nome, matricula: documento.matricula };
-  const podeEmitir = papel === 'coordenador' || papel === 'admin';
+  // DTC conferida: qualquer coordenador emite e devolve (matriz); rascunho: flags do item ou, sem lista, o próprio.
+  const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(papel, acao);
+  const conferida = documento.status === 'conferido';
+  const podeEditar = !conferida && (acoes ? acoes.editar : pode('editar_rascunho'));
+  const podeConferir = !conferida && (acoes ? acoes.conferir : pode('conferir'));
+  const podeEmitirAgora = !conferida && (acoes ? acoes.emitir : pode('emitir'));
+  const podeEmitir = conferida && pode('emitir');
+  const podeDevolver = conferida && pode('receber_encaminhamento');
+  const motivoEmitirAgora = ocupado ? null : documento.pendencias.length > 0 ? 'Resolva as pendências acima para emitir.'
+    : !confirmado ? 'Marque a confirmação acima para emitir.' : null;
+  /** Emissão direta: a API confere em nome do emitente e emite na mesma transação (R2). */
+  const emitirAgora = () => void executar(async () => {
+    if (chave.current?.revisao !== documento.revisao) chave.current = { revisao: documento.revisao, valor: crypto.randomUUID() };
+    try {
+      const resultado = await api.emitirDtc(csrf, id, chave.current.valor, {
+        revisao: documento.revisao, provaFonte: fonte.provaFonte, revisaoConfirmada: true,
+      });
+      if (resultado.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte o Histórico.');
+      setEmissao(resultado);
+    } finally {
+      setDialogoAberto(false);
+    }
+  });
   /** Motivo do bloqueio de "Conferir" em texto, ao lado do botão (FR-032). */
   const motivoConferir = ocupado ? null : documento.pendencias.length > 0 ? 'Resolva as pendências acima para conferir.'
     : !confirmado ? 'Marque a confirmação acima para conferir.' : null;
@@ -99,12 +134,13 @@ export function Documento({ id, tipo, csrf, papel, focarTitulo = false, onVoltar
         {documento.pendencias.length > 0 && <ul className="aviso erro">{documento.pendencias.map((texto) => <li key={texto}>{texto}</li>)}</ul>}
         {previa.fonteSelecionadaAlterada && <p className="aviso erro">A fonte mudou após a conferência; devolva a DTC para nova conferência.</p>}
         {documento.status === 'rascunho' && <>
-          <div className="acoes">
+          {podeEditar && <div className="acoes">
             <button type="button" className="secundario" disabled={ocupado} onClick={() => setEditando(true)}>Editar rascunho</button>
-          </div>
-          <label className="marcador"><input type="checkbox" checked={confirmado} onChange={(evento) => setConfirmado(evento.target.checked)} />
-            Conferi a prévia com os documentos e confirmo os dados</label>
-          <div className="acoes"><button type="button" disabled={ocupado || !confirmado || documento.pendencias.length > 0}
+          </div>}
+          {(podeConferir || podeEmitirAgora) && <label className="marcador"><input type="checkbox" checked={confirmado}
+            onChange={(evento) => setConfirmado(evento.target.checked)} />
+            Conferi a prévia com os documentos e confirmo os dados</label>}
+          {podeConferir && <div className="acoes"><button type="button" disabled={ocupado || !confirmado || documento.pendencias.length > 0}
             aria-describedby={motivoConferir ? `motivo-conferir-${id}` : undefined}
             onClick={() => void executar(async () => {
               await api.conferirDtc(csrf, id, { revisao: documento.revisao, provaFonte: fonte.provaFonte, confirmar: true });
@@ -112,7 +148,18 @@ export function Documento({ id, tipo, csrf, papel, focarTitulo = false, onVoltar
               setPrevia(null);
               setVersao((atual) => atual + 1);
             })}>Conferir</button>
-            {motivoConferir && <span id={`motivo-conferir-${id}`} className="motivo-bloqueio">{motivoConferir}</span>}</div>
+            {motivoConferir && <span id={`motivo-conferir-${id}`} className="motivo-bloqueio">{motivoConferir}</span>}</div>}
+          {/* Mesma ordem da DOF: "Conferir" antes de "Emitir agora" (FR-015). */}
+          {podeEmitirAgora && <div className="acoes">
+            <button type="button" ref={botaoEmitirAgora} className="secundario" disabled={ocupado || !confirmado || documento.pendencias.length > 0}
+              aria-describedby={motivoEmitirAgora ? `motivo-emitir-agora-${id}` : undefined}
+              onClick={() => setDialogoAberto(true)}>Emitir agora</button>
+            <MotivoBloqueio id={`motivo-emitir-agora-${id}`} motivo={motivoEmitirAgora} />
+            <DialogoEmitirAgora aberto={dialogoAberto} ocupado={ocupado} acionador={botaoEmitirAgora}
+              resumo={{ tipo: ROTULOS_DTC[tipo], servidor: documento.nome, matricula: documento.matricula,
+                vinculo: documento.numeroVinculo, situacao: 'Rascunho, ainda não conferido' }}
+              onConfirmar={emitirAgora} onFechar={() => setDialogoAberto(false)} />
+          </div>}
         </>}
         {documento.status === 'conferido' && podeEmitir && <>
           <div className="acoes">
@@ -124,6 +171,8 @@ export function Documento({ id, tipo, csrf, papel, focarTitulo = false, onVoltar
             if (resultado.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte o Histórico.');
             setEmissao(resultado);
           })}>Emitir PDF</button></div>
+        </>}
+        {documento.status === 'conferido' && podeDevolver && <>
           <section className="zona-perigo"><h3>Devolução para ajustes</h3>
           <label>Motivo da devolução<textarea maxLength={2000} value={motivo} onChange={(evento) => {
             setMotivo(evento.target.value);

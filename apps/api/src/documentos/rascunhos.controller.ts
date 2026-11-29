@@ -89,7 +89,8 @@ export class RascunhosController {
     responderPrevia(resposta, renderizarPreviaDof({ ...conteudo, fonte }), conteudo.revisao);
   }
 
-  @ExigirAcao('conferir')
+  // Consulta da DOF conferida: leitura (o admin consulta documentos); a regra de linha fica no serviço.
+  @ExigirAcao('consultar_documentos')
   @Get(':id/previa-conferida')
   async previaConferida(@Param('id') id: string, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
     const { conteudo, fonte, fonteSelecionadaAlterada } = await this.rascunhos.obterParaPrevia(
@@ -99,7 +100,7 @@ export class RascunhosController {
     responderPrevia(resposta, renderizarPreviaDof({ ...conteudo, fonte, fonteSelecionadaAlterada }), conteudo.revisao);
   }
 
-  @ExigirAcao('conferir')
+  @ExigirAcao('consultar_documentos')
   @Get(':id/dados-previa-conferida')
   async dadosPreviaConferida(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
     const { conteudo, fonte, fonteSelecionadaAlterada } = await this.rascunhos.obterParaPrevia(

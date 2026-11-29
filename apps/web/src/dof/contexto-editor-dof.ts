@@ -11,6 +11,13 @@ export type Props = {
   csrf: string;
   podeSalvar: boolean;
   somenteLeitura?: boolean;
+  /**
+   * Ações por item vindas da API (matriz única + regra de linha; contracts/listas-documentos.md §1). Sem a
+   * lista (DOF nova), conferir segue podeSalvar (o autor) e emitir/devolver ficam indisponíveis.
+   */
+  podeConferir?: boolean;
+  podeEmitir?: boolean;
+  podeDevolver?: boolean;
   rascunhoInicial?: RascunhoDof;
   /** Leva o foco ao título do editor ao abrir (rascunho criado por "Copiar como rascunho"). */
   focarTitulo?: boolean;

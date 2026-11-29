@@ -12,9 +12,15 @@ export type GrupoHistorico = z.infer<typeof grupoHistoricoSchema>;
 
 export const chaveIdempotenciaSchema = z.string().regex(/^[A-Za-z0-9._:-]{16,200}$/);
 
+/**
+ * Emissão da DOF. Documento conferido: revisão e prova da fonte, como antes. Documento em rascunho
+ * (emissão direta, R2): exige também a prova do relatório da pré-conferência e "Revisei a prévia".
+ */
 export const emitirDofSchema = z.strictObject({
   revisao: revisaoSchema,
   provaFonte: provaFonteDofSchema,
+  provaRelatorio: provaFonteDofSchema.optional(),
+  revisaoConfirmada: z.literal(true).optional(),
 });
 
 export const cancelarEmitidoSchema = z.strictObject({
@@ -32,6 +38,10 @@ export const consultaHistoricoSchema = z.strictObject({
 });
 
 export const statusPdfSchema = z.enum(['pendente', 'processando', 'concluido', 'falhou']);
+
+/** Quem conferiu: outra pessoa (coordenador), o próprio autor em ato anterior, ou ninguém (emissão direta). */
+export const conferenciaEmissaoSchema = z.enum(['autor', 'coordenador', 'sem_conferencia']);
+export type ConferenciaEmissao = z.infer<typeof conferenciaEmissaoSchema>;
 
 const assinaturaSnapshotSchema = z.strictObject({
   id: z.uuid(),
@@ -97,6 +107,11 @@ export const situacaoEmissaoSchema = z.strictObject({
     erro: z.string().nullable(),
     disponivel: z.boolean(),
   }),
+  /** Conferência literal, derivada na leitura (contracts/permissoes-e-emissao.md §6); nada disso é gravado. */
+  autorNome: z.string(),
+  conferencia: conferenciaEmissaoSchema,
+  conferidoPorNome: z.string().nullable(),
+  conferidoEm: z.iso.datetime().nullable(),
 });
 
 export const itemHistoricoSchema = situacaoEmissaoSchema.extend({

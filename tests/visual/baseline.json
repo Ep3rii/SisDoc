@@ -2,11 +2,11 @@
   "fase": "baseline",
   "navegador": "Chromium",
   "telasExecutadas": [
-    "troca-senha",
     "login",
-    "busca-servidores",
+    "troca-senha",
     "inicio",
     "ficha-servidor",
+    "busca-servidores",
     "documentos-servidor",
     "referencias-cadastro",
     "referencias-financeiro",
@@ -25,6 +25,8 @@
     "dof-conferencia",
     "dof-conferida",
     "preview-pagina-inteira",
+    "dof-admin-leitura",
+    "dof-emitir-agora",
     "excluir-documento",
     "emissao-lote",
     "dtc_ipam-detalhe",
@@ -43,8 +45,8 @@
     "dtc_inss-editor-2",
     "dtc_inss-editor-3",
     "dtc_inss-editor-4",
-    "dtc_inss-conferida",
     "usuarios",
+    "dtc_inss-conferida",
     "novo-usuario",
     "editar-usuario",
     "auditoria",
@@ -54,7 +56,7 @@
     "historico-emissoes"
   ],
   "temaEscuro": "não suportado",
-  "total": 1608,
+  "total": 1528,
   "registros": [
     {
       "tela": "auditoria",
@@ -1317,6 +1319,86 @@
       "problemas": []
     },
     {
+      "tela": "dof-admin-leitura",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dof-admin-leitura/admin-1024x768-dados.png",
+      "axe": "resultados/dof-admin-leitura-admin-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-admin-leitura",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dof-admin-leitura/admin-1024x768-texto-longo.png",
+      "axe": "resultados/dof-admin-leitura-admin-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-admin-leitura",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dof-admin-leitura/admin-1280x720-dados.png",
+      "axe": "resultados/dof-admin-leitura-admin-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-admin-leitura",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dof-admin-leitura/admin-1280x720-texto-longo.png",
+      "axe": "resultados/dof-admin-leitura-admin-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-admin-leitura",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dof-admin-leitura/admin-1366x768-dados.png",
+      "axe": "resultados/dof-admin-leitura-admin-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-admin-leitura",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dof-admin-leitura/admin-1366x768-texto-longo.png",
+      "axe": "resultados/dof-admin-leitura-admin-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-admin-leitura",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dof-admin-leitura/admin-1920x1080-dados.png",
+      "axe": "resultados/dof-admin-leitura-admin-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-admin-leitura",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dof-admin-leitura/admin-1920x1080-texto-longo.png",
+      "axe": "resultados/dof-admin-leitura-admin-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
       "tela": "dof-blocos",
       "perfil": "admin",
       "estado": "dados",
@@ -2034,6 +2116,86 @@
       "zoom": 100,
       "captura": "screenshots/dof-conferida/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/dof-conferida-coordenador-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-emitir-agora",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dof-emitir-agora/coordenador-1024x768-dados.png",
+      "axe": "resultados/dof-emitir-agora-coordenador-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-emitir-agora",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dof-emitir-agora/coordenador-1024x768-texto-longo.png",
+      "axe": "resultados/dof-emitir-agora-coordenador-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-emitir-agora",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dof-emitir-agora/coordenador-1280x720-dados.png",
+      "axe": "resultados/dof-emitir-agora-coordenador-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-emitir-agora",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dof-emitir-agora/coordenador-1280x720-texto-longo.png",
+      "axe": "resultados/dof-emitir-agora-coordenador-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-emitir-agora",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dof-emitir-agora/coordenador-1366x768-dados.png",
+      "axe": "resultados/dof-emitir-agora-coordenador-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-emitir-agora",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dof-emitir-agora/coordenador-1366x768-texto-longo.png",
+      "axe": "resultados/dof-emitir-agora-coordenador-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-emitir-agora",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dof-emitir-agora/coordenador-1920x1080-dados.png",
+      "axe": "resultados/dof-emitir-agora-coordenador-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dof-emitir-agora",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dof-emitir-agora/coordenador-1920x1080-texto-longo.png",
+      "axe": "resultados/dof-emitir-agora-coordenador-1920x1080-texto-longo.json",
       "problemas": []
     },
     {
@@ -5938,86 +6100,6 @@
     },
     {
       "tela": "dtc_comissionado-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-1/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-1-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-1/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-1-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-1/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-1-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-1/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-1-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-1/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-1-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-1/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-1-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-1/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-1-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-1/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-1-admin-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-1",
       "perfil": "analista",
       "estado": "dados",
       "viewport": "1024x768",
@@ -6174,86 +6256,6 @@
       "zoom": 100,
       "captura": "screenshots/dtc_comissionado-editor-1/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/dtc_comissionado-editor-1-coordenador-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-2/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-2-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-2/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-2-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-2/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-2-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-2/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-2-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-2/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-2-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-2/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-2-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-2/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-2-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-2/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-2-admin-1920x1080-texto-longo.json",
       "problemas": []
     },
     {
@@ -6418,86 +6420,6 @@
     },
     {
       "tela": "dtc_comissionado-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-3/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-3-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-3/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-3-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-3/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-3-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-3/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-3-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-3/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-3-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-3/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-3-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-3/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-3-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-3/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-3-admin-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-3",
       "perfil": "analista",
       "estado": "dados",
       "viewport": "1024x768",
@@ -6654,86 +6576,6 @@
       "zoom": 100,
       "captura": "screenshots/dtc_comissionado-editor-3/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/dtc_comissionado-editor-3-coordenador-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-4",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-4/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-4-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-4",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-4/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-4-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-4",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-4/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-4-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-4",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-4/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-4-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-4",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-4/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-4-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-4",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-4/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-4-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-4",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-4/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_comissionado-editor-4-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_comissionado-editor-4",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_comissionado-editor-4/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_comissionado-editor-4-admin-1920x1080-texto-longo.json",
       "problemas": []
     },
     {
@@ -7378,86 +7220,6 @@
     },
     {
       "tela": "dtc_inss-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-1/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_inss-editor-1-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-1/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-1-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-1/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_inss-editor-1-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-1/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-1-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-1/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_inss-editor-1-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-1/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-1-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-1/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_inss-editor-1-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-1/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-1-admin-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-1",
       "perfil": "analista",
       "estado": "dados",
       "viewport": "1024x768",
@@ -7614,86 +7376,6 @@
       "zoom": 100,
       "captura": "screenshots/dtc_inss-editor-1/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/dtc_inss-editor-1-coordenador-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-2/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_inss-editor-2-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-2/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-2-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-2/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_inss-editor-2-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-2/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-2-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-2/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_inss-editor-2-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-2/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-2-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-2/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_inss-editor-2-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-2/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-2-admin-1920x1080-texto-longo.json",
       "problemas": []
     },
     {
@@ -7858,86 +7540,6 @@
     },
     {
       "tela": "dtc_inss-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-3/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_inss-editor-3-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-3/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-3-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-3/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_inss-editor-3-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-3/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-3-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-3/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_inss-editor-3-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-3/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-3-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-3/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_inss-editor-3-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-3/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-3-admin-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-3",
       "perfil": "analista",
       "estado": "dados",
       "viewport": "1024x768",
@@ -8094,86 +7696,6 @@
       "zoom": 100,
       "captura": "screenshots/dtc_inss-editor-3/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/dtc_inss-editor-3-coordenador-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-4",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-4/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_inss-editor-4-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-4",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-4/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-4-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-4",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-4/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_inss-editor-4-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-4",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-4/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-4-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-4",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-4/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_inss-editor-4-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-4",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-4/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-4-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-4",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-4/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_inss-editor-4-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_inss-editor-4",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_inss-editor-4/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_inss-editor-4-admin-1920x1080-texto-longo.json",
       "problemas": []
     },
     {
@@ -8818,86 +8340,6 @@
     },
     {
       "tela": "dtc_ipam-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-1/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_ipam-editor-1-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-1/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-1-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-1/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_ipam-editor-1-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-1/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-1-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-1/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_ipam-editor-1-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-1/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-1-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-1",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-1/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_ipam-editor-1-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-1",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-1/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-1-admin-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-1",
       "perfil": "analista",
       "estado": "dados",
       "viewport": "1024x768",
@@ -9058,86 +8500,6 @@
     },
     {
       "tela": "dtc_ipam-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-2/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_ipam-editor-2-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-2/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-2-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-2/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_ipam-editor-2-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-2/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-2-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-2/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_ipam-editor-2-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-2/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-2-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-2",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-2/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_ipam-editor-2-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-2",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-2/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-2-admin-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-2",
       "perfil": "analista",
       "estado": "dados",
       "viewport": "1024x768",
@@ -9294,86 +8656,6 @@
       "zoom": 100,
       "captura": "screenshots/dtc_ipam-editor-2/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/dtc_ipam-editor-2-coordenador-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-3/admin-1024x768-dados.png",
-      "axe": "resultados/dtc_ipam-editor-3-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-3/admin-1024x768-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-3-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-3/admin-1280x720-dados.png",
-      "axe": "resultados/dtc_ipam-editor-3-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-3/admin-1280x720-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-3-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-3/admin-1366x768-dados.png",
-      "axe": "resultados/dtc_ipam-editor-3-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-3/admin-1366x768-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-3-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-3",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-3/admin-1920x1080-dados.png",
-      "axe": "resultados/dtc_ipam-editor-3-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "dtc_ipam-editor-3",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/dtc_ipam-editor-3/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/dtc_ipam-editor-3-admin-1920x1080-texto-longo.json",
       "problemas": []
     },
     {
@@ -12274,86 +11556,6 @@
       "zoom": 100,
       "captura": "screenshots/editor-dof/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/editor-dof-coordenador-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/admin-1024x768-dados.png",
-      "axe": "resultados/emissao-lote-admin-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/admin-1024x768-texto-longo.png",
-      "axe": "resultados/emissao-lote-admin-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/admin-1280x720-dados.png",
-      "axe": "resultados/emissao-lote-admin-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/admin-1280x720-texto-longo.png",
-      "axe": "resultados/emissao-lote-admin-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/admin-1366x768-dados.png",
-      "axe": "resultados/emissao-lote-admin-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/admin-1366x768-texto-longo.png",
-      "axe": "resultados/emissao-lote-admin-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "admin",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/admin-1920x1080-dados.png",
-      "axe": "resultados/emissao-lote-admin-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "admin",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/admin-1920x1080-texto-longo.png",
-      "axe": "resultados/emissao-lote-admin-1920x1080-texto-longo.json",
       "problemas": []
     },
     {

@@ -1,6 +1,6 @@
 import path from 'node:path';
 import os from 'node:os';
-import { documentoDtcSchema, ROTULOS_DTC, OBSERVACAO_PADRAO_INSS, type ConteudoDtc, type TipoDtc } from '@sisdoc/contratos';
+import { documentoDtcSchema, perfilPermiteAcao, ROTULOS_DTC, OBSERVACAO_PADRAO_INSS, type ConteudoDtc, type TipoDtc } from '@sisdoc/contratos';
 import { chromium, type Browser, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -54,14 +54,26 @@ function documentoSintetico(tipo: TipoDtc, conteudo: ConteudoDtc, revisao = 1) {
   });
 }
 
-function listaSintetica(documentos: ReturnType<typeof documentoSintetico>[], url: URL) {
+type PapelTeste = 'analista' | 'coordenador' | 'admin';
+
+/** Ações por item com a matriz real e a regra de linha da API (contracts/listas-documentos.md §1-§2). */
+function acoesDtc(status: 'rascunho' | 'conferido', papel: PapelTeste, autor: boolean) {
+  const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(papel, acao);
+  return status === 'conferido'
+    ? { editar: false, conferir: false, devolver: pode('receber_encaminhamento'), emitir: pode('emitir'), retirarEncaminhamento: false }
+    : { editar: pode('editar_rascunho'), conferir: pode('conferir') && (autor || papel === 'coordenador'),
+      devolver: false, emitir: pode('emitir') && autor, retirarEncaminhamento: false };
+}
+
+function listaSintetica(documentos: ReturnType<typeof documentoSintetico>[], url: URL, papel: PapelTeste = 'analista', autor = true) {
   const todos = documentos.filter((item) => !url.searchParams.get('tipo') || item.tipo === url.searchParams.get('tipo'));
   const aba = url.searchParams.get('aba') ?? 'rascunhos';
   const itens = todos.filter((item) => (item.status === 'conferido' ? 'conferidas' : 'rascunhos') === aba);
   return { itens: itens.map((item) => ({
     id: item.id, pessoaId: item.pessoaId, vinculoId: item.vinculoId, tipo: item.tipo, nome: item.nome, matricula: item.matricula,
     numeroVinculo: 1, autorNome: item.autorNome, situacao: item.status === 'conferido' ? 'conferidas' : 'rascunhos',
-    revisao: item.revisao, atualizadoEm: item.atualizadoEm, somenteLeitura: false, conferenciaDof: null,
+    revisao: item.revisao, atualizadoEm: item.atualizadoEm, somenteLeitura: papel === 'admin', conferenciaDof: null,
+    acoes: acoesDtc(item.status === 'conferido' ? 'conferido' : 'rascunho', papel, autor),
   })), total: itens.length, totalPaginas: itens.length ? 1 : 0, pagina: 1,
   contagens: { rascunhos: todos.filter((item) => item.status === 'rascunho').length, encaminhadas: 0, devolvidas: 0,
     conferidas: todos.filter((item) => item.status === 'conferido').length } };
@@ -389,10 +401,12 @@ describe('Editor DTC', () => {
   });
 
   it.each(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const)(
-    'admin edita %s existente, preserva valores ao mudar datas e salva incorporações',
+    'admin abre %s só para leitura; o analista a edita, preserva valores ao mudar datas e salva incorporações',
     async (tipo) => {
       const pagina: Page = await navegador.newPage();
       let documento = documentoSintetico(tipo, conteudoSintetico(tipo));
+      // Fatia 2 (D1, FR-015a, SC-007): o admin consulta a DTC sem Editar, Conferir, Emitir nem Devolver.
+      let papel: PapelTeste = 'admin';
       let enviado: Record<string, unknown> | null = null;
       const erros: string[] = [];
       pagina.on('pageerror', (erro) => erros.push(erro.message));
@@ -400,8 +414,8 @@ describe('Editor DTC', () => {
         const url = new URL(rota.request().url());
         let resposta: unknown;
         if (url.pathname === '/api/v1/auth/me') {
-          resposta = { usuario: { id: usuarioId, matricula: 'ADMIN-FICTICIO', nome: 'Admin fictício',
-            papel: 'admin', trocaSenhaObrigatoria: false }, csrf };
+          resposta = { usuario: { id: usuarioId, matricula: 'OPERADOR-FICTICIO', nome: 'Operador fictício',
+            papel, trocaSenhaObrigatoria: false }, csrf };
         } else if (url.pathname === '/api/v1/admin/usuarios') {
           resposta = { itens: [], proximoCursor: null };
         } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
@@ -426,7 +440,7 @@ describe('Editor DTC', () => {
             pessoa: { Nome: nome }, registros: [], proximoCursor: null,
           };
         } else if (url.pathname === '/api/v1/documentos/lista') {
-          resposta = listaSintetica([documento], url);
+          resposta = listaSintetica([documento], url, papel);
         } else if (url.pathname === `/api/v1/dtc/${documentoId}/previa`) {
           resposta = { documento, fonte: {
             documentoId, revisao: documento.revisao, provaFonte: 'b'.repeat(64), consultadoEm: '2026-10-31T12:00:00.000Z',
@@ -469,6 +483,19 @@ describe('Editor DTC', () => {
           document.body.append(script);
           return { fonte: getComputedStyle(elemento).fontFamily, executou: elemento.dataset.executou ?? null };
         })).toEqual({ fonte: 'Arial, sans-serif', executou: null });
+        await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} — ${nome}`, exact: true }).waitFor();
+        for (const acao of ['Editar rascunho', 'Conferir', 'Emitir agora', 'Emitir PDF', 'Devolver para rascunho']) {
+          expect(await pagina.getByRole('button', { name: acao, exact: true }).count(), acao).toBe(0);
+        }
+        expect(await pagina.getByRole('checkbox', { name: /Conferi a prévia/ }).count()).toBe(0);
+        expect(enviado).toBeNull();
+
+        papel = 'analista';
+        await pagina.reload();
+        await pagina.getByRole('button', { name: 'DTCs', exact: true }).click();
+        await pagina.getByLabel('Tipo de DTC').selectOption(tipo);
+        await pagina.getByRole('button', { name: `Abrir ${tipo} de ${nome}` }).click();
+        await quadro.locator('body').waitFor();
         await pagina.getByRole('button', { name: 'Editar rascunho' }).click();
         await pagina.getByRole('heading', { name: new RegExp(`${ROTULOS_DTC[tipo]} —`) }).waitFor();
         await pagina.getByRole('tab', { name: 'Conferência', exact: true }).click();
@@ -561,7 +588,7 @@ describe('Editor DTC', () => {
       } else if (url.pathname === '/api/v1/servidores') {
         resposta = { itens: [], proximoCursor: null };
       } else if (url.pathname === '/api/v1/documentos/lista') {
-        resposta = listaSintetica(documentos, url);
+        resposta = listaSintetica(documentos, url, 'coordenador');
       } else {
         const previa = /^\/api\/v1\/dtc\/([^/]+)\/previa$/.exec(url.pathname);
         const emissao = /^\/api\/v1\/dtc\/([^/]+)\/emitir$/.exec(url.pathname);
@@ -596,7 +623,7 @@ describe('Editor DTC', () => {
           resposta = {
             emissaoId: '99999999-9999-4999-8999-999999999999',
             documentoId: documento.id, tipo: documento.tipo, numero: `N° ${numeroTentativa}/2026`,
-            emitidoEm: '2026-10-31T12:00:00.000Z', emitidoPorNome: 'Coordenador fictício',
+            emitidoEm: '2026-10-31T12:00:00.000Z', emitidoPorNome: 'Coordenador fictício', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z',
             status: 'emitido', canceladoEm: null,
             pdf: { status: 'pendente', tentativas: 0, erro: null, disponivel: false },
           };
@@ -642,6 +669,104 @@ describe('Editor DTC', () => {
       expect(chamadas).toHaveLength(3);
       expect(chamadas[1].id).toBe(chamadas[2].id);
       expect(chamadas[1].chave).toBe(chamadas[2].chave);
+      expect(erros).toEqual([]);
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
+  });
+  it('mostra Conferir só ao autor analista e "Emitir agora" ao coordenador no próprio rascunho, com diálogo próprio', async () => {
+    const pagina = await navegador.newPage();
+    const documento = documentoSintetico('DTC_IPAM', conteudoSintetico('DTC_IPAM'));
+    let papel: PapelTeste = 'analista';
+    let autor = true;
+    const emissoes: Array<Record<string, unknown>> = [];
+    const dialogosNativos: string[] = [];
+    const erros: string[] = [];
+    pagina.on('pageerror', (erro) => erros.push(erro.message));
+    pagina.on('dialog', (dialogo) => { dialogosNativos.push(dialogo.message()); void dialogo.dismiss(); });
+    await pagina.route('**/api/v1/**', async (rota) => {
+      const requisicao = rota.request();
+      const url = new URL(requisicao.url());
+      let resposta: unknown;
+      if (url.pathname === '/api/v1/auth/me') {
+        resposta = { usuario: { id: usuarioId, matricula: 'OPERADOR-FICTICIO', nome: 'Operador fictício',
+          papel, trocaSenhaObrigatoria: false }, csrf };
+      } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
+        resposta = { encaminhados: 0, retornos: 0 };
+      } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
+      } else if (url.pathname === '/api/v1/documentos/lista') {
+        resposta = listaSintetica([documento], url, papel, autor);
+      } else if (url.pathname === `/api/v1/dtc/${documentoId}/previa`) {
+        resposta = { documento, fonte: {
+          documentoId, revisao: documento.revisao, provaFonte: 'b'.repeat(64), consultadoEm: '2026-10-31T12:00:00.000Z',
+          nome, matricula, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
+          rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null, tituloEleitor: null, endereco: null,
+          regimeJuridico: null, cargo: null, referencia: null, orgao: null, admissao: '2020-01-01',
+          periodosIpam: [], numeroVinculo: 1, situacao: 'ATIVO',
+        }, fonteSelecionadaAlterada: null };
+      } else if (url.pathname === `/api/v1/dtc/${documentoId}/emitir` && requisicao.method() === 'POST') {
+        emissoes.push(requisicao.postDataJSON() as Record<string, unknown>);
+        resposta = {
+          emissaoId: '99999999-9999-4999-8999-999999999999', documentoId, tipo: 'DTC_IPAM', numero: 'N° 1/2026',
+          emitidoEm: '2026-10-31T12:00:00.000Z', emitidoPorNome: 'Operador fictício', status: 'emitido', canceladoEm: null,
+          pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
+          autorNome: 'Operador fictício', conferencia: 'sem_conferencia', conferidoPorNome: null, conferidoEm: null,
+        };
+      } else {
+        erros.push(`${requisicao.method()} ${url.pathname}`);
+        return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Rota inesperada"}' });
+      }
+      return rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resposta) });
+    });
+    const abrir = async () => {
+      await pagina.goto(endereco);
+      await pagina.getByRole('button', { name: 'DTCs', exact: true }).click();
+      await pagina.getByRole('button', { name: `Abrir DTC_IPAM de ${nome}` }).click();
+      await pagina.getByRole('heading', { name: `${ROTULOS_DTC.DTC_IPAM} — ${nome}`, exact: true }).waitFor();
+    };
+    try {
+      // Analista autor: confere a própria DTC, mas não emite (a emissão do analista entra na fatia 3).
+      await abrir();
+      expect(await pagina.getByRole('button', { name: 'Conferir', exact: true }).count()).toBe(1);
+      expect(await pagina.getByRole('button', { name: 'Editar rascunho', exact: true }).count()).toBe(1);
+      expect(await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).count()).toBe(0);
+      // Analista que não é o autor: edita o rascunho compartilhado, mas não confere.
+      autor = false;
+      await abrir();
+      expect(await pagina.getByRole('button', { name: 'Editar rascunho', exact: true }).count()).toBe(1);
+      expect(await pagina.getByRole('button', { name: 'Conferir', exact: true }).count()).toBe(0);
+      expect(await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).count()).toBe(0);
+      // Coordenador no próprio rascunho: "Emitir agora" confirmado num diálogo próprio, com o resumo.
+      papel = 'coordenador';
+      autor = true;
+      await abrir();
+      const emitirAgora = pagina.getByRole('button', { name: 'Emitir agora', exact: true });
+      expect(await emitirAgora.isDisabled()).toBe(true);
+      // Mesma ordem da DOF: "Conferir" (primário) antes de "Emitir agora" (secundário), também na tabulação.
+      const conferir = pagina.getByRole('button', { name: 'Conferir', exact: true });
+      expect(await conferir.evaluate((botao, outro) => Boolean(botao.compareDocumentPosition(outro as Node) & Node.DOCUMENT_POSITION_FOLLOWING),
+        await emitirAgora.elementHandle())).toBe(true);
+      await pagina.getByRole('checkbox', { name: /Conferi a prévia/ }).check();
+      await emitirAgora.click();
+      const dialogo = pagina.getByRole('dialog', { name: 'Emitir agora' });
+      await dialogo.waitFor();
+      const resumo = await dialogo.innerText();
+      for (const trecho of [ROTULOS_DTC.DTC_IPAM, nome, matricula, 'vínculo 1', 'Rascunho']) expect(resumo).toContain(trecho);
+      // O foco inicial nunca fica na ação irreversível (FR-031/FR-034).
+      expect(await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((botao) => botao === document.activeElement)).toBe(true);
+      await pagina.keyboard.press('Escape');
+      await expect.poll(() => dialogo.count()).toBe(0);
+      expect(emissoes).toEqual([]);
+      expect(await emitirAgora.evaluate((botao) => botao === document.activeElement)).toBe(true);
+      await emitirAgora.click();
+      await dialogo.getByRole('button', { name: 'Emitir agora', exact: true }).click();
+      await pagina.getByText('Emitida sem conferência', { exact: true }).waitFor();
+      // O botão que abriu o diálogo saiu da tela: o foco vai para o título da DTC emitida, não para o body.
+      const tituloEmitida = pagina.getByRole('heading', { name: `${ROTULOS_DTC.DTC_IPAM} emitida`, exact: true });
+      await expect.poll(() => tituloEmitida.evaluate((titulo) => titulo === document.activeElement)).toBe(true);
+      expect(emissoes).toEqual([{ revisao: 1, provaFonte: 'b'.repeat(64), revisaoConfirmada: true }]);
+      expect(dialogosNativos).toEqual([]);
       expect(erros).toEqual([]);
     } finally {
       await pagina.close({ runBeforeUnload: false });

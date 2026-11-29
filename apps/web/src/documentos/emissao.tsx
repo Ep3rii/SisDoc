@@ -2,6 +2,7 @@ import { ROTULOS_DTC, type SituacaoEmissao } from '@sisdoc/contratos';
 import { useEffect, useId, useState } from 'react';
 import { api } from '../infraestrutura/api';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { textoConferencia } from './texto-conferencia';
 
 const rotulosPdf: Record<SituacaoEmissao['pdf']['status'], string> = {
   pendente: 'Na fila de geração',
@@ -83,6 +84,7 @@ export function PainelEmissao({ situacao: inicial, onErro, onLimpar }: Props) {
         {situacao.tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[situacao.tipo]} emitida: {situacao.numero}, em{' '}
         {new Date(situacao.emitidoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} por {situacao.emitidoPorNome}.
       </p>
+      <p className="conferencia-emissao">{textoConferencia(situacao)}</p>
       <p>Situação do PDF: <strong>{rotuloPdf(situacao)}</strong>
         {situacao.pdf.tentativas > 0 && ` (tentativas: ${situacao.pdf.tentativas})`}.</p>
       {situacao.pdf.erro && <p className="aviso erro">{situacao.pdf.erro}</p>}
