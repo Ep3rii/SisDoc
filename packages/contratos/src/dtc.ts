@@ -3,6 +3,7 @@ import { anoCalculoSchema, linhaAnualSchema, totaisCalculoSchema } from './calcu
 import { cpfSchema, dataFuncionalSchema } from './dominio';
 import { numeroProcessoSchema } from './processo';
 import { ajustesCadastroSchema } from './ajustes-cadastro';
+import { acoesDocumentoSchema } from './lista-documentos';
 
 const revisaoSchema = z.number().int().min(1).max(2147483647);
 export const provaFonteDtcSchema = z.string().regex(/^[0-9a-f]{64}$/);
@@ -276,7 +277,8 @@ export const resumoDtcSchema = documentoDtcSchema.pick({
 });
 
 export const paginaDtcSchema = z.strictObject({
-  itens: z.array(resumoDtcSchema).max(50),
+  /** Itens com as flags de ação do usuário da sessão (contracts/listas-documentos.md §2). */
+  itens: z.array(resumoDtcSchema.extend({ acoes: acoesDocumentoSchema })).max(50),
 });
 
 export const previaDtcSchema = z.strictObject({
@@ -296,9 +298,11 @@ export const devolverDtcSchema = z.strictObject({
   motivo: motivoSchema,
 });
 
+/** Emissão da DTC; em rascunho (emissão direta, R2) exige "Revisei a prévia". */
 export const emitirDtcSchema = z.strictObject({
   revisao: revisaoSchema,
   provaFonte: provaFonteDtcSchema,
+  revisaoConfirmada: z.literal(true).optional(),
 });
 
 export const resultadoTransicaoDtcSchema = z.strictObject({

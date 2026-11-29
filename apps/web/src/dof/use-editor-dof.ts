@@ -1,4 +1,5 @@
 import {
+  atualizarRascunhoDofSchema,
   criarRascunhoDofSchema,
   dataFuncionalSchema,
   solicitarCalculoDofSchema,
@@ -251,23 +252,25 @@ export function useEditorDof({
       onErro(new ErroApi(400, 'Confirme os anos removidos antes de salvar o rascunho.'));
       return;
     }
-    const validacao = criarRascunhoDofSchema.safeParse({
-      calculo: pedidoCalculado, admissaoEsperada: resultado.admissaoConsiderada, motivo,
-    });
-    if (!validacao.success) {
-      onErro(new ErroApi(400, 'Informe o motivo dos lançamentos ou da alteração, com até 2.000 caracteres.'));
+    // O primeiro salvamento (criação) dispensa o motivo (D4, FR-011); toda alteração seguinte o exige.
+    const criacao = criarRascunhoDofSchema.safeParse({ calculo: pedidoCalculado, admissaoEsperada: resultado.admissaoConsiderada });
+    const alteracao = rascunho ? atualizarRascunhoDofSchema.safeParse({
+      calculo: pedidoCalculado, admissaoEsperada: resultado.admissaoConsiderada, motivo, revisao: rascunho.revisao,
+      ...(anosExcluidos.length > 0 ? { anosRemovidosConfirmados: anosExcluidos } : {}),
+    }) : null;
+    if (rascunho ? !alteracao?.success : !criacao.success) {
+      onErro(new ErroApi(400, rascunho ? 'Informe o motivo dos lançamentos ou da alteração, com até 2.000 caracteres.'
+        : 'Calcule e confira os lançamentos antes de salvar.'));
       return;
     }
     try {
       onLimpar();
       setOcupado(true);
       setMensagem('');
-      const salvo = rascunho
-        ? await api.atualizarRascunhoDof(csrf, rascunho.id, {
-          ...validacao.data, revisao: rascunho.revisao,
-          ...(anosExcluidos.length > 0 ? { anosRemovidosConfirmados: anosExcluidos } : {}),
-        })
-        : await api.criarRascunhoDof(csrf, validacao.data);
+      const salvo = rascunho && alteracao?.success
+        ? await api.atualizarRascunhoDof(csrf, rascunho.id, alteracao.data)
+        : criacao.success ? await api.criarRascunhoDof(csrf, criacao.data) : null;
+      if (!salvo) return;
       if (ativa.current) {
         setRascunho(salvo);
         marcarCalculo(false);

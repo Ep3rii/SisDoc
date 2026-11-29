@@ -95,8 +95,8 @@ z.strictObject({
 
 | Rota | Ação | Mudança |
 | --- | --- | --- |
-| `POST /documentos/:id/conferir` | `conferir` | admin → 403; analista autor continua aceito (200, como hoje); analista que não é o autor → 404 "Rascunho não encontrado para conferência." (R14) |
-| `POST /dtc/:id/conferir` | `conferir` | admin → 403; analista autor aceito (200); analista que não é o autor → 404 |
+| `POST /documentos/:id/conferir` | `conferir` | admin → 403; analista autor continua aceito (201, código atual da rota); analista que não é o autor → 404 "Rascunho não encontrado para conferência." (R14) |
+| `POST /dtc/:id/conferir` | `conferir` | admin → 403; analista autor aceito (200, código atual da rota); analista que não é o autor → 404 |
 | `POST /documentos/:id/devolver-conferido` | `receber_encaminhamento` | admin → 403 |
 | `POST /documentos/:id/devolver` | `receber_encaminhamento` | admin → 403 |
 | `POST /dtc/:id/devolver` | `receber_encaminhamento` | admin → 403 |

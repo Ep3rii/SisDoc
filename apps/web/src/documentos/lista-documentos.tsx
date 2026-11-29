@@ -1,4 +1,4 @@
-import { ROTULOS_DTC, type AbaDocumentos, type ConsultaListaDocumentos, type ListaDocumentos, type RascunhoDof, type TipoDtc } from '@sisdoc/contratos';
+import { perfilPermiteAcao, ROTULOS_DTC, type AbaDocumentos, type ConsultaListaDocumentos, type ListaDocumentos, type RascunhoDof, type TipoDtc } from '@sisdoc/contratos';
 import { renderizarPreviaDof, renderizarPreviaDtc } from '@sisdoc/templates';
 import { useEffect, useRef, useState } from 'react';
 import type { Consulta } from '../cadastro/contexto';
@@ -53,7 +53,10 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   const [menu, setMenu] = useState<string | null>(null);
   const [exclusao, setExclusao] = useState<Item | null>(null);
   const [mensagem, setMensagem] = useState('');
-  const [novo, setNovo] = useState<'busca' | Servidor | null>(servidorInicial && papel !== 'admin' ? servidorInicial : null);
+  // Botões pela matriz única (FR-035) e, por item, pelas flags `acoes` da API; nenhum papel fixo aqui.
+  const podeCriar = perfilPermiteAcao(papel, 'criar_rascunho');
+  const podeExcluir = perfilPermiteAcao(papel, 'administrar_documentos');
+  const [novo, setNovo] = useState<'busca' | Servidor | null>(servidorInicial && podeCriar ? servidorInicial : null);
   /** Tipo da nova DTC escolhido pelo operador (ou na ficha), nunca o filtro da lista. */
   const [tipoNovo, setTipoNovo] = useState<TipoDtc>(tipoInicial ?? 'DTC_IPAM');
   const [escolhendoTipo, setEscolhendoTipo] = useState(false);
@@ -62,7 +65,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   const ativa = useRef(true);
   const painelExclusao = useRef<HTMLElement | null>(null);
   const abrirId = useRef<string | null>(null);
-  const podeEmitir = papel === 'admin' || papel === 'coordenador';
+  const podeEmitir = perfilPermiteAcao(papel, 'emitir');
   const abas = abasDoGrupo(grupo);
 
   useEffect(() => {
@@ -160,23 +163,30 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
       setNovo(null);
       setSelecionado({ id: documento.id, tipo: documento.tipo, pessoaId: documento.pessoaId, vinculoId: documento.vinculoId,
         nome: documento.nome, matricula: documento.matricula, numeroVinculo: documento.numeroVinculo, autorNome: documento.autorNome, revisao: documento.revisao,
-        atualizadoEm: documento.atualizadoEm, situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null });
+        atualizadoEm: documento.atualizadoEm, situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null,
+        acoes: {
+          editar: perfilPermiteAcao(papel, 'editar_rascunho'), conferir: perfilPermiteAcao(papel, 'conferir'), devolver: false,
+          emitir: perfilPermiteAcao(papel, 'emitir'), retirarEncaminhamento: false,
+        } });
     }} onCancelar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} /></div>;
   if (aberto && aberto.tipo !== 'DOF') return <Documento id={aberto.id} tipo={aberto.tipo} focarTitulo
     csrf={csrf} papel={papel} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
+  // Rascunho criado por "Copiar como rascunho": é do próprio usuário (a cópia exige criar_rascunho).
   if (aberto) return rascunho ? <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId} focarTitulo
     nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
-    csrf={csrf} podeSalvar={papel !== 'admin'} onFechar={voltar}
+    csrf={csrf} podeSalvar={perfilPermiteAcao(papel, 'editar_rascunho')} podeConferir={perfilPermiteAcao(papel, 'conferir')}
+    podeEmitir={perfilPermiteAcao(papel, 'emitir')} onFechar={voltar}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />
     : <p role="status">Abrindo rascunho...</p>;
   if (selecionado?.tipo !== 'DOF' && selecionado) return <Documento id={selecionado.id} tipo={selecionado.tipo}
-    csrf={csrf} papel={papel} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
+    csrf={csrf} papel={papel} acoes={selecionado.acoes} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
   if (selecionado?.conferenciaDof) return <ConferidosDof documentoInicial={selecionado.conferenciaDof}
-    onVoltarLista={voltar} csrf={csrf} podeDevolver={podeEmitir} podeEmitir={podeEmitir}
+    onVoltarLista={voltar} csrf={csrf} podeDevolver={selecionado.acoes.devolver} podeEmitir={selecionado.acoes.emitir}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
   if (selecionado && rascunho) return <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId}
     nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
-    csrf={csrf} podeSalvar={!selecionado.somenteLeitura} somenteLeitura={selecionado.somenteLeitura} onFechar={voltar}
+    csrf={csrf} podeSalvar={!selecionado.somenteLeitura} somenteLeitura={selecionado.somenteLeitura}
+    podeConferir={selecionado.acoes.conferir} podeEmitir={selecionado.acoes.emitir} podeDevolver={selecionado.acoes.devolver} onFechar={voltar}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
 
   const colunas: ReadonlyArray<readonly [ConsultaListaDocumentos['ordem'], string]> = [
@@ -185,13 +195,13 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   return <section className="painel" aria-labelledby="lista-documentos-titulo">
     <div className="ficha-cabecalho">
       <h2 id="lista-documentos-titulo">{grupo === 'DOF' ? 'DOFs' : 'DTCs'}</h2>
-      {papel !== 'admin' && <button type="button" ref={botaoNovaDtc} aria-expanded={grupo === 'DTC' ? escolhendoTipo : undefined}
+      {podeCriar && <button type="button" ref={botaoNovaDtc} aria-expanded={grupo === 'DTC' ? escolhendoTipo : undefined}
         aria-controls={grupo === 'DTC' ? 'tipos-nova-dtc' : undefined} onClick={() => {
           if (grupo === 'DTC') { setEscolhendoTipo((atual) => !atual); return; }
           if (confirmarSaida()) onBuscarServidor();
         }}>{grupo === 'DOF' ? 'Nova DOF' : 'Nova DTC'}</button>}
     </div>
-    {grupo === 'DTC' && papel !== 'admin' && escolhendoTipo && <div id="tipos-nova-dtc" className="acoes" role="group" aria-label="Tipo da nova DTC">
+    {grupo === 'DTC' && podeCriar && escolhendoTipo && <div id="tipos-nova-dtc" className="acoes" role="group" aria-label="Tipo da nova DTC">
       {TIPOS_DTC.map((opcao) => <button key={opcao} type="button" className="secundario" onClick={() => {
         if (!confirmarSaida()) return;
         setTipoNovo(opcao); setEscolhendoTipo(false); setNovo('busca');
@@ -228,7 +238,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
       }}>Cancelar exclusão</button>
     </section>}
     {aba === 'conferidas' && podeEmitir && <EmissaoEmLote
-        documentos={(dados?.itens ?? []).filter((item) => !item.conferenciaDof?.fonteSelecionadaAlterada)}
+        documentos={(dados?.itens ?? []).filter((item) => item.acoes.emitir && !item.conferenciaDof?.fonteSelecionadaAlterada)}
         carregar={async (item) => {
           if (grupo === 'DOF') {
             const previa = await api.obterPreviaConferidaDof(item.id);
@@ -259,14 +269,14 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
             setOrdem(campo); setDirecao(ordem === campo ? (direcao === 'asc' ? 'desc' : 'asc') : 'asc');
             setPagina(1);
           }}>{rotulo}{ordem === campo && <span aria-hidden="true">{direcao === 'asc' ? ' ↑' : ' ↓'}</span>}</button>
-        </th>)}{papel === 'admin' && <th scope="col"><span className="sr-only">Ações</span></th>}</tr></thead>
+        </th>)}{podeExcluir && <th scope="col"><span className="sr-only">Ações</span></th>}</tr></thead>
         <tbody>{dados.itens.map((item) => <tr key={item.id} className="linha-documento" onClick={() => void abrir(item)}>
           <td><button type="button" className="secundario abrir-documento" disabled={abrindo}
             onClick={(e) => { e.stopPropagation(); void abrir(item); }} aria-label={`Abrir ${item.tipo} de ${item.nome}`}>
             {item.nome}</button>{item.tipo !== 'DOF' && <small>{ROTULOS_DTC[item.tipo]}</small>}</td>
           <td><span className="nowrap">{item.matricula}</span> · vínculo {item.numeroVinculo}</td><td>{item.autorNome}</td>
           <td>{abasDocumentos.find(([codigo]) => codigo === item.situacao)?.[1]}</td><td className="nowrap">{dataTabela(item.atualizadoEm)}</td>
-          {papel === 'admin' && <td className="menu-acoes-documento" onClick={(e) => e.stopPropagation()}>
+          {podeExcluir && <td className="menu-acoes-documento" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="secundario" aria-label={`Ações de ${item.nome}`}
               aria-expanded={menu === item.id} aria-controls={`acoes-${item.id}`} onKeyDown={(e) => {
                 if (e.key === 'Escape') { e.preventDefault(); setMenu(null); }

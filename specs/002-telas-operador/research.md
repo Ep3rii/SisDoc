@@ -108,6 +108,12 @@ quando o corpo traz a prova da pré-conferência e a confirmação "Revisei a pr
   (`emissao-dof.ts:196-199`, `dtcs.ts:592-595`, `rascunhos.ts:402-405`); um teste da fatia 2
   fixa os dois casos e quebra se isso mudar. A auditoria da emissão direta
   (`detalhes.direta = true`) fica como rastro, não como fonte da indicação.
+  **Premissa**: o relógio do servidor PostgreSQL não volta atrás entre a transação da
+  conferência e a da emissão. Um ajuste de NTP para trás nesse intervalo faria uma conferência
+  anterior do autor aparecer como "Emitida sem conferência"; nada seria gravado de errado, só a
+  apresentação derivada. Se a fatia 3 mexer no esquema, avaliar reconhecer o mesmo ato pela
+  identidade da transação (por exemplo, o `xmin` da linha de `conferencia_dof/dtc` comparado ao da
+  `emissao`, ou uma referência explícita) em vez de comparar horários (revisão da fatia 2, 28/11/2026).
   É um valor **derivado na leitura**, nunca gravado (princípio III);
 - **o snapshot cifrado da emissão não muda**. Ele já registra, de forma imutável,
   `assinaturas.autor`, `assinaturas.conferente` e `assinaturas.emitente` (id e nome;

@@ -1,7 +1,6 @@
 import { calcular, linhasDeclaracaoDof, REGRAS_PLANILHA } from '@sisdoc/calculo';
-import { buscarServidoresQuerySchema, documentoDtcSchema, mascararCpf, resultadoCalculoDofSchema, type ConteudoDtc, type TipoDtc } from '@sisdoc/contratos';
+import { buscarServidoresQuerySchema, documentoDtcSchema, mascararCpf, perfilPermiteAcao, resultadoCalculoDofSchema, type ConteudoDtc, type TipoDtc } from '@sisdoc/contratos';
 import { calcularDtc } from '../../apps/api/dist/calculos/calculo-dtc.js';
-import { perfilPermiteAcao } from '../../apps/api/dist/seguranca/permissoes.js';
 import { cpfSintetico } from '../apoio/dados-sinteticos';
 import { consultaReferenciaValida } from '../apoio/consulta-referencia';
 import type { Page } from 'playwright';
@@ -101,6 +100,29 @@ export function acoesHistorico(config: ConfiguracaoVisual, status: 'emitido' | '
   };
 }
 
+/**
+ * Ações por item da lista com a matriz única de @sisdoc/contratos e a mesma regra de linha da API
+ * (contracts/listas-documentos.md §1-§2). Nas capturas, o usuário é o autor dos documentos, exceto o
+ * coordenador na aba Encaminhadas, que os recebe como destinatário. O admin só consulta (todas falsas).
+ */
+export function acoesLista(config: ConfiguracaoVisual, grupo: 'DOF' | 'DTC', aba: string) {
+  const perfil = config.perfil;
+  if (perfil === 'sem-login') return { editar: false, conferir: false, devolver: false, emitir: false, retirarEncaminhamento: false };
+  const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(perfil, acao);
+  const destinatario = grupo === 'DOF' && aba === 'encaminhadas' && perfil === 'coordenador';
+  const autor = !destinatario;
+  if (aba === 'conferidas') {
+    return { editar: false, conferir: false, devolver: pode('receber_encaminhamento') && (grupo === 'DTC' || autor),
+      emitir: pode('emitir'), retirarEncaminhamento: false };
+  }
+  if (aba === 'encaminhadas') {
+    return { editar: false, conferir: pode('conferir') && (autor || destinatario), devolver: pode('receber_encaminhamento') && destinatario,
+      emitir: pode('emitir') && destinatario, retirarEncaminhamento: pode('editar_rascunho') && autor };
+  }
+  return { editar: pode('editar_rascunho'), conferir: pode('conferir') && autor, devolver: false,
+    emitir: pode('emitir') && autor, retirarEncaminhamento: false };
+}
+
 export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; trocaSenha?: boolean };
 
 export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: OpcoesFixture = {}) {
@@ -161,7 +183,8 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       const tipo = grupo === 'DTC' ? opcoes.tipo ?? 'DTC_IPAM' : 'DOF';
       dados = { itens: grupo === 'DTC' && aba === 'encaminhadas' ? [] : lista((i) => ({ id: i ? uuid(i) : documentoId, pessoaId, vinculoId, tipo,
         nome: nomes(config), matricula: `15-${i + 1}`, numeroVinculo: 1, autorNome: 'Autor fictício', situacao: aba, revisao: 1, atualizadoEm: agora,
-        somenteLeitura: aba === 'encaminhadas' && config.perfil === 'coordenador',
+        somenteLeitura: config.perfil === 'admin' || (aba === 'encaminhadas' && config.perfil === 'coordenador'),
+        acoes: acoesLista(config, grupo === 'DTC' ? 'DTC' : 'DOF', aba),
         conferenciaDof: tipo === 'DOF' && aba === 'conferidas' ? { id: i ? uuid(i) : documentoId,
           pessoaId, vinculoId, nome: nomes(config), matricula: '15-1', revisao: 1, atualizadoEm: agora,
           autorNome: 'Autor fictício', conferidoEm: agora, conferidoPorNome: 'Conferente fictício', fonteSelecionadaAlterada: false } : null })),
@@ -189,7 +212,7 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       podeDesfazer: i % 2 === 0 })), proximoCursor: longo ? uuid(51) : null };
     else if (p === 'historico') dados = { grupo: url.searchParams.get('tipo') ?? 'DOF', escopo: url.searchParams.get('escopo') ?? 'proprio',
       itens: lista((i) => ({ emissaoId: uuid(i), documentoId, tipo: 'DOF', numero: `DOF/2026/${i + 1}`,
-        emitidoEm: agora, emitidoPorNome: 'Emitente fictício', status: i % 2 ? 'cancelado' : 'emitido',
+        emitidoEm: agora, emitidoPorNome: 'Emitente fictício', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z', status: i % 2 ? 'cancelado' : 'emitido',
         canceladoEm: i % 2 ? agora : null, pdf: { status: i % 2 ? 'falhou' : 'concluido', tentativas: 1,
           erro: i % 2 ? 'Erro fictício. Tente novamente.' : null, disponivel: i % 2 === 0 },
         nome: nomes(config), matricula: '15-1', revisao: 1, ...acoesHistorico(config, i % 2 ? 'cancelado' : 'emitido', i % 2 === 0) })) };

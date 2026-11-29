@@ -553,17 +553,18 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     expect(devolucoes.rows[0].total).toBe(3);
   });
 
-  it('bloqueia a emissão sem aprovação formal do tipo, inclusive para admin', async () => {
+  it('bloqueia a emissão sem aprovação formal do tipo; o admin é recusado pela matriz (fatia 2)', async () => {
     for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
       const alvo = conferidas.get(tipo);
       if (!alvo) throw new Error(`DTC ${tipo} conferida ausente.`);
       const bloqueada = await emitirDtc(alvo.documentoId);
       expect(bloqueada.status, bloqueada.corpo).toBe(409);
       expect(JSON.parse(bloqueada.corpo).detail).toBe(MENSAGEM_SEM_APROVACAO);
+      // Fatia 2: o admin só consulta documentos; a matriz recusa a emissão antes da regra de aprovação.
       const adminBloqueada = await emitirDtc(alvo.documentoId, 'admin');
-      expect(adminBloqueada.status, adminBloqueada.corpo).toBe(409);
-      expect(JSON.parse(adminBloqueada.corpo).detail).toBe(MENSAGEM_SEM_APROVACAO);
-      expect(await auditorias('emissao_dtc_bloqueada_sem_aprovacao', alvo.documentoId)).toBe(2);
+      expect(adminBloqueada.status, adminBloqueada.corpo).toBe(403);
+      expect(JSON.parse(adminBloqueada.corpo).detail).toBe('Seu perfil não permite esta ação.');
+      expect(await auditorias('emissao_dtc_bloqueada_sem_aprovacao', alvo.documentoId)).toBe(1);
     }
     expect((await banco().query('SELECT count(*)::int AS total FROM documentos.emissao')).rows[0].total).toBe(0);
     expect((await banco().query('SELECT count(*)::int AS total FROM documentos.numeracao')).rows[0].total).toBe(0);
@@ -780,7 +781,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     expect(ipamNumeracao.rows).toEqual([{ ultimo_numero: '4' }]);
   });
 
-  it('admin acessa, edita, confere, devolve e emite DTC de outro autor, com revisão e auditoria', async () => {
+  it('admin consulta DTC de outro autor mas não edita, não confere, não devolve nem emite (403); o coordenador sim, com revisão e auditoria', async () => {
     for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
       const criado = await criarDtc(tipo, `Pessoa Admin ${tipo} Fictícia`, 1, 'analista2');
       const { tipo: _tipo, pessoaId: _p, vinculoId: _v, confirmacaoDados: _c, ...conteudo } = corpoDtc(tipo, {
@@ -788,35 +789,56 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       }, 1);
       const pedido = { ...conteudo, processo: '4321/8765', revisao: 1, motivo: 'Correção administrativa fictícia' };
       expect((await requisitar({
-        metodo: 'PATCH', rota: `dtc/${criado.id}`, sessao: { ...sessao('admin'), csrf: '' }, corpo: pedido,
+        metodo: 'PATCH', rota: `dtc/${criado.id}`, sessao: { ...sessao('coordenador'), csrf: '' }, corpo: pedido,
       })).status).toBe(403);
-      const editado = await requisitar({ metodo: 'PATCH', rota: `dtc/${criado.id}`, sessao: sessao('admin'), corpo: pedido });
+      // Fatia 2 (D1, FR-015a): toda escrita do admin em DTC é recusada pela matriz; a consulta continua.
+      const dadosPrevia = await previa(criado.id, 'admin');
+      expect((await requisitar({ metodo: 'GET', rota: `dtc/${criado.id}`, sessao: sessao('admin') })).status).toBe(200);
+      for (const recusa of [
+        { metodo: 'PATCH' as const, rota: `dtc/${criado.id}`, corpo: pedido },
+        { metodo: 'POST' as const, rota: `dtc/${criado.id}/conferir`, corpo: { revisao: 1, provaFonte: dadosPrevia.fonte.provaFonte, confirmar: true } },
+        { metodo: 'POST' as const, rota: `dtc/${criado.id}/emitir`, corpo: { revisao: 1, provaFonte: dadosPrevia.fonte.provaFonte, revisaoConfirmada: true }, chave: randomUUID() },
+      ]) {
+        const resposta = await requisitar({ ...recusa, sessao: sessao('admin') });
+        expect(resposta.status, `${recusa.metodo} ${recusa.rota}: ${resposta.corpo}`).toBe(403);
+      }
+      expect((await banco().query('SELECT revisao, status FROM documentos.documento WHERE id = $1', [criado.id])).rows[0])
+        .toEqual({ revisao: 1, status: 'rascunho' });
+      const editado = await requisitar({ metodo: 'PATCH', rota: `dtc/${criado.id}`, sessao: sessao('coordenador'), corpo: pedido });
       expect(editado.status, editado.corpo).toBe(200);
       expect((await requisitar({
-        metodo: 'PATCH', rota: `dtc/${criado.id}`, sessao: sessao('admin'), corpo: pedido,
+        metodo: 'PATCH', rota: `dtc/${criado.id}`, sessao: sessao('coordenador'), corpo: pedido,
       })).status).toBe(409);
       expect(await auditorias('dtc_atualizada', criado.id)).toBe(1);
-      const conferido = await conferir(criado.id, 'admin');
+      const conferido = await conferir(criado.id, 'coordenador');
+      for (const recusa of [
+        { rota: `dtc/${criado.id}/devolver`, corpo: { revisao: conferido.revisao, motivo: 'Nova verificação administrativa fictícia' } },
+        { rota: `dtc/${criado.id}/emitir`, corpo: { revisao: conferido.revisao, provaFonte: (await previa(criado.id, 'admin')).fonte.provaFonte }, chave: randomUUID() },
+      ]) {
+        const resposta = await requisitar({ metodo: 'POST', ...recusa, sessao: sessao('admin') });
+        expect(resposta.status, `${recusa.rota}: ${resposta.corpo}`).toBe(403);
+      }
       const devolvido = await requisitar({
-        metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('admin'),
-        corpo: { revisao: conferido.revisao, motivo: 'Nova verificação administrativa fictícia' },
+        metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('coordenador2'),
+        corpo: { revisao: conferido.revisao, motivo: 'Nova verificação fictícia do coordenador' },
       });
       expect(devolvido.status, devolvido.corpo).toBe(200);
-      await conferir(criado.id, 'admin');
-      const atual = await previa(criado.id, 'admin');
+      await conferir(criado.id, 'coordenador');
+      const atual = await previa(criado.id, 'coordenador');
       expect((await requisitar({
-        metodo: 'POST', rota: `dtc/${criado.id}/emitir`, sessao: sessao('admin'), chave: randomUUID(),
+        metodo: 'POST', rota: `dtc/${criado.id}/emitir`, sessao: sessao('coordenador'), chave: randomUUID(),
         corpo: { revisao: atual.documento.revisao - 1, provaFonte: atual.fonte.provaFonte },
       })).status).toBe(409);
-      const resposta = await emitirDtc(criado.id, 'admin');
+      const resposta = await emitirDtc(criado.id, 'coordenador');
       expect(resposta.status, resposta.corpo).toBe(200);
       const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
+      expect(emitida).toMatchObject({ conferencia: 'coordenador', conferidoPorNome: 'Operador sintético coordenador' });
       const atores = await banco().query(`
         SELECT d.criado_por, d.conferido_por, e.emitido_por FROM documentos.documento d
         JOIN documentos.emissao e ON e.documento_id = d.id WHERE d.id = $1
       `, [criado.id]);
       expect(atores.rows[0]).toEqual({
-        criado_por: idUsuario('analista2'), conferido_por: idUsuario('admin'), emitido_por: idUsuario('admin'),
+        criado_por: idUsuario('analista2'), conferido_por: idUsuario('coordenador'), emitido_por: idUsuario('coordenador'),
       });
       const copiaAdmin = await requisitar({
         metodo: 'POST', rota: `dtc/${criado.id}/copia`, sessao: sessao('admin'), corpo: { confirmar: true },
@@ -829,6 +851,103 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       expect(cancelada.status, cancelada.corpo).toBe(200);
       expect(await auditorias('dtc_emitida', criado.id)).toBe(1);
     }
+  });
+
+  it('conferência: coordenador emite a própria DTC direto e a emissão mostra "Emitida sem conferência"', async () => {
+    const criado = await criarDtc('DTC_IPAM', 'Pessoa DTC Emissão Direta Fictícia', 1, 'coordenador2');
+    const dados = await previa(criado.id, 'coordenador2');
+    const pedido = (extras: Record<string, unknown>) => ({
+      metodo: 'POST' as const, rota: `dtc/${criado.id}/emitir`, sessao: sessao('coordenador2'), chave: randomUUID(),
+      corpo: { revisao: dados.documento.revisao, provaFonte: dados.fonte.provaFonte, ...extras },
+    });
+    const semConfirmacao = await requisitar(pedido({}));
+    expect(semConfirmacao.status, semConfirmacao.corpo).toBe(400);
+    expect(JSON.parse(semConfirmacao.corpo).detail).toBe('Revise a prévia e confirme antes de emitir.');
+    expect((await requisitar(pedido({ revisaoConfirmada: true, provaFonte: 'f'.repeat(64) }))).status).toBe(409);
+    const chave = randomUUID();
+    const resposta = await requisitar({ ...pedido({ revisaoConfirmada: true }), chave });
+    expect(resposta.status, resposta.corpo).toBe(200);
+    const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
+    expect(emitida).toMatchObject({
+      tipo: 'DTC_IPAM', status: 'emitido', autorNome: 'Operador sintético coordenador2',
+      conferencia: 'sem_conferencia', conferidoPorNome: null, conferidoEm: null,
+    });
+    const repetida = await requisitar({ ...pedido({ revisaoConfirmada: true }), chave });
+    expect(repetida.status, repetida.corpo).toBe(200);
+    expect(situacaoEmissaoSchema.parse(JSON.parse(repetida.corpo)).emissaoId).toBe(emitida.emissaoId);
+    const registro = await banco().query<{ conferido_por: string; mesmo_ato: boolean; revisao: number }>(`
+      SELECT d.conferido_por, d.conferido_em >= e.emitido_em AS mesmo_ato, d.revisao
+      FROM documentos.documento d JOIN documentos.emissao e ON e.documento_id = d.id WHERE d.id = $1
+    `, [criado.id]);
+    expect(registro.rows[0]).toEqual({ conferido_por: idUsuario('coordenador2'), mesmo_ato: true, revisao: dados.documento.revisao + 1 });
+    // A conferência interna usa a prova da fonte e o registro de ajustes do POST /dtc/:id/conferir.
+    expect((await banco().query('SELECT count(*)::int AS total FROM documentos.ajuste_campo WHERE documento_id = $1 AND campo = $2',
+      [criado.id, `dtc.provaFonte.${dados.documento.revisao + 1}`])).rows[0].total).toBe(1);
+    const auditoria = await banco().query<{ detalhes: { direta?: boolean } }>(
+      "SELECT detalhes FROM seguranca.auditoria WHERE acao = 'dtc_emitida' AND entidade_id = $1", [criado.id]);
+    expect(auditoria.rows).toHaveLength(1);
+    expect(auditoria.rows[0].detalhes).toMatchObject({ direta: true });
+    expect(await auditorias('dtc_conferida', criado.id)).toBe(1);
+  });
+
+  it('analista confere só a própria DTC; emitida por coordenador, mostra "Conferida pelo autor"', async () => {
+    const criado = await criarDtc('DTC_IPAM', 'Pessoa DTC Conferida Autor Fictícia', 1, 'analista');
+    const dados = await previa(criado.id, 'analista2');
+    const alheia = await requisitar({
+      metodo: 'POST', rota: `dtc/${criado.id}/conferir`, sessao: sessao('analista2'),
+      corpo: { revisao: dados.documento.revisao, provaFonte: dados.fonte.provaFonte, confirmar: true },
+    });
+    expect(alheia.status, alheia.corpo).toBe(404);
+    const conferido = await conferir(criado.id, 'analista');
+    const resposta = await emitirDtc(criado.id, 'coordenador');
+    expect(resposta.status, resposta.corpo).toBe(200);
+    const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
+    expect(emitida).toMatchObject({
+      autorNome: 'Operador sintético analista', emitidoPorNome: 'Operador sintético coordenador',
+      conferencia: 'autor', conferidoPorNome: 'Operador sintético analista',
+    });
+    const registro = await banco().query<{ conferido_em: Date; mesmo_ato: boolean }>(`
+      SELECT d.conferido_em, d.conferido_em >= e.emitido_em AS mesmo_ato
+      FROM documentos.documento d JOIN documentos.emissao e ON e.documento_id = d.id WHERE d.id = $1
+    `, [criado.id]);
+    expect(registro.rows[0].mesmo_ato).toBe(false);
+    expect(emitida.conferidoEm).toBe(registro.rows[0].conferido_em.toISOString());
+    expect(conferido.revisao).toBeGreaterThan(1);
+  });
+
+  it('cria a DTC sem motivo com o texto fixo, exige motivo na alteração e zera as filas do admin', async () => {
+    const criado = await criarDtc('DTC_IPAM', 'Pessoa DTC Motivo Fixo Fictícia', 1, 'analista');
+    const ajustes = await banco().query<{ id: string; motivo_cifrado: Buffer; usuario_id: string; em: Date }>(
+      'SELECT id, motivo_cifrado, usuario_id, em FROM documentos.ajuste_campo WHERE documento_id = $1', [criado.id]);
+    expect(ajustes.rows.length).toBeGreaterThan(0);
+    for (const ajuste of ajustes.rows) {
+      expect(JSON.parse(protetor.decifrar(ajuste.motivo_cifrado, {
+        schema: 'documentos', tabela: 'ajuste_campo', registroId: ajuste.id, campo: 'motivo_cifrado',
+      }).toString('utf8'))).toBe('Criação do rascunho de DTC.');
+      expect(ajuste.usuario_id).toBe(idUsuario('analista'));
+      expect(ajuste.em).toBeInstanceOf(Date);
+    }
+    const { tipo: _tipo, pessoaId: _p, vinculoId: _v, confirmacaoDados: _c, ...conteudo } = corpoDtc('DTC_IPAM', {
+      pessoaId: criado.pessoaId, vinculoId: criado.vinculoId,
+    }, 1);
+    const semMotivo = await requisitar({
+      metodo: 'PATCH', rota: `dtc/${criado.id}`, sessao: sessao('analista'), corpo: { ...conteudo, processo: '4321/8765', revisao: 1 },
+    });
+    expect(semMotivo.status, semMotivo.corpo).toBe(400);
+    // Uma devolução deixa retorno para o autor; o admin não tem filas (contracts/pendencias.md §4).
+    const conferido = await conferir(criado.id, 'analista');
+    const devolvido = await requisitar({
+      metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('coordenador'),
+      corpo: { revisao: conferido.revisao, motivo: 'Devolução fictícia para contagem' },
+    });
+    expect(devolvido.status, devolvido.corpo).toBe(200);
+    const doAutor = notificacoesDeclaracoesSchema.parse(JSON.parse((await requisitar({
+      metodo: 'GET', rota: 'notificacoes/declaracoes', sessao: sessao('analista'),
+    })).corpo));
+    expect(doAutor.retornos).toBeGreaterThan(0);
+    const doAdmin = await requisitar({ metodo: 'GET', rota: 'notificacoes/declaracoes', sessao: sessao('admin') });
+    expect(doAdmin.status, doAdmin.corpo).toBe(200);
+    expect(notificacoesDeclaracoesSchema.parse(JSON.parse(doAdmin.corpo))).toEqual({ encaminhados: 0, retornos: 0 });
   });
 
   /** Chave natural do vínculo da DTC, para escrever no histórico como a carga escreveria. */
@@ -883,7 +1002,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       expect(renovada.fonteSelecionadaAlterada).toBe(true);
       for (const provaFonte of [conferida.fonte.provaFonte, renovada.fonte.provaFonte]) {
         const emissao = await requisitar({
-          metodo: 'POST', rota: `dtc/${criado.id}/emitir`, sessao: sessao('admin'), chave: randomUUID(),
+          metodo: 'POST', rota: `dtc/${criado.id}/emitir`, sessao: sessao('coordenador'), chave: randomUUID(),
           corpo: { revisao: renovada.documento.revisao, provaFonte },
         });
         expect(emissao.status, emissao.corpo).toBe(409);
@@ -891,13 +1010,13 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
       expect((await banco().query('SELECT count(*)::int AS total FROM documentos.emissao WHERE documento_id = $1',
         [criado.id])).rows[0].total).toBe(0);
       const devolvida = await requisitar({
-        metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('admin'),
+        metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('coordenador2'),
         corpo: { revisao: renovada.documento.revisao, motivo: 'Reconferência da fonte fictícia alterada' },
       });
       expect(devolvida.status, devolvida.corpo).toBe(200);
-      await conferir(criado.id, 'admin');
-      expect((await previa(criado.id, 'admin')).fonteSelecionadaAlterada).toBe(false);
-      const emitida = await emitirDtc(criado.id, 'admin');
+      await conferir(criado.id, 'coordenador');
+      expect((await previa(criado.id, 'coordenador')).fonteSelecionadaAlterada).toBe(false);
+      const emitida = await emitirDtc(criado.id, 'coordenador');
       expect(emitida.status, emitida.corpo).toBe(200);
       const resultado = situacaoEmissaoSchema.parse(JSON.parse(emitida.corpo));
       const gravado = await banco().query('SELECT snapshot_cifrado FROM documentos.emissao WHERE id = $1', [resultado.emissaoId]);
@@ -941,7 +1060,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
         });
         expect(conflito.status, conflito.corpo).toBe(409);
         const emissao = await requisitar({
-          metodo: 'POST', rota: `dtc/${alvo.id}/emitir`, sessao: sessao('admin'), chave: randomUUID(),
+          metodo: 'POST', rota: `dtc/${alvo.id}/emitir`, sessao: sessao('coordenador'), chave: randomUUID(),
           corpo: { revisao: conferida.documento.revisao, provaFonte: conferida.fonte.provaFonte },
         });
         expect(emissao.status, emissao.corpo).toBe(409);
@@ -1003,7 +1122,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     const cadastro = await requisitar({ metodo: 'GET', rota: `servidores/${fonte.pessoaId}/referencias?vinculoId=${fonte.vinculoId}`, sessao: sessao('analista') });
     expect(JSON.parse(cadastro.corpo).cadastro.nome).toBe('Pessoa do ajuste sintético');
     const conferido = await conferir(criado.id, 'analista');
-    const devolvido = await requisitar({ metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('admin'),
+    const devolvido = await requisitar({ metodo: 'POST', rota: `dtc/${criado.id}/devolver`, sessao: sessao('coordenador'),
       corpo: { revisao: conferido.revisao, motivo: 'Revisão fictícia para retorno ao autor' } });
     expect(devolvido.status, devolvido.corpo).toBe(200);
     const contagem = await requisitar({ metodo: 'GET', rota: 'notificacoes/declaracoes', sessao: sessao('analista') });
@@ -1057,7 +1176,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     const conf = await conferir(terceiro.id);
     expect((await consultar('analista', 'grupo=DTC&tipo=DTC_INSS&aba=conferidas')).itens.some((item) => item.id === terceiro.id)).toBe(false);
     expect((await consultar('coordenador', 'grupo=DTC&tipo=DTC_INSS&aba=conferidas')).itens.some((item) => item.id === terceiro.id)).toBe(true);
-    const devolvida = await requisitar({ metodo: 'POST', rota: `dtc/${terceiro.id}/devolver`, sessao: sessao('admin'),
+    const devolvida = await requisitar({ metodo: 'POST', rota: `dtc/${terceiro.id}/devolver`, sessao: sessao('coordenador'),
       corpo: { revisao: conf.revisao, motivo: 'Devolução fictícia de teste da listagem' } });
     expect(devolvida.status, devolvida.corpo).toBe(200);
     const retorno = await consultar('analista2', 'grupo=DTC&tipo=DTC_INSS&aba=devolvidas');
@@ -1071,7 +1190,7 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     });
     expect((await consultar('coordenador2', 'grupo=DOF&aba=conferidas')).itens.some((item) => item.id === dof.documentoId)).toBe(false);
     const devolverDof = await requisitar({ metodo: 'POST', rota: `documentos/${dof.documentoId}/devolver-conferido`,
-      sessao: sessao('admin'), corpo: { revisao: dof.revisao, motivo: 'Revisão fictícia para teste das abas' } });
+      sessao: sessao('coordenador'), corpo: { revisao: dof.revisao, motivo: 'Revisão fictícia para teste das abas' } });
     expect(devolverDof.status, devolverDof.corpo).toBe(201);
     const rascunhoResposta = await requisitar({ metodo: 'GET', rota: `documentos/${dof.documentoId}`, sessao: sessao('analista') });
     const rascunho = rascunhoDofSchema.parse(JSON.parse(rascunhoResposta.corpo));

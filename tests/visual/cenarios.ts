@@ -2,6 +2,8 @@ import type { Page } from 'playwright';
 import type { CenarioVisual, ConfiguracaoVisual, EstadoVisual, PerfilVisual } from './tipos';
 
 const todos: PerfilVisual[] = ['admin', 'analista', 'coordenador'];
+/** Quem edita documentos pela matriz da fatia 2: o admin só consulta (FR-015a, SC-007). */
+const editores: PerfilVisual[] = ['analista', 'coordenador'];
 const listas: EstadoVisual[] = ['dados', 'vazio', 'carregando', 'erro', 'lista-longa', 'texto-longo'];
 const dados: EstadoVisual[] = ['dados', 'texto-longo'];
 const aguardar = async (page: Page, config: ConfiguracaoVisual, seletor: string) => {
@@ -105,24 +107,55 @@ export const cenarios: Cenario[] = [
     await page.locator('.painel-previa iframe').first().waitFor();
     await page.getByRole('button', { name: 'Página inteira', exact: true }).click();
   } },
+  // Fatia 2 (FR-035, SC-007): o admin abre a DOF só para leitura, sem conferir, emitir, devolver ou encaminhar.
+  { id: 'dof-admin-leitura', rota: '#/dofs/rascunhos', perfis: ['admin'], estados: dados, preparar: async (page) => {
+    await page.locator('.linha-documento').first().click();
+    await page.getByRole('heading', { name: /^DOF —/ }).waitFor();
+    await page.getByRole('tab', { name: 'Conferência', exact: true }).click();
+    await page.locator('.painel-previa iframe').first().waitFor();
+    for (const rotulo of ['Verificar pendências para conferência', 'Conferir DOF provisória', 'Emitir agora', 'Escolher coordenador',
+      'Devolver rascunho', 'Salvar alterações']) {
+      if (await page.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).count()) {
+        throw new Error(`O admin vê "${rotulo}" na DOF, que deveria ser só leitura.`);
+      }
+    }
+  } },
+  // "Emitir agora" do coordenador no próprio rascunho: diálogo próprio com o resumo do documento (FR-031).
+  { id: 'dof-emitir-agora', rota: '#/dofs/rascunhos', perfis: ['coordenador'], estados: dados, preparar: async (page) => {
+    await page.locator('.linha-documento').first().click();
+    await page.getByRole('heading', { name: /^DOF —/ }).waitFor();
+    await page.getByRole('tab', { name: 'Conferência', exact: true }).click();
+    await page.locator('.painel-previa iframe').first().waitFor();
+    await page.getByRole('button', { name: 'Verificar pendências para conferência', exact: true }).click();
+    await page.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
+    await page.getByRole('button', { name: 'Emitir agora', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Emitir agora' }).waitFor();
+  } },
   { id: 'excluir-documento', rota: '#/dofs/rascunhos', perfis: ['admin'], estados: dados, preparar: async (page) => {
     await page.locator('.menu-acoes-documento > button').first().click();
     await page.getByRole('button', { name: 'Excluir', exact: true }).click();
     await page.getByRole('button', { name: 'Cancelar exclusão', exact: true }).waitFor();
   } },
-  { id: 'emissao-lote', rota: '#/dofs/conferidas', perfis: ['admin', 'coordenador'], estados: dados, preparar: async (page) => {
+  // Fatia 2: só quem emite pela matriz (coordenador) vê a emissão em lote; o admin só consulta.
+  { id: 'emissao-lote', rota: '#/dofs/conferidas', perfis: ['coordenador'], estados: dados, preparar: async (page) => {
     await page.locator('summary').filter({ hasText: 'Emitir em lote' }).click();
     await page.getByRole('button', { name: /documento\(s\) selecionado\(s\)/ }).waitFor();
   } },
   ...(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const).flatMap((tipo) => [
     { id: `${tipo.toLowerCase()}-detalhe`, rota: `#/dtcs/rascunhos?tipo=${tipo}`, perfis: todos, estados: dados, tipo,
-      preparar: async (page: Page) => {
+      preparar: async (page: Page, config: ConfiguracaoVisual) => {
         await page.locator('.linha-documento').first().click();
-        await page.getByRole('button', { name: 'Editar rascunho', exact: true }).waitFor();
+        // O admin consulta a DTC sem "Editar rascunho" (fatia 2); os perfis de edição o veem.
+        if (config.perfil === 'admin') {
+          await page.locator('.editor-dof h2').first().waitFor();
+          if (await page.getByRole('button', { name: 'Editar rascunho', exact: true }).count()) {
+            throw new Error('O admin vê "Editar rascunho" na DTC, que deveria ser só leitura.');
+          }
+        } else await page.getByRole('button', { name: 'Editar rascunho', exact: true }).waitFor();
         await page.locator('.painel-previa iframe').first().waitFor();
       } },
     ...(['Identificação', 'Períodos', ...(tipo === 'DTC_IPAM' ? [] : [tipo === 'DTC_INSS' ? 'Documentação' : 'Cargos']), 'Conferência']).map((aba, i) => ({
-      id: `${tipo.toLowerCase()}-editor-${i + 1}`, rota: `#/dtcs/rascunhos?tipo=${tipo}`, perfis: todos, estados: dados, tipo,
+      id: `${tipo.toLowerCase()}-editor-${i + 1}`, rota: `#/dtcs/rascunhos?tipo=${tipo}`, perfis: editores, estados: dados, tipo,
       preparar: async (page: Page) => {
         await page.locator('.linha-documento').first().click();
         await page.getByRole('button', { name: 'Editar rascunho', exact: true }).click();

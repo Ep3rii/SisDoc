@@ -5,6 +5,16 @@ export type Falha = { tipo: 'invalido' | 'conflito' | 'nao_encontrado' | 'proibi
 
 export type Tentativa<T> = { valor: T } | { falha: Falha };
 
+/**
+ * Falha esperada que precisa desfazer a transação (por exemplo, recusa depois de gravar a conferência na
+ * emissão direta): lançada dentro da transação para o rollback e convertida em HTTP por `concluir` fora dela.
+ */
+export class FalhaComDesfazimento extends Error {
+  constructor(readonly falha: Falha) {
+    super(falha.mensagem);
+  }
+}
+
 /** Converte falha esperada em HTTP somente depois da transação, evitando rollback da auditoria. */
 export function concluir<T>(tentativa: Tentativa<T>): T {
   if ('valor' in tentativa) return tentativa.valor;

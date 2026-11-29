@@ -137,7 +137,10 @@ export class ConsultasDtc {
       compartilharRascunho?: boolean;
     },
   ): Promise<LinhaDtc | undefined> {
-    const acessoTerceiros = sessao.usuario.papel === 'admin'
+    // Leitura e alteração separadas (fatia 2, R1): na alteração o admin não tem acesso de terceiros,
+    // nem pela edição compartilhada do rascunho; na leitura, consulta todos.
+    const alteracaoAdmin = sessao.usuario.papel === 'admin' && opcoes.bloquear === 'alteracao';
+    const acessoTerceiros = (sessao.usuario.papel === 'admin' && !alteracaoAdmin)
       || (sessao.usuario.papel === 'coordenador' && !opcoes.somenteAutor);
     const consulta = await cliente.query<LinhaDtc>(`
       SELECT d.id, d.tipo, d.pessoa_id, d.vinculo_id, d.criado_por, autor.nome AS autor_nome, p.nome, v.matricula, v.numero_vinculo,
@@ -157,7 +160,7 @@ export class ConsultasDtc {
       ${opcoes.bloquear === 'alteracao' ? 'FOR UPDATE OF d' : opcoes.bloquear === 'leitura' ? 'FOR SHARE OF d' : ''}
     `, [
       id, sessao.usuario.id, REGRAS_PLANILHA.codigo, REGRAS_PLANILHA.versao, JSON.stringify(REGRAS_PLANILHA),
-      TIPOS_DTC, opcoes.estados, acessoTerceiros, opcoes.compartilharRascunho ?? false,
+      TIPOS_DTC, opcoes.estados, acessoTerceiros, (opcoes.compartilharRascunho ?? false) && !alteracaoAdmin,
     ]);
     return consulta.rows[0];
   }

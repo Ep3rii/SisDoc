@@ -151,7 +151,12 @@ export class ConsultasDof {
     });
   }
 
-  /** Consulta DOF acessível e revalida acesso de terceiros depois do lock para impedir uso de encaminhamento recolhido. */
+  /**
+   * Consulta DOF acessível e revalida acesso de terceiros depois do lock para impedir uso de encaminhamento recolhido.
+   * Leitura e alteração são separadas (fatia 2, R1): com `bloquear: 'alteracao'` o admin não tem acesso de
+   * terceiros, nem pela edição compartilhada; com `permitirConferidoPeloAutor`, o coordenador ativo alcança a
+   * DOF conferida pelo próprio autor e sem encaminhamento aberto (R14), para ler e emitir.
+   */
   async linha(
     cliente: PoolClient,
     id: string,
@@ -160,10 +165,12 @@ export class ConsultasDof {
     permitirEncaminhado = false,
     estado: 'rascunho' | 'conferido' = 'rascunho',
     permitirEdicaoCompartilhada = false,
+    permitirConferidoPeloAutor = false,
   ): Promise<LinhaRascunho | undefined> {
-    if ((permitirEncaminhado || permitirEdicaoCompartilhada) && !bloquear) {
+    if ((permitirEncaminhado || permitirEdicaoCompartilhada || permitirConferidoPeloAutor) && !bloquear) {
       throw new Error('Acesso compartilhado requer bloqueio do documento.');
     }
+    const leituraAdmin = bloquear !== 'alteracao';
     const consulta = await cliente.query<LinhaRascunho>(`
       SELECT d.id, d.pessoa_id, d.vinculo_id, d.criado_por, p.nome, v.matricula,
         to_char(v.data_admissao, 'YYYY-MM-DD') AS admissao, d.revisao, d.criado_em, d.atualizado_em,
@@ -174,13 +181,13 @@ export class ConsultasDof {
       JOIN nucleo.pessoa p ON p.id = d.pessoa_id
       JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
       JOIN documentos.regra_versao r ON r.id = d.regra_versao_id
-      WHERE d.id = $1 AND (d.criado_por = $2 OR $6::boolean OR EXISTS (
+      WHERE d.id = $1 AND (d.criado_por = $2 OR $6::boolean OR ($9::boolean AND EXISTS (
         SELECT 1 FROM seguranca.usuario u WHERE u.id = $2 AND u.ativo AND u.papel = 'admin'
-      ) OR (d.status = 'rascunho' AND $8::boolean)) AND d.tipo = 'DOF' AND d.status = $7
+      )) OR (d.status = 'rascunho' AND $8::boolean)) AND d.tipo = 'DOF' AND d.status = $7
       ${bloquear === 'alteracao' ? 'FOR UPDATE OF d' : bloquear === 'leitura' ? 'FOR SHARE OF d' : ''}
     `, [
       id, autorId, REGRAS_PLANILHA.codigo, REGRAS_PLANILHA.versao, JSON.stringify(REGRAS_PLANILHA),
-      permitirEncaminhado, estado, permitirEdicaoCompartilhada,
+      permitirEncaminhado || permitirConferidoPeloAutor, estado, permitirEdicaoCompartilhada, leituraAdmin,
     ]);
     const linha = consulta.rows[0];
     if (linha) {
@@ -193,19 +200,24 @@ export class ConsultasDof {
     if (estado === 'rascunho' && permitirEdicaoCompartilhada) {
       const elegivel = await cliente.query(`
         SELECT 1 FROM seguranca.usuario
-        WHERE id = $1 AND ativo AND papel IN ('analista', 'coordenador', 'admin')
-      `, [autorId]);
+        WHERE id = $1 AND ativo AND (papel IN ('analista', 'coordenador') OR ($2::boolean AND papel = 'admin'))
+      `, [autorId, leituraAdmin]);
       if ((elegivel.rowCount ?? 0) > 0) return linha;
     }
     // Revalida após bloquear o documento, para não aceitar um encaminhamento recolhido durante a espera.
     const acesso = await cliente.query(`
-      SELECT 1 FROM seguranca.usuario u WHERE u.id = $2 AND u.ativo AND u.papel = 'admin'
+      SELECT 1 FROM seguranca.usuario u WHERE $3::boolean AND u.id = $2 AND u.ativo AND u.papel = 'admin'
       UNION ALL
       SELECT 1 FROM documentos.encaminhamento_dof e
       JOIN seguranca.usuario u ON u.id = e.destinatario_id
-      WHERE e.documento_id = $1 AND e.destinatario_id = $2 AND e.recolhido_em IS NULL
-        AND u.ativo AND u.papel IN ('coordenador', 'admin')
-    `, [id, autorId]);
+      WHERE $4::boolean AND e.documento_id = $1 AND e.destinatario_id = $2 AND e.recolhido_em IS NULL
+        AND u.ativo AND u.papel = 'coordenador'
+      UNION ALL
+      SELECT 1 FROM documentos.documento d JOIN seguranca.usuario u ON u.id = $2
+      WHERE $5::boolean AND d.id = $1 AND d.status = 'conferido' AND d.conferido_por = d.criado_por
+        AND u.ativo AND u.papel = 'coordenador'
+        AND NOT EXISTS (SELECT 1 FROM documentos.encaminhamento_dof e WHERE e.documento_id = d.id AND e.recolhido_em IS NULL)
+    `, [id, autorId, leituraAdmin, permitirEncaminhado, permitirConferidoPeloAutor]);
     return (acesso.rowCount ?? 0) > 0 ? linha : undefined;
   }
 

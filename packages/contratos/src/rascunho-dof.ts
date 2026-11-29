@@ -106,13 +106,23 @@ export const confirmarInicioDofSchema = z.strictObject({
   confirmar: z.literal(true),
 });
 
+/**
+ * Criação (primeiro salvamento) da DOF: o motivo é dispensado (D4, R5); se vier, é gravado. Sem ele, o
+ * servidor registra o texto fixo "Criação do rascunho de DOF.". Blocos e processo podem ir na criação.
+ */
 export const criarRascunhoDofSchema = z.strictObject({
   calculo: solicitarCalculoDofSchema,
   admissaoEsperada: dataFuncionalSchema,
-  motivo: motivoSchema,
+  motivo: motivoSchema.optional(),
+  blocos: blocosDofSchema.optional(),
+  processo: numeroProcessoSchema.nullable().optional(),
 });
 
-export const atualizarRascunhoDofSchema = criarRascunhoDofSchema.extend({
+/** Alteração do cálculo: o motivo é obrigatório e declarado aqui, não herdado da criação. */
+export const atualizarRascunhoDofSchema = z.strictObject({
+  calculo: solicitarCalculoDofSchema,
+  admissaoEsperada: dataFuncionalSchema,
+  motivo: motivoSchema,
   revisao: revisaoSchema,
   anosRemovidosConfirmados: z.array(z.number().int().min(1).max(9999)).max(9999)
     .refine((anos) => new Set(anos).size === anos.length).optional(),

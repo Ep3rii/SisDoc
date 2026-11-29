@@ -12,6 +12,10 @@ import {
   incorporacaoSchema,
   paginaBuscaServidoresSchema,
   atualizarRascunhoDofSchema,
+  emitirDofSchema,
+  emitirDtcSchema,
+  listaDocumentosSchema,
+  situacaoEmissaoSchema,
   solicitarCalculoDofSchema,
 } from '../packages/contratos/dist/index.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
@@ -171,6 +175,92 @@ describe('contratos de domínio', () => {
     for (const revisao of [0, -1, 1.5, 2147483648, '1']) {
       expect(atualizarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, motivo: 'Motivo', revisao }).success).toBe(false);
     }
+  });
+
+  it('dispensa o motivo na criação da DOF e o exige, declarado, em toda alteração (fatia 2)', () => {
+    const calculo = {
+      pessoaId: randomUUID(), vinculoId: randomUUID(), inicio: '2024-01-01', fim: '2024-12-31',
+      anos: [{
+        ano: 2024, abrangencia: 'intervalo_declarado', faltas: 0, ts: 0, pf: 0,
+        ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0,
+      }],
+      confirmacaoDados: true,
+    };
+    const admissaoEsperada = '2024-01-01';
+    const blocos = [{ id: randomUUID(), codigo: 'complementares', ativo: true, texto: 'Bloco fictício' }];
+    // Criação: motivo, blocos e processo opcionais (contracts/rascunho-dof-gravacao.md §1).
+    expect(criarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada }).success).toBe(true);
+    expect(criarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, blocos, processo: '1234/5678' }).success).toBe(true);
+    expect(criarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, processo: null }).success).toBe(true);
+    expect(criarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, motivo: 'Informado' }).success).toBe(true);
+    expect(criarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, blocos: [{ ...blocos[0], codigo: 'outro' }] }).success)
+      .toBe(false);
+    // Alteração: o motivo é declarado no próprio schema, não herdado da criação por .extend.
+    expect(atualizarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, revisao: 1 }).success).toBe(false);
+    expect(atualizarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, revisao: 1, motivo: ' ' }).success).toBe(false);
+    expect(atualizarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, revisao: 1, motivo: 'Motivo' }).success).toBe(true);
+    expect(atualizarRascunhoDofSchema.safeParse({ calculo, admissaoEsperada, revisao: 1, motivo: 'Motivo', blocos }).success)
+      .toBe(false);
+  });
+
+  it('aceita a emissão direta com prova do relatório e confirmação da revisão (DOF e DTC)', () => {
+    const prova = 'a'.repeat(64);
+    expect(emitirDofSchema.safeParse({ revisao: 2, provaFonte: prova }).success).toBe(true);
+    expect(emitirDofSchema.safeParse({ revisao: 2, provaFonte: prova, provaRelatorio: 'b'.repeat(64), revisaoConfirmada: true }).success)
+      .toBe(true);
+    expect(emitirDofSchema.safeParse({ revisao: 2, provaFonte: prova, revisaoConfirmada: false }).success).toBe(false);
+    expect(emitirDofSchema.safeParse({ revisao: 2, provaFonte: prova, provaRelatorio: 'curta' }).success).toBe(false);
+    expect(emitirDofSchema.safeParse({ revisao: 2, provaFonte: prova, oficial: true }).success).toBe(false);
+    expect(emitirDtcSchema.safeParse({ revisao: 2, provaFonte: prova }).success).toBe(true);
+    expect(emitirDtcSchema.safeParse({ revisao: 2, provaFonte: prova, revisaoConfirmada: true }).success).toBe(true);
+    expect(emitirDtcSchema.safeParse({ revisao: 2, provaFonte: prova, revisaoConfirmada: false }).success).toBe(false);
+  });
+
+  it('mostra a conferência literal na situação da emissão, sem o antigo houveConferencia', () => {
+    const base = {
+      emissaoId: randomUUID(), documentoId: randomUUID(), tipo: 'DOF', numero: 'N° 1P/2026',
+      emitidoEm: '2026-01-02T12:00:00.000Z', emitidoPorNome: 'Emitente fictício', status: 'emitido', canceladoEm: null,
+      pdf: { status: 'pendente', tentativas: 0, erro: null, disponivel: false },
+    };
+    const conferida = {
+      ...base, autorNome: 'Autor fictício', conferencia: 'coordenador',
+      conferidoPorNome: 'Coordenador fictício', conferidoEm: '2026-01-02T11:00:00.000Z',
+    };
+    expect(situacaoEmissaoSchema.safeParse(conferida).success).toBe(true);
+    expect(situacaoEmissaoSchema.safeParse({ ...conferida, conferencia: 'autor' }).success).toBe(true);
+    expect(situacaoEmissaoSchema.safeParse({
+      ...conferida, conferencia: 'sem_conferencia', conferidoPorNome: null, conferidoEm: null,
+    }).success).toBe(true);
+    expect(situacaoEmissaoSchema.safeParse(base).success).toBe(false);
+    for (const campo of ['autorNome', 'conferencia', 'conferidoPorNome', 'conferidoEm'] as const) {
+      const semCampo: Record<string, unknown> = { ...conferida };
+      delete semCampo[campo];
+      expect(situacaoEmissaoSchema.safeParse(semCampo).success, campo).toBe(false);
+    }
+    expect(situacaoEmissaoSchema.safeParse({ ...conferida, conferencia: 'houve' }).success).toBe(false);
+    expect(situacaoEmissaoSchema.safeParse({ ...conferida, houveConferencia: true }).success).toBe(false);
+  });
+
+  it('exige as flags de ação por item nas listas de documentos', () => {
+    const acoes = { editar: true, conferir: true, devolver: false, emitir: false, retirarEncaminhamento: false };
+    const item = {
+      id: randomUUID(), pessoaId: randomUUID(), vinculoId: randomUUID(), tipo: 'DOF', nome: 'Pessoa fictícia',
+      matricula: 'FICTICIA', numeroVinculo: 1, autorNome: 'Autor fictício', situacao: 'rascunhos', revisao: 1,
+      atualizadoEm: '2026-01-02T12:00:00.000Z', somenteLeitura: false, conferenciaDof: null, acoes,
+    };
+    const lista = (itens: unknown[]) => ({
+      itens, contagens: { rascunhos: 1, encaminhadas: 0, devolvidas: 0, conferidas: 0 }, pagina: 1, totalPaginas: 1, total: 1,
+    });
+    expect(listaDocumentosSchema.safeParse(lista([item])).success).toBe(true);
+    const semAcoes: Record<string, unknown> = { ...item };
+    delete semAcoes.acoes;
+    expect(listaDocumentosSchema.safeParse(lista([semAcoes])).success).toBe(false);
+    for (const flag of Object.keys(acoes)) {
+      const incompletas: Record<string, boolean> = { ...acoes };
+      delete incompletas[flag];
+      expect(listaDocumentosSchema.safeParse(lista([{ ...item, acoes: incompletas }])).success, flag).toBe(false);
+    }
+    expect(listaDocumentosSchema.safeParse(lista([{ ...item, acoes: { ...acoes, cancelar: true } }])).success).toBe(false);
   });
 
   it('distingue afastamentos anuais e intervalos sem aceitar formas misturadas', () => {
