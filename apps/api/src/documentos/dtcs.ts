@@ -83,7 +83,8 @@ function mudancas(anterior: ConteudoDtc | null, novo: ConteudoDtc): Mudanca[] {
 /**
  * Ações por item (matriz e regra de linha, contracts/listas-documentos.md §2). Sem encaminhamento: rascunho do
  * autor (o coordenador também confere), conferida de qualquer coordenador. Com encaminhamento aberto (fatia 3):
- * só o destinatário confere, devolve ou emite; o autor só retira o encaminhamento.
+ * só o destinatário confere ou devolve; no rascunho, o autor só retira o encaminhamento; conferida, o autor também
+ * emite, como na DOF (decisão de 29/11/2026).
  */
 function acoesDtc(
   sessao: SessaoAutenticada,
@@ -97,7 +98,7 @@ function acoesDtc(
     const livre = !encaminhada || destinatario;
     return {
       editar: false, conferir: false, retirarEncaminhamento: false,
-      devolver: pode('receber_encaminhamento') && livre, emitir: pode('emitir') && livre,
+      devolver: pode('receber_encaminhamento') && livre, emitir: pode('emitir') && (livre || autor),
     };
   }
   if (encaminhada) {
@@ -588,12 +589,11 @@ export class DtcService {
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_nao_encontrada', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'Documento não encontrado.' } };
       }
-      if (regra === 'autor') {
-        // P6: recolher sozinho esconderia um ato com motivo obrigatório; o autor retira antes de emitir. Conferida
-        // com o encaminhamento aberto (pelo destinatário), não há o que retirar: a emissão cabe ao destinatário.
+      if (regra === 'autor' && direta) {
+        // P6: recolher sozinho esconderia um ato com motivo obrigatório; o autor retira antes de emitir direto. Conferida
+        // pelo destinatário com o encaminhamento aberto, o autor também emite, como na DOF (decisão de 29/11/2026).
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_encaminhada', 'documento', id, linha.pessoa_id, ip);
-        return { falha: { tipo: 'conflito', mensagem: direta ? 'Retire o encaminhamento antes de emitir.'
-          : 'A DTC encaminhada e conferida é emitida pelo coordenador destinatário.' } };
+        return { falha: { tipo: 'conflito', mensagem: 'Retire o encaminhamento antes de emitir.' } };
       }
       if (direta && dados.revisaoConfirmada !== true) {
         await auditarConsultaFuncional(cliente, sessao, 'emissao_dtc_direta_sem_revisao', 'documento', id, linha.pessoa_id, ip);

@@ -1098,6 +1098,28 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     });
   });
 
+  it('o autor também emite a DTC encaminhada depois da conferência do destinatário, como na DOF (decisão de 29/11)', async () => {
+    const criado = await criarDtc('DTC_INSS', 'Pessoa DTC Autor Emite Fictícia', 1, 'analista');
+    const enviado = await requisitar({
+      metodo: 'POST', rota: `dtc/${criado.id}/encaminhar`, sessao: sessao('analista'),
+      corpo: { revisao: criado.revisao, destinatarioId: idUsuario('coordenador') },
+    });
+    expect(enviado.status, enviado.corpo).toBe(200);
+    await conferir(criado.id, 'coordenador');
+    // Conferida com o encaminhamento aberto: autor e destinatário emitem; outro coordenador não encontra.
+    const conferidas = await requisitar({ metodo: 'GET', rota: 'documentos/lista?grupo=DTC&aba=conferidas', sessao: sessao('analista') });
+    expect(conferidas.status, conferidas.corpo).toBe(200);
+    expect(listaDocumentosSchema.parse(JSON.parse(conferidas.corpo)).itens.find((item) => item.id === criado.id)?.acoes)
+      .toMatchObject({ emitir: true, devolver: false });
+    expect((await emitirDtc(criado.id, 'coordenador2')).status).toBe(404);
+    const emitida = await emitirDtc(criado.id, 'analista');
+    expect(emitida.status, emitida.corpo).toBe(200);
+    expect(situacaoEmissaoSchema.parse(JSON.parse(emitida.corpo))).toMatchObject({
+      autorNome: 'Operador sintético analista', emitidoPorNome: 'Operador sintético analista',
+      conferencia: 'coordenador', conferidoPorNome: 'Operador sintético coordenador',
+    });
+  });
+
   it('cria a DTC sem motivo com o texto fixo, exige motivo na alteração e zera as filas do admin', async () => {
     const criado = await criarDtc('DTC_IPAM', 'Pessoa DTC Motivo Fixo Fictícia', 1, 'analista');
     const ajustes = await banco().query<{ id: string; motivo_cifrado: Buffer; usuario_id: string; em: Date }>(

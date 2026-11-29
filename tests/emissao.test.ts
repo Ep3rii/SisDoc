@@ -1077,6 +1077,17 @@ describe('emissão da DOF em recursos descartáveis', () => {
     });
   });
 
+  it('conferência: o analista autor emite a DOF encaminhada depois da conferência do destinatário (decisão de 29/11)', async () => {
+    const alvo = await prepararConferida('Pessoa Autor Emite Conferida Fictícia', 'analista', 'coordenador');
+    expect((await emitir(alvo, randomUUID(), 'coordenador2')).status).toBe(404);
+    const resposta = await emitir(alvo, randomUUID(), 'analista');
+    expect(resposta.status, resposta.corpo).toBe(200);
+    expect(situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo))).toMatchObject({
+      autorNome: 'Operador sintético analista', emitidoPorNome: 'Operador sintético analista',
+      conferencia: 'coordenador', conferidoPorNome: 'Operador sintético coordenador',
+    });
+  });
+
   it('conferência: emissão direta recusa encaminhamento aberto, prévia não confirmada e o analista que não é o autor', async () => {
     const alvo = await prepararRascunho('Pessoa Recusa Direta Fictícia', 'coordenador2');
     const revisao = await encaminhar(alvo.documentoId, alvo.revisao, 'coordenador2', 'coordenador');

@@ -80,7 +80,7 @@ export class ListaDocumentosService {
                     OR (conferido_por = criado_por AND destinatario_id IS NULL)
                   ELSE destinatario_id IS NULL OR destinatario_id = $3 END)),
               'emitir', $13::boolean AND CASE
-                WHEN situacao = 'conferidas' AND tipo <> 'DOF' THEN destinatario_id IS NULL OR destinatario_id = $3
+                WHEN situacao = 'conferidas' AND tipo <> 'DOF' THEN destinatario_id IS NULL OR destinatario_id = $3 OR criado_por = $3
                 WHEN situacao = 'conferidas' THEN criado_por = $3 OR destinatario_id = $3
                   OR (conferido_por = criado_por AND destinatario_id IS NULL)
                 WHEN situacao = 'encaminhadas' THEN destinatario_id = $3 AND criado_por <> $3
