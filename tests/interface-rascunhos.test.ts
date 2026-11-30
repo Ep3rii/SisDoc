@@ -80,6 +80,8 @@ type Simulacao = {
   emissoes: Array<{ corpo: Record<string, unknown>; chave: string }>;
   /** Conferência literal devolvida pela emissão simulada (contracts/permissoes-e-emissao.md §6). */
   conferenciaEmissao: 'autor' | 'coordenador' | 'sem_conferencia' | null;
+  /** Fatia 5: o tipo DOF ainda sem aprovação formal do modelo (emissao.motivo = 'modelo_sem_aprovacao' na lista). */
+  modeloSemAprovacao: boolean;
 };
 
 function resultadoSintetico(entrada: SolicitarCalculoDof, admissao: string): ResultadoCalculoDof {
@@ -151,7 +153,7 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
     devolucao: null,
     falhaConsultaDevolucao: false,
     adiarConsultaDevolucao: false, liberarConsultaDevolucao: null,
-    outroAnalista: false, ultimaCriacao: null, emissoes: [], conferenciaEmissao: null,
+    outroAnalista: false, ultimaCriacao: null, emissoes: [], conferenciaEmissao: null, modeloSemAprovacao: false,
   };
   const usuarioAtual = () => estado.papel === 'coordenador' ? coordenadorId
     : estado.papel === 'admin' ? adminId : estado.outroAnalista ? outroAnalistaId : usuarioId;
@@ -287,11 +289,25 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao: 'rascunhos', somenteLeitura: estado.papel === 'admin',
           conferenciaDof: null, acoes: { editar: perfilPermiteAcao(estado.papel, 'editar_rascunho'), conferir: false, devolver: false,
             emitir: false, retirarEncaminhamento: false },
+          encaminhamento: null, devolucao: null, conferencia: null, emissao: null,
         }));
+        // Campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando, sem o motivo; destinatário;
+        // conferência literal; elegibilidade da emissão calculada na leitura.
+        const camposFatia5 = {
+          encaminhamento: rascunho?.encaminhamento
+            ? { destinatarioNome: rascunho.encaminhamento.destinatarioNome, encaminhadoEm: rascunho.encaminhamento.encaminhadoEm } : null,
+          devolucao: situacao === 'devolvidas' && estado.devolucao
+            ? { devolvidoPorNome: estado.devolucao.coordenadorNome, devolvidoEm: estado.devolucao.devolvidoEm } : null,
+          conferencia: estado.conferido ? { conferidoPorNome: estado.conferido.conferidoPorNome, conferidoEm: estado.conferido.conferidoEm,
+            peloAutor: estado.conferido.conferidoPorNome === 'Operador Ficticio' && estado.autorId === usuarioAtual() } : null,
+          emissao: situacao !== 'conferidas' || !estado.conferido ? null
+            : estado.conferido.revisaoFonte !== estado.revisaoFonte ? { elegivel: false, motivo: 'dados_mudaram' }
+            : estado.modeloSemAprovacao ? { elegivel: false, motivo: 'modelo_sem_aprovacao' } : { elegivel: true, motivo: null },
+        };
         const todos = endereco.searchParams.get('grupo') === 'DOF' ? [
           ...(rascunho && visivel ? [{ ...resumo(rascunho), tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao, conferenciaDof,
             somenteLeitura: estado.papel === 'admin' || (situacao === 'encaminhadas' && estado.autorId !== usuarioAtual()),
-            acoes: acoesItem(situacao) }] : []),
+            acoes: acoesItem(situacao), ...camposFatia5 }] : []),
           ...extras,
         ] : [];
         const aba = endereco.searchParams.get('aba') ?? 'rascunhos';
@@ -2096,7 +2112,7 @@ describe('interface de rascunhos com API sintética', () => {
     semearRascunho(usuarioId);
     await pagina.route((url) => url.pathname === `/api/v1/servidores/${pessoaId}/documentos`, (rota) => responder(rota, 200, { itens: [{
       id: documentoId, vinculoId, matricula, numeroVinculo: 1, tipo: 'DOF', situacao: 'emitido', atualizadoEm: '2026-01-02T12:00:00.000Z',
-      numero: 'DOF/2026/7', emissaoId: emissaoOrigemId }], proximoCursor: null }));
+      numero: 'DOF/2026/7', emissaoId: emissaoOrigemId, abrivel: true, falhaPdf: null }], proximoCursor: null }));
     await pagina.goto(endereco);
     await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
     await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
@@ -2112,5 +2128,67 @@ describe('interface de rascunhos com API sintética', () => {
     await linha.waitFor();
     expect(await linha.innerText()).toContain('DOF — Declaração de Ocorrências Funcionais');
     expect(await linha.innerText()).toContain('Emitida');
+  });
+
+  // Fatia 5 (T097; US3 cena 4; FR-017; contracts/listas-documentos.md §1-§2).
+  it('mostra "Devolvida por · em" e "Encaminhada a · desde", o selo dos inelegíveis sem sumir da seleção e o filtro nas filas', async () => {
+    estado.papel = 'analista';
+    estado.extras = 2;
+    semearRascunho(usuarioId);
+    estado.devolucao = { coordenadorNome: 'Coordenador Revisor Ficticio', devolvidoEm: '2026-01-05T15:00:00.000Z',
+      motivo: 'Motivo fictício que a lista não mostra.' };
+    await pagina.goto(`${endereco}#/dofs/devolvidas`);
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
+    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Devolvida por · em', 'Atualizado ↓']);
+    const linha = pagina.locator('tbody tr').filter({ hasText: 'Pessoa Ficticia' });
+    expect(await linha.innerText()).toContain('Coordenador Revisor Ficticio · 05/01/2026');
+    expect(await pagina.locator('main').innerText()).not.toContain('Motivo fictício que a lista não mostra.');
+
+    // Encaminhadas: a quem e desde quando.
+    estado.devolucao = null;
+    if (!estado.rascunho) throw new Error('Rascunho sintético ausente.');
+    estado.rascunho = { ...estado.rascunho, encaminhamento: { destinatarioId: coordenadorId, destinatarioNome: 'Coordenador Ficticio',
+      destinatarioDisponivel: true, encaminhadoEm: '2026-01-04T13:00:00.000Z' } };
+    await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
+    await expect.poll(() => pagina.locator('thead th').allTextContents())
+      .toEqual(['Servidor', 'Matrícula', 'Autor', 'Encaminhada a · desde', 'Atualizado ↓']);
+    expect(await linha.innerText()).toContain('Coordenador Ficticio · 04/01/2026');
+
+    // Filtro nas filas: só os itens carregados; a contagem da aba não muda.
+    await pagina.getByRole('button', { name: /^Rascunhos/ }).click();
+    await expect.poll(() => pagina.locator('tbody tr').count()).toBe(2);
+    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Atualizado ↓']);
+    await pagina.getByLabel('Filtrar lista carregada').fill('fictícia 02');
+    await expect.poll(() => pagina.locator('tbody tr').count()).toBe(1);
+    expect(await pagina.locator('tbody tr').first().innerText()).toContain('Pessoa fictícia 02');
+    expect(await pagina.getByRole('button', { name: /^Rascunhos 2/ }).count()).toBe(1);
+    await pagina.getByRole('button', { name: 'Limpar filtro', exact: true }).click();
+    await expect.poll(() => pagina.locator('tbody tr').count()).toBe(2);
+
+    // Conferidas: a fonte mudou depois da conferência. O selo aparece na linha e o item continua na seleção do
+    // lote, bloqueado, com o motivo ao lado (FR-017, FR-032).
+    estado.rascunho = { ...estado.rascunho, encaminhamento: null };
+    estado.conferido = { conferidoEm: '2026-01-06T12:00:00.000Z', conferidoPorNome: 'Operador Ficticio', revisaoFonte: estado.revisaoFonte };
+    estado.revisaoFonte += 1;
+    await pagina.getByRole('button', { name: /^Conferidas/ }).click();
+    await linha.waitFor();
+    await expect.poll(() => linha.innerText()).toContain('Dados mudaram: devolver');
+    await pagina.locator('.emissao-lote > summary').click();
+    const marcador = pagina.locator('.emissao-lote').getByRole('checkbox', { name: /Pessoa Ficticia/ });
+    await marcador.waitFor();
+    expect(await marcador.isDisabled()).toBe(true);
+    expect(await motivoDe(marcador)).toBe('Dados mudaram: devolver');
+
+    // Modelo sem aprovação: o selo aparece antes de abrir o documento, e a DOF conferida já abre com a emissão bloqueada.
+    estado.revisaoFonte -= 1;
+    estado.modeloSemAprovacao = true;
+    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => linha.innerText()).toContain('Emissão indisponível: modelo aguardando aprovação');
+    expect(await marcador.isDisabled()).toBe(true);
+    expect(await motivoDe(marcador)).toBe('Emissão indisponível: modelo aguardando aprovação');
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
+    await pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' }).waitFor();
+    expect(await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).isDisabled()).toBe(true);
+    expect(estado.emissoes).toEqual([]);
   });
 });

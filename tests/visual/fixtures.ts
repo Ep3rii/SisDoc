@@ -132,7 +132,7 @@ export function acoesLista(config: ConfiguracaoVisual, grupo: 'DOF' | 'DTC', aba
     emitir: pode('emitir') && autor, retirarEncaminhamento: false };
 }
 
-export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean };
+export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean; devolvida?: boolean };
 
 export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: OpcoesFixture = {}) {
   const inesperadas: string[] = [];
@@ -179,6 +179,7 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
     };
     else if (p === `servidores/${pessoaId}/documentos`) dados = { itens: lista((i) => ({
       id: uuid(i), vinculoId, tipo: 'DOF', matricula: '15', numeroVinculo: 1, situacao: 'rascunho', numero: null, emissaoId: null, atualizadoEm: agora,
+      abrivel: true, falhaPdf: null,
     })), proximoCursor: null };
     else if (p.endsWith('/referencias') && !consultaReferenciaValida(url.toString())) {
       return route.fulfill({ status: 400, contentType: 'application/json', body: '{"detail":"Consulta de referências inválida."}' });
@@ -196,7 +197,13 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
         acoes: acoesLista(config, grupo === 'DTC' ? 'DTC' : 'DOF', aba),
         conferenciaDof: tipo === 'DOF' && aba === 'conferidas' ? { id: i ? uuid(i) : documentoId,
           pessoaId, vinculoId, nome: nomes(config), matricula: '15-1', revisao: 1, atualizadoEm: agora,
-          autorNome: 'Autor fictício', conferidoEm: agora, conferidoPorNome: 'Conferente fictício', fonteSelecionadaAlterada: false } : null })),
+          autorNome: 'Autor fictício', conferidoEm: agora, conferidoPorNome: 'Conferente fictício', fonteSelecionadaAlterada: false } : null,
+        // Campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando (sem o motivo), destinatário,
+        // conferência literal e elegibilidade da emissão; o segundo item conferido mostra o selo "Dados mudaram: devolver".
+        encaminhamento: aba === 'encaminhadas' ? { destinatarioNome: 'Coordenador fictício', encaminhadoEm: agora } : null,
+        devolucao: aba === 'devolvidas' ? { devolvidoPorNome: 'Coordenador fictício', devolvidoEm: agora } : null,
+        conferencia: aba === 'conferidas' ? { conferidoPorNome: 'Conferente fictício', conferidoEm: agora, peloAutor: false } : null,
+        emissao: aba === 'conferidas' ? (i === 1 ? { elegivel: false, motivo: 'dados_mudaram' } : { elegivel: true, motivo: null }) : null })),
         contagens: { rascunhos: count, encaminhadas: count, devolvidas: count, conferidas: count },
         total: count + (longo ? 1 : 0),
         totalPaginas: longo ? 2 : count ? 1 : 0, pagina: 1 };
@@ -204,6 +211,9 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
     else if (p.endsWith('/dados-previa')) dados = fonte(config);
     else if (p.endsWith('/dados-previa-conferida')) dados = { documentoId, revisao: 1, status: 'conferido', nome: nomes(config),
       matricula: '15-1', resultado: dof(config).resultado, blocos: [], processo: '1234/2026', fonte: fonte(config), fonteSelecionadaAlterada: false };
+    else if (p.startsWith('dtc/') && p.endsWith('/ultima-devolucao')) dados = { documentoId, revisao: 1, devolucao: opcoes.devolvida ? {
+      devolvidoPorNome: 'Coordenador fictício', devolvidoEm: agora, origem: 'conferida',
+      motivo: 'Corrigir o período de 2021: faltam as licenças registradas na ficha funcional.' } : null };
     else if (p.endsWith('/ultima-devolucao')) dados = { documentoId, revisao: 1, devolucao: null };
     else if (p === 'documentos/coordenadores') dados = { itens: [{ id: uuid(60), nome: 'Coordenador fictício', matricula: 'COORD-FICTICIO' }], proximoCursor: null };
     else if (p.endsWith('/preconferencia')) dados = { documentoId, revisao: 1, verificadoEm: agora, status: 'nao_conferido',

@@ -248,6 +248,7 @@ describe('contratos de domínio', () => {
       id: randomUUID(), pessoaId: randomUUID(), vinculoId: randomUUID(), tipo: 'DOF', nome: 'Pessoa fictícia',
       matricula: 'FICTICIA', numeroVinculo: 1, autorNome: 'Autor fictício', situacao: 'rascunhos', revisao: 1,
       atualizadoEm: '2026-01-02T12:00:00.000Z', somenteLeitura: false, conferenciaDof: null, acoes,
+      encaminhamento: null, devolucao: null, conferencia: null, emissao: null,
     };
     const lista = (itens: unknown[]) => ({
       itens, contagens: { rascunhos: 1, encaminhadas: 0, devolvidas: 0, conferidas: 0 }, pagina: 1, totalPaginas: 1, total: 1,
@@ -313,6 +314,62 @@ describe('contratos de domínio', () => {
     expect(encaminhar.safeParse({ revisao: 2 }).success).toBe(false);
     expect(recolher.safeParse({ revisao: 2, motivo: 'Motivo sintético' }).success).toBe(true);
     expect(recolher.safeParse({ revisao: 2 }).success).toBe(false);
+  });
+
+  // Fatia 5 (contracts/dtc-encaminhamento-e-devolucao.md §1; contracts/listas-documentos.md §1).
+  it('publica ultimaDevolucaoDtcSchema com a forma da DOF, origem e motivo legível', () => {
+    const publicados = contratos as unknown as Record<string, { safeParse: (valor: unknown) => { success: boolean } } | undefined>;
+    const esquema = publicados.ultimaDevolucaoDtcSchema;
+    expect(esquema).toBeDefined();
+    if (!esquema) return;
+    const documentoId = randomUUID();
+    const devolucao = { devolvidoPorNome: 'Coordenador fictício', devolvidoEm: '2026-01-02T12:00:00.000Z', origem: 'conferida',
+      motivo: 'Ajuste fictício' };
+    expect(esquema.safeParse({ documentoId, revisao: 2, devolucao: null }).success).toBe(true);
+    expect(esquema.safeParse({ documentoId, revisao: 2, devolucao }).success).toBe(true);
+    expect(esquema.safeParse({ documentoId, revisao: 2, devolucao: { ...devolucao, origem: 'encaminhada' } }).success).toBe(true);
+    for (const invalida of [
+      { ...devolucao, origem: 'outra' }, { ...devolucao, motivo: '  ' }, { ...devolucao, devolvidoPorNome: '' },
+      { ...devolucao, cpf: 'indevido' }, { ...devolucao, devolvidoEm: 'ontem' },
+    ]) expect(esquema.safeParse({ documentoId, revisao: 2, devolucao: invalida }).success, JSON.stringify(invalida)).toBe(false);
+    expect(esquema.safeParse({ documentoId, revisao: 0, devolucao: null }).success).toBe(false);
+    expect(esquema.safeParse({ documentoId, revisao: 2 }).success).toBe(false);
+  });
+
+  it('exige encaminhamento, devolução sem motivo, conferência literal e elegibilidade da emissão nos itens das listas', () => {
+    const acoes = { editar: false, conferir: false, devolver: false, emitir: true, retirarEncaminhamento: false };
+    const item = {
+      id: randomUUID(), pessoaId: randomUUID(), vinculoId: randomUUID(), tipo: 'DTC_IPAM', nome: 'Pessoa fictícia',
+      matricula: 'FICTICIA', numeroVinculo: 1, autorNome: 'Autor fictício', situacao: 'conferidas', revisao: 3,
+      atualizadoEm: '2026-01-02T12:00:00.000Z', somenteLeitura: false, conferenciaDof: null, acoes,
+      encaminhamento: { destinatarioNome: 'Coordenador fictício', encaminhadoEm: '2026-01-01T12:00:00.000Z' },
+      devolucao: { devolvidoPorNome: 'Coordenador fictício', devolvidoEm: '2026-01-01T13:00:00.000Z' },
+      conferencia: { conferidoPorNome: 'Autor fictício', conferidoEm: '2026-01-02T11:00:00.000Z', peloAutor: true },
+      emissao: { elegivel: false, motivo: 'dados_mudaram' },
+    };
+    const lista = (itens: unknown[]) => ({
+      itens, contagens: { rascunhos: 0, encaminhadas: 0, devolvidas: 0, conferidas: 1 }, pagina: 1, totalPaginas: 1, total: 1,
+    });
+    expect(listaDocumentosSchema.safeParse(lista([item])).success).toBe(true);
+    for (const motivo of ['dados_mudaram', 'modelo_sem_aprovacao', 'encaminhamento_aberto', 'pendencias', null]) {
+      expect(listaDocumentosSchema.safeParse(lista([{ ...item, emissao: { elegivel: motivo === null, motivo } }])).success, String(motivo))
+        .toBe(true);
+    }
+    expect(listaDocumentosSchema.safeParse(lista([{ ...item, emissao: { elegivel: false, motivo: 'outro' } }])).success).toBe(false);
+    // Nenhum dos campos novos é opcional: ausência é null explícito.
+    for (const campo of ['encaminhamento', 'devolucao', 'conferencia', 'emissao', 'conferenciaDof'] as const) {
+      const semCampo: Record<string, unknown> = { ...item };
+      delete semCampo[campo];
+      expect(listaDocumentosSchema.safeParse(lista([semCampo])).success, campo).toBe(false);
+      expect(listaDocumentosSchema.safeParse(lista([{ ...item, [campo]: null }])).success, campo).toBe(true);
+    }
+    // LGPD: a lista nunca carrega o motivo da devolução (lido sob demanda, com auditoria).
+    expect(listaDocumentosSchema.safeParse(lista([{ ...item, devolucao: { ...item.devolucao, motivo: 'Motivo fictício' } }])).success)
+      .toBe(false);
+    expect(listaDocumentosSchema.safeParse(lista([{ ...item, conferencia: { ...item.conferencia, peloAutor: undefined } }])).success)
+      .toBe(false);
+    expect(listaDocumentosSchema.safeParse(lista([{ ...item, encaminhamento: { ...item.encaminhamento, destinatarioId: randomUUID() } }]))
+      .success).toBe(false);
   });
 
 });

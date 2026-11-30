@@ -13,6 +13,7 @@ const aguardar = async (page: Page, config: ConfiguracaoVisual, seletor: string)
 };
 export type Cenario = CenarioVisual & {
   alvo?: RegExp; tipo?: 'DTC_IPAM' | 'DTC_COMISSIONADO' | 'DTC_INSS'; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean;
+  devolvida?: boolean;
 };
 
 /** Sem termo o Início não lista pessoas (FR-005): toda captura de resultados começa por uma busca. */
@@ -147,6 +148,15 @@ export const cenarios: Cenario[] = [
           throw new Error(`"${rotulo}" visível na DTC encaminhada para o perfil ${config.perfil}.`);
         }
       }
+    } },
+  // Fatia 5 (US4 cena 1; FR-021): DTC aberta pela aba Devolvidas, com a faixa "Devolvida por X em dd/mm: motivo" e
+  // "Ir para a etapa". Só o autor lê o motivo; a lista mostra quem devolveu e quando.
+  { id: 'dtc-devolvida', rota: '#/dtcs/devolvidas?tipo=DTC_IPAM', perfis: ['analista'], estados: dados, zoom: true,
+    tipo: 'DTC_IPAM', devolvida: true, preparar: async (page) => {
+      await page.locator('.linha-documento').first().click();
+      await page.locator('.faixa-devolucao').waitFor();
+      await page.getByRole('button', { name: 'Ir para a etapa', exact: true }).waitFor();
+      await page.locator('.painel-previa iframe').first().waitFor();
     } },
   { id: 'excluir-documento', rota: '#/dofs/rascunhos', perfis: ['admin'], estados: dados, preparar: async (page) => {
     await page.locator('.menu-acoes-documento > button').first().click();

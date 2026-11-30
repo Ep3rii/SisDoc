@@ -8,7 +8,7 @@ import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 import { DadosDe } from '../compartilhado/dados-de';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import type { Props, ProtecaoEdicao } from './contexto';
-import { DocumentosDaPessoa } from './documentos-servidor';
+import { DocumentosDaPessoa, type AbrirDocumentoServidor } from './documentos-servidor';
 import { Referencias } from './referencias';
 
 type VinculoComMatricula = VinculoServidor & { matricula: string };
@@ -17,11 +17,13 @@ type VinculoComMatricula = VinculoServidor & { matricula: string };
 const SEM_VINCULO = 'Este servidor não tem vínculo cadastrado; não é possível calcular DOF nem preparar DTC.';
 
 /** Ficha da pessoa: matrículas e seus vínculos, dependentes, documentos e consulta dos históricos. */
-export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, onVoltarResultados, onNovaDtc, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
+export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, onVoltarResultados, onNovaDtc, onAbrirDocumento, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
   pessoaId: string; vinculoInicial: string | null; csrf: string; podeSalvar: boolean;
   onFechar: () => void; onNovaDtc: (tipo: TipoDtc, servidor: Servidor) => void;
   /** Volta à lista de resultados guardada em memória, sem refazer a busca. */
   onVoltarResultados?: () => void;
+  /** Abre um documento de "Documentos deste servidor" na lista do grupo (fatia 5). */
+  onAbrirDocumento?: AbrirDocumentoServidor;
 }) {
   const [detalhe, setDetalhe] = useState<FichaServidor | null>(null);
   const [referenciaId, setReferenciaId] = useState<string | null>(null);
@@ -120,7 +122,8 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
               <MotivoBloqueio id="motivo-nova-dtc" motivo={motivoNovaDtc} /></div>
           </> : <p>Seu perfil permite consultar documentos existentes, mas não criar novos.</p>}
         </section>
-        <DocumentosDaPessoa pessoaId={pessoaId} onErro={onErro} />
+        <DocumentosDaPessoa pessoaId={pessoaId} onErro={onErro} onLimpar={onLimpar}
+          {...(onAbrirDocumento ? { onAbrirDocumento } : {})} />
         <section className="separado" aria-label="Históricos e dados completos">
           <h3>Históricos e dados completos ({detalhe.totalHistoricoFuncional} registros funcionais)</h3>
           {vinculos.length === 0 ? <p>Sem vínculo, não há históricos para consultar.</p> : <label>Dados de referência do vínculo<select value={referenciaId ?? ''} onChange={(e) => trocarContexto(() => setReferenciaId(e.target.value || null))}>

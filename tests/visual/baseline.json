@@ -4,8 +4,8 @@
   "telasExecutadas": [
     "login",
     "troca-senha",
-    "inicio",
     "busca-servidores",
+    "inicio",
     "ficha-servidor",
     "documentos-servidor",
     "referencias-cadastro",
@@ -29,6 +29,7 @@
     "dof-admin-leitura",
     "dof-emitir-agora",
     "dtc-encaminhada",
+    "dtc-devolvida",
     "excluir-documento",
     "emissao-lote",
     "dtc_ipam-detalhe",
@@ -58,7 +59,7 @@
     "historico-emissoes"
   ],
   "temaEscuro": "não suportado",
-  "total": 1616,
+  "total": 1626,
   "registros": [
     {
       "tela": "auditoria",
@@ -8818,6 +8819,106 @@
       "zoom": 100,
       "captura": "screenshots/dtc_ipam-editor-3/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/dtc_ipam-editor-3-coordenador-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-devolvida/analista-1024x768-dados.png",
+      "axe": "resultados/dtc-devolvida-analista-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-devolvida/analista-1024x768-texto-longo.png",
+      "axe": "resultados/dtc-devolvida-analista-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtc-devolvida/analista-1280x720-dados.png",
+      "axe": "resultados/dtc-devolvida-analista-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/dtc-devolvida/analista-1280x720-texto-longo.png",
+      "axe": "resultados/dtc-devolvida-analista-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-devolvida/analista-1366x768-dados.png",
+      "axe": "resultados/dtc-devolvida-analista-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 125,
+      "captura": "screenshots/dtc-devolvida/analista-1366x768-dados-zoom125.png",
+      "axe": "resultados/dtc-devolvida-analista-1366x768-dados-zoom125.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 150,
+      "captura": "screenshots/dtc-devolvida/analista-1366x768-dados-zoom150.png",
+      "axe": "resultados/dtc-devolvida-analista-1366x768-dados-zoom150.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/dtc-devolvida/analista-1366x768-texto-longo.png",
+      "axe": "resultados/dtc-devolvida-analista-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtc-devolvida/analista-1920x1080-dados.png",
+      "axe": "resultados/dtc-devolvida-analista-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "dtc-devolvida",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/dtc-devolvida/analista-1920x1080-texto-longo.png",
+      "axe": "resultados/dtc-devolvida-analista-1920x1080-texto-longo.json",
       "problemas": []
     },
     {

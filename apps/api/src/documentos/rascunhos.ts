@@ -49,6 +49,7 @@ import { EmissaoDofService } from './emissao-dof';
 import { EscritaDof } from './escrita-dof';
 import { verificarPreconferenciaDof } from './preconferencia';
 import { concluir, type Tentativa } from './resultado-transacao';
+import { MENSAGEM_SO_PARTICIPANTES, participaDoDocumento } from './participantes';
 
 /** Texto fixo do registro da criação da DOF sem motivo (D4; o mesmo padrão da DTC). */
 export const MOTIVO_CRIACAO_DOF = 'Criação do rascunho de DOF.';
@@ -225,6 +226,12 @@ export class RascunhosService {
       if (!linha) {
         await auditarConsultaFuncional(cliente, sessao, 'rascunho_nao_encontrado', 'documento', id, null, ip);
         return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho não encontrado.' } };
+      }
+      // Fatia 5 (contracts/dtc-encaminhamento-e-devolucao.md §2): ver o rascunho compartilhado não basta;
+      // o motivo só vai a quem participa do documento, e a recusa fica auditada sem nenhum texto do motivo.
+      if (!await participaDoDocumento(cliente, sessao, id)) {
+        await auditarConsultaFuncional(cliente, sessao, 'devolucao_dof_negada', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'proibido', mensagem: MENSAGEM_SO_PARTICIPANTES } };
       }
       const consulta = await cliente.query<{
         id: string; tipo: 'conferido' | 'encaminhamento'; coordenador_nome: string; recolhido_em: Date; motivo_cifrado: Buffer;

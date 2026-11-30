@@ -3,6 +3,7 @@ import {
   previaDtcSchema,
   resultadoTransicaoDtcSchema,
   situacaoEmissaoSchema,
+  ultimaDevolucaoDtcSchema,
   type AtualizarDtc,
   type ConferirDtc,
   type CriarDtc,
@@ -13,7 +14,8 @@ import {
   type RecolherDocumento,
   type PreviaDtc,
   type ResultadoTransicaoDtc,
-  type SituacaoEmissao
+  type SituacaoEmissao,
+  type UltimaDevolucaoDtc
 } from '@sisdoc/contratos';
 import { requisitar, validar } from './http';
 
@@ -29,6 +31,10 @@ export const dtcApi = {
   /** Consulta prévia auditada da revisão salva e prova da fonte. */
   async previaDtc(id: string): Promise<PreviaDtc> {
     return validar(previaDtcSchema, await requisitar(`dtc/${id}/previa`));
+  },
+  /** Motivo da última devolução: só para participantes, com auditoria de cada leitura (fatia 5). */
+  async ultimaDevolucaoDtc(id: string): Promise<UltimaDevolucaoDtc> {
+    return validar(ultimaDevolucaoDtcSchema, await requisitar(`dtc/${id}/ultima-devolucao`));
   },
   /** Confere DTC usando a prova vinculada à fonte consultada. */
   async conferirDtc(csrf: string, id: string, dados: ConferirDtc): Promise<ResultadoTransicaoDtc> {

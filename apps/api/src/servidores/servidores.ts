@@ -13,6 +13,7 @@ import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos, perfilPermiteAcao } from '../seguranca/permissoes';
 import { decifrarTexto, ProtetorDados } from '../seguranca/protecao-dados';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
+import { MAXIMO_TENTATIVAS_PDF } from '../documentos/processador-pdf-emissao';
 import { enderecoDe } from './endereco';
 
 type LinhaVinculo = {
@@ -263,8 +264,10 @@ export class ServidoresService {
       const consulta = await cliente.query<{
         id: string; vinculo_id: string; matricula: string; numero_vinculo: number; tipo: DocumentosServidor['itens'][number]['tipo'];
         situacao: DocumentosServidor['itens'][number]['situacao']; atualizado_em: Date; numero: string | null; emissao_id: string | null;
+        abrivel: boolean; falha_pdf: DocumentosServidor['itens'][number]['falhaPdf'];
       }>(`
-        SELECT d.id, d.vinculo_id, v.matricula, v.numero_vinculo, d.tipo, d.atualizado_em,
+        WITH pagina AS (
+        SELECT d.id, d.vinculo_id, v.matricula, v.numero_vinculo, d.tipo, d.atualizado_em, d.status, d.criado_por, d.revisao,
           CASE WHEN d.status = 'rascunho' AND EXISTS (
             SELECT 1 FROM documentos.encaminhamento_dof x WHERE x.documento_id = d.id AND x.recolhido_em IS NULL
           ) THEN 'encaminhado' ELSE d.status END AS situacao,
@@ -287,13 +290,45 @@ export class ServidoresService {
               AND (d.criado_por = $3 OR e.emitido_por = $3 OR $5::boolean))
           )
         ORDER BY d.id LIMIT $6
+        )
+        -- Fatia 5 (revisão): só nos itens da página, se a sessão abre o item e a falha do PDF da emissão.
+        -- abrivel do não emitido = a mesma visibilidade de GET /documentos/lista (lista-documentos.ts, visiveis),
+        -- pela aba em que o item cai; assim a ficha só oferece abrir o que a lista desta sessão mostra.
+        SELECT pagina.id, pagina.vinculo_id, pagina.matricula, pagina.numero_vinculo, pagina.tipo, pagina.atualizado_em,
+          pagina.situacao, pagina.numero, pagina.emissao_id,
+          CASE
+            WHEN pagina.status IN ('emitido', 'cancelado') THEN pagina.emissao_id IS NOT NULL
+            WHEN pagina.status = 'conferido' AND pagina.tipo <> 'DOF' THEN pagina.criado_por = $3 OR $4::boolean OR $7::boolean
+            WHEN pagina.status = 'conferido' THEN c.conferido_em IS NOT NULL AND (pagina.criado_por = $3 OR $4::boolean
+              OR (enc.destinatario_id = $3 AND $7::boolean)
+              OR ($7::boolean AND c.conferido_por = pagina.criado_por AND enc.destinatario_id IS NULL))
+            WHEN enc.documento_id IS NOT NULL THEN pagina.criado_por = $3 OR $4::boolean OR (enc.destinatario_id = $3 AND $7::boolean)
+            WHEN EXISTS (SELECT 1 FROM documentos.encaminhamento_dof x WHERE x.documento_id = pagina.id
+                AND x.recolhido_em IS NOT NULL AND x.recolhido_por <> x.encaminhado_por AND x.recolhido_em >= pagina.atualizado_em)
+              OR EXISTS (SELECT 1 FROM documentos.devolucao_conferido_dof x WHERE x.documento_id = pagina.id
+                AND x.devolvido_em >= pagina.atualizado_em)
+              OR EXISTS (SELECT 1 FROM documentos.devolucao_conferido_dtc x WHERE x.documento_id = pagina.id
+                AND x.devolvido_em >= pagina.atualizado_em)
+              THEN pagina.criado_por = $3 OR $4::boolean
+            ELSE pagina.criado_por = $3 OR $4::boolean OR $7::boolean
+          END AS abrivel,
+          CASE WHEN j.status = 'falhou' THEN CASE WHEN j.erro_sanitizado IS NOT NULL AND j.tentativas >= $8
+            THEN 'persistente' ELSE 'nova_tentativa' END END AS falha_pdf
+        FROM pagina
+        LEFT JOIN documentos.encaminhamento_dof enc ON enc.documento_id = pagina.id AND enc.recolhido_em IS NULL
+        LEFT JOIN documentos.conferencia_dof c ON c.documento_id = pagina.id AND pagina.tipo = 'DOF'
+          AND c.revisao_documento = pagina.revisao
+        LEFT JOIN documentos.job_pdf j ON j.emissao_id = pagina.emissao_id
+        ORDER BY pagina.id
       `, [pessoaId, cursor ?? null, sessao.usuario.id, sessao.usuario.papel === 'admin',
-        perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros'), limite + 1]);
+        perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros'), limite + 1,
+        sessao.usuario.papel === 'coordenador', MAXIMO_TENTATIVAS_PDF]);
       await auditarConsultaFuncional(cliente, sessao, 'documentos_servidor_consultados', 'pessoa', pessoaId, pessoaId, ip);
       return documentosServidorSchema.parse({
         itens: consulta.rows.slice(0, limite).map((linha) => ({
           id: linha.id, vinculoId: linha.vinculo_id, matricula: linha.matricula, numeroVinculo: linha.numero_vinculo, tipo: linha.tipo,
           situacao: linha.situacao, atualizadoEm: linha.atualizado_em.toISOString(), numero: linha.numero, emissaoId: linha.emissao_id,
+          abrivel: linha.abrivel, falhaPdf: linha.falha_pdf,
         })),
         proximoCursor: consulta.rows.length > limite ? consulta.rows[limite - 1].id : null,
       });

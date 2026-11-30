@@ -77,11 +77,20 @@ function acoesDtc(status: 'rascunho' | 'conferido', papel: PapelTeste, autor: bo
     devolver: false, emitir: pode('emitir') && autor, retirarEncaminhamento: false };
 }
 
-function listaSintetica(documentos: ReturnType<typeof documentoSintetico>[], url: URL, papel: PapelTeste = 'analista', autor = true) {
+type DevolucaoLista = { devolvidoPorNome: string; devolvidoEm: string };
+type EmissaoLista = { elegivel: boolean; motivo: 'dados_mudaram' | 'modelo_sem_aprovacao' | 'encaminhamento_aberto' | 'pendencias' | null };
+
+/**
+ * Lista com os campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando (sem o motivo),
+ * a quem foi encaminhada, a conferência literal e a elegibilidade da emissão. `devolucoes` marca os rascunhos
+ * devolvidos (aba Devolvidas); `emissoes` troca a elegibilidade padrão dos conferidos.
+ */
+function listaSintetica(documentos: ReturnType<typeof documentoSintetico>[], url: URL, papel: PapelTeste = 'analista', autor = true,
+  extras: { devolucoes?: Map<string, DevolucaoLista>; emissoes?: Map<string, EmissaoLista> } = {}) {
   const todos = documentos.filter((item) => !url.searchParams.get('tipo') || item.tipo === url.searchParams.get('tipo'));
   const aba = url.searchParams.get('aba') ?? 'rascunhos';
   const situacao = (item: ReturnType<typeof documentoSintetico>) => item.status === 'conferido' ? 'conferidas'
-    : item.encaminhamento ? 'encaminhadas' : 'rascunhos';
+    : item.encaminhamento ? 'encaminhadas' : extras.devolucoes?.has(item.id) ? 'devolvidas' : 'rascunhos';
   const itens = todos.filter((item) => situacao(item) === aba);
   return { itens: itens.map((item) => ({
     id: item.id, pessoaId: item.pessoaId, vinculoId: item.vinculoId, tipo: item.tipo, nome: item.nome, matricula: item.matricula,
@@ -90,9 +99,16 @@ function listaSintetica(documentos: ReturnType<typeof documentoSintetico>[], url
     somenteLeitura: papel === 'admin' || (situacao(item) === 'encaminhadas' && !autor), conferenciaDof: null,
     acoes: acoesDtc(item.status === 'conferido' ? 'conferido' : 'rascunho', papel, autor, Boolean(item.encaminhamento),
       item.encaminhamento?.destinatarioId === usuarioId),
+    encaminhamento: item.encaminhamento
+      ? { destinatarioNome: item.encaminhamento.destinatarioNome, encaminhadoEm: item.encaminhamento.encaminhadoEm } : null,
+    devolucao: situacao(item) === 'devolvidas' ? extras.devolucoes?.get(item.id) ?? null : null,
+    conferencia: item.status === 'conferido' && item.conferidoPorNome && item.conferidoEm
+      ? { conferidoPorNome: item.conferidoPorNome, conferidoEm: item.conferidoEm, peloAutor: false } : null,
+    emissao: item.status === 'conferido' ? extras.emissoes?.get(item.id) ?? { elegivel: true, motivo: null } : null,
   })), total: itens.length, totalPaginas: itens.length ? 1 : 0, pagina: 1,
   contagens: { rascunhos: todos.filter((item) => situacao(item) === 'rascunhos').length,
-    encaminhadas: todos.filter((item) => situacao(item) === 'encaminhadas').length, devolvidas: 0,
+    encaminhadas: todos.filter((item) => situacao(item) === 'encaminhadas').length,
+    devolvidas: todos.filter((item) => situacao(item) === 'devolvidas').length,
     conferidas: todos.filter((item) => situacao(item) === 'conferidas').length } };
 }
 
@@ -335,6 +351,7 @@ describe('Editor DTC', () => {
         resposta = { itens: ['rascunho', 'emitido'].map((situacao, i) => ({
           id: i ? segundo.id : documentoId, vinculoId, matricula: '15-1', numeroVinculo: 1, tipo: 'DOF', situacao,
           atualizadoEm: '2026-10-31T12:00:00.000Z', numero: i ? 'DOF/2026/1' : null, emissaoId: i ? segundo.id : null,
+          abrivel: true, falhaPdf: null,
         })), proximoCursor: null };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/historico`) {
         resposta = { itens: [], proximoCursor: null, totais: { registros: 73, proventosPagos: '0.00',
@@ -487,7 +504,8 @@ describe('Editor DTC', () => {
         await pagina.getByRole('button', { name: 'DTCs', exact: true }).click();
         await pagina.getByLabel('Tipo de DTC').selectOption(tipo);
         expect(await pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}` }).count()).toBe(0);
-        expect(await pagina.getByRole('searchbox', { name: 'Filtrar lista carregada' }).count()).toBe(0);
+        // Fatia 5 (T097, T104): as filas ganharam o filtro da lista carregada (antes, a lista não tinha filtro).
+        await pagina.getByRole('searchbox', { name: 'Filtrar lista carregada' }).waitFor();
         expect(await pagina.locator('.exclusao-documento.zona-perigo').count()).toBe(0);
         await pagina.getByRole('button', { name: `Ações de ${nome}` }).click();
         await pagina.getByRole('button', { name: 'Excluir', exact: true }).waitFor();
@@ -999,5 +1017,114 @@ describe('Editor DTC', () => {
       expect(sessao.mock.inesperadas).toEqual([]);
       expect(sessao.erros).toEqual([]);
     } finally { await sessao.pagina.close({ runBeforeUnload: false }); sessao.mock.liberar(); }
+  });
+
+  // Fatia 5 (T096; US4 cena 1; FR-021): a aba Devolvidas mostra quem devolveu e quando; a DTC abre com a faixa
+  // da devolução e "Ir para a etapa". O motivo só é lido ao abrir o documento, pela rota auditada.
+  it('mostra "Devolvida por · em" na aba Devolvidas e abre a DTC com a faixa da devolução e "Ir para a etapa"', async () => {
+    const pagina = await navegador.newPage();
+    let atual = documentoSintetico('DTC_IPAM', conteudoSintetico('DTC_IPAM'), 3);
+    const devolucoes = new Map([[documentoId, { devolvidoPorNome: 'Coordenador fictício', devolvidoEm: '2026-10-30T15:00:00.000Z' }]]);
+    const motivo = 'Corrigir o período de 2021 <b>sem HTML</b>.';
+    const leiturasMotivo: string[] = [];
+    let papel: PapelTeste = 'analista';
+    const erros: string[] = [];
+    pagina.on('pageerror', (erro) => erros.push(erro.message));
+    await pagina.route('**/api/v1/**', async (rota) => {
+      const requisicao = rota.request();
+      const url = new URL(requisicao.url());
+      let resposta: unknown;
+      if (url.pathname === '/api/v1/auth/me') {
+        resposta = { usuario: { id: usuarioId, matricula: 'OPERADOR-FICTICIO', nome: 'Operador fictício',
+          papel, trocaSenhaObrigatoria: false }, csrf };
+      } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
+        resposta = { encaminhados: 0, retornos: 1 };
+      } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
+        resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
+      } else if (url.pathname === '/api/v1/documentos/lista') {
+        resposta = listaSintetica([atual], url, papel, papel === 'analista', { devolucoes });
+      } else if (url.pathname === `/api/v1/dtc/${documentoId}/previa`) {
+        resposta = { documento: atual, fonte: {
+          documentoId, revisao: atual.revisao, provaFonte: 'b'.repeat(64), consultadoEm: '2026-10-31T12:00:00.000Z',
+          nome, matricula, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
+          rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null, tituloEleitor: null, endereco: null,
+          regimeJuridico: null, cargo: null, referencia: null, orgao: null, admissao: '2020-01-01',
+          periodosIpam: [], numeroVinculo: 1, situacao: 'ATIVO',
+        }, fonteSelecionadaAlterada: null };
+      } else if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
+        // "Ir para a etapa" abre o editor, que lê os dados de referência do vínculo.
+        resposta = { pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
+          cadastro: { nome, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
+            pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
+            matricula, numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: null, cargo: null, classe: null, nivel: null,
+            referencia: null, setor: null, orgaoCodigo: null, orgao: null, admissao: '2020-01-01', desligamento: null },
+          pessoa: { Nome: nome }, registros: [], proximoCursor: null };
+      } else if (url.pathname === `/api/v1/dtc/${documentoId}` && requisicao.method() === 'PATCH') {
+        const { revisao, motivo: _motivo, ...conteudo } = requisicao.postDataJSON() as Record<string, unknown>;
+        atual = documentoSintetico('DTC_IPAM', conteudo as ConteudoDtc, Number(revisao) + 1);
+        resposta = atual;
+      } else if (url.pathname === `/api/v1/dtc/${documentoId}/ultima-devolucao`) {
+        leiturasMotivo.push(papel);
+        resposta = { documentoId, revisao: atual.revisao, devolucao: {
+          devolvidoPorNome: 'Coordenador fictício', devolvidoEm: '2026-10-30T15:00:00.000Z', origem: 'conferida', motivo } };
+      } else {
+        erros.push(`${requisicao.method()} ${url.pathname}`);
+        return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Rota inesperada"}' });
+      }
+      return rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resposta) });
+    });
+    const titulo = pagina.getByRole('heading', { name: `${ROTULOS_DTC.DTC_IPAM} — ${nome}`, exact: true });
+    try {
+      await pagina.goto(`${endereco}#/dtcs/devolvidas`);
+      const abrir = pagina.getByRole('button', { name: `Abrir DTC_IPAM de ${nome}` });
+      await abrir.waitFor();
+      expect(await pagina.locator('thead th').allTextContents()).toContain('Devolvida por · em');
+      const linha = pagina.locator('tbody tr').first();
+      expect(await linha.innerText()).toContain('Coordenador fictício · 30/10/2026');
+      // A lista não lê o motivo: só a abertura do documento o faz.
+      expect(await linha.innerText()).not.toContain('Corrigir o período');
+      expect(leiturasMotivo).toEqual([]);
+      await abrir.click();
+      await titulo.waitFor();
+      const faixa = pagina.locator('.faixa-devolucao');
+      await faixa.waitFor();
+      expect((await faixa.innerText()).replace(/\s+/g, ' ')).toContain(`Devolvida por Coordenador fictício em 30/10: ${motivo}`);
+      // O motivo é texto: nada de HTML interpretado.
+      expect(await faixa.locator('b').count()).toBe(0);
+      expect(leiturasMotivo).toEqual(['analista']);
+      await faixa.getByRole('button', { name: 'Ir para a etapa', exact: true }).click();
+      await pagina.getByRole('tab', { name: 'Períodos', exact: true }).waitFor();
+      // Revisão da fatia 5: na edição o motivo continua à vista (já lido, sem nova leitura auditada) e sem o botão.
+      expect((await faixa.innerText()).replace(/\s+/g, ' ')).toContain(`Devolvida por Coordenador fictício em 30/10: ${motivo}`);
+      expect(await faixa.getByRole('button').count()).toBe(0);
+      await pagina.getByRole('button', { name: 'Cancelar', exact: true }).click();
+      await faixa.getByRole('button', { name: 'Ir para a etapa', exact: true }).waitFor();
+      expect(leiturasMotivo).toEqual(['analista']);
+      // Salva a correção: a DTC deixa de ser devolvida, a faixa sai e o motivo não é lido de novo.
+      await faixa.getByRole('button', { name: 'Ir para a etapa', exact: true }).click();
+      await pagina.getByRole('tab', { name: 'Identificação', exact: true }).click();
+      await pagina.getByLabel('Nome completo', { exact: true }).fill('Nome corrigido na DTC fictícia');
+      await pagina.getByRole('tab', { name: 'Conferência', exact: true }).click();
+      await pagina.getByLabel('Motivo da alteração').fill('Correção fictícia pedida na devolução');
+      await pagina.getByRole('button', { name: 'Salvar rascunho', exact: true }).click();
+      await pagina.getByRole('button', { name: 'Editar rascunho', exact: true }).waitFor();
+      expect(await pagina.locator('.faixa-devolucao').count()).toBe(0);
+      expect(leiturasMotivo).toEqual(['analista']);
+
+      // Fora da aba Devolvidas (rascunho sem devolução) ou para quem não é o autor, a tela não pede o motivo.
+      atual = documentoSintetico('DTC_IPAM', conteudoSintetico('DTC_IPAM'), 3);
+      devolucoes.clear();
+      papel = 'coordenador';
+      await pagina.goto(`${endereco}#/dtcs/rascunhos`);
+      await pagina.reload();
+      await pagina.getByRole('button', { name: `Abrir DTC_IPAM de ${nome}` }).click();
+      await titulo.waitFor();
+      await pagina.locator('.painel-previa iframe').first().waitFor();
+      expect(await pagina.locator('.faixa-devolucao').count()).toBe(0);
+      expect(leiturasMotivo).toEqual(['analista']);
+      expect(erros).toEqual([]);
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 });

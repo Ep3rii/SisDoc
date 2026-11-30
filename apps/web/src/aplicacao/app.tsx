@@ -57,6 +57,8 @@ export function App() {
   const [consulta, setConsulta] = useState<Consulta | null>(null);
   const [servidorDtc, setServidorDtc] = useState<{ servidor: Servidor; tipo: TipoDtc } | undefined>();
   const [documentoInicial, setDocumentoInicial] = useState<DocumentoInicial | undefined>();
+  /** Documento da ficha a abrir quando a lista do grupo carregar (fatia 5); só o UUID, na memória da tela. */
+  const [abrirAoCarregar, setAbrirAoCarregar] = useState<string | undefined>();
   const [menuAberto, setMenuAberto] = useState(false);
   const [alteracoesPendentes, setAlteracoesPendentes] = useState(false);
   const aoMudarHash = useRef<() => void>(() => {});
@@ -190,7 +192,7 @@ export function App() {
   };
   const aplicarRota = (rota: Rota, busca: Consulta | null = null) => {
     setTela(rota.tela); setAba(rota.aba); setTipoDtc(rota.tipo);
-    setChaveTela((atual) => atual + 1); setConsulta(busca); setServidorDtc(undefined); setDocumentoInicial(undefined);
+    setChaveTela((atual) => atual + 1); setConsulta(busca); setServidorDtc(undefined); setDocumentoInicial(undefined); setAbrirAoCarregar(undefined);
     setMenuAberto(false); registrarPendencia(false); limparMensagens();
   };
   const navegar = (destino: Tela, busca: Consulta | null = null, abaDestino: AbaDocumentos = 'rascunhos', tipo?: TipoDtc) => {
@@ -226,6 +228,19 @@ export function App() {
     aplicarRota(rota);
     setDocumentoInicial({ tipo, id: documentoId });
     setMensagem(`Rascunho criado a partir da emissão ${numero}. A emissão original não foi alterada.`);
+    const hash = hashRota(rota);
+    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+  };
+  /**
+   * Linha de "Documentos deste servidor" (fatia 5): abre o documento na lista do grupo, na aba da situação, para que
+   * as ações venham da lista (matriz + regra de linha da API). O endereço leva só a tela, a aba e o tipo.
+   */
+  const abrirDocumentoDaFicha = (tipo: 'DOF' | TipoDtc, documentoId: string, situacao: 'rascunho' | 'encaminhado' | 'conferido') => {
+    if (!confirmarSaida()) return;
+    const abaDestino: AbaDocumentos = situacao === 'conferido' ? 'conferidas' : situacao === 'encaminhado' ? 'encaminhadas' : 'rascunhos';
+    const rota = tipo === 'DOF' ? { tela: 'dofs' as const, aba: abaDestino } : { tela: 'dtcs' as const, aba: abaDestino, tipo };
+    aplicarRota(rota);
+    setAbrirAoCarregar(documentoId);
     const hash = hashRota(rota);
     if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   };
@@ -312,10 +327,11 @@ export function App() {
                 if (!podeSalvar || !confirmarSaida()) return;
                 navegar('dtcs', null, 'rascunhos', tipo); setServidorDtc({ servidor, tipo });
               }}
+              onAbrirDocumento={abrirDocumentoDaFicha}
               onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />}
             {(tela === 'dofs' || tela === 'dtcs') && <ListaDocumentosTela key={`${tela}-${chaveTela}`} grupo={tela === 'dofs' ? 'DOF' : 'DTC'}
               aba={aba} tipo={tipoDtc} csrf={sessao.csrf} papel={sessao.usuario.papel}
-              servidorInicial={servidorDtc?.servidor} tipoInicial={servidorDtc?.tipo} documentoInicial={documentoInicial}
+              servidorInicial={servidorDtc?.servidor} tipoInicial={servidorDtc?.tipo} documentoInicial={documentoInicial} abrirAoCarregar={abrirAoCarregar}
               onNavegar={(destino, tipo) => navegar(tela, null, destino, tipo)}
               onBuscarServidor={() => navegar('busca')} onRegistrarBusca={registrarBusca}
               onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />}

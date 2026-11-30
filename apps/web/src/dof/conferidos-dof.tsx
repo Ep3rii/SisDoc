@@ -22,10 +22,12 @@ type Props = {
   confirmarSaida: () => boolean;
   documentoInicial: Conferido;
   onVoltarLista: (mensagem?: string) => void;
+  /** Fatia 5: a lista já diz que o modelo não tem aprovação formal; o estado aparece antes de qualquer tentativa. */
+  modeloSemAprovacaoInicial?: boolean;
 };
 
 /** Revisão, emissão e devolução de uma DOF conferida aberta a partir da lista unificada de documentos. */
-export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar, onPendente, confirmarSaida, documentoInicial, onVoltarLista }: Props) {
+export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar, onPendente, confirmarSaida, documentoInicial, onVoltarLista, modeloSemAprovacaoInicial = false }: Props) {
   const [selecionado, setSelecionado] = useState<Conferido | null>(documentoInicial);
   const [previa, setPrevia] = useState<PreviaConferidaDof | null>(null);
   /** Falha ao carregar a prévia: fica no estado da própria tela, com o detalhe (FR-030). */
@@ -35,8 +37,8 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar
   const [ocupado, setOcupado] = useState(false);
   const [revisado, setRevisado] = useState(false);
   const [emissao, setEmissao] = useState<SituacaoEmissao | null>(null);
-  /** Emissão recusada porque o modelo não tem aprovação formal: o estado fica antes da revisão. */
-  const [modeloSemAprovacao, setModeloSemAprovacao] = useState(false);
+  /** Modelo sem aprovação formal (pela lista ou pela recusa da emissão): o estado fica antes da revisão. */
+  const [modeloSemAprovacao, setModeloSemAprovacao] = useState(modeloSemAprovacaoInicial);
   const confirmar = useConfirmacao();
   const chaveEmissao = useRef<{ documento: string; revisao: number; chave: string } | null>(null);
   const ativa = useRef(true);

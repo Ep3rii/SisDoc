@@ -23,7 +23,9 @@ import {
   type ResultadoCopiaEmitido,
   type ResultadoTransicaoDtc,
   type SituacaoEmissao,
-  type TipoDtc
+  type TipoDtc,
+  type UltimaDevolucaoDtc,
+  ultimaDevolucaoDtcSchema
 } from '@sisdoc/contratos';
 import { randomUUID } from 'node:crypto';
 import { DatabaseError, type Pool, type PoolClient } from 'pg';
@@ -39,6 +41,8 @@ import { ProtetorDados } from '../seguranca/protecao-dados';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { ConsultasDtc, TIPOS_DTC, type LinhaDtc, type RevisoesFonte as RevisoesFonteDtc } from './consulta-dtc';
 import { consultarSituacaoEmissao, MENSAGEM_SEM_APROVACAO } from './emissoes';
+import { camposDaFila, colunasModelo, lateralUltimaDevolucao, parametrosModelo, type FatosFila } from './fila-documentos';
+import { MENSAGEM_SO_PARTICIPANTES, participaDoDocumento } from './participantes';
 import { concluir, FalhaComDesfazimento, type Tentativa } from './resultado-transacao';
 
 const REVISAO_MAXIMA = 2147483647;
@@ -242,29 +246,52 @@ export class DtcService {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       const linhas = await cliente.query<{
         id: string; tipo: TipoDtc; nome: string; matricula: string; status: 'rascunho' | 'conferido';
-        revisao: number; atualizado_em: Date; autor_nome: string; criado_por: string; destinatario_id: string | null;
-      }>(`
+        revisao: number; atualizado_em: Date; autor_nome: string; criado_por: string;
+      } & FatosFila>(`
+        -- Primeiro a página (até 50, já ordenada); só depois os fatos da fatia 5 sobre essas linhas, como em
+        -- GET /documentos/lista: o lateral da última devolução e a aprovação do modelo não rodam por documento visível.
+        WITH pagina AS (
+          SELECT d.id, d.atualizado_em FROM documentos.documento d
+          WHERE d.tipo = ANY($1::text[]) AND d.status = $2
+            AND (d.criado_por = $3 OR $4::boolean OR (d.status = 'rascunho' AND $5::boolean))
+            AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x
+              WHERE x.documento_id = d.id AND x.status = 'pendente')
+          ORDER BY d.atualizado_em DESC, d.id LIMIT 50
+        )
         SELECT d.id, d.tipo, p.nome, v.matricula, d.status, d.revisao, d.atualizado_em, autor.nome AS autor_nome, d.criado_por,
-          e.destinatario_id
-        FROM documentos.documento d
+          e.destinatario_id, e.encaminhado_em, destinatario.nome AS destinatario_nome,
+          -- Fatia 5 (contracts/listas-documentos.md §2): mesmos campos de GET /documentos/lista, sem decifrar o motivo.
+          -- A data da última devolução (lateral) é a mesma de consultaRetornosDocumentos (max por documento).
+          CASE WHEN d.status = 'conferido' THEN 'conferidas' WHEN e.id IS NOT NULL THEN 'encaminhadas'
+            WHEN devolucao.devolvido_em IS NOT NULL AND d.atualizado_em <= devolucao.devolvido_em THEN 'devolvidas'
+            ELSE 'rascunhos' END AS situacao,
+          devolucao.devolvido_por_nome, devolucao.devolvido_em,
+          cd.conferido_por, conferente.nome AS conferido_por_nome, cd.conferido_em,
+          (cd.revisao_pessoa <> p.revisao_fonte OR cd.revisao_vinculo <> v.revisao_fonte) AS fonte_alterada,
+          ${colunasModelo('$6', '$7', '$8', '$9')}
+        FROM pagina
+        JOIN documentos.documento d ON d.id = pagina.id
         JOIN nucleo.pessoa p ON p.id = d.pessoa_id
         JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
         JOIN seguranca.usuario autor ON autor.id = d.criado_por
         LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id AND e.recolhido_em IS NULL
-        WHERE d.tipo = ANY($1::text[]) AND d.status = $2
-          AND (d.criado_por = $3 OR $4::boolean OR (d.status = 'rascunho' AND $5::boolean))
-          AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x
-            WHERE x.documento_id = d.id AND x.status = 'pendente')
-        ORDER BY d.atualizado_em DESC, d.id LIMIT 50
+        LEFT JOIN seguranca.usuario destinatario ON destinatario.id = e.destinatario_id
+        LEFT JOIN documentos.conferencia_dtc cd ON cd.documento_id = d.id AND cd.revisao_documento = d.revisao AND d.status = 'conferido'
+        LEFT JOIN seguranca.usuario conferente ON conferente.id = cd.conferido_por
+        ${lateralUltimaDevolucao}
+        ORDER BY pagina.atualizado_em DESC, pagina.id
       `, [consulta.tipo ? [consulta.tipo] : TIPOS_DTC, consulta.estado, sessao.usuario.id,
-        sessao.usuario.papel === 'coordenador' || sessao.usuario.papel === 'admin', consulta.estado === 'rascunho']);
+        sessao.usuario.papel === 'coordenador' || sessao.usuario.papel === 'admin', consulta.estado === 'rascunho',
+        ...parametrosModelo()]);
       await auditarConsultaFuncional(cliente, sessao, 'dtc_listadas', 'documento', null, null, ip);
+      const contexto = { usuarioId: sessao.usuario.id, podeEmitirPerfil: perfilPermiteAcao(sessao.usuario.papel, 'emitir') };
       return {
         itens: linhas.rows.map((linha) => {
+          const acoes = acoesDtc(sessao, linha);
           return {
             id: linha.id, tipo: linha.tipo, nome: linha.nome, matricula: linha.matricula, status: linha.status,
             revisao: linha.revisao, atualizadoEm: linha.atualizado_em.toISOString(), autorNome: linha.autor_nome,
-            acoes: acoesDtc(sessao, linha),
+            acoes, ...camposDaFila(linha, contexto, acoes.emitir),
           };
         }),
       };
@@ -284,6 +311,71 @@ export class DtcService {
       }
       await auditarConsultaFuncional(cliente, sessao, 'dtc_consultada', 'documento', id, linha.pessoa_id, ip);
       return { valor: this.consulta.apresentar(linha) };
+    });
+    return concluir(tentativa);
+  }
+
+  /**
+   * Motivo da última devolução da DTC (fatia 5; contracts/dtc-encaminhamento-e-devolucao.md §1; R6): a última
+   * linha, por data, entre a devolução da DTC conferida e o encaminhamento encerrado por quem não encaminhou
+   * (o destinatário), na mesma regra da DOF e das listas. Só participantes leem (o admin nunca, P4); cada leitura
+   * grava `devolucao_dtc_consultada`. Motivo ilegível vira conflito auditado, sem expor nada.
+   */
+  async ultimaDevolucao(sessao: SessaoAutenticada, ip: string, id: string): Promise<UltimaDevolucaoDtc> {
+    const tentativa = await transacao<Tentativa<UltimaDevolucaoDtc>>(this.banco, async (cliente) => {
+      await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
+      const linha = await this.consulta.linha(cliente, sessao, id, {
+        estados: ['rascunho', 'conferido'], compartilharRascunho: true,
+      });
+      if (!linha) {
+        await auditarConsultaFuncional(cliente, sessao, 'dtc_nao_encontrada', 'documento', id, null, ip);
+        return { falha: { tipo: 'nao_encontrado', mensagem: 'DTC não encontrada.' } };
+      }
+      if (!await participaDoDocumento(cliente, sessao, id)) {
+        await auditarConsultaFuncional(cliente, sessao, 'devolucao_dtc_negada', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'proibido', mensagem: MENSAGEM_SO_PARTICIPANTES } };
+      }
+      const consulta = await cliente.query<{
+        id: string; origem: 'conferida' | 'encaminhada'; devolvido_por_nome: string; devolvido_em: Date; motivo_cifrado: Buffer;
+      }>(`
+        SELECT id, origem, devolvido_por_nome, devolvido_em, motivo_cifrado FROM (
+          SELECT v.id, 'conferida' AS origem, u.nome AS devolvido_por_nome, v.devolvido_em, v.motivo_cifrado, 1 AS prioridade
+          FROM documentos.devolucao_conferido_dtc v JOIN seguranca.usuario u ON u.id = v.devolvido_por
+          WHERE v.documento_id = $1
+          UNION ALL
+          SELECT e.id, 'encaminhada' AS origem, u.nome AS devolvido_por_nome, e.recolhido_em, e.motivo_cifrado, 0 AS prioridade
+          FROM documentos.encaminhamento_dof e JOIN seguranca.usuario u ON u.id = e.recolhido_por
+          WHERE e.documento_id = $1 AND e.recolhido_em IS NOT NULL AND e.recolhido_por <> e.encaminhado_por
+        ) devolucoes ORDER BY devolvido_em DESC, prioridade DESC, id DESC LIMIT 1
+      `, [id]);
+      const devolucao = consulta.rows[0];
+      let motivo: unknown = null;
+      if (devolucao) {
+        try {
+          motivo = JSON.parse(this.protetor.decifrar(devolucao.motivo_cifrado, {
+            schema: 'documentos', tabela: devolucao.origem === 'conferida' ? 'devolucao_conferido_dtc' : 'encaminhamento_dof',
+            registroId: devolucao.id, campo: 'motivo_cifrado',
+          }).toString('utf8'));
+        } catch (erro) {
+          if (!(erro instanceof SyntaxError)
+              && (!(erro instanceof Error) || erro.message !== 'Dado protegido inválido ou corrompido.')) throw erro;
+          motivo = undefined;
+        }
+      }
+      const resultado = motivo === undefined ? undefined : ultimaDevolucaoDtcSchema.safeParse({
+        documentoId: id,
+        revisao: linha.revisao,
+        devolucao: devolucao ? {
+          devolvidoPorNome: devolucao.devolvido_por_nome, devolvidoEm: devolucao.devolvido_em.toISOString(),
+          origem: devolucao.origem, motivo,
+        } : null,
+      });
+      if (!resultado?.success) {
+        await auditarConsultaFuncional(cliente, sessao, 'devolucao_motivo_invalido', 'documento', id, linha.pessoa_id, ip);
+        return { falha: { tipo: 'conflito', mensagem: 'Não foi possível ler o motivo registrado.' } };
+      }
+      await auditarConsultaFuncional(cliente, sessao, 'devolucao_dtc_consultada', 'documento', id, linha.pessoa_id, ip);
+      return { valor: resultado.data };
     });
     return concluir(tentativa);
   }

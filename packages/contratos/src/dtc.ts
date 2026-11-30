@@ -3,7 +3,7 @@ import { anoCalculoSchema, linhaAnualSchema, totaisCalculoSchema } from './calcu
 import { cpfSchema, dataFuncionalSchema } from './dominio';
 import { numeroProcessoSchema } from './processo';
 import { ajustesCadastroSchema } from './ajustes-cadastro';
-import { acoesDocumentoSchema } from './lista-documentos';
+import { acoesDocumentoSchema, camposFilaDocumentoSchema } from './lista-documentos';
 import { encaminhamentoDocumentoSchema } from './rascunho-dof';
 
 const revisaoSchema = z.number().int().min(1).max(2147483647);
@@ -281,7 +281,23 @@ export const resumoDtcSchema = documentoDtcSchema.pick({
 
 export const paginaDtcSchema = z.strictObject({
   /** Itens com as flags de ação do usuário da sessão (contracts/listas-documentos.md §2). */
-  itens: z.array(resumoDtcSchema.extend({ acoes: acoesDocumentoSchema })).max(50),
+  itens: z.array(resumoDtcSchema.extend({ acoes: acoesDocumentoSchema, ...camposFilaDocumentoSchema.shape })).max(50),
+});
+
+/**
+ * Motivo da última devolução da DTC (contracts/dtc-encaminhamento-e-devolucao.md §1), com a forma de
+ * ultimaDevolucaoDofSchema. 'conferida': devolução da DTC conferida; 'encaminhada': o destinatário devolveu o
+ * encaminhamento. Só participantes leem, e cada leitura é auditada.
+ */
+export const ultimaDevolucaoDtcSchema = z.strictObject({
+  documentoId: z.uuid(),
+  revisao: revisaoSchema,
+  devolucao: z.strictObject({
+    devolvidoPorNome: z.string().min(1),
+    devolvidoEm: z.iso.datetime(),
+    origem: z.enum(['conferida', 'encaminhada']),
+    motivo: motivoSchema,
+  }).nullable(),
 });
 
 export const previaDtcSchema = z.strictObject({
@@ -364,6 +380,7 @@ export type FonteDtc = z.infer<typeof fonteDtcSchema>;
 export type FonteEmissaoDtc = z.infer<typeof fonteEmissaoDtcSchema>;
 export type DocumentoDtc = z.infer<typeof documentoDtcSchema>;
 export type PaginaDtc = z.infer<typeof paginaDtcSchema>;
+export type UltimaDevolucaoDtc = z.infer<typeof ultimaDevolucaoDtcSchema>;
 export type PreviaDtc = z.infer<typeof previaDtcSchema>;
 export type ConferirDtc = z.infer<typeof conferirDtcSchema>;
 export type DevolverDtc = z.infer<typeof devolverDtcSchema>;

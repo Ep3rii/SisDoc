@@ -492,25 +492,134 @@ linha `devolucao_dtc_consultada`.
 
 ### Tests for fatia 5 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T092 [US4] Em `tests/dtc.test.ts`, provar `GET /dtc/:id/ultima-devolucao` ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §1): o autor e o coordenador que devolveu recebem `devolvidoPorNome`, `devolvidoEm`, `origem` (`conferida`, ou `encaminhada` para encaminhamento devolvido pelo destinatário, fatia 3) e `motivo`; outro analista que vê o documento → 403 "Só quem participa do documento vê o motivo da devolução."; admin → 403 (P4); fora do escopo → 404; motivo corrompido → 409 "Não foi possível ler o motivo registrado." com conflito auditado `devolucao_motivo_invalido`; cada leitura grava `devolucao_dtc_consultada` com `pessoa_id` e `entidade_id` = documento (FR-021; US4 cena 4)
-- [ ] T093 [P] [US3] Em `tests/encaminhamento-dof.test.ts`, provar que `GET /documentos/:id/ultima-devolucao` da DOF segue a mesma regra de participante: 403 com a mesma frase para quem não participa e para o admin (hoje qualquer operador ativo lê, `apps/api/src/documentos/rascunhos.ts:217`) ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §2; SC-008)
-- [ ] T094 [P] [US3] Em `tests/contratos.test.ts`, provar `ultimaDevolucaoDtcSchema` (forma de `ultimaDevolucaoDofSchema`, `packages/contratos/src/rascunho-dof.ts:94-102`) e os campos novos dos itens de lista `encaminhamento`, `devolucao` (sem motivo), `conferencia` (`peloAutor`) e `emissao` (`elegivel`, `motivo` ∈ `dados_mudaram | modelo_sem_aprovacao | encaminhamento_aberto | pendencias`) ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1)
-- [ ] T095 [US3] Em `tests/encaminhamento-dof.test.ts` (que já exercita `GET /documentos/lista`), provar que a aba Devolvidas traz `devolucao` com quem e quando **sem** decifrar o motivo, Encaminhadas traz `encaminhamento` com destinatário e data, e Conferidas traz `emissao.elegivel = false` com `motivo = 'dados_mudaram'` quando a fonte mudou depois da conferência, e `modelo_sem_aprovacao` quando o tipo não tem aprovação; os inelegíveis continuam na lista (FR-017; [contracts/listas-documentos.md](contracts/listas-documentos.md) §1–§2)
-- [ ] T096 [P] [US4] Em `tests/interface-dtc.test.ts`, provar que a aba Devolvidas mostra "Devolvida por · em" e que a DTC devolvida abre com a faixa "Devolvida por X em dd/mm: motivo" e "Ir para a etapa" (US4 cena 1)
-- [ ] T097 [P] [US3] Em `tests/interface-rascunhos.test.ts`, provar as colunas "Devolvida por · em" e "Encaminhada a · desde", o selo dos inelegíveis ("Dados mudaram: devolver", "Emissão indisponível: modelo aguardando aprovação") sem sumir da seleção, e o filtro nas filas (US3 cena 4; FR-017)
-- [ ] T098 [P] [US1] Em `tests/interface-busca-servidor.test.ts`, provar que "Documentos do servidor" na ficha tem linhas clicáveis que abrem o documento e que a emissão cujo PDF falhou mostra "PDF falhou; nova tentativa automática" (caso-limite "PDF que falhou")
+- [X] T092 [US4] Em `tests/dtc.test.ts`, provar `GET /dtc/:id/ultima-devolucao` ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §1): o autor e o coordenador que devolveu recebem `devolvidoPorNome`, `devolvidoEm`, `origem` (`conferida`, ou `encaminhada` para encaminhamento devolvido pelo destinatário, fatia 3) e `motivo`; outro analista que vê o documento → 403 "Só quem participa do documento vê o motivo da devolução."; admin → 403 (P4); fora do escopo → 404; motivo corrompido → 409 "Não foi possível ler o motivo registrado." com conflito auditado `devolucao_motivo_invalido`; cada leitura grava `devolucao_dtc_consultada` com `pessoa_id` e `entidade_id` = documento (FR-021; US4 cena 4)
+- [X] T093 [P] [US3] Em `tests/encaminhamento-dof.test.ts`, provar que `GET /documentos/:id/ultima-devolucao` da DOF segue a mesma regra de participante: 403 com a mesma frase para quem não participa e para o admin (hoje qualquer operador ativo lê, `apps/api/src/documentos/rascunhos.ts:217`) ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §2; SC-008)
+- [X] T094 [P] [US3] Em `tests/contratos.test.ts`, provar `ultimaDevolucaoDtcSchema` (forma de `ultimaDevolucaoDofSchema`, `packages/contratos/src/rascunho-dof.ts:94-102`) e os campos novos dos itens de lista `encaminhamento`, `devolucao` (sem motivo), `conferencia` (`peloAutor`) e `emissao` (`elegivel`, `motivo` ∈ `dados_mudaram | modelo_sem_aprovacao | encaminhamento_aberto | pendencias`) ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1)
+- [X] T095 [US3] Em `tests/encaminhamento-dof.test.ts` (que já exercita `GET /documentos/lista`), provar que a aba Devolvidas traz `devolucao` com quem e quando **sem** decifrar o motivo, Encaminhadas traz `encaminhamento` com destinatário e data, e Conferidas traz `emissao.elegivel = false` com `motivo = 'dados_mudaram'` quando a fonte mudou depois da conferência, e `modelo_sem_aprovacao` quando o tipo não tem aprovação; os inelegíveis continuam na lista (FR-017; [contracts/listas-documentos.md](contracts/listas-documentos.md) §1–§2)
+- [X] T096 [P] [US4] Em `tests/interface-dtc.test.ts`, provar que a aba Devolvidas mostra "Devolvida por · em" e que a DTC devolvida abre com a faixa "Devolvida por X em dd/mm: motivo" e "Ir para a etapa" (US4 cena 1)
+- [X] T097 [P] [US3] Em `tests/interface-rascunhos.test.ts`, provar as colunas "Devolvida por · em" e "Encaminhada a · desde", o selo dos inelegíveis ("Dados mudaram: devolver", "Emissão indisponível: modelo aguardando aprovação") sem sumir da seleção, e o filtro nas filas (US3 cena 4; FR-017)
+- [X] T098 [P] [US1] Em `tests/interface-busca-servidor.test.ts`, provar que "Documentos do servidor" na ficha tem linhas clicáveis que abrem o documento e que a emissão cujo PDF falhou mostra "PDF falhou; nova tentativa automática" (caso-limite "PDF que falhou")
 
 ### Implementation for fatia 5
 
-- [ ] T099 [P] [US4] Em `packages/contratos/src/dtc.ts`, criar `ultimaDevolucaoDtcSchema`; em `packages/contratos/src/lista-documentos.ts`, acrescentar `encaminhamento`, `devolucao`, `conferencia` e `emissao` aos itens (mantendo `conferenciaDof` por compatibilidade até a fatia 11); faz passar T094
-- [ ] T100 [US4] Em `apps/api/src/documentos/dtcs.ts` e `apps/api/src/documentos/dtcs.controller.ts`, implementar `GET /dtc/:id/ultima-devolucao` no padrão de `apps/api/src/documentos/rascunhos.ts:214-271`: última linha entre `devolucao_conferido_dtc` e os `encaminhamento_dof` da DTC encerrados pelo destinatário, decifração com o AAD atual (`dtcs.ts:433-438`), regra de participante e auditoria ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §1; R6); faz passar T092
-- [ ] T101 [US3] Em `apps/api/src/documentos/rascunhos.ts`, aplicar a regra de participante em `ultimaDevolucao` da DOF (`:214-271`, `:217`) ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §2); faz passar T093
-- [ ] T102 [US3] Em `apps/api/src/documentos/lista-documentos.ts` e `apps/api/src/documentos/dtcs.ts` (`GET /dtc`), devolver `encaminhamento`, `devolucao`, `conferencia` e `emissao` por item, sem decifrar o motivo, com a elegibilidade calculada na leitura ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1–§2); faz passar T095
-- [ ] T103 [US4] Em `apps/web/src/dtc/documento.tsx` e `apps/web/src/infraestrutura/dtc.api.ts`, mostrar a faixa "Devolvida por X em dd/mm: motivo" com "Ir para a etapa", lendo `GET /dtc/:id/ultima-devolucao` ao abrir; faz passar T096
-- [ ] T104 [US3] Em `apps/web/src/documentos/lista-documentos.tsx` e `apps/web/src/compartilhado/filtros-lista.tsx`, acrescentar as colunas "Devolvida por · em" e "Encaminhada a · desde", o selo dos inelegíveis e o filtro nas filas; faz passar T097
-- [ ] T105 [P] [US1] Em `apps/web/src/cadastro/documentos-servidor.tsx`, tornar as linhas clicáveis e mostrar o estado "PDF falhou; nova tentativa automática" do componente único (fatia 4); faz passar T098
-- [ ] T106 [US4] Acrescentar o cenário visual "DTC devolvida" em `tests/visual/cenarios.ts` e `tests/visual/fixtures.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [X] T099 [P] [US4] Em `packages/contratos/src/dtc.ts`, criar `ultimaDevolucaoDtcSchema`; em `packages/contratos/src/lista-documentos.ts`, acrescentar `encaminhamento`, `devolucao`, `conferencia` e `emissao` aos itens (mantendo `conferenciaDof` por compatibilidade até a fatia 11); faz passar T094
+- [X] T100 [US4] Em `apps/api/src/documentos/dtcs.ts` e `apps/api/src/documentos/dtcs.controller.ts`, implementar `GET /dtc/:id/ultima-devolucao` no padrão de `apps/api/src/documentos/rascunhos.ts:214-271`: última linha entre `devolucao_conferido_dtc` e os `encaminhamento_dof` da DTC encerrados pelo destinatário, decifração com o AAD atual (`dtcs.ts:433-438`), regra de participante e auditoria ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §1; R6); faz passar T092
+- [X] T101 [US3] Em `apps/api/src/documentos/rascunhos.ts`, aplicar a regra de participante em `ultimaDevolucao` da DOF (`:214-271`, `:217`) ([contracts/dtc-encaminhamento-e-devolucao.md](contracts/dtc-encaminhamento-e-devolucao.md) §2); faz passar T093
+- [X] T102 [US3] Em `apps/api/src/documentos/lista-documentos.ts` e `apps/api/src/documentos/dtcs.ts` (`GET /dtc`), devolver `encaminhamento`, `devolucao`, `conferencia` e `emissao` por item, sem decifrar o motivo, com a elegibilidade calculada na leitura ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1–§2); faz passar T095
+- [X] T103 [US4] Em `apps/web/src/dtc/documento.tsx` e `apps/web/src/infraestrutura/dtc.api.ts`, mostrar a faixa "Devolvida por X em dd/mm: motivo" com "Ir para a etapa", lendo `GET /dtc/:id/ultima-devolucao` ao abrir; faz passar T096
+- [X] T104 [US3] Em `apps/web/src/documentos/lista-documentos.tsx` e `apps/web/src/compartilhado/filtros-lista.tsx`, acrescentar as colunas "Devolvida por · em" e "Encaminhada a · desde", o selo dos inelegíveis e o filtro nas filas; faz passar T097
+- [X] T105 [P] [US1] Em `apps/web/src/cadastro/documentos-servidor.tsx`, tornar as linhas clicáveis e mostrar o estado "PDF falhou; nova tentativa automática" do componente único (fatia 4); faz passar T098
+- [X] T106 [US4] Acrescentar o cenário visual "DTC devolvida" em `tests/visual/cenarios.ts` e `tests/visual/fixtures.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
 - [ ] T107 [US4] Implantação da fatia 5: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: 100% das devoluções de DOF e DTC mostram o motivo ao autor (SC-008) e cada leitura gera uma linha de auditoria
+
+**Notas de execução da fatia 5 (29/11/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto):
+
+- TDD: os testes novos (T092–T098) e as expectativas antigas afetadas foram escritos antes da implementação e rodaram
+  contra o código da origin/main (`f5-antes-api.log`: 6 falhas — os 3 casos novos de contrato, o caso novo da DTC
+  com 404 "Cannot GET .../ultima-devolucao", a DOF entregando o motivo a `analista2` com 200 e a lista sem os campos;
+  `f5-antes-web.log`: 33 falhas, entre elas os 3 casos novos de tela, porque o contrato estrito antigo da tela recusa os
+  campos novos das listas simuladas). Depois da implementação, três ajustes de teste: a espera do painel da emissão
+  (o teste lia o texto antes de a resposta chegar), a simulação dos dados de referência que o editor lê ao abrir por
+  "Ir para a etapa", e a expectativa antiga de `interface-dtc.test.ts` ("lista sem filtro", da organização por
+  situação), trocada pelo filtro que T097/T104 pedem. `tests/fundacao.test.ts` (caso do encaminhamento da DOF) passou
+  a esperar 403 de `outro-analista` na leitura do motivo, pela regra de participante do contrato §2.
+- T092/T100 — participante (`apps/api/src/documentos/participantes.ts`, comum à DOF e à DTC): autor, quem devolveu
+  (DOF ou DTC conferida), quem conferiu (qualquer revisão) e, em qualquer encaminhamento do documento, atual ou
+  encerrado, quem encaminhou, o destinatário e quem o encerrou. O admin nunca é participante (P4), mesmo que um
+  registro antigo o cite. Ordem: 404 (fora do escopo de leitura, `dtc_nao_encontrada`), 403 com a frase do contrato
+  e auditoria `devolucao_dtc_negada` / `devolucao_dof_negada` (sem texto do motivo; não previsto no contrato, acrescentado
+  para que toda recusa fique rastreada), 409 "Não foi possível ler o motivo registrado." com
+  `devolucao_motivo_invalido`, e 200 com `devolucao_dtc_consultada` (`pessoa_id` e `entidade_id` = documento) em toda
+  leitura bem-sucedida, inclusive sem devolução. A fonte "encaminhada" é o encaminhamento encerrado por quem não
+  encaminhou — a mesma regra da DOF e de `consultaRetornosDocumentos` (a das listas), para que a lista e a faixa nunca
+  divirjam; no empate com a devolução da DTC conferida (que encerra o encaminhamento no mesmo ato), vale `conferida`.
+  A DOF manteve a mensagem 409 que já tinha (contrato §2: resposta sem mudança de forma).
+- T094/T099: `camposFilaDocumentoSchema` (`encaminhamento`, `devolucao` sem motivo, `conferencia` com `peloAutor`,
+  `emissao`) é o mesmo em `listaDocumentosSchema` e `paginaDtcSchema`; todos obrigatórios, com `null` explícito.
+  `conferenciaDof` continua, por compatibilidade, até a fatia 11. Com B2 em vigor, `GET /dtc` também traz
+  `encaminhamento`.
+- T095/T102 — elegibilidade calculada na leitura (`apps/api/src/documentos/fila-documentos.ts`), sem decifrar nada:
+  `emissao` existe nos conferidos e nos itens que a sessão emitiria (ou só não emite por causa do encaminhamento
+  aberto); `null` nos demais. Ordem dos motivos: `dados_mudaram` (revisões da pessoa ou do vínculo diferentes das da
+  conferência vigente, DOF ou DTC), `encaminhamento_aberto`, `modelo_sem_aprovacao` (mesma condição da emissão: regra do
+  documento + versão atual do modelo do tipo) e `pendencias` só para o que se sabe sem decifrar o conteúdo (regra não
+  vigente ou processo ausente). **Decisão:** no rascunho, `elegivel = true` quer dizer "sem impedimento conhecido";
+  as demais pendências continuam aparecendo na revisão (calculá-las na lista exigiria decifrar o conteúdo de todos os
+  itens). `devolucao` só vem na aba Devolvidas (visível ao autor e ao admin), e a consulta da última devolução para
+  nome e data roda só nos itens da página. Nenhuma lista lê `motivo_cifrado`.
+- T096/T103: a DTC aberta pela aba Devolvidas pede o motivo só quando a sessão é o autor do rascunho sem
+  encaminhamento (flags do item); fora disso a tela não chama a rota (o coordenador e o admin não geram 403 à toa).
+  A faixa é "Devolvida por X em dd/mm: motivo" (dd/mm no fuso de São Paulo, como na spec), com o motivo em texto puro;
+  "Ir para a etapa" abre o editor da DTC (a tela única por etapas é da fatia 10; até lá, a etapa é o editor atual) e
+  só aparece a quem edita. Um 403 esconde a faixa sem erro. **Decisão (FR-021 × contrato §3):** a linha da aba
+  Devolvidas mostra quem devolveu e quando; o motivo aparece ao abrir a DTC, não na lista, para que cada leitura seja
+  um ato auditado de um participante (o contrato admite "ao abrir a linha ou o documento").
+- DOF: `UltimaDevolucaoDof` (editor atual da DOF) passou a esconder a seção quando a API responde 403 (quem vê o
+  rascunho compartilhado mas não participa), sem erro global. O texto da DOF ("Última devolução para ajustes") só
+  muda para a faixa "Devolvida por X em dd/mm" quando a fatia 9 refizer o editor.
+- T097/T104: colunas "Devolvida por · em" (Devolvidas) e "Encaminhada a · desde" (Encaminhadas), antes de
+  "Atualizado", sem ordenação (a API não ordena por elas). Selo dos inelegíveis na linha (`SELOS_INELEGIBILIDADE` no
+  glossário: "Dados mudaram: devolver", "Emissão indisponível: modelo aguardando aprovação", "Encaminhada: emissão com
+  o coordenador destinatário", "Pendências: corrija antes de emitir"). O lote passou a receber todos os itens que a
+  sessão emite: o inelegível fica na seleção, com a caixa desabilitada e o motivo ao lado (FR-017, FR-032; antes o item
+  com a fonte alterada sumia em silêncio); o resumo conta só os elegíveis. Filtro nas filas com `FiltrosLista`/
+  `useFiltroLista` (só os itens carregados; as contagens das abas não mudam), por nome, matrícula, autor, tipo, a
+  coluna da fila e o selo. A DOF conferida (`ConferidosDof`) e a DTC (`Documento`) abertas pela lista começam com
+  "Emissão indisponível: modelo aguardando aprovação" e a emissão bloqueada quando o item diz
+  `modelo_sem_aprovacao` — a pendência da fatia 4 sobre mostrar o estado antes de qualquer tentativa fica resolvida
+  para o que é aberto pela lista. **Pendência:** o aviso "Sobre a emissão oficial" do lote continua para todos os
+  tipos da página (os trechos "totais inferidos" e "modelo INSS provisório" não dependem da aprovação); restringi-lo
+  ao tipo sem aprovação fica para a fatia 11 (fila de emissão).
+- T098/T105 — a linha da emissão abre ali mesmo o painel da emissão (`GET /emissoes/:id`, `PainelEmissao`), que
+  mostra a situação do PDF pelo componente único ("PDF falhou; nova tentativa automática"). *(A decisão inicial de não
+  mudar a API foi revista na revisão da fatia 5; ver o último item destas notas.)* A linha do documento não emitido abre a lista do grupo na aba da situação (rascunho → Rascunhos,
+  procurando em Devolvidas o rascunho devolvido; encaminhado → Encaminhadas; conferido → Conferidas), com o tipo da
+  DTC no endereço e o UUID só na memória da tela, e a lista abre o item com as ações que ela mesma dá (matriz + regra
+  de linha); fora da primeira página da aba, a tela avisa. Linha inteira clicável e botão no primeiro campo, para o
+  teclado.
+- T106: cenário visual `dtc-devolvida` (analista, aba Devolvidas da DTC IPAM, faixa e "Ir para a etapa", com zoom);
+  as listas simuladas ganharam os campos novos (o segundo conferido com "Dados mudaram: devolver"). Baseline regerada
+  (`SISDOC_VISUAL_PHASE=baseline`).
+- Sem mudança em `esquema.sql`, no banco, nos modelos do PDF ou na matriz de permissões.
+- T107 (PR, CI, merge e Produção) fica com o responsável.
+- **Revisão da fatia 5 (29/11/2026)** — achados confirmados e corrigidos:
+  - `GET /dtc` (`apps/api/src/documentos/dtcs.ts`, `listar`): a consulta passou a cortar primeiro a página (CTE
+    `pagina`, até 50 linhas ordenadas) e só depois aplica `lateralUltimaDevolucao` e `colunasModelo` sobre essas
+    linhas, no padrão de `lista-documentos.ts`; saiu o `LEFT JOIN` com `consultaRetornosDocumentos` (agregação da
+    tabela inteira a cada chamada). A aba "devolvidas" usa a data do próprio lateral, que é a mesma regra (o maior
+    `em` por documento). Sem mudança no esquema; o caso de `tests/dtc.test.ts` que confere `devolucao` em `GET
+    /dtc` continua cobrindo a classificação.
+  - `GET /servidores/:id/documentos` ganhou dois campos obrigatórios por item (contrato estrito,
+    `documentosServidorSchema`): `abrivel` (a sessão abre o item: a emissão, quando há emissão; o não emitido, pela
+    mesma visibilidade de `GET /documentos/lista` na aba em que ele cai — Rascunhos, Devolvidas, Encaminhadas ou
+    Conferidas, inclusive a regra da DOF conferida) e `falhaPdf` (`nova_tentativa` | `persistente` | `null`,
+    pelo `job_pdf` da emissão, com o mesmo limite de tentativas de `MAXIMO_TENTATIVAS_PDF` e do `rotuloPdf` da web).
+    Os dois são calculados só sobre a página já cortada. **Revê a decisão de T098/T105**: o caso-limite pede o estado
+    "em todos os lugares onde o documento aparece", e a falha ficava invisível na ficha.
+  - Ficha (`apps/web/src/cadastro/documentos-servidor.tsx`): só vira botão/linha clicável o que `abrivel` permite
+    (o rascunho de outro autor, a encaminhada a outro coordenador e a devolvida de outro autor ficam como texto, sem
+    tirar o usuário da ficha); a coluna Situação mostra o selo "PDF falhou; nova tentativa automática" (ou "Falha
+    persistente"); o painel da emissão recebe o foco no título ao abrir e, em "Fechar emissão", o foco volta ao botão
+    da linha de origem (glossário da auditoria, §6 "Foco").
+  - Lista (`apps/web/src/documentos/lista-documentos.tsx`): o documento pedido pela ficha e não achado mostra um aviso
+    neutro (`aviso`, não `aviso sucesso`), `DOCUMENTO_NAO_ACHADO` no glossário: "O documento pedido não está na
+    primeira página desta aba ou não está mais disponível para esta sessão." — sem mandar paginar.
+  - DTC devolvida (`apps/web/src/dtc/documento.tsx`, `devolucao-dtc.tsx`): a devolução lida uma vez pela rota auditada
+    fica no estado de `Documento`; "Ir para a etapa" mostra a mesma faixa (sem o botão) acima do editor, e voltar da
+    edição reaproveita a leitura, sem nova `devolucao_dtc_consultada`. Depois de salvar, o documento deixa de ser
+    tratado como devolvido: a faixa sai e o motivo não é relido.
+  - Testes: `tests/dtc.test.ts` (ficha: `abrivel` falso para o rascunho de outro analista, que a lista dele não
+    mostra; verdadeiro para coordenador e admin; `falhaPdf` `nova_tentativa`/`persistente` pelo `job_pdf`);
+    `tests/interface-busca-servidor.test.ts` (selo do PDF na coluna, linha não abrível sem botão e sem sair da ficha,
+    foco no painel e de volta ao botão, Enter pelo teclado, e caso novo do aviso neutro);
+    `tests/interface-dtc.test.ts` (faixa na edição sem nova leitura, cancelar sem nova leitura, salvar tira a faixa);
+    simulações de `GET /servidores/:id/documentos` em `interface-dtc`, `interface-rascunhos` e `tests/visual/fixtures.ts`
+    com os campos novos.
+  - Verificação (30/11/2026, depois da retomada da correção interrompida; nada duplicado): `npm run typecheck` e
+    `tsc -p tsconfig.tests.json` sem erros; `contratos`, `dtc`, `encaminhamento-dof`, `interface-busca-servidor`,
+    `interface-dtc` e `interface-rascunhos` com 110/110 testes verdes; auditoria visual 56/56 com a baseline atual
+    (não precisou regerar). Logs `f5-*`.
 
 **Checkpoint**: motivo da devolução visível; filas com quem, quando e elegibilidade.
 
