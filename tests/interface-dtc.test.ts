@@ -226,6 +226,7 @@ describe('Editor DTC', () => {
     const pagina = await navegador.newPage();
     const erros: string[] = [];
     let semVinculo = false;
+    let leiturasFicha = 0;
     pagina.on('pageerror', (erro) => erros.push(erro.message));
     await pagina.route('**/api/v1/**', async (rota) => {
       const url = new URL(rota.request().url());
@@ -241,6 +242,7 @@ describe('Editor DTC', () => {
         resposta = { itens: [{ pessoaId, vinculoId, nome, matricula: '15-1', cpfMascarado, orgao: 'Órgão fictício',
           numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }], proximoCursor: null };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/ficha`) {
+        leiturasFicha += 1;
         resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
           matriculas: semVinculo ? [{ matricula: '15', matricula2: null, vinculos: [] }] : [], dependentes: [],
           totalVinculos: 0, totalHistoricoFuncional: 0 };
@@ -294,7 +296,13 @@ describe('Editor DTC', () => {
       await topo.fill('15-1');
       await topo.press('Enter');
       await pagina.getByRole('button', { name: /^Selecionar Pessoa/ }).click();
-      await pagina.getByRole('heading', { name: `DTC Comissionado — ${nome}`, exact: true }).waitFor();
+      const tituloEditor = pagina.getByRole('heading', { name: `DTC Comissionado — ${nome}`, exact: true });
+      await tituloEditor.waitFor();
+      // O servidor escolhido na busca vale para o endereço novo: a tela não relê a ficha (que, aqui, não tem o vínculo)
+      // nem volta para a busca quando a resposta chega.
+      await pagina.evaluate(() => new Promise((pronto) => setTimeout(pronto, 300)));
+      expect(leiturasFicha).toBe(0);
+      expect(await tituloEditor.isVisible()).toBe(true);
       // Servidor sem vínculo: mensagem própria na ficha, sem botões de novo documento.
       for (const valor of [false, true]) {
         semVinculo = valor;
