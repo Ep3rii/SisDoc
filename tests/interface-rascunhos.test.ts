@@ -828,9 +828,9 @@ describe('interface de rascunhos com API sintética', () => {
     await expect.poll(() => pagina.evaluate(() => document.activeElement?.id ?? '')).toBe('calculo-dof-titulo');
     // Voltar com alteração não salva e saída recusada: o documento continua, e a entrada da lista não é sobrescrita.
     await pagina.getByLabel('Faltas em 1980').fill('2');
-    // Só até o commit: o app desfaz o movimento recusado (history.go), e esperar o "load" dessa navegação
-    // estourava o tempo no Windows.
-    await pagina.goBack({ waitUntil: 'commit' });
+    // Sem esperar o goBack: o app desfaz o movimento recusado (history.go) dentro do diálogo, e o Playwright no Windows
+    // fica esperando uma navegação que não conclui (nem "load" nem "commit"). O efeito é conferido logo abaixo.
+    void pagina.goBack({ timeout: 10000 }).catch(() => undefined);
     await expect.poll(() => dialogos.length).toBe(1);
     await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('2');
