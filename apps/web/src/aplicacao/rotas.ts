@@ -174,7 +174,8 @@ export function hashRota(rota: Rota): string {
   }
 }
 
-const NOMES_ABAS: Record<AbaDocumentos, string> = {
+/** Nome de cada aba das listas de documentos (título e trilha). */
+export const NOMES_ABAS: Record<AbaDocumentos, string> = {
   rascunhos: 'Rascunhos', encaminhadas: 'Encaminhadas', devolvidas: 'Devolvidas', conferidas: 'Conferidas',
 };
 /** Título da aba do navegador, "{tela} · SisDoc", sem dado pessoal (§1). */

@@ -24,9 +24,12 @@ async function buscar(page: Page) {
   await campo.press('Enter');
 }
 
+/** As abas da ficha a 1366x768 e a 1024x768 (fatia 7, T126; SC-006). */
+const viewportsFicha = [{ width: 1366, height: 768 }, { width: 1024, height: 768 }] as const;
+
 async function ficha(page: Page) {
   await buscar(page);
-  await page.getByRole('button', { name: /^Ver vínculos/ }).first().click();
+  await page.getByRole('button', { name: /^Abrir ficha de / }).first().click();
   await page.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Trocar servidor', exact: true }).waitFor();
 }
@@ -57,21 +60,35 @@ export const cenarios: Cenario[] = [
   { id: 'ficha-servidor', rota: '#/inicio', perfis: todos, estados: listas, zoom: true, alvo: /\/ficha$/,
     preparar: async (page, config) => {
       await ficha(page);
-      await aguardar(page, config, config.estado === 'vazio' ? '.ficha-servidor section' : '.ficha-vinculo');
+      await aguardar(page, config, config.estado === 'vazio' ? '.ficha-servidor .aviso' : '.abas-ficha');
     } },
-  { id: 'documentos-servidor', rota: '#/inicio', perfis: todos, estados: dados, preparar: async (page) => {
-    await ficha(page); await page.getByRole('heading', { name: 'Documentos deste servidor' }).scrollIntoViewIfNeeded();
-  } },
-  { id: 'referencias-cadastro', rota: '#/inicio', perfis: todos, estados: dados, preparar: async (page) => {
-    await ficha(page); await page.getByLabel('Dados de referência do vínculo').selectOption({ index: 1 });
-    await page.getByRole('heading', { name: 'Dados de referência — DOF e DTCs' }).scrollIntoViewIfNeeded();
-  } },
-  { id: 'referencias-financeiro', rota: '#/inicio', perfis: todos, estados: dados, preparar: async (page) => {
-    await ficha(page); await page.getByLabel('Dados de referência do vínculo').selectOption({ index: 1 });
-    await page.getByLabel(/^Consultar/).selectOption('historico_financeiro');
-    await page.locator('summary').filter({ hasText: 'Histórico financeiro' }).waitFor();
-    await page.getByRole('heading', { name: 'Dados de referência — DOF e DTCs' }).scrollIntoViewIfNeeded();
-  } },
+  // Fatia 7 (T126; FR-007 a FR-009): as 5 abas da ficha, abertas pelo endereço (aba e vínculo), com a faixa fixa e a trilha.
+  { id: 'ficha-resumo', rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}`, perfis: todos, estados: dados,
+    viewports: viewportsFicha, preparar: async (page) => {
+      await page.getByRole('tab', { name: 'Resumo', exact: true, selected: true }).waitFor();
+      await page.getByRole('region', { name: 'Tabela de vínculos' }).waitFor();
+      // O cadastro completo é lido só quando aberto; a captura o mostra aberto.
+      await page.locator('summary').filter({ hasText: 'Cadastro completo' }).click();
+      await page.locator('.dados-servidor').waitFor();
+    } },
+  { id: 'ficha-funcional', rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}&aba=funcional`, perfis: todos, estados: dados,
+    viewports: viewportsFicha, preparar: async (page) => {
+      await page.getByRole('region', { name: 'Tabela do histórico funcional' }).locator('tbody tr').first().waitFor();
+    } },
+  { id: 'ficha-financeiro', rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}&aba=financeiro`, perfis: todos, estados: dados,
+    viewports: viewportsFicha, preparar: async (page) => {
+      for (const grupo of ['salário', 'comissão', 'vantagem']) {
+        await page.getByRole('region', { name: `Tabela de ${grupo}` }).locator('tbody tr').first().waitFor();
+      }
+    } },
+  { id: 'ficha-dependentes', rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}&aba=dependentes`, perfis: todos, estados: dados,
+    viewports: viewportsFicha, preparar: async (page) => {
+      await page.getByRole('region', { name: 'Tabela de dependentes' }).locator('tbody tr').first().waitFor();
+    } },
+  { id: 'ficha-documentos', rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}&aba=documentos`, perfis: todos, estados: dados,
+    viewports: viewportsFicha, preparar: async (page) => {
+      await page.getByRole('region', { name: 'Documentos deste servidor' }).locator('tbody tr').first().waitFor();
+    } },
   // Desde a fatia 3 a DTC também tem a aba Encaminhadas.
   ...(['dofs', 'dtcs'] as const).flatMap((grupo) => ['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas'].map((aba): Cenario => ({
     id: `${grupo}-${aba}`, rota: `#/${grupo}/${aba}`, perfis: todos, estados: listas, zoom: grupo === 'dofs' && aba === 'rascunhos',
@@ -230,7 +247,7 @@ export const cenarios: Cenario[] = [
   { id: 'busca-de-novo', rota: '#/servidores', perfis: todos, estados: ['dados'],
     preparar: async (page) => { await page.getByText('Faça a busca de novo.', { exact: true }).waitFor(); } },
   { id: 'ficha-por-endereco', rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}`, perfis: todos, estados: ['dados'],
-    preparar: async (page) => { await page.locator('.ficha-vinculo').first().waitFor(); } },
+    preparar: async (page) => { await page.locator('.abas-ficha').first().waitFor(); } },
   { id: 'menu-aberto', rota: '#/inicio', perfis: todos, estados: ['dados'],
     preparar: async (page) => {
       // Abaixo de 1280 px a lateral recolhe; o botão Menu abre a lista por objetivo, com os subtítulos.

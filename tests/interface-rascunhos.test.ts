@@ -647,11 +647,17 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
   return estado;
 }
 
+/** Item do menu principal (fatia 7: a trilha também tem botões "DOFs" e "DTCs"). */
+function menu(pagina: Page, nome: string) {
+  return pagina.getByRole('navigation', { name: 'Navegação', exact: true }).getByRole('button', { name: nome, exact: true });
+}
+
 async function iniciarCalculo(pagina: Page) {
   await pagina.getByLabel('Termo de busca').fill('Pessoa');
   await pagina.locator('.cabecalho').getByRole('button', { name: 'Buscar', exact: true }).click();
-  await pagina.getByRole('button', { name: /Ver vínculos/ }).click();
-  await pagina.getByRole('button', { name: /Calcular DOF da matrícula/ }).click();
+  await pagina.getByRole('button', { name: /^Abrir ficha de / }).click();
+  // Fatia 7: "Nova DOF" na faixa fixa da ficha, no vínculo ativo (FR-007).
+  await pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DOF', exact: true }).click();
   await pagina.getByLabel('Fim do período').fill('2024-12-31');
   await pagina.getByRole('button', { name: 'Preparar tabela anual' }).click();
   await pagina.getByText('45 ano(s) no intervalo efetivo.', { exact: false }).waitFor();
@@ -669,7 +675,7 @@ async function selecionarAba(pagina: Page, nome: 'Dados do servidor' | 'Período
 }
 
 async function abrirRascunho(pagina: Page) {
-  await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+  await menu(pagina, 'DOFs').click();
   await pagina.locator('.paginacao-documentos').waitFor({ state: 'attached' }); // só existe com a lista carregada (fatia 4)
   if (!await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()) {
     const encaminhadas = pagina.getByRole('button', { name: /^Encaminhadas/ });
@@ -790,10 +796,10 @@ describe('interface de rascunhos com API sintética', () => {
     await iniciarCalculo(pagina); await calcularTabela(pagina);
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.locator('tbody tr').first().locator('td').nth(1).click();
     await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     const abrir = pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ });
     await abrir.focus(); await abrir.press('Enter');
     await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
@@ -1011,7 +1017,7 @@ describe('interface de rascunhos com API sintética', () => {
     if (!conferencia) throw new Error('A aba de conferência não está visível.');
     expect(conferencia.x + conferencia.width).toBeLessThanOrEqual(editor.x + editor.width);
     expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
-    expect(await pagina.getByRole('button', { name: 'DTCs', exact: true }).isDisabled()).toBe(false);
+    expect(await menu(pagina, 'DTCs').isDisabled()).toBe(false);
     expect(await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).isDisabled()).toBe(false);
     const dados = pagina.getByRole('tab', { name: 'Dados do servidor', exact: true });
     await dados.focus();
@@ -1044,7 +1050,7 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.getByLabel('Nome da mãe', { exact: true }).inputValue()).toBe('Mãe fictícia <img src=x>');
     await pagina.setViewportSize({ width: 375, height: 812 });
     await pagina.getByRole('button', { name: 'Menu', exact: true }).click();
-    expect(await pagina.getByRole('button', { name: 'DOFs', exact: true }).isVisible()).toBe(true);
+    expect(await menu(pagina, 'DOFs').isVisible()).toBe(true);
     expect(await pagina.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
   });
 
@@ -1087,11 +1093,11 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
     let avisoSaida = '';
     pagina.once('dialog', (dialogo) => { avisoSaida = dialogo.message(); void dialogo.dismiss(); });
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     expect(avisoSaida).toContain('gravação estiver em andamento');
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
     pagina.once('dialog', (dialogo) => void dialogo.accept());
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('2');
 
@@ -1136,7 +1142,7 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByText('44 ano(s) no intervalo efetivo.', { exact: false }).waitFor();
     estado.admissao = null;
     pagina.once('dialog', (dialogo) => void dialogo.accept());
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.getByText('A edição está indisponível até a correção na fonte.', { exact: false }).waitFor();
     expect(await pagina.getByLabel('Início do período').isDisabled()).toBe(true);
@@ -1584,7 +1590,7 @@ describe('interface de rascunhos com API sintética', () => {
 
     estado.papel = 'coordenador';
     await pagina.reload();
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
     await pagina.getByText('Analista Ficticio', { exact: true }).waitFor();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
@@ -1629,7 +1635,7 @@ describe('interface de rascunhos com API sintética', () => {
 
     estado.papel = 'coordenador';
     await pagina.reload();
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await selecionarAba(pagina, 'Conferência');
@@ -1702,7 +1708,7 @@ describe('interface de rascunhos com API sintética', () => {
 
     estado.papel = 'coordenador';
     await pagina.reload();
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     // F5 no documento (sem lista anterior na memória): o aviso de sucesso de Conferir não pode sumir (revisão da fatia 6).
@@ -1735,7 +1741,7 @@ describe('interface de rascunhos com API sintética', () => {
     expect(estado.conferido).not.toBeNull();
     expect(await pagina.getByText('Há alterações não salvas.').count()).toBe(0);
 
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
     estado.revisaoFonte += 1;
@@ -1761,6 +1767,11 @@ describe('interface de rascunhos com API sintética', () => {
     // F5 na revisão: o aviso "DOF devolvida ao autor" também continua visível depois de devolver.
     await pagina.reload();
     await quadroConferido.getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    // Fatia 7 (T124a): trilha da revisão aberta por endereço (grupo › aba › documento), com os níveis de cima acionáveis.
+    const trilha = pagina.getByRole('navigation', { name: 'Trilha', exact: true });
+    expect((await trilha.innerText()).replace(/\s+/g, ' ').trim()).toBe('DOFs › Conferidas › Revisão de DOF');
+    expect(await trilha.locator('[aria-current="page"]').innerText()).toBe('Revisão de DOF');
+    expect(await trilha.getByRole('button').allInnerTexts()).toEqual(['DOFs', 'Conferidas']);
     await pagina.getByLabel('Motivo da devolução ao autor').fill('Correção sintética <img src=x>');
     estado.falhaRede = true;
     await pagina.getByRole('button', { name: 'Devolver DOF para ajustes' }).click();
@@ -1851,7 +1862,7 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'analista';
     await pagina.goto(endereco);
     await pagina.getByText('Operador Ficticio').waitFor();
-    expect(await pagina.getByRole('button', { name: 'DOFs', exact: true }).count()).toBe(1);
+    expect(await menu(pagina, 'DOFs').count()).toBe(1);
     await iniciarCalculo(pagina);
     await calcularTabela(pagina);
     expect(await pagina.getByRole('button', { name: 'Salvar rascunho' }).count()).toBe(1);
@@ -1862,13 +1873,13 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
     expect(await pagina.getByRole('button', { name: 'Salvar rascunho' }).count()).toBe(0);
     expect(await pagina.getByRole('button', { name: 'Início', exact: true }).count()).toBe(1);
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
 
     estado.papel = 'coordenador';
     await pagina.reload();
     estado.falhaListagem = true;
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('alert').getByText('Falha sintética de listagem.').waitFor();
     estado.falhaListagem = false;
     estado.extras = 52;
@@ -1952,7 +1963,7 @@ describe('interface de rascunhos com API sintética', () => {
     semearRascunho(usuarioId);
     estado.conferido = { conferidoEm: new Date().toISOString(), conferidoPorNome: 'Analista Ficticio', revisaoFonte: estado.revisaoFonte };
     await pagina.reload();
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.frameLocator('iframe[title="Prévia atual da DOF conferida"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
@@ -1976,7 +1987,7 @@ describe('interface de rascunhos com API sintética', () => {
     // Outro analista: como na API, a lista não lhe oferece o rascunho de outro autor.
     estado.outroAnalista = true;
     await pagina.reload();
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.locator('.paginacao-documentos').waitFor({ state: 'attached' }); // só existe com a lista carregada (fatia 4)
     expect(await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()).toBe(0);
     // Coordenador que não é autor nem destinatário: abre e edita o rascunho compartilhado, mas não confere nem emite.
@@ -2056,7 +2067,7 @@ describe('interface de rascunhos com API sintética', () => {
     estado.conferido = { conferidoEm: new Date().toISOString(), conferidoPorNome: 'Operador Ficticio', revisaoFonte: estado.revisaoFonte };
     estado.conferenciaEmissao = conferencia;
     await pagina.goto(endereco);
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia e confirmo a emissão desta DOF' }).check();
@@ -2074,7 +2085,7 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'analista';
     semearRascunho(usuarioId);
     await pagina.goto(endereco);
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
     const abas = pagina.getByRole('navigation', { name: 'Situações de DOFs' }).getByRole('button');
     expect((await abas.allTextContents()).map((texto) => texto.replace(/\s*\d+$/, ''))).toEqual(['Rascunhos', 'Encaminhadas', 'Devolvidas', 'Conferidas']);
@@ -2105,7 +2116,7 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) => responder(rota, 409, {
       detail: 'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.' }));
     await pagina.goto(endereco);
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     const aviso = pagina.locator('.aviso-situacao');
@@ -2195,7 +2206,7 @@ describe('interface de rascunhos com API sintética', () => {
       id: documentoId, vinculoId, matricula, numeroVinculo: 1, tipo: 'DOF', situacao: 'emitido', atualizadoEm: '2026-01-02T12:00:00.000Z',
       numero: 'DOF/2026/7', emissaoId: emissaoOrigemId, abrivel: true, falhaPdf: null }], proximoCursor: null }));
     await pagina.goto(endereco);
-    await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
+    await menu(pagina, 'DOFs').click();
     await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
     expect(await pagina.locator('.subtitulo-lista').innerText()).toBe('Declaração de Ocorrências Funcionais');
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
@@ -2204,7 +2215,8 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Início', exact: true }).click();
     await pagina.getByLabel('Termo de busca').fill('Pessoa');
     await pagina.locator('.cabecalho').getByRole('button', { name: 'Buscar', exact: true }).click();
-    await pagina.getByRole('button', { name: /Ver vínculos/ }).click();
+    await pagina.getByRole('button', { name: /^Abrir ficha de / }).click();
+    await pagina.getByRole('tab', { name: 'Documentos', exact: true }).click();
     const linha = pagina.getByRole('row').filter({ hasText: 'DOF/2026/7' });
     await linha.waitFor();
     expect(await linha.innerText()).toContain('DOF — Declaração de Ocorrências Funcionais');

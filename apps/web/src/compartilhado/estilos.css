@@ -386,3 +386,59 @@ p.matricula-destaque { font-size: 1rem; }
 .selo-inelegivel { display: block; width: fit-content; margin-top: .25rem; padding: .1rem .45rem; color: #5c3a00; background: #fff6e0;
   border: 1px solid #b7862a; border-radius: .3rem; font-size: .8125rem; }
 .marcador-lote { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
+
+/* Fatia 7 (T124a): trilha derivada da rota, acima da tela; os níveis de cima são botões com aparência de link. */
+.trilha { margin: 0 0 .5rem; font-size: .8125rem; }
+.trilha ol { display: flex; flex-wrap: wrap; align-items: center; gap: .15rem .35rem; margin: 0; padding: 0; list-style: none; }
+.trilha li { display: inline-flex; align-items: center; gap: .35rem; }
+.separador-trilha { color: #526775; }
+button.link-trilha { min-height: 1.75rem; padding: .1rem .2rem; color: #0d4b6a; background: transparent; border: 0; font-weight: 600; text-decoration: underline; }
+.trilha [aria-current="page"] { color: #172b3a; font-weight: 700; }
+
+/* Fatia 7 (T123; FR-006): resultados por pessoa, com os vínculos como etiquetas clicáveis. */
+.nota-tabela { margin: .25rem 0 .5rem; font-size: .8125rem; color: #435968; }
+.etiquetas-vinculo { display: flex; flex-wrap: wrap; gap: .35rem; margin: 0; padding: 0; list-style: none; }
+/* O nome não quebra no meio da palavra quando as etiquetas de vínculo ocupam a largura (overflow-wrap: anywhere de .tabela td). */
+.tabela-resultados td:first-child { min-width: 11rem; overflow-wrap: break-word; }
+.tabela button.etiqueta-vinculo { min-height: 2rem; padding: .2rem .6rem; border-radius: 999px; text-align: left; font-weight: 600; }
+
+/* Fatia 7 (T124; FR-007): faixa fixa da ficha (nome, CPF mascarado, vínculo e ações), abaixo do cabeçalho fixo. */
+.faixa-ficha { position: sticky; top: 64px; z-index: 5; padding: .25rem 0 .6rem; background: #fff; border-bottom: 1px solid #d5dde4; }
+.faixa-ficha .ficha-cabecalho { margin-bottom: .35rem; gap: .5rem 1rem; }
+.faixa-ficha .acoes { margin: 0; gap: .5rem; }
+.faixa-identificacao h2 { margin: 0; color: #435968; font-size: .8125rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+.faixa-identificacao h3 { margin: .1rem 0; font-size: 1.15rem; }
+.linha-faixa { display: flex; flex-wrap: wrap; gap: 0 .75rem; font-size: .8125rem; }
+.linha-faixa p { margin: 0; }
+.faixa-acoes { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .5rem .6rem; }
+.faixa-ficha .faixa-vinculo { display: grid; gap: .15rem; flex: 0 1 24rem; min-width: 0; margin: 0; font-size: .8125rem; font-weight: 600; }
+.faixa-vinculo select { width: 100%; min-width: 0; min-height: 2.5rem; padding: .35rem; border: 1px solid #627988; border-radius: .25rem; background: #fff; }
+.faixa-acoes > button { min-height: 2.5rem; }
+.faixa-acoes .motivo-bloqueio, .faixa-perfil { align-self: center; margin: 0; font-size: .8125rem; }
+.faixa-ficha .faixa-tipos { margin-top: .5rem; }
+.faixa-ficha > .aviso { margin: .5rem 0 0; }
+.abas-ficha { margin-top: .5rem; }
+.ficha-servidor .conteudo-aba { padding-top: .75rem; }
+.titulo-secao { margin: .25rem 0; font-size: 1rem; }
+.vinculo-escolhido td { font-weight: 600; }
+.vinculo-escolhido .selo-situacao { margin: 0 0 0 .35rem; padding: .05rem .4rem; }
+html:has(.faixa-ficha) { scroll-padding-top: 13rem; }
+/* Em telas baixas (zoom alto) ou estreitas a faixa rola com a página, para não tomar a área de leitura. */
+@media (max-width: 900px), (max-height: 620px) {
+  .faixa-ficha { position: static; }
+  html:has(.faixa-ficha) { scroll-padding-top: 5rem; }
+}
+
+/* Fatia 7 (T125; FR-008, FR-009): históricos em tabela; a tabela larga rola no contêiner, com a primeira coluna fixa. */
+.filtros-historico { align-items: center; margin: .25rem 0 .75rem; }
+.filtros-historico label { flex: 0 0 auto; }
+.filtros-historico select { flex: 0 1 20rem; width: auto; min-width: 12rem; min-height: 2.5rem; }
+.tabela-historico { max-width: 100%; overflow-x: auto; }
+.tabela-historico:focus-visible { outline: 3px solid #8a5700; outline-offset: 2px; }
+.tabela-historico table { width: max-content; min-width: 100%; }
+.tabela-historico td { max-width: 28rem; }
+.tabela-historico th:first-child, .tabela-historico td:first-child { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: inset -1px 0 #b8cbd5; }
+.tabela-historico thead th:first-child { background: #e7eef2; }
+.tabela-historico tbody tr:nth-child(even) td:first-child { background: #f7f9fc; }
+.grupo-financeiro h4 { margin: 1rem 0 .4rem; }
+.grupo-financeiro:first-of-type h4 { margin-top: .25rem; }

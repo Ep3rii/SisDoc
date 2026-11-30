@@ -294,12 +294,15 @@ it('permite ao Cadastro consultar os dados completos e alternar as referências'
     await page.goto(origem);
     await page.getByRole('textbox', { name: 'Termo de busca' }).fill('Pessoa');
     await page.locator('.cabecalho').getByRole('button', { name: 'Buscar', exact: true }).click();
-    await page.getByRole('button', { name: /^Ver vínculos/ }).click();
-    await page.getByLabel('Dados de referência do vínculo').selectOption(vinculoId);
-    expect(await page.getByLabel('Dados de referência do vínculo').inputValue()).toBe(vinculoId);
+    await page.getByRole('button', { name: /^Abrir ficha de / }).click();
+    // Fatia 7: um só vínculo já vem escolhido na faixa; o cadastro completo fica no Resumo, recolhido, e só é lido aberto.
+    expect(await page.locator('.faixa-ficha').getByRole('combobox', { name: 'Vínculo', exact: true }).inputValue()).toBe(vinculoId);
+    expect(await page.getByText('CPF fictício completo', { exact: true }).count()).toBe(0);
+    await page.locator('summary').filter({ hasText: 'Cadastro completo' }).click();
     await page.getByText('CPF fictício completo', { exact: true }).waitFor();
-    await page.getByRole('combobox', { name: /^Consultar/ }).selectOption('historico_financeiro');
-    await page.getByText('historico_financeiro', { exact: true }).waitFor();
+    // Os históricos são abas da ficha (antes, um select "Consultar").
+    await page.getByRole('tab', { name: 'Histórico financeiro', exact: true }).click();
+    await page.getByRole('region', { name: 'Salário', exact: true }).getByText('Referência fictícia', { exact: true }).waitFor();
     expect(await page.getByRole('button', { name: /Editar cadastro|Corrigir cadastro/ }).count()).toBe(0);
     expect(await page.getByRole('button', { name: /^Sincronização/ }).count()).toBe(0);
   } finally { await page.close(); }
@@ -309,8 +312,9 @@ it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 c
   const page = await browser.newPage();
   const consultas: URLSearchParams[] = [];
   const mascara = (indice: number) => `***.${String(indice).padStart(3, '0')}.000-**`;
+  // Uma pessoa por linha (fatia 7: os resultados são agrupados por pessoa).
   const itens = Array.from({ length: 52 }, (_, indice) => ({
-    pessoaId, vinculoId: randomUUID(), nome: `Pessoa fictícia ${indice}`, cpfMascarado: mascara(indice),
+    pessoaId: randomUUID(), vinculoId: randomUUID(), nome: `Pessoa fictícia ${indice}`, cpfMascarado: mascara(indice),
     matricula: indice === 2 ? '002' : String(indice), numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: null,
   }));
   try {
@@ -338,21 +342,21 @@ it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 c
     await central.waitFor();
     await page.getByText('Busque por nome, CPF ou matrícula', { exact: false }).first().waitFor();
     expect(consultas).toHaveLength(0);
-    expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(0);
+    expect(await page.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(0);
     await central.fill('Pessoa');
     await central.press('Enter');
-    await page.getByRole('button', { name: /^Ver vínculos/ }).first().waitFor();
-    expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(50);
+    await page.getByRole('button', { name: /^Abrir ficha de / }).first().waitFor();
+    expect(await page.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(50);
     expect(await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).count()).toBe(0);
-    expect(await page.locator('tbody tr').nth(2).locator('td').nth(2).innerText()).toBe('002');
+    expect(await page.locator('tbody tr').nth(2).locator('td').nth(2).innerText()).toContain('002 · vínculo 1');
     expect(await page.locator('tbody tr').first().locator('td').nth(1).innerText()).toBe(itens[0].cpfMascarado);
     await page.locator('.paginacao').getByRole('button', { name: 'Próxima', exact: true }).click();
     await page.getByText('Pessoa fictícia 50', { exact: true }).waitFor();
-    expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(2);
+    expect(await page.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(2);
     expect(await page.locator('.paginacao').getByRole('button', { name: 'Próxima', exact: true }).isDisabled()).toBe(true);
     await page.locator('.paginacao').getByRole('button', { name: 'Anterior', exact: true }).click();
     await page.getByText('Pessoa fictícia 0', { exact: true }).waitFor();
-    expect(await page.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(50);
+    expect(await page.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(50);
     expect(consultas.every((query) => query.has('q'))).toBe(true);
   } finally { await page.close(); }
 });

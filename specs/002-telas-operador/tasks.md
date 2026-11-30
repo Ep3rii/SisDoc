@@ -781,18 +781,121 @@ mudança na API.
 
 ### Tests for fatia 7 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T120 [US1] Em `tests/interface-busca-servidor.test.ts`, provar: resultados agrupados por pessoa com CPF mascarado e vínculos como etiquetas clicáveis; busca por CPF ou matrícula com uma única pessoa abre a ficha direto (FR-006); faixa fixa com nome, CPF mascarado, seletor de vínculo, "Nova DOF", "Nova DTC ▾" e "a partir da última emitida" (que chama `POST /documentos/:id/copia`); abas Resumo, Histórico funcional, Histórico financeiro, Dependentes e Documentos (FR-007); filtro "Férias" mostra só esses registros com rótulos legíveis ("Data de início", "Terço constitucional") e acentos (US1 cena 3; FR-008); financeiro agrupado em Salário, Comissão e Vantagem com valores em R$ e **sem** somatório (FR-009)
-- [ ] T121 [P] [US1] Criar `tests/fluxos-cliques.test.ts` *(NOVO)* (Playwright, massa fictícia, contando cada `click` e tecla de ação a partir de uma tela qualquer depois do login, além de motivos, gravações e trocas de aba; quickstart roteiro 9): objetivo (a) achar servidor e ler os históricos em até 4 cliques; 20 registros do funcional em até 2 telas de rolagem a 1366x768 (SC-003)
+- [X] T120 [US1] Em `tests/interface-busca-servidor.test.ts`, provar: resultados agrupados por pessoa com CPF mascarado e vínculos como etiquetas clicáveis; busca por CPF ou matrícula com uma única pessoa abre a ficha direto (FR-006); faixa fixa com nome, CPF mascarado, seletor de vínculo, "Nova DOF", "Nova DTC ▾" e "a partir da última emitida" (que chama `POST /documentos/:id/copia`); abas Resumo, Histórico funcional, Histórico financeiro, Dependentes e Documentos (FR-007); filtro "Férias" mostra só esses registros com rótulos legíveis ("Data de início", "Terço constitucional") e acentos (US1 cena 3; FR-008); financeiro agrupado em Salário, Comissão e Vantagem com valores em R$ e **sem** somatório (FR-009)
+- [X] T121 [P] [US1] Criar `tests/fluxos-cliques.test.ts` *(NOVO)* (Playwright, massa fictícia, contando cada `click` e tecla de ação a partir de uma tela qualquer depois do login, além de motivos, gravações e trocas de aba; quickstart roteiro 9): objetivo (a) achar servidor e ler os históricos em até 4 cliques; 20 registros do funcional em até 2 telas de rolagem a 1366x768 (SC-003)
 
 ### Implementation for fatia 7
 
-- [ ] T122 [P] [US1] Criar `apps/web/src/cadastro/rotulos-historico.ts` *(NOVO)* com os rótulos legíveis e a forma de exibição (acentos, R$) dos tipos e campos do histórico funcional e financeiro, sem mudar o dado gravado (FR-008)
-- [ ] T123 [US1] Em `apps/web/src/cadastro/servidores.tsx`, agrupar os resultados por pessoa com vínculos como etiquetas e abrir a ficha direto quando houver uma pessoa (FR-006)
-- [ ] T124 [US1] Em `apps/web/src/cadastro/detalhe.tsx` e `apps/web/src/compartilhado/abas.tsx` (abas com rota opcional), montar a faixa fixa e as 5 abas com sub-rota `aba`/`vinculo` por `replaceState`; "a partir da última emitida" por `POST /documentos/:id/copia` (FR-007)
-- [ ] T124a [US1] *(saiu de T114, fatia 6)* Em `apps/web/src/aplicacao/app.tsx`, trilha mínima derivada da `Rota` (grupo › aba › documento; Servidores › Ficha; Dados/Administração › seção) em `<nav aria-label="Trilha">` com `aria-current="page"` no último item, cada nível acima acionável; teste em `tests/interface-busca-servidor.test.ts` (ficha por endereço) e em `tests/interface-rascunhos.test.ts` (revisão por endereço) e cenários visuais regerados com T126 (plan.md:456)
-- [ ] T125 [US1] Em `apps/web/src/cadastro/referencias.tsx`, históricos em tabela ordenada por data, filtro por tipo, rótulos de T122, financeiro agrupado sem somatório, tabelas largas rolando no contêiner com a primeira coluna fixa (FR-008, FR-009); com T123 e T124 faz passar T120 e T121
-- [ ] T126 [US1] Acrescentar os cenários visuais das 5 abas a 1366x768 e a 1024x768 em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json` (SC-006)
+- [X] T122 [P] [US1] Criar `apps/web/src/cadastro/rotulos-historico.ts` *(NOVO)* com os rótulos legíveis e a forma de exibição (acentos, R$) dos tipos e campos do histórico funcional e financeiro, sem mudar o dado gravado (FR-008)
+- [X] T123 [US1] Em `apps/web/src/cadastro/servidores.tsx`, agrupar os resultados por pessoa com vínculos como etiquetas e abrir a ficha direto quando houver uma pessoa (FR-006)
+- [X] T124 [US1] Em `apps/web/src/cadastro/detalhe.tsx` e `apps/web/src/compartilhado/abas.tsx` (abas com rota opcional), montar a faixa fixa e as 5 abas com sub-rota `aba`/`vinculo` por `replaceState`; "a partir da última emitida" por `POST /documentos/:id/copia` (FR-007)
+- [X] T124a [US1] *(saiu de T114, fatia 6)* Em `apps/web/src/aplicacao/app.tsx`, trilha mínima derivada da `Rota` (grupo › aba › documento; Servidores › Ficha; Dados/Administração › seção) em `<nav aria-label="Trilha">` com `aria-current="page"` no último item, cada nível acima acionável; teste em `tests/interface-busca-servidor.test.ts` (ficha por endereço) e em `tests/interface-rascunhos.test.ts` (revisão por endereço) e cenários visuais regerados com T126 (plan.md:456)
+- [X] T125 [US1] Em `apps/web/src/cadastro/referencias.tsx`, históricos em tabela ordenada por data, filtro por tipo, rótulos de T122, financeiro agrupado sem somatório, tabelas largas rolando no contêiner com a primeira coluna fixa (FR-008, FR-009); com T123 e T124 faz passar T120 e T121
+- [X] T126 [US1] Acrescentar os cenários visuais das 5 abas a 1366x768 e a 1024x768 em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json` (SC-006)
 - [ ] T127 [US1] Implantação da fatia 7: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: objetivo (a) em até 4 cliques, sem rolagem longa
+
+**Notas de execução da fatia 7 (30/11/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto):
+
+- TDD: os casos novos de `tests/interface-busca-servidor.test.ts` (agrupamento por pessoa, ficha direta por CPF ou
+  matrícula, faixa e abas com filtro "Férias" e financeiro sem somatório, "a partir da última emitida", trilha da ficha
+  por endereço), o arquivo novo `tests/fluxos-cliques.test.ts` e a trilha da revisão em `tests/interface-rascunhos.test.ts`
+  rodaram contra o código da origin/main antes da implementação (`f7-antes-busca-fluxos.log`: 15 falhas em 23 casos,
+  inclusive os casos antigos que já usavam as etiquetas novas; `f7-antes-rascunhos-trilha.log`: falha na faixa da ficha).
+- T122 — `cadastro/rotulos-historico.ts`: rótulos dos 16 tipos do funcional e dos 3 grupos do financeiro (os códigos
+  dos `CHECK` do banco), rótulos das colunas ("Data de início", "Terço constitucional", "Situação das férias"...),
+  datas em dd/mm/aaaa, situação das férias (Gozadas, Parcial, Programada), terço (Sim, Não) e valores em R$ formatados
+  do texto, sem ponto flutuante. **Decisão:** só apresentação, sem reinterpretar: código desconhecido aparece como veio;
+  o filtro manda à API o código gravado (`tipoRegistro`, que a API já aceitava).
+- T123 — resultados: uma linha por pessoa (Nome, CPF mascarado, Vínculos), com os vínculos como etiquetas clicáveis
+  ("15-1 · vínculo 1 · Cargo · Situação"); a etiqueta abre a ficha naquele vínculo e recebe o foco na volta. A busca por
+  CPF ou matrícula com uma só pessoa abre a ficha direto (como já fazia); **decisão** (auditoria, objetivo (a)): com mais
+  de um vínculo nos resultados, a ficha abre sem vínculo escolhido e pede a escolha. **Decisões:** o órgão saiu da
+  etiqueta (fica na ficha); por nome, mesmo uma só pessoa continua na lista (FR-006 fala de CPF ou matrícula); o
+  agrupamento é por página de 50 vínculos (a paginação da API é por vínculo), então uma pessoa no limite entre duas
+  páginas aparece nas duas.
+- T124 — ficha (`cadastro/detalhe.tsx`): faixa fixa (sticky abaixo do cabeçalho; rola com a página abaixo de 900 px de
+  largura ou 620 px de altura, para não tomar a área de leitura com zoom alto) com nome, CPF parcialmente mascarado (D8),
+  seletor único de vínculo (substitui "Calcular DOF" por vínculo e o seletor "Vínculo para DTC"), "Nova DOF", "Nova DTC ▾"
+  (o grupo "Tipo da nova DTC" com "Nova DTC IPAM, Comissionado ou INSS", glossário) e "Nova DOF a partir da última
+  emitida", com o motivo "Escolha o vínculo." ao lado dos botões desabilitados. Abas Resumo, Histórico funcional,
+  Histórico financeiro, Dependentes e Documentos com `compartilhado/abas.tsx` (tablist/tab, setas, Home, End; nova opção
+  `montarAoAbrir`: cada aba só lê a API quando aberta pela primeira vez). A aba vai ao endereço por `replaceState`
+  (Resumo, a padrão, não é escrita); F5, Voltar e Avançar mantêm pessoa, vínculo e aba. **Decisões:**
+  - ações de criação ocultas para quem não tem `criar_rascunho` (o admin), com a frase do perfil (auditoria R3); o
+    cálculo sem gravar do admin continua só pelo endereço `#/dofs/nova?vinculo=`;
+  - o CPF completo do titular aparece só no "Cadastro completo" do Resumo, recolhido e lido (consulta auditada
+    `referencias_consultadas`, tipo `dependentes`, limite 1) só quando aberto; o CPF dos dependentes aparece
+    parcialmente mascarado (antes, completo);
+  - "a partir da última emitida" é só da DOF (o contrato cita `POST /documentos/:id/copia`; a cópia da DTC fica fora) e
+    fica sempre visível para quem cria rascunho, com o vínculo escolhido: ao clicar, lê "Documentos deste servidor"
+    (até 10 páginas de 25), escolhe a DOF emitida mais recente do vínculo pelo `atualizadoEm`, confirma no diálogo
+    único com o número e só então cria a cópia e abre `#/dofs/{id}` com o aviso da origem; sem DOF emitida, avisa
+    "Nenhuma DOF emitida deste vínculo para copiar.". **Pendência:** a API não informa a data da emissão nem a última
+    emissão por vínculo na lista da ficha; mostrar o botão só quando existe emissão exigiria ler os documentos ao abrir
+    a ficha (mais leitura auditada) ou campo novo na API.
+- T124a — trilha em `aplicacao/app.tsx`: `<nav aria-label="Trilha">` acima da tela, derivada da rota exibida, com
+  `aria-current="page"` no último nível e os de cima como botões (com a proteção de saída): "DOFs › Rascunhos",
+  "DOFs › Conferidas › Revisão de DOF", "DOFs › {aba de origem} › DOF em rascunho", "DOFs › Nova DOF",
+  "Servidores › Ficha do servidor", "Dados › {seção}", "Administração › {seção}". **Decisões:** telas de um nível só
+  (Início, Resultados, Documentos emitidos, "Sem acesso") não têm trilha; no documento aberto por endereço (F5, link
+  colado) a aba de origem é desconhecida e o nível do meio não aparece, em vez de inventar "Rascunhos"; a revisão
+  mostra sempre "Conferidas".
+- T125 — `cadastro/referencias.tsx`: históricos em tabela (uma linha por registro, colunas só com valor na página, a
+  primeira — data de início — fixa na rolagem horizontal do contêiner focável), na ordem da API (data de início, do
+  mais antigo ao mais recente), filtro "Tipo de registro" no funcional e grupos Salário, Comissão e Vantagem no
+  financeiro (cada grupo com a própria leitura `tipoRegistro` e paginação, filtro para um grupo só), sem somatório e
+  sem a palavra "total". A paginação só aparece quando há mais de uma página. **Pendência:** a API ordena do mais antigo
+  ao mais recente e pagina só para a frente; ler primeiro os 20 mais recentes de um vínculo com mais de 50 registros
+  exige ordem decrescente no endpoint (mudança de API, fora desta fatia). O SC-003 (20 registros em até 2 telas a
+  1366x768) é medido em `tests/fluxos-cliques.test.ts` com 20 registros.
+- T121 — `tests/fluxos-cliques.test.ts`: a partir de `#/dofs/rascunhos`, conta cada clique e cada Enter, motivos,
+  gravações (requisições que não são GET) e trocas de aba. Objetivo (a) por nome: Enter, etiqueta, Histórico funcional,
+  Histórico financeiro = 4 cliques, 0 motivos, 0 gravações; por CPF de uma só pessoa: 3. O fim do 20º registro do
+  funcional fica a até 2 × 768 px do topo da página, sem rolagem horizontal.
+- Testes adaptados à ficha nova (etiquetas "Abrir ficha de…", faixa, abas): `interface-busca-servidor`,
+  `interface-rascunhos`, `interface-dtc`, `interface-ajustes-visuais`, `lgpd-navegador` (agora também com o vínculo
+  escolhido e a aba no endereço) e `referencias-transferencia` (a massa de 52 linhas passou a ter uma pessoa por linha).
+- T126 — cenários visuais: saem `documentos-servidor`, `referencias-cadastro` e `referencias-financeiro` (a ficha
+  antiga) e entram `ficha-resumo` (com o cadastro completo aberto), `ficha-funcional`, `ficha-financeiro`,
+  `ficha-dependentes` e `ficha-documentos`, abertos pelo endereço com `vinculo` e `aba`, só a 1366x768 e a 1024x768
+  (campo novo `viewports` no cenário), nos estados dados e texto longo; `ficha-servidor` e `ficha-por-endereco` passam a
+  esperar as abas. As fixtures ganharam registros de histórico por tipo e grupo e um dependente fictício.
+- Sem mudança na API, no banco, nos modelos do PDF ou na matriz de permissões.
+- Verificação (30/11/2026): `npm run typecheck` e `tsc -p tsconfig.tests.json` sem erros; `interface-busca-servidor`,
+  `fluxos-cliques`, `interface-rascunhos`, `interface-dtc`, `interface-ajustes-visuais`, `lgpd-navegador`,
+  `referencias-transferencia`, `rotas-web` e `interface-componentes` verdes (`f7-depois-4.log`, `f7-depois-rascunhos.log`,
+  `f7-final-busca-fluxos.log`). Baseline visual regerada com `SISDOC_VISUAL_PHASE=baseline` (62/62 cenários, 1.658 capturas,
+  nenhuma ocorrência automatizada: axe, rolagem horizontal, fonte menor que 13 px, datas ISO, mais de uma ação primária;
+  `f7-visual-baseline.log`) e capturas das 5 abas, dos resultados e do Resumo do admin revistas. Logs `f7-*`.
+- T127 (PR, CI, merge e Produção) fica com o responsável.
+
+- Revisão da fatia 7 (30/11/2026) — achados confirmados e corrigidos:
+  - Leituras em segundo plano na troca de vínculo (princípio VII): com `montarAoAbrir`, a aba já aberta continua
+    montada oculta, e os históricos (com `key` do vínculo) e o "Cadastro completo" recolhido acompanhavam o vínculo da
+    faixa, repetindo até 5 consultas auditadas (`referencias_consultadas`, que também trazem o cadastro completo) sem o
+    operador ver nada. **Correção:** a ficha guarda o vínculo com que cada histórico foi exibido e só passa o novo quando a
+    aba volta a ser exibida (a aba oculta não relê; ao voltar, relê só o vínculo novo); o "Cadastro completo" desmonta ao
+    ser recolhido (`onToggle` acompanha `open`) e, aberto, fixa o vínculo da leitura (o cadastro é da pessoa: a troca de
+    vínculo não relê). JSDoc de `Abas` e da ficha ajustados.
+  - O "Cadastro completo" sem vínculo escolhido lia e auditava o 1º vínculo da pessoa: agora pede "Escolha o vínculo na
+    faixa acima para ver o cadastro completo." e só lê o vínculo escolhido. **Pendência (mudança de API, fora desta
+    fatia):** não há consulta só do cadastro; a leitura usa `tipo=dependentes&limite=1`, então a auditoria registra
+    consulta de dependentes do vínculo e o primeiro dependente chega decifrado na resposta (não é exibido). Resolver com
+    um tipo `cadastro` (ou `limite=0`) no endpoint, auditado como consulta do cadastro.
+  - Teste novo em `interface-busca-servidor`: pessoa com 2 vínculos e um dependente com CPF; abre os históricos e o
+    cadastro no vínculo 1, troca para o 2 no Resumo e confere que nenhuma consulta de referências sai até cada aba (ou o
+    cadastro) voltar a ser exibida; confere o CPF do dependente mascarado (`mascararCpf`) e nunca completo.
+    `lgpd-navegador` passa também por Histórico financeiro, Dependentes, Documentos e o "Cadastro completo" aberto, com
+    o nome e o CPF do dependente (com e sem pontuação, e mascarado) e um valor financeiro da massa entre os proibidos.
+  - Resultados por pessoa: o `overflow-wrap: anywhere` de `.tabela td` quebrava o nome no meio da palavra quando as
+    etiquetas de vínculo tomavam a largura (lista longa). A coluna Nome ganhou largura mínima e quebra só entre palavras.
+  - Faixa da ficha: `.painel label` vencia `.faixa-vinculo` (display block e margem de 16 px), desalinhando o seletor
+    dos botões e alongando a faixa fixa; a regra passou a `.faixa-ficha .faixa-vinculo`.
+  - Verificação: `npm run typecheck` e `tsc -p tsconfig.tests.json` sem erros; `interface-busca-servidor`,
+    `lgpd-navegador`, `fluxos-cliques`, `interface-ajustes-visuais`, `referencias-transferencia`, `interface-dtc` e
+    `interface-rascunhos` verdes (`f7-rev-testes1.log` a `f7-rev-testes3.log`); baseline visual regerada
+    (`f7-rev-visual-baseline.log`): 62/62 cenários.
 
 **Checkpoint**: US1 completa (cenas 1 a 5) — fim do MVP.
 
