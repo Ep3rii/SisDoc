@@ -233,12 +233,17 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, documento, 
   const novaPessoa = nova?.pessoaId;
   const novaTipo = nova?.tipo;
   const novaAtiva = Boolean(nova);
+  /** Servidor já escolhido na tela (busca da nova DTC): o endereço que muda em seguida não o relê da ficha. */
+  const novoAtual = useRef(novo);
+  novoAtual.current = novo;
   useEffect(() => {
     if (!novaAtiva) { setNovo((atual) => atual === null ? atual : null); return; }
     if (!podeCriar) return;
     if (novaTipo) setTipoNovo(novaTipo);
     if (!novaVinculo) { setNovo('busca'); return; }
     if (nova?.servidor && nova.servidor.vinculoId === novaVinculo) { setNovo(nova.servidor); return; }
+    const escolhido = novoAtual.current;
+    if (escolhido && escolhido !== 'busca' && escolhido.vinculoId === novaVinculo) return;
     if (!novaPessoa) { setNovo('busca'); return; }
     let corrente = true;
     const pessoa = novaPessoa;

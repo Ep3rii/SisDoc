@@ -822,7 +822,9 @@ describe('interface de rascunhos com API sintética', () => {
     await expect.poll(() => pagina.evaluate(() => document.activeElement?.id ?? '')).toBe('calculo-dof-titulo');
     // Voltar com alteração não salva e saída recusada: o documento continua, e a entrada da lista não é sobrescrita.
     await pagina.getByLabel('Faltas em 1980').fill('2');
-    await pagina.goBack();
+    // Só até o commit: o app desfaz o movimento recusado (history.go), e esperar o "load" dessa navegação
+    // estourava o tempo no Windows.
+    await pagina.goBack({ waitUntil: 'commit' });
     await expect.poll(() => dialogos.length).toBe(1);
     await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('2');
@@ -848,7 +850,12 @@ describe('interface de rascunhos com API sintética', () => {
     expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=texto`);
     // Voltar leva à lista; Avançar reabre o documento na etapa.
     await pagina.goBack();
-    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
+    try { await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor(); }
+    catch (erro) {
+      const diag = await pagina.evaluate(() => ({ hash: location.hash, titulo: document.title, estado: JSON.stringify(history.state),
+        tamanho: history.length, h2: [...document.querySelectorAll('h1,h2,[role=status],[role=alert]')].map((e) => e.textContent?.slice(0, 80)) }));
+      throw new Error(`DIAG ${JSON.stringify({ ...diag, dialogos })}`);
+    }
     expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
     expect(await pagina.title()).toBe('DOFs · Rascunhos · SisDoc');
     await pagina.goForward();
