@@ -355,3 +355,10 @@ p.matricula-destaque { font-size: 1rem; }
 .campo-perfil select { display: block; width: 100%; }
 .resumo-confirmacao { margin: .75rem 0; }
 .lista-resumo { margin: 0; padding-left: 1.1rem; }
+/* Fatia 5: faixa da devolução da DTC, selo dos inelegíveis nas filas e item bloqueado no lote (FR-017, FR-021, FR-032). */
+.faixa-devolucao { margin: .5rem 0; color: #5c3a00; background: #fff6e0; border-color: #b7862a; }
+.faixa-devolucao p { margin: 0; }
+.faixa-devolucao .acoes { margin-top: .5rem; }
+.selo-inelegivel { display: block; width: fit-content; margin-top: .25rem; padding: .1rem .45rem; color: #5c3a00; background: #fff6e0;
+  border: 1px solid #b7862a; border-radius: .3rem; font-size: .8125rem; }
+.marcador-lote { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }

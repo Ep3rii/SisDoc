@@ -2,6 +2,7 @@ import {
   perfilPermiteAcao,
   ROTULOS_DTC,
   type AcoesDocumento,
+  type CamposFilaDocumento,
   type PreviaDtc,
   type SituacaoEmissao,
   type TipoDtc
@@ -20,6 +21,7 @@ import { DESCRICAO_EMITIR_AGORA, EMISSAO_INDISPONIVEL_MODELO, recusaPorModeloSem
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { EncaminhamentoDocumento, type TextosEncaminhamento } from '../compartilhado/encaminhamento-documento';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { FaixaDevolucao, FaixaDevolucaoDtc, type DevolucaoLida } from './devolucao-dtc';
 
 /** Textos do encaminhamento da DTC ao coordenador (fatia 3; FR-013 para a DTC, US4 cena 3). */
 const TEXTOS_ENCAMINHAMENTO_DTC: TextosEncaminhamento = {
@@ -42,10 +44,14 @@ const TEXTOS_ENCAMINHAMENTO_DTC: TextosEncaminhamento = {
 };
 
 /** Exibe revisão salva e coordena edição, conferência, devolução e emissão autorizadas. */
-export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, onVoltar, onErro, onLimpar, onPendente }: {
+export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emissaoItem = null, focarTitulo = false, onVoltar, onErro, onLimpar, onPendente }: {
   id: string; tipo: TipoDtc; csrf: string; papel: Papel; onVoltar: () => void;
   /** Flags do item da lista (matriz + regra de linha da API). Sem elas, o rascunho é do próprio usuário (cópia). */
   acoes?: AcoesDocumento;
+  /** Aberta pela aba Devolvidas (fatia 5): mostra a faixa da devolução, lendo o motivo pela rota auditada. */
+  devolvida?: boolean;
+  /** Elegibilidade da emissão vinda da lista (fatia 5): o modelo sem aprovação aparece antes de qualquer tentativa. */
+  emissaoItem?: CamposFilaDocumento['emissao'];
   /** Leva o foco ao título ao abrir (rascunho criado por "Copiar como rascunho"). */
   focarTitulo?: boolean;
   onErro: (erro: unknown) => void; onLimpar: () => void; onPendente: (valor: boolean) => void;
@@ -54,13 +60,17 @@ export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, o
   const [falha, setFalha] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
   const [editando, setEditando] = useState(false);
+  /** Ainda devolvida: deixa de ser ao salvar a correção (a lista já a tira de Devolvidas). */
+  const [aindaDevolvida, setAindaDevolvida] = useState(devolvida);
+  /** Devolução lida uma vez pela rota auditada; reaproveitada na edição e ao voltar dela, sem nova leitura. */
+  const [devolucaoLida, setDevolucaoLida] = useState<DevolucaoLida | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
   const [motivo, setMotivo] = useState('');
   const [motivoDevolucaoEncaminhamento, setMotivoDevolucaoEncaminhamento] = useState('');
   const [emissao, setEmissao] = useState<SituacaoEmissao | null>(null);
   /** Emissão recusada porque o modelo não tem aprovação formal: estado visível e emissão bloqueada. */
-  const [modeloSemAprovacao, setModeloSemAprovacao] = useState(false);
+  const [modeloSemAprovacao, setModeloSemAprovacao] = useState(emissaoItem?.motivo === 'modelo_sem_aprovacao');
   const confirmar = useConfirmacao();
   const chave = useRef<{ revisao: number; valor: string } | null>(null);
   const titulo = useRef<HTMLHeadingElement>(null);
@@ -173,9 +183,13 @@ export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, o
     : !confirmado ? 'Marque a confirmação acima para conferir.' : null;
 
   if (editando) {
-    return <Editor tipo={tipo} inicial={documento.conteudo} documento={documento} servidor={servidor} csrf={csrf}
-      onSalvo={() => { focarTituloAoVoltar(); setEditando(false); setPrevia(null); setVersao((atual) => atual + 1); }}
-      onCancelar={() => { focarTituloAoVoltar(); onPendente(false); setEditando(false); }} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
+    return <>{aindaDevolvida && devolucaoLida && <FaixaDevolucao devolucao={devolucaoLida} onIrParaEtapa={null} />}
+      <Editor tipo={tipo} inicial={documento.conteudo} documento={documento} servidor={servidor} csrf={csrf}
+      onSalvo={() => {
+        focarTituloAoVoltar(); setEditando(false); setPrevia(null); setVersao((atual) => atual + 1);
+        setAindaDevolvida(false); setDevolucaoLida(null);
+      }}
+      onCancelar={() => { focarTituloAoVoltar(); onPendente(false); setEditando(false); }} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} /></>;
   }
 
   return (
@@ -183,6 +197,12 @@ export function Documento({ id, tipo, csrf, papel, acoes, focarTitulo = false, o
       <div className="editor-dof">
         <p className="identificador-documento">{documento.status === 'rascunho' ? 'Rascunho' : 'Conferida'} · revisão {documento.revisao}</p>
         <h2 ref={titulo} tabIndex={-1}>{ROTULOS_DTC[tipo]} — {documento.nome}</h2>
+        {/* Fatia 5 (US4 cena 1): só o autor, na DTC aberta pela aba Devolvidas, pede o motivo (rota só de participantes). */}
+        {/* A devolução já lida é reaproveitada (sem nova leitura auditada); depois de salvar, a faixa sai. */}
+        {aindaDevolvida && !conferida && !encaminhamento && autorDoRascunho && (devolucaoLida
+          ? <FaixaDevolucao devolucao={devolucaoLida} onIrParaEtapa={podeEditar ? () => setEditando(true) : null} />
+          : <FaixaDevolucaoDtc id={id} revisao={documento.revisao} onLida={setDevolucaoLida}
+            onIrParaEtapa={podeEditar ? () => setEditando(true) : null} />)}
         {/* Mesmo selo da DOF conferida (glossário, "Avisos"). */}
         {conferida && <AvisoSituacao selo={SELOS_SITUACAO.conferidas} />}
         <dl className="dados-servidor">

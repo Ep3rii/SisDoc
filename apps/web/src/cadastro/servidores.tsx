@@ -8,15 +8,18 @@ import { Paginacao, usePaginacaoCursor } from '../compartilhado/paginacao';
 import { api } from '../infraestrutura/api';
 import { Consulta, Props, ProtecaoEdicao } from './contexto';
 import { Detalhe } from './detalhe';
+import type { AbrirDocumentoServidor } from './documentos-servidor';
 import { BuscaGlobal } from './busca-global';
 import type { Servidor } from '../dtc/contexto';
 
 /** Lista os vínculos encontrados (matrícula + número) e abre a pessoa com o vínculo escolhido. */
-export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServidor, onNovaDtc, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
+export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServidor, onNovaDtc, onAbrirDocumento, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
   csrf: string; podeSalvar: boolean; consulta: Consulta | null;
   onBuscar: (consulta: Consulta) => void;
   onTrocarServidor: () => void;
   onNovaDtc: (tipo: TipoDtc, servidor: Servidor) => void;
+  /** Abre um documento da ficha na lista do grupo (fatia 5). */
+  onAbrirDocumento?: AbrirDocumentoServidor;
 }) {
   const [pagina, setPagina] = useState<PaginaBuscaServidores | null>(null);
   const [lidoEm, setLidoEm] = useState<Date | null>(null);
@@ -116,7 +119,7 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
           focoAoVoltar.current = vinculoInicial ?? '';
           setPessoaId(null); setVinculoInicial(null);
         } } : {})}
-        onNovaDtc={onNovaDtc} onErro={onErro} onLimpar={onLimpar}
+        onNovaDtc={onNovaDtc} {...(onAbrirDocumento ? { onAbrirDocumento } : {})} onErro={onErro} onLimpar={onLimpar}
         onPendente={onPendente} confirmarSaida={confirmarSaida} />}
     </section>
   );

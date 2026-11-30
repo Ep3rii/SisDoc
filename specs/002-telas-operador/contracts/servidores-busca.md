@@ -31,7 +31,9 @@ z.strictObject({
 
 `GET /servidores/:id`, `GET /servidores/:id/ficha`, `GET /servidores/:id/referencias`
 (`historico_funcional`, `historico_financeiro`, `dependentes`) e `GET /servidores/:id/documentos`
-continuam. O
+continuam. *Fatia 5 (revisão, 29/11/2026):* cada item de `GET /servidores/:id/documentos` ganhou `abrivel`
+(boolean: a sessão abre o item — a emissão, ou o não emitido pela mesma visibilidade de `GET /documentos/lista`) e
+`falhaPdf` (`nova_tentativa` | `persistente` | `null`), ambos obrigatórios. O
 CPF completo, com máscara de exibição, aparece só na ficha. Quando a busca por CPF ou
 matrícula acha uma única pessoa, a web abre a ficha direto (FR-006), sem chamada nova.
 

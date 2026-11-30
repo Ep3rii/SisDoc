@@ -1,6 +1,6 @@
 import { perfilPermiteAcao, ROTULOS_DTC, type AbaDocumentos, type ConsultaListaDocumentos, type ListaDocumentos, type RascunhoDof, type TipoDtc } from '@sisdoc/contratos';
 import { renderizarPreviaDof, renderizarPreviaDtc } from '@sisdoc/templates';
-import { useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import type { Consulta } from '../cadastro/contexto';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { CalculoDof } from '../dof/calculo-dof';
@@ -14,7 +14,8 @@ import { EmissaoEmLote } from './emissao-em-lote';
 import { usePendencias } from '../compartilhado/pendencias';
 import { ExclusaoDocumento } from './exclusao-documento';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
-import { NOME_DOF, SELOS_SITUACAO } from '../compartilhado/glossario';
+import { DOCUMENTO_NAO_ACHADO, NOME_DOF, SELOS_INELEGIBILIDADE, SELOS_SITUACAO } from '../compartilhado/glossario';
+import { FiltrosLista, useFiltroLista } from '../compartilhado/filtros-lista';
 import { Paginacao } from '../compartilhado/paginacao';
 
 export const abasDocumentos: ReadonlyArray<readonly [AbaDocumentos, string]> = [
@@ -25,6 +26,19 @@ export const abasDocumentos: ReadonlyArray<readonly [AbaDocumentos, string]> = [
 export const abasDoGrupo = (_grupo: 'DOF' | 'DTC') => abasDocumentos;
 const TIPOS_DTC: readonly TipoDtc[] = ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'];
 type Item = ListaDocumentos['itens'][number];
+
+/** Selo do item inelegível para emissão (fatia 5; FR-017): o item continua na lista e na seleção, com o motivo. */
+const seloInelegivel = (item: Item): string | null => item.emissao && !item.emissao.elegivel && item.emissao.motivo
+  ? SELOS_INELEGIBILIDADE[item.emissao.motivo] : null;
+
+/** Coluna própria da fila (fatia 5; US3 cena 4): quem devolveu e quando; a quem foi encaminhada e desde quando. */
+function colunaDaFila(aba: AbaDocumentos): { rotulo: string; valor: (item: Item) => string } | null {
+  if (aba === 'devolvidas') return { rotulo: 'Devolvida por · em',
+    valor: (item) => item.devolucao ? `${item.devolucao.devolvidoPorNome} · ${dataTabela(item.devolucao.devolvidoEm)}` : '—' };
+  if (aba === 'encaminhadas') return { rotulo: 'Encaminhada a · desde',
+    valor: (item) => item.encaminhamento ? `${item.encaminhamento.destinatarioNome} · ${dataTabela(item.encaminhamento.encaminhadoEm)}` : '—' };
+  return null;
+}
 /** Documento a abrir direto ao entrar na lista (rascunho criado por "Copiar como rascunho"). */
 export type DocumentoInicial = { tipo: 'DOF' | TipoDtc; id: string };
 type Props = {
@@ -32,6 +46,11 @@ type Props = {
   /** Nova DTC aberta da ficha: servidor e tipo escolhidos lá, sem depender do filtro. */
   servidorInicial?: Servidor; tipoInicial?: TipoDtc;
   documentoInicial?: DocumentoInicial;
+  /**
+   * Documento a abrir quando a lista carregar (linha de "Documentos deste servidor", fatia 5): aberto com as ações
+   * que a lista dá ao item. O rascunho devolvido fica na aba Devolvidas, procurada quando não está em Rascunhos.
+   */
+  abrirAoCarregar?: string;
   onNavegar: (aba: AbaDocumentos, tipo?: TipoDtc) => void;
   onBuscarServidor: () => void;
   onRegistrarBusca: (buscar: ((consulta: Consulta) => void) | null) => void;
@@ -39,7 +58,7 @@ type Props = {
   onPendente: (valor: boolean) => void; confirmarSaida: () => boolean;
 };
 
-export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorInicial, tipoInicial, documentoInicial, onNavegar,
+export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorInicial, tipoInicial, documentoInicial, abrirAoCarregar, onNavegar,
   onBuscarServidor, onRegistrarBusca, onErro, onLimpar, onPendente, confirmarSaida }: Props) {
   const [dados, setDados] = useState<ListaDocumentos | null>(null);
   /** Exclusão e emissão em lote convivem na lista: cada uma limpa só a própria pendência. */
@@ -55,6 +74,8 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   const [menu, setMenu] = useState<string | null>(null);
   const [exclusao, setExclusao] = useState<Item | null>(null);
   const [mensagem, setMensagem] = useState('');
+  /** Documento pedido pela ficha e não achado: aviso neutro, nunca na cor de sucesso. */
+  const [avisoAbrir, setAvisoAbrir] = useState('');
   // Botões pela matriz única (FR-035) e, por item, pelas flags `acoes` da API; nenhum papel fixo aqui.
   const podeCriar = perfilPermiteAcao(papel, 'criar_rascunho');
   const podeExcluir = perfilPermiteAcao(papel, 'administrar_documentos');
@@ -69,6 +90,11 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   const abrirId = useRef<string | null>(null);
   const podeEmitir = perfilPermiteAcao(papel, 'emitir');
   const abas = abasDoGrupo(grupo);
+  const filaAba = colunaDaFila(aba);
+  /** Filtro nas filas (fatia 5): só os itens carregados; a contagem das abas não muda. */
+  const filtro = useFiltroLista(dados?.itens ?? [], (item) => [item.nome, item.matricula, item.autorNome,
+    item.tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[item.tipo], filaAba?.valor(item) ?? '', seloInelegivel(item) ?? ''].join(' '));
+  const pendenteAbrir = useRef(abrirAoCarregar ?? null);
 
   useEffect(() => {
     ativa.current = true;
@@ -139,6 +165,23 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     };
   }, [grupo, aba, tipo, pagina, ordem, direcao, versao, selecionado, novo, aberto, onErro]);
 
+  // Abre o documento pedido pela ficha assim que a página chega (uma vez); procura em Devolvidas o rascunho devolvido.
+  useEffect(() => {
+    const alvo = pendenteAbrir.current;
+    if (!alvo || !dados) return;
+    pendenteAbrir.current = null;
+    const achado = dados.itens.find((item) => item.id === alvo);
+    if (achado) { void abrir(achado); return; }
+    if (aba !== 'rascunhos') { setAvisoAbrir(DOCUMENTO_NAO_ACHADO); return; }
+    void api.listarDocumentos({ grupo, aba: 'devolvidas', tipo, pagina: 1, ordem: 'atualizadoEm', direcao: 'desc', limite: 50 })
+      .then((devolvidas) => {
+        const item = devolvidas.itens.find((linha) => linha.id === alvo);
+        if (!ativa.current) return;
+        if (item) void abrir(item);
+        else setAvisoAbrir(DOCUMENTO_NAO_ACHADO);
+      }).catch((erro: unknown) => { if (ativa.current) onErro(erro); });
+  });
+
   function voltar(aviso?: string) {
     if (!confirmarSaida()) return;
     pendencias.limpar(); setSelecionado(null); setRascunho(null); setNovo(null); setAberto(null); setVersao((v) => v + 1);
@@ -146,11 +189,11 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   }
   function mudarPagina(destino: number) {
     if (!confirmarSaida()) return;
-    setDados(null); setPagina(destino);
+    setDados(null); setPagina(destino); setAvisoAbrir('');
   }
   async function abrir(item: Item) {
     if (abrindo || !confirmarSaida()) return;
-    onLimpar(); setMenu(null); setExclusao(null); pendencias.limpar();
+    onLimpar(); setMenu(null); setExclusao(null); setAvisoAbrir(''); pendencias.limpar();
     if (item.tipo !== 'DOF' || item.situacao === 'conferidas') { setSelecionado(item); return; }
     abrirId.current = item.id; setAbrindo(true);
     try {
@@ -166,6 +209,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
       setSelecionado({ id: documento.id, tipo: documento.tipo, pessoaId: documento.pessoaId, vinculoId: documento.vinculoId,
         nome: documento.nome, matricula: documento.matricula, numeroVinculo: documento.numeroVinculo, autorNome: documento.autorNome, revisao: documento.revisao,
         atualizadoEm: documento.atualizadoEm, situacao: 'rascunhos', somenteLeitura: false, conferenciaDof: null,
+        encaminhamento: null, devolucao: null, conferencia: null, emissao: null,
         acoes: {
           editar: perfilPermiteAcao(papel, 'editar_rascunho'), conferir: perfilPermiteAcao(papel, 'conferir'), devolver: false,
           emitir: perfilPermiteAcao(papel, 'emitir'), retirarEncaminhamento: false,
@@ -181,9 +225,11 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />
     : <p role="status">Abrindo rascunho...</p>;
   if (selecionado?.tipo !== 'DOF' && selecionado) return <Documento id={selecionado.id} tipo={selecionado.tipo}
-    csrf={csrf} papel={papel} acoes={selecionado.acoes} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
+    csrf={csrf} papel={papel} acoes={selecionado.acoes} devolvida={selecionado.situacao === 'devolvidas'}
+    emissaoItem={selecionado.emissao} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
   if (selecionado?.conferenciaDof) return <ConferidosDof documentoInicial={selecionado.conferenciaDof}
     onVoltarLista={voltar} csrf={csrf} podeDevolver={selecionado.acoes.devolver} podeEmitir={selecionado.acoes.emitir}
+    modeloSemAprovacaoInicial={selecionado.emissao?.motivo === 'modelo_sem_aprovacao'}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
   if (selecionado && rascunho) return <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId}
     nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
@@ -230,6 +276,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     </nav>
     <p className="selo-situacao">{SELOS_SITUACAO[aba]}</p>
     {mensagem && <p role="status" className="aviso sucesso">{mensagem}</p>}
+    {avisoAbrir && <p role="status" className="aviso">{avisoAbrir}</p>}
     {abrindo && <p role="status">Abrindo documento...</p>}
     {exclusao && <section ref={painelExclusao} className="confirmacao-exclusao" aria-label={`Excluir documento de ${exclusao.nome}`}>
       <ExclusaoDocumento key={exclusao.id} inicialmenteAberto csrf={csrf} documentoId={exclusao.id} revisao={exclusao.revisao}
@@ -243,7 +290,8 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
       }}>Cancelar exclusão</button>
     </section>}
     {aba === 'conferidas' && podeEmitir && <EmissaoEmLote
-        documentos={(dados?.itens ?? []).filter((item) => item.acoes.emitir && !item.conferenciaDof?.fonteSelecionadaAlterada)}
+        documentos={(dados?.itens ?? []).filter((item) => item.acoes.emitir)
+          .map((item) => ({ ...item, inelegivel: seloInelegivel(item) }))}
         carregar={async (item) => {
           if (grupo === 'DOF') {
             const previa = await api.obterPreviaConferidaDof(item.id);
@@ -262,11 +310,14 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     {falha !== null ? <EstadoConteudo tipo="erro" titulo="Não foi possível carregar os documentos." detalhe={falha} onTentarDeNovo={() => {
       onLimpar(); setVersao((v) => v + 1);
     }} /> : !dados ? <EstadoConteudo tipo="carregando" texto="Carregando documentos..." /> : <>
+      {dados.itens.length > 0 && <FiltrosLista filtro={filtro} antesAlterar={confirmarSaida} />}
       {!dados.itens.length ? <EstadoConteudo tipo="vazio" texto="Nenhum documento nesta aba." acao={<>
         <button type="button" className="secundario" onClick={onBuscarServidor}>Buscar servidor</button>
         {pagina > 1 && <button type="button" className="secundario" onClick={() => mudarPagina(1)}>Primeira página</button>}
       </>} /> : <div className="tabela tabela-documentos"><table>
-        <thead><tr>{colunas.map(([campo, rotulo]) => <th key={campo} scope="col"
+        <thead><tr>{colunas.map(([campo, rotulo]) => <Fragment key={campo}>
+          {/* A coluna da fila fica antes de "Atualizado", junto das pessoas (fatia 5). */}
+          {campo === 'atualizadoEm' && filaAba && <th scope="col">{filaAba.rotulo}</th>}<th scope="col"
           aria-sort={ordem === campo ? (direcao === 'asc' ? 'ascending' : 'descending') : 'none'}>
           <button type="button" className="secundario ordenar-coluna" onClick={() => {
             if (!confirmarSaida()) return;
@@ -274,12 +325,14 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
             setOrdem(campo); setDirecao(ordem === campo ? (direcao === 'asc' ? 'desc' : 'asc') : 'asc');
             setPagina(1);
           }}>{rotulo}{ordem === campo && <span aria-hidden="true">{direcao === 'asc' ? ' ↑' : ' ↓'}</span>}</button>
-        </th>)}{podeExcluir && <th scope="col"><span className="sr-only">Ações</span></th>}</tr></thead>
-        <tbody>{dados.itens.map((item) => <tr key={item.id} className="linha-documento" onClick={() => void abrir(item)}>
+        </th></Fragment>)}{podeExcluir && <th scope="col"><span className="sr-only">Ações</span></th>}</tr></thead>
+        <tbody>{filtro.itens.map((item) => <tr key={item.id} className="linha-documento" onClick={() => void abrir(item)}>
           <td><button type="button" className="secundario abrir-documento" disabled={abrindo}
             onClick={(e) => { e.stopPropagation(); void abrir(item); }} aria-label={`Abrir ${item.tipo} de ${item.nome}`}>
-            {item.nome}</button>{item.tipo !== 'DOF' && <small>{ROTULOS_DTC[item.tipo]}</small>}</td>
+            {item.nome}</button>{item.tipo !== 'DOF' && <small>{ROTULOS_DTC[item.tipo]}</small>}
+            {seloInelegivel(item) && <span className="selo-inelegivel">{seloInelegivel(item)}</span>}</td>
           <td><span className="nowrap">{item.matricula}</span> · vínculo {item.numeroVinculo}</td><td>{item.autorNome}</td>
+          {filaAba && <td>{filaAba.valor(item)}</td>}
           <td className="nowrap">{dataTabela(item.atualizadoEm)}</td>
           {podeExcluir && <td className="menu-acoes-documento" onClick={(e) => e.stopPropagation()}>
             <button type="button" className="secundario" aria-label={`Ações de ${item.nome}`}

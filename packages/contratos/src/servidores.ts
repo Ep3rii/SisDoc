@@ -117,6 +117,10 @@ export const documentosServidorSchema = z.strictObject({
     atualizadoEm: z.iso.datetime(),
     numero: z.string().nullable(),
     emissaoId: z.uuid().nullable(),
+    /** Fatia 5: a sessão abre o item (a emissão aqui; o não emitido, na lista do grupo, pela mesma visibilidade dela). */
+    abrivel: z.boolean(),
+    /** Fatia 5: falha na geração do PDF da emissão (`nova_tentativa` = "PDF falhou; nova tentativa automática"). */
+    falhaPdf: z.enum(['nova_tentativa', 'persistente']).nullable(),
   })),
   proximoCursor: z.uuid().nullable(),
 });

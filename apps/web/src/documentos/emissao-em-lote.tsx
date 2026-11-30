@@ -9,7 +9,11 @@ import { ErroApi } from '../infraestrutura/api';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 import { useConfirmacao } from '../compartilhado/dialogo-confirmacao';
 
-export type DocumentoElegivelLote = { id: string; tipo: TipoDocumento; nome: string; matricula: string; revisao: number };
+export type DocumentoElegivelLote = {
+  id: string; tipo: TipoDocumento; nome: string; matricula: string; revisao: number;
+  /** Selo do motivo por que a emissão não é possível agora (fatia 5; FR-017): o item fica na seleção, bloqueado. */
+  inelegivel?: string | null;
+};
 
 /** Sigla do tipo no resumo e nos itens do lote: a lista de DTCs reúne IPAM, Comissionado e INSS (FR-031). */
 const rotuloTipo = (tipo: TipoDocumento) => tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[tipo];
@@ -140,17 +144,19 @@ export function EmissaoEmLote({ documentos, carregar, emitir, onConcluido, onErr
 
   const resultados = Object.values(itens).filter((item) => item.situacao || item.erroEmissao);
   return <details className="emissao-lote">
-    <summary>Emitir em lote · {documentos.length} documento(s) elegível(is) carregado(s)</summary>
+    <summary>Emitir em lote · {documentos.filter((documento) => !documento.inelegivel).length} documento(s) elegível(is) carregado(s)</summary>
     <AvisoAprovacaoModelo tipos={documentos.map((documento) => documento.tipo)} />
     <p>Selecione documentos conferidos, revise cada prévia e confirme individualmente. As emissões são sequenciais, mantêm números e auditoria próprios; uma falha não desfaz as anteriores.</p>
     {documentos.length === 0 ? <EstadoConteudo tipo="vazio" texto="Nenhum documento conferido pronto para emitir nesta página."
       proximo="Confira um documento ou mude de página para emitir em lote." /> : <fieldset disabled={ocupado}>
       <legend>Documentos conferidos carregados</legend>
-      {documentos.map((documento) => <label className="marcador" key={documento.id}>
-        <input type="checkbox" checked={Boolean(itens[documento.id]?.selecionado)}
+      {documentos.map((documento) => <div className="marcador-lote" key={documento.id}><label className="marcador">
+        {/* Inelegível (FR-017): continua na seleção, bloqueado, com o motivo em texto ao lado (FR-032). */}
+        <input type="checkbox" checked={Boolean(itens[documento.id]?.selecionado)} disabled={Boolean(documento.inelegivel)}
+          aria-describedby={documento.inelegivel ? `motivo-lote-${documento.id}` : undefined}
           onChange={(evento) => selecionar(documento, evento.target.checked)} />
         {rotuloTipo(documento.tipo)} — {documento.nome} · matrícula {documento.matricula} · revisão {documento.revisao}
-      </label>)}
+      </label><MotivoBloqueio id={`motivo-lote-${documento.id}`} motivo={documento.inelegivel ?? null} /></div>)}
       {selecionados.map((item) => <section key={item.documento.id} className="grupo-formulario">
         <h4>{rotuloTipo(item.documento.tipo)} — {item.documento.nome} · revisão {item.documento.revisao}</h4>
         {item.carregando ? <EstadoConteudo tipo="carregando" texto="Carregando prévia e conferindo a fonte atual..." />

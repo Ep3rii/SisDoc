@@ -5,7 +5,10 @@ import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos, perfilPermiteAcao } from '../seguranca/permissoes';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
+import { camposDaFila, colunasModelo, lateralUltimaDevolucao, parametrosModelo, type FatosFila } from './fila-documentos';
 import { consultaRetornosDocumentos } from './interacoes';
+
+type ItemComFatos = ListaDocumentos['itens'][number] & { _fatos: FatosFila };
 
 const colunas = { nome: 'nome', matricula: 'matricula', autor: 'autor_nome', situacao: 'situacao', atualizadoEm: 'atualizado_em' } as const;
 
@@ -16,12 +19,17 @@ export class ListaDocumentosService {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       // Contagens e página usam o mesmo snapshot e os mesmos predicados de autorização.
-      const resultado = await cliente.query<{ dados: ListaDocumentos }>(`
+      const resultado = await cliente.query<{ dados: unknown }>(`
         WITH classificados AS (
           SELECT d.id, d.pessoa_id, d.vinculo_id, d.tipo, p.nome, v.matricula, v.numero_vinculo, autor.nome AS autor_nome,
-            d.criado_por, d.revisao, d.atualizado_em, e.destinatario_id,
+            d.criado_por, d.revisao, d.atualizado_em, e.destinatario_id, e.encaminhado_em, destinatario.nome AS destinatario_nome,
             c.conferido_em, c.conferido_por, conferente.nome AS conferido_por_nome,
             (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_alterada,
+            -- Conferência vigente de DOF ou DTC (fatia 5): quem, quando e se a fonte mudou depois dela.
+            COALESCE(c.conferido_por, cd.conferido_por) AS conf_por, COALESCE(c.conferido_em, cd.conferido_em) AS conf_em,
+            COALESCE(conferente.nome, conferente_dtc.nome) AS conf_nome,
+            COALESCE(c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte,
+              cd.revisao_pessoa <> p.revisao_fonte OR cd.revisao_vinculo <> v.revisao_fonte) AS conf_fonte_alterada,
             CASE WHEN d.status = 'conferido' THEN 'conferidas'
               WHEN e.documento_id IS NOT NULL THEN 'encaminhadas'
               WHEN r.em IS NOT NULL AND d.atualizado_em <= r.em THEN 'devolvidas'
@@ -31,9 +39,12 @@ export class ListaDocumentosService {
           JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
           JOIN seguranca.usuario autor ON autor.id = d.criado_por
           LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id AND e.recolhido_em IS NULL
+          LEFT JOIN seguranca.usuario destinatario ON destinatario.id = e.destinatario_id
           LEFT JOIN (${consultaRetornosDocumentos}) r ON r.documento_id = d.id
           LEFT JOIN documentos.conferencia_dof c ON c.documento_id = d.id AND c.revisao_documento = d.revisao AND d.tipo = 'DOF'
           LEFT JOIN seguranca.usuario conferente ON conferente.id = c.conferido_por
+          LEFT JOIN documentos.conferencia_dtc cd ON cd.documento_id = d.id AND cd.revisao_documento = d.revisao AND d.tipo <> 'DOF'
+          LEFT JOIN seguranca.usuario conferente_dtc ON conferente_dtc.id = cd.conferido_por
           WHERE d.status IN ('rascunho', 'conferido')
             AND (($1 = 'DOF' AND d.tipo = 'DOF') OR ($1 = 'DTC' AND d.tipo IN ('DTC_IPAM','DTC_COMISSIONADO','DTC_INSS')))
             AND ($2::text IS NULL OR d.tipo = $2)
@@ -57,6 +68,11 @@ export class ListaDocumentosService {
           SELECT * FROM visiveis WHERE situacao = $6
           ORDER BY ${colunas[consulta.ordem]} ${consulta.direcao === 'asc' ? 'ASC' : 'DESC'}, id ASC
           LIMIT $7 OFFSET $8
+        ), fatos AS (
+          -- Só os itens da página: aprovação do modelo, regra vigente, processo e última devolução (sem motivo).
+          SELECT pagina.*, devolucao.devolvido_por_nome, devolucao.devolvido_em, ${colunasModelo('$14', '$15', '$16', '$17')}
+          FROM pagina JOIN documentos.documento d ON d.id = pagina.id
+          ${lateralUltimaDevolucao}
         )
         SELECT jsonb_build_object(
           'itens', COALESCE((SELECT jsonb_agg(jsonb_build_object(
@@ -93,8 +109,15 @@ export class ListaDocumentosService {
               'atualizadoEm', to_char(atualizado_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
               'conferidoPorNome', conferido_por_nome,
               'conferidoEm', to_char(conferido_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-              'fonteSelecionadaAlterada', fonte_alterada) ELSE NULL END
-          ) ORDER BY ${colunas[consulta.ordem]} ${consulta.direcao === 'asc' ? 'ASC' : 'DESC'}, id ASC) FROM pagina), '[]'::jsonb),
+              'fonteSelecionadaAlterada', fonte_alterada) ELSE NULL END,
+            -- Fatos internos da fatia 5; convertidos em campos do contrato antes da resposta (fila-documentos.ts).
+            '_fatos', jsonb_build_object('situacao', situacao, 'criado_por', criado_por, 'destinatario_id', destinatario_id,
+              'destinatario_nome', destinatario_nome, 'encaminhado_em', encaminhado_em,
+              'devolvido_por_nome', devolvido_por_nome, 'devolvido_em', devolvido_em,
+              'conferido_por', conf_por, 'conferido_por_nome', conf_nome, 'conferido_em', conf_em,
+              'fonte_alterada', conf_fonte_alterada, 'modelo_aprovado', modelo_aprovado, 'regra_atual', regra_atual,
+              'processo_ausente', processo_ausente)
+          ) ORDER BY ${colunas[consulta.ordem]} ${consulta.direcao === 'asc' ? 'ASC' : 'DESC'}, id ASC) FROM fatos), '[]'::jsonb),
           'contagens', (SELECT to_jsonb(contagens) FROM contagens),
           'pagina', $9::int,
           'total', (SELECT count(*)::int FROM visiveis WHERE situacao = $6),
@@ -104,9 +127,15 @@ export class ListaDocumentosService {
         sessao.usuario.papel === 'coordenador', consulta.aba, consulta.limite,
         (consulta.pagina - 1) * consulta.limite, consulta.pagina,
         perfilPermiteAcao(sessao.usuario.papel, 'editar_rascunho'), perfilPermiteAcao(sessao.usuario.papel, 'conferir'),
-        perfilPermiteAcao(sessao.usuario.papel, 'receber_encaminhamento'), perfilPermiteAcao(sessao.usuario.papel, 'emitir')]);
+        perfilPermiteAcao(sessao.usuario.papel, 'receber_encaminhamento'), perfilPermiteAcao(sessao.usuario.papel, 'emitir'),
+        ...parametrosModelo()]);
       await auditarConsultaFuncional(cliente, sessao, 'lista_documentos_consultada', 'documento', null, null, ip);
-      return listaDocumentosSchema.parse(resultado.rows[0].dados);
+      const dados = resultado.rows[0].dados as Omit<ListaDocumentos, 'itens'> & { itens: ItemComFatos[] };
+      const contexto = { usuarioId: sessao.usuario.id, podeEmitirPerfil: perfilPermiteAcao(sessao.usuario.papel, 'emitir') };
+      return listaDocumentosSchema.parse({
+        ...dados,
+        itens: dados.itens.map(({ _fatos, ...item }) => ({ ...item, ...camposDaFila(_fatos, contexto, item.acoes.emitir) })),
+      });
     });
   }
 }

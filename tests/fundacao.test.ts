@@ -3564,9 +3564,11 @@ describe('fundação em recursos descartáveis', () => {
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: rotaUltimaDevolucao, cookie: primeiro.cookie,
         })).status).toBe(200);
+        // Fatia 5 (contracts/dtc-encaminhamento-e-devolucao.md §2): só quem participa do documento lê o motivo;
+        // o destinatário do encaminhamento participa, outro analista não.
         expect((await requisitarApi(portaHttps, caPem, {
           metodo: 'GET', rota: rotaUltimaDevolucao, cookie: sessao('outro-analista').cookie,
-        })).status).toBe(200);
+        })).status).toBe(403);
         const motivoDevolucao = 'Ajuste fictício: revisar a data e os lançamentos.';
         const pedidoDevolucao = { revisao: antesDeDevolver.revisao, motivo: motivoDevolucao };
         expect((await requisitarApi(portaHttps, caPem, {

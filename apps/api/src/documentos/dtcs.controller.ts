@@ -71,6 +71,13 @@ export class DtcController {
     return this.dtc.previa(exigirSessao(req), ipRequisicao(req), identificador(id));
   }
 
+  /** Motivo da última devolução, só para participantes e auditado (fatia 5; contracts/dtc-encaminhamento-e-devolucao.md §1). */
+  @ExigirAcao('consultar_documentos')
+  @Get(':id/ultima-devolucao')
+  ultimaDevolucao(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+    return this.dtc.ultimaDevolucao(exigirSessao(req), ipRequisicao(req), identificador(id));
+  }
+
   @ExigirAcao('conferir')
   @Post(':id/conferir')
   @HttpCode(200)
