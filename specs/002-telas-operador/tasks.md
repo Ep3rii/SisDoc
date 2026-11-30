@@ -636,21 +636,134 @@ conferir que nada se perde e que nenhum CPF ou nome aparece em URL, título ou a
 
 ### Tests for fatia 6 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T108 [P] [US1] Criar `tests/rotas-web.test.ts` *(NOVO)*, importando `apps/web/src/aplicacao/rotas.ts` (como `tests/interface-dtc.test.ts` já importa de `apps/web/src`): `lerRota(hashRota(r))` = `r` para todas as rotas de [contracts/rotas-web.md](contracts/rotas-web.md) §2; aliases de §3 chegam ao destino; ordem de interpretação em `#/dofs/X` e `#/dtcs/X` (UUID → documento, `/revisao` no 3º segmento, `lote`, `nova`, senão aba; aba inválida → `rascunhos`); rota desconhecida → `#/inicio`; nenhum parâmetro aceita CPF, nome ou termo livre (FR-001, FR-002)
-- [ ] T109 [P] [US1] Criar `tests/lgpd-navegador.test.ts` *(NOVO)* (Playwright, massa fictícia): percorrer as telas e provar que `location.href`, `document.title`, `localStorage` e `sessionStorage` não contêm nenhum CPF da massa (com ou sem pontuação), nenhum nome nem o termo de busca digitado (FR-002; [contracts/rotas-web.md](contracts/rotas-web.md) §4; SC-005)
-- [ ] T110 [US1] Em `tests/interface-rascunhos.test.ts` (adaptar `:641-679`) e em `tests/interface-busca-servidor.test.ts`, provar: F5, Voltar e Avançar mantêm ficha, vínculo e aba, documento e etapa (US1 cenas 4 e 5; FR-001); nos resultados da busca, Voltar e Avançar mantêm a lista e a posição, e o F5 em `#/servidores` mostra "Faça a busca de novo" (exceção de FR-001; P1, aceita em 27/11/2026); troca de aba ou etapa usa `replaceState` sem remontar a tela nem pedir confirmação; troca de entidade com alteração não salva pede confirmação; `document.title` no formato "{tela} · SisDoc"; rota restrita mostra "Sem acesso" com "Voltar ao Início"; depois do login por sessão expirada, volta ao mesmo hash ([contracts/rotas-web.md](contracts/rotas-web.md) §1)
-- [ ] T111 [P] [US1] Adaptar `tests/interface-cargas.test.ts` (`:64`) e `tests/interface-usuarios.test.ts` (`:70`) às rotas `#/dados/importacoes` e `#/admin/usuarios`, com F5 mantendo a área (FR-001)
-- [ ] T112 [P] [US5] Em `tests/interface-ajustes-visuais.test.ts`, provar o menu por objetivo com subtítulos (Início, Servidores, DOFs, DTCs, Documentos emitidos, Dados, Administração), com o subtítulo de DOFs tirado de `NOME_DOF` ("Declaração de Ocorrências Funcionais", D7; T084a), Dados e Administração só para o admin, a busca no cabeçalho com o atalho "/" que só roda com Enter, e a lateral recolhível abaixo de 1280 px (FR-003, FR-004)
+- [X] T108 [P] [US1] Criar `tests/rotas-web.test.ts` *(NOVO)*, importando `apps/web/src/aplicacao/rotas.ts` (como `tests/interface-dtc.test.ts` já importa de `apps/web/src`): `lerRota(hashRota(r))` = `r` para todas as rotas de [contracts/rotas-web.md](contracts/rotas-web.md) §2; aliases de §3 chegam ao destino; ordem de interpretação em `#/dofs/X` e `#/dtcs/X` (UUID → documento, `/revisao` no 3º segmento, `lote`, `nova`, senão aba; aba inválida → `rascunhos`); rota desconhecida → `#/inicio`; nenhum parâmetro aceita CPF, nome ou termo livre (FR-001, FR-002)
+- [X] T109 [P] [US1] Criar `tests/lgpd-navegador.test.ts` *(NOVO)* (Playwright, massa fictícia): percorrer as telas e provar que `location.href`, `document.title`, `localStorage` e `sessionStorage` não contêm nenhum CPF da massa (com ou sem pontuação), nenhum nome nem o termo de busca digitado (FR-002; [contracts/rotas-web.md](contracts/rotas-web.md) §4; SC-005)
+- [X] T110 [US1] Em `tests/interface-rascunhos.test.ts` (adaptar `:641-679`) e em `tests/interface-busca-servidor.test.ts`, provar: F5, Voltar e Avançar mantêm ficha, vínculo e aba, documento e etapa (US1 cenas 4 e 5; FR-001); nos resultados da busca, Voltar e Avançar mantêm a lista e a posição, e o F5 em `#/servidores` mostra "Faça a busca de novo" (exceção de FR-001; P1, aceita em 27/11/2026); troca de aba ou etapa usa `replaceState` sem remontar a tela nem pedir confirmação; troca de entidade com alteração não salva pede confirmação; `document.title` no formato "{tela} · SisDoc"; rota restrita mostra "Sem acesso" com "Voltar ao Início"; depois do login por sessão expirada, volta ao mesmo hash ([contracts/rotas-web.md](contracts/rotas-web.md) §1)
+- [X] T111 [P] [US1] Adaptar `tests/interface-cargas.test.ts` (`:64`) e `tests/interface-usuarios.test.ts` (`:70`) às rotas `#/dados/importacoes` e `#/admin/usuarios`, com F5 mantendo a área (FR-001)
+- [X] T112 [P] [US5] Em `tests/interface-ajustes-visuais.test.ts`, provar o menu por objetivo com subtítulos (Início, Servidores, DOFs, DTCs, Documentos emitidos, Dados, Administração), com o subtítulo de DOFs tirado de `NOME_DOF` ("Declaração de Ocorrências Funcionais", D7; T084a), Dados e Administração só para o admin, a busca no cabeçalho com o atalho "/" que só roda com Enter, e a lateral recolhível abaixo de 1280 px (FR-003, FR-004)
 
 ### Implementation for fatia 6
 
-- [ ] T113 [US1] Reescrever `apps/web/src/aplicacao/rotas.ts` com `Rota` discriminada, `lerRota`, `hashRota` e os aliases de [contracts/rotas-web.md](contracts/rotas-web.md) §2–§3 (R11); faz passar T108
-- [ ] T114 [US1] Em `apps/web/src/aplicacao/app.tsx`, criar `useRota()` com o hash como fonte da verdade, remover o `replaceState` de `:182`, chave da tela = tela + id, `document.title` por tela, trilha, tela "Sem acesso" e retorno ao hash depois do login (com `apps/web/src/autenticacao/acesso.tsx`) ([contracts/rotas-web.md](contracts/rotas-web.md) §1; plan.md "Riscos"); faz passar T110 e T111
-- [ ] T115 [US1] Guardar o termo de busca só na memória da aba (estado do App ou do módulo), nunca em `localStorage`, `sessionStorage`, URL ou título (FR-002; P1, aceita em 27/11/2026), e a pilha de cursores em `history.state` (UUIDs e ids numéricos), em `apps/web/src/cadastro/contexto.ts` e `apps/web/src/cadastro/busca-global.tsx`; estado "Faça a busca de novo" em `#/servidores` depois do F5 (exceção de FR-001); faz passar T109 e a parte de resultados de T110
-- [ ] T116 [US5] Em `apps/web/src/aplicacao/app.tsx` e `apps/web/src/compartilhado/estilos.css`, menu por objetivo com subtítulos (o de DOFs a partir de `NOME_DOF`, T084a), Dados e Administração só ao admin, atalho "/" para a busca do cabeçalho e lateral recolhível abaixo de 1280 px (FR-003, FR-004); faz passar T112
-- [ ] T117 [US1] Confirmar que os redirecionamentos da API para caminhos antigos continuam (`apps/api/src/aplicacao.ts:37-40`; `tests/dtc.test.ts:1097-1101`; `tests/interface-rascunhos.test.ts:648-657`) sem mudança na API
-- [ ] T118 [US1] Atualizar os cenários visuais para as rotas novas em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [X] T113 [US1] Reescrever `apps/web/src/aplicacao/rotas.ts` com `Rota` discriminada, `lerRota`, `hashRota` e os aliases de [contracts/rotas-web.md](contracts/rotas-web.md) §2–§3 (R11); faz passar T108
+- [X] T114 [US1] Em `apps/web/src/aplicacao/app.tsx`, criar `useRota()` com o hash como fonte da verdade, remover o `replaceState` de `:182`, chave da tela = tela + id, `document.title` por tela, ~~trilha~~ (adiada para T124a, fatia 7), tela "Sem acesso" e retorno ao hash depois do login (com `apps/web/src/autenticacao/acesso.tsx`) ([contracts/rotas-web.md](contracts/rotas-web.md) §1; plan.md "Riscos"); faz passar T110 e T111
+- [X] T115 [US1] Guardar o termo de busca só na memória da aba (estado do App ou do módulo), nunca em `localStorage`, `sessionStorage`, URL ou título (FR-002; P1, aceita em 27/11/2026), e a pilha de cursores em `history.state` (UUIDs e ids numéricos), em `apps/web/src/cadastro/contexto.ts` e `apps/web/src/cadastro/busca-global.tsx`; estado "Faça a busca de novo" em `#/servidores` depois do F5 (exceção de FR-001); faz passar T109 e a parte de resultados de T110
+- [X] T116 [US5] Em `apps/web/src/aplicacao/app.tsx` e `apps/web/src/compartilhado/estilos.css`, menu por objetivo com subtítulos (o de DOFs a partir de `NOME_DOF`, T084a), Dados e Administração só ao admin, atalho "/" para a busca do cabeçalho e lateral recolhível abaixo de 1280 px (FR-003, FR-004); faz passar T112
+- [X] T117 [US1] Confirmar que os redirecionamentos da API para caminhos antigos continuam (`apps/api/src/aplicacao.ts:37-40`; `tests/dtc.test.ts:1097-1101`; `tests/interface-rascunhos.test.ts:648-657`) sem mudança na API
+- [X] T118 [US1] Atualizar os cenários visuais para as rotas novas em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
 - [ ] T119 [US1] Implantação da fatia 6: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: F5 e Voltar mantêm ficha e aba, documento e etapa e as áreas Dados e Administração (FR-001); Voltar e Avançar mantêm os resultados, e o F5 neles mostra "Faça a busca de novo" (exceção de FR-001); nenhum CPF, nome ou termo de busca em URL, título ou armazenamento (FR-002)
+
+**Notas de execução da fatia 6 (30/11/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto):
+
+- TDD: `tests/rotas-web.test.ts` e `tests/lgpd-navegador.test.ts` (novos) e as adaptações de `interface-rascunhos`,
+  `interface-busca-servidor`, `interface-cargas`, `interface-usuarios`, `interface-ajustes-visuais` e
+  `referencias-transferencia` rodaram contra o código da origin/main antes da implementação (`f6-antes-web.log`:
+  45 falhas em 8 arquivos — rotas ausentes em `rotas.ts`, título fixo "SisDoc", menu antigo, endereços
+  `#/administracao/*`, documento sem endereço, sem "Sem acesso" e sem volta ao endereço depois do login). Depois da
+  implementação, três ajustes de teste: o regex de CPF do teste de LGPD passou a ignorar os UUIDs fictícios (sequências
+  de dígitos), a espera do F5 na etapa "Blocos de texto" passou a ser a aba selecionada (o título "Resultado salvo"
+  fica no painel da Tabela, oculto nessa etapa) e duas expectativas antigas foram trocadas pelo comportamento novo
+  (título "Resultados da busca" em `#/servidores`; F5 em `#/dofs/nova` mantém a DOF nova em vez de voltar ao Início).
+- T113 — `rotas.ts`: `Rota` discriminada por `tela` (`inicio`, `servidores`, `servidor`, `lista`, `nova`, `documento`,
+  `revisao`, `lote`, `emitidos`, `importar`, `importacoes`, `atualizacao`, `usuarios`, `auditoria`), `lerRota`, `hashRota`
+  (forma canônica, parâmetros em ordem fixa, só os presentes), `tituloRota` e `podeAbrirRota`. Todo parâmetro fora do
+  formato é descartado na leitura (UUID, enum, data `aaaa-mm-dd`, número de documento sempre com barra — um CPF nunca
+  passa —, ação da auditoria com sublinhado), e por isso nunca volta ao endereço; o endereço lido é reescrito na forma
+  canônica por `replaceState` (sai qualquer `q`, `cpf`, `nome` digitado à mão). **Decisões:** `#/dados` e `#/admin` sem
+  seção e `#/dados/x`, `#/admin/x` desconhecidos vão para o Início (regra "rota desconhecida"); o alias antigo
+  `#/administracao` (sem seção ou com seção desconhecida) continua levando a Usuários, como antes.
+- T114 — `app.tsx`: o hash é a fonte da verdade; `hashchange` e `popstate` aplicam o endereço (com `confirmarSaida`; se
+  recusado, o movimento é desfeito por `history.go` — ver a revisão abaixo). Chave da tela = tela + entidade, sem o contador antigo; a lista
+  do grupo e o documento aberto dela compartilham a tela (Voltar do documento mostra a mesma lista, na mesma página, sem
+  remontar). Sai o `replaceState(hashRota(rota))` que apagava parâmetros. `document.title` por tela (também "Entrar",
+  "Troca de senha", "Sem acesso" e "Carregando" · SisDoc). Rota restrita mostra "Sem acesso" com "Voltar ao Início",
+  sem mudar o endereço. Depois do login (inclusive por sessão expirada) a aplicação volta ao endereço em que estava;
+  **decisão:** depois de "Sair" explícito o endereço vira `#/inicio`, para quem entrar em seguida não cair no documento
+  da sessão anterior. Foco no título (`h2`) da tela nova ao trocar de tela, salvo quando a própria tela já pôs o foco num
+  campo. **Não houve trilha (breadcrumb) visual nesta fatia:** o título da tela, o item do menu com `aria-current` e as
+  seções de Dados e de Administração com `aria-current` cumprem a orientação; a trilha fica para a ficha em abas (fatia 7),
+  como tarefa explícita T124a (o texto de T114 foi corrigido para não dar a trilha como feita).
+- Documento e etapa: `#/dofs/{id}` e `#/dtcs/{id}` (conferidas em `.../revisao`) abrem pela lista do grupo, que acha o item
+  e as ações dele (matriz + regra de linha); sem a dica da ficha (F5, endereço colado), procura a primeira página de
+  Rascunhos, Devolvidas, Encaminhadas e Conferidas, e fora delas mostra o aviso neutro `DOCUMENTO_NAO_ACHADO` e volta à
+  lista por `replaceState`. **Pendência:** documento além da primeira página (50 itens) da aba não abre pelo endereço; a
+  API não tem consulta de item por id na lista e a fatia não muda a API. Etapas: os editores atuais ainda têm abas (DOF:
+  Dados, Período, Tabela, Blocos, Conferência; DTC: Identificação, Períodos, Cargos/Documentação, Conferência); até as
+  telas por etapas (fatias 9 e 10), `aplicacao/etapas.ts` mapeia cada aba à etapa do contrato que a contém (Dados,
+  Período e Tabela → `lancamentos`, Blocos → `texto`, Conferência → `concluir`; DTC 1:1 com `dados`, `periodos`,
+  `cargos`/`documentacao`, `revisar`), e a etapa volta à aba principal (`lancamentos` → Tabela). A troca de aba vai ao
+  endereço por `replaceState` só quando muda (abrir não escreve). Na DTC, a etapa no endereço reabre a edição só para
+  quem edita o rascunho; sair da edição tira a etapa.
+- Nova DOF e nova DTC: `#/dofs/nova?vinculo=` e `#/dtcs/nova?vinculo=&tipo=`. **Decisão:** a pessoa do vínculo (UUID)
+  vai para o `history.state` (`pessoaNova`), não para o endereço — o contrato só lista `vinculo` —, para o F5 reabrir o
+  editor lendo a ficha; sem ela (endereço colado), a DOF nova pede para abrir a ficha e a DTC nova pede o servidor. No
+  primeiro salvamento o endereço vira o do documento por `replaceState`, sem remontar o editor. **Decisão:** `#/dofs/nova`
+  fica aberta ao admin como antes (cálculo sem gravar, só leitura); `#/dtcs/nova` exige `criar_rascunho` e a fila
+  `#/dofs/lote` exige `emitir` ("Sem acesso" aos demais). `copia` é lido e escrito, mas "a partir da última emitida" é
+  da fatia 7. `#/dofs/lote` e `#/dtcs/lote` mostram Conferidas, onde a emissão em fila está hoje; a seleção em
+  `history.state` fica para a fatia 11.
+- T115 — termo de busca só em `memoriaBusca` (módulo `cadastro/contexto.ts`): termo, página lida, linha de origem e
+  rolagem; nunca em URL, título, localStorage, sessionStorage ou history.state. A pilha de cursores vai para o
+  `history.state` da entrada `#/servidores` (`cursoresBusca`, só UUIDs e números). Voltar e Avançar mostram a mesma
+  página sem nova busca, com o foco na linha de origem; depois do F5, `#/servidores` mostra "Faça a busca de novo.".
+  A memória é apagada em "Sair", na sessão expirada e no login. A ficha `#/servidor/{pessoaId}?vinculo=` troca o
+  vínculo (seletor de DTC e de dados de referência) por `replaceState`, sem recarregar a ficha; o parâmetro `aba` é
+  lido e preservado, mas as abas da ficha são da fatia 7.
+- T116 — menu por objetivo: Início, Servidores, DOFs (subtítulo `NOME_DOF`), DTCs, Documentos emitidos e, pela matriz,
+  Dados (Importar planilhas, Atualização automática) e Administração (Usuários, Auditoria). O nome acessível do botão é só o
+  título; o subtítulo é a descrição (`aria-describedby`, oculto da árvore do nome). "Histórico" no menu passou a
+  "Documentos emitidos". O atalho "/" leva à busca (do Início, se houver; senão a do cabeçalho), fora de campos de texto
+  e de diálogos, e só busca com Enter. Abaixo de 1280 px a lateral vira uma faixa no topo com o botão Menu (antes, abaixo
+  de 900 px); abaixo de 900 px continua o arranjo de celular. Itens do menu compactados para os sete do admin caberem a
+  1366x768 sem rolar a lateral (revisto nas capturas). A importação mantém as abas Importar e Importações
+  realizadas, ligadas a `#/dados/importar` e `#/dados/importacoes` por `replaceState`.
+- Pendência: os filtros de Documentos emitidos (`escopo`, `grupo`, `tipo`, `situacao`, `numero`, `de`, `ate`) e da
+  Auditoria (`de`, `ate`, `acao`, `documento`) são lidos e escritos por `rotas.ts`, mas as telas ainda não os aplicam
+  nem os gravam no endereço; essas telas são refeitas nas fatias seguintes.
+- T117: os redirecionamentos da API para caminhos antigos continuam sem mudança (`apps/api/src/aplicacao.ts`), provados
+  por `tests/dtc.test.ts` ("lista documentos por abas…", `f6-depois-redirecionamentos.log`) e por
+  `interface-rascunhos` (`/rascunhos` → `/#/dofs/rascunhos`).
+- T118: cenários visuais com os endereços novos (`#/admin/*`, `#/dados/*`, `#/emitidos`) e quatro cenários novos
+  (`sem-acesso`, `busca-de-novo`, `ficha-por-endereco`, `menu-aberto`); baseline regerada com
+  `SISDOC_VISUAL_PHASE=baseline` (60/60, `f6-visual-baseline5.log`) e capturas revistas (menu a 1366, 1280 e 1024,
+  menu aberto abaixo de 1280 px, "Sem acesso", "Faça a busca de novo", importação por endereço).
+- Verificação: `npm run typecheck` e `tsc -p tsconfig.tests.json` sem erros; `rotas-web`, `lgpd-navegador`,
+  `interface-busca-servidor`, `interface-rascunhos`, `interface-dtc`, `interface-cargas`, `interface-usuarios`,
+  `interface-ajustes-visuais`, `interface-componentes` e `referencias-transferencia` verdes; caso de redirecionamento
+  de `tests/dtc.test.ts` verde. Logs `f6-*`.
+- Sem mudança na API, no banco, nos modelos do PDF ou na matriz de permissões.
+- Revisão da fatia 6 (30/11/2026) — achados corrigidos, cada comportamento com teste (logs `f6-rev-*`):
+  - Aviso de sucesso do Voltar depois do F5: sem lista anterior na memória (F5, login, endereço colado), a chave do
+    documento passa a ser a da lista a que o Voltar leva (`{grupo}|rascunhos|`, a mesma de `baseLista`), e não
+    `{grupo}|direto`; a tela não remonta e "DOF conferida…", "Rascunho devolvido…" e "DOF devolvida ao autor…" ficam
+    visíveis. Teste: F5 no documento antes de Conferir e na revisão antes de devolver (`interface-rascunhos`, "confere
+    a prévia revisada…").
+  - Voltar/Avançar com saída recusada: cada entrada guarda a posição na pilha (`indiceSisdoc` no `history.state`,
+    só um número, gravado por `aplicar` no push, no replace e na entrada externa); recusada a saída, `history.go`
+    desfaz o movimento e o `hashchange` do movimento original é ignorado (sem segunda confirmação). A entrada da lista
+    (com o `history.state` dela) fica intacta. Hash digitado (entrada nova, sem posição) continua voltando por
+    `replaceState`. Teste: Voltar recusado, depois Voltar aceito chega à lista e Avançar reabre o documento.
+  - Auditoria: ação sem sublinhado (`login`, `logout`) passa a ir e voltar pelo endereço (`/^[a-z]+(?:_[a-z]+)*$/`);
+    casos novos na ida e volta de `rotas-web`.
+  - LGPD: o login depois da sessão expirada só volta ao endereço anterior para o mesmo usuário; outro usuário começa
+    em `#/inicio` (o `history.state` com `pessoaNova` é descartado), como depois de "Sair". Teste: troca de usuário
+    depois da expiração não abre nem lê a ficha (`interface-busca-servidor`).
+  - Foco: o título recebe o foco também nas trocas de entidade dentro da mesma chave (Início → Resultados → Ficha,
+    lista → documento): `aplicar` compara tela + entidade (sem sub-rota) e não só a chave; a busca nova também leva
+    ao título "Resultados da busca" (o campo do Início só tem `autoFocus` no Início); o documento aberto pela linha
+    recebe `focarTitulo`. O título da área (Dados, Administração) tem a classe `titulo-area` e não é alvo do foco.
+    Testes em `interface-busca-servidor`, `interface-rascunhos` e `interface-cargas`.
+  - Glossário: "Histórico" → "Documentos emitidos" no cabeçalho da tela, em "Voltar a Documentos emitidos", nos estados
+    de carregamento e erro e nas mensagens de emissão ou cancelamento não confirmados ("Consulte Documentos emitidos
+    antes de tentar novamente."), também na emissão em fila. A seção "Importação" de Dados e o cabeçalho "Importação
+    de dados" passam a "Importar planilhas", como o título da aba e o subtítulo do menu.
+  - Trilha: continua adiada; virou a tarefa T124a da fatia 7 (ver T114).
+  - Verificação da revisão: `npm run typecheck` e `tsc -p tsconfig.tests.json` sem erros; `rotas-web`,
+    `interface-busca-servidor`, `interface-cargas`, `interface-rascunhos`, `referencias-transferencia`,
+    `lgpd-navegador`, `interface-dtc`, `interface-usuarios`, `interface-ajustes-visuais` e `interface-componentes`
+    verdes; os testes novos do Voltar recusado e do aviso depois do F5 falham com o código anterior
+    (`f6-rev-prova-falha.log`). Baseline visual regerada (`f6-rev-visual-baseline.log`).
+- T119 (PR, CI, merge e Produção) fica com o responsável.
 
 **Checkpoint**: navegação por endereço próprio; LGPD no navegador verificada por teste.
 
@@ -676,6 +789,7 @@ mudança na API.
 - [ ] T122 [P] [US1] Criar `apps/web/src/cadastro/rotulos-historico.ts` *(NOVO)* com os rótulos legíveis e a forma de exibição (acentos, R$) dos tipos e campos do histórico funcional e financeiro, sem mudar o dado gravado (FR-008)
 - [ ] T123 [US1] Em `apps/web/src/cadastro/servidores.tsx`, agrupar os resultados por pessoa com vínculos como etiquetas e abrir a ficha direto quando houver uma pessoa (FR-006)
 - [ ] T124 [US1] Em `apps/web/src/cadastro/detalhe.tsx` e `apps/web/src/compartilhado/abas.tsx` (abas com rota opcional), montar a faixa fixa e as 5 abas com sub-rota `aba`/`vinculo` por `replaceState`; "a partir da última emitida" por `POST /documentos/:id/copia` (FR-007)
+- [ ] T124a [US1] *(saiu de T114, fatia 6)* Em `apps/web/src/aplicacao/app.tsx`, trilha mínima derivada da `Rota` (grupo › aba › documento; Servidores › Ficha; Dados/Administração › seção) em `<nav aria-label="Trilha">` com `aria-current="page"` no último item, cada nível acima acionável; teste em `tests/interface-busca-servidor.test.ts` (ficha por endereço) e em `tests/interface-rascunhos.test.ts` (revisão por endereço) e cenários visuais regerados com T126 (plan.md:456)
 - [ ] T125 [US1] Em `apps/web/src/cadastro/referencias.tsx`, históricos em tabela ordenada por data, filtro por tipo, rótulos de T122, financeiro agrupado sem somatório, tabelas largas rolando no contêiner com a primeira coluna fixa (FR-008, FR-009); com T123 e T124 faz passar T120 e T121
 - [ ] T126 [US1] Acrescentar os cenários visuais das 5 abas a 1366x768 e a 1024x768 em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json` (SC-006)
 - [ ] T127 [US1] Implantação da fatia 7: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: objetivo (a) em até 4 cliques, sem rolagem longa

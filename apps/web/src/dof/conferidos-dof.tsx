@@ -120,7 +120,7 @@ export function ConferidosDof({ csrf, podeDevolver, podeEmitir, onErro, onLimpar
         revisao: selecionado.revisao, provaFonte: previa.fonte.provaFonte,
       });
       if (resultado.documentoId !== selecionado.id) {
-        throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte o Histórico antes de tentar novamente.');
+        throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte Documentos emitidos antes de tentar novamente.');
       }
       if (ativa.current) setEmissao(resultado);
     } catch (erro) {

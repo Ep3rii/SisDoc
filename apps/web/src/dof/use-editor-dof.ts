@@ -19,10 +19,21 @@ import { campos, tamanhoPagina, type Aba, type Campo, type Props, type Tabela, t
 /** Coordena cálculo, gravação, revisões e pendências; o estado da prévia continua montado ao trocar abas. */
 export function useEditorDof({
   pessoaId, vinculoId, nome, matricula, admissao, csrf, podeSalvar, somenteLeitura = false, rascunhoInicial,
-  onFechar, onErro, onLimpar, onPendente, confirmarSaida,
+  abaInicial, onAba, onSalvo, onFechar, onErro, onLimpar, onPendente, confirmarSaida,
 }: Props) {
   const id = useId();
-  const [aba, setAba] = useState<Aba>(rascunhoInicial ? 'tabela' : 'periodo');
+  const [aba, setAba] = useState<Aba>(abaInicial ?? (rascunhoInicial ? 'tabela' : 'periodo'));
+  // A etapa vai para o endereço só quando muda (fatia 6); a aba inicial não gera nova escrita.
+  const abaAvisada = useRef(aba);
+  const avisarAba = useRef(onAba);
+  avisarAba.current = onAba;
+  useEffect(() => {
+    if (abaAvisada.current === aba) return;
+    abaAvisada.current = aba;
+    avisarAba.current?.(aba);
+  }, [aba]);
+  const avisarSalvo = useRef(onSalvo);
+  avisarSalvo.current = onSalvo;
   const [destinoPrevia, setDestinoPrevia] = useState<HTMLDivElement | null>(null);
   const [fontePrevia, setFontePrevia] = useState<DadosFontePreviaDof | null>(null);
   const [referencia, setReferencia] = useState<ReferenciaServidor | null>(null);
@@ -273,6 +284,7 @@ export function useEditorDof({
       if (!salvo) return;
       if (ativa.current) {
         setRascunho(salvo);
+        avisarSalvo.current?.(salvo);
         marcarCalculo(false);
         setAdmissaoAtual(salvo.admissao);
         setResultado(salvo.resultado);

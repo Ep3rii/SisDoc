@@ -27,9 +27,10 @@ function inferirConsulta(q: string): Consulta {
  * Valida critério e termo antes de solicitar navegação para a busca local. `termoInicial` mantém no
  * campo o termo da busca atual (US1 cena 1), vindo só da memória da aba.
  */
-export function BuscaGlobal({ onBuscar, onErro, inicio = false, termoInicial }: {
+export function BuscaGlobal({ onBuscar, onErro, inicio = false, focar = inicio, termoInicial }: {
   onBuscar: (consulta: Consulta) => void; onErro: (erro: unknown) => void;
-  inicio?: boolean; termoInicial?: string;
+  /** `focar`: foco no campo ao montar (no Início); nos resultados o foco vai para o título da tela. */
+  inicio?: boolean; focar?: boolean; termoInicial?: string;
 }) {
   const orientacaoId = useId();
   function buscar(evento: FormEvent<HTMLFormElement>) {
@@ -50,7 +51,7 @@ export function BuscaGlobal({ onBuscar, onErro, inicio = false, termoInicial }: 
   return (
     <form className={`busca-global${inicio ? ' busca-inicio' : ''}`} onSubmit={buscar} aria-label={inicio ? 'Busca de servidores no Início' : 'Busca de servidores no topo'}>
       <label><span className="sr-only">{inicio ? 'Buscar servidor no Início' : 'Termo de busca'}</span>
-        <input name="q" maxLength={200} required autoComplete="off" autoFocus={inicio} defaultValue={termoInicial}
+        <input name="q" maxLength={200} required autoComplete="off" autoFocus={focar} defaultValue={termoInicial}
           placeholder="Nome, CPF ou matrícula do servidor" aria-describedby={orientacaoId} aria-keyshortcuts="/" />
       </label>
       <button type="submit" className={inicio ? undefined : 'secundario'}>Buscar</button>

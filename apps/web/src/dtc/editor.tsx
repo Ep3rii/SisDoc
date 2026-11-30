@@ -48,8 +48,12 @@ function fonteDaReferencia(referencia: ReferenciaServidor, periodosIpam: FonteEm
 }
 
 /** Edita conteúdo DTC local e recalcula a prévia sem gravar a cada alteração. */
-export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCancelar, onErro, onLimpar, onPendente }: {
+export function Editor({ tipo, inicial, documento, servidor, csrf, abaInicial, onAba, onSalvo, onCancelar, onErro, onLimpar, onPendente }: {
   tipo: TipoDtc;
+  /** Aba aberta ao montar (etapa vinda do endereço, fatia 6). */
+  abaInicial?: string;
+  /** Troca de aba pelo operador: o endereço guarda a etapa por replaceState, sem remontar o editor (fatia 6). */
+  onAba?: (aba: string) => void;
   inicial: ConteudoDtc;
   documento: DocumentoDtc | null;
   servidor: Servidor;
@@ -61,7 +65,15 @@ export function Editor({ tipo, inicial, documento, servidor, csrf, onSalvo, onCa
   onPendente: (valor: boolean) => void;
 }) {
   const [conteudo, setConteudo] = useState<ConteudoDtc>(inicial);
-  const [aba, setAba] = useState('identificacao');
+  const [aba, setAba] = useState(abaInicial ?? 'identificacao');
+  const abaAvisada = useRef(aba);
+  const avisarAba = useRef(onAba);
+  avisarAba.current = onAba;
+  useEffect(() => {
+    if (abaAvisada.current === aba) return;
+    abaAvisada.current = aba;
+    avisarAba.current?.(aba);
+  }, [aba]);
   const [motivo, setMotivo] = useState('');
   const [confirmacao, setConfirmacao] = useState(false);
   const [ocupado, setOcupado] = useState(false);

@@ -36,14 +36,18 @@ afterAll(async () => {
   if (servidor) await new Promise<void>((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
 });
 
-/** As seções administrativas ficam dentro de "Administração", não mais no menu lateral. */
+/**
+ * As seções administrativas ficam dentro de "Dados" (importação e atualização automática) e de "Administração"
+ * (usuários e auditoria), não no menu lateral (fatia 6, FR-003).
+ */
 async function abrirAdministracao(page: Page, secao: string) {
-  await page.getByRole('navigation', { name: 'Navegação' }).getByRole('button', { name: 'Administração', exact: true }).click();
-  await page.getByRole('navigation', { name: 'Seções da Administração' })
+  const area = ['Importar planilhas', 'Atualização automática'].includes(secao) ? 'Dados' : 'Administração';
+  await page.getByRole('navigation', { name: 'Navegação' }).getByRole('button', { name: area, exact: true }).click();
+  await page.getByRole('navigation', { name: area === 'Dados' ? 'Seções de Dados' : 'Seções da Administração' })
     .getByRole('button', { name: new RegExp(`^${secao}`) }).click();
 }
 
-it.each(['Usuários', 'Auditoria', 'Histórico'] as const)('padroniza filtro e atualização em %s sem gravar dados', async (menu) => {
+it.each(['Usuários', 'Auditoria', 'Documentos emitidos'] as const)('padroniza filtro e atualização em %s sem gravar dados', async (menu) => {
   const page = await browser.newPage();
   let leituras = 0;
   let escritas = 0;
@@ -68,12 +72,12 @@ it.each(['Usuários', 'Auditoria', 'Histórico'] as const)('padroniza filtro e a
           nome: exibido, matricula: nome, revisao: 1, podeCopiar: false, podeBaixar: true, podeCancelar: true, podeExcluir: true };
       });
       const query = new URL(rota.request().url()).searchParams;
-      await rota.fulfill({ contentType: 'application/json', body: JSON.stringify(menu === 'Histórico'
+      await rota.fulfill({ contentType: 'application/json', body: JSON.stringify(menu === 'Documentos emitidos'
         ? { grupo: query.get('tipo'), escopo: query.get('escopo'), itens }
         : { itens, proximoCursor: null }) });
     });
     await page.goto(origem);
-    if (menu === 'Histórico') await page.getByRole('button', { name: /^Histórico/ }).click();
+    if (menu === 'Documentos emitidos') await page.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     else await abrirAdministracao(page, menu);
     await page.locator('tbody tr').first().waitFor();
     expect(await page.locator('tbody tr').count()).toBe(2);
@@ -86,7 +90,7 @@ it.each(['Usuários', 'Auditoria', 'Histórico'] as const)('padroniza filtro e a
     await page.getByRole('cell', { name: marcador, exact: true }).waitFor();
     expect(leituras).toBeGreaterThan(anteriores);
     expect(await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).inputValue()).toBe('alvo');
-    if (menu === 'Histórico') {
+    if (menu === 'Documentos emitidos') {
       expect(await page.getByRole('button', { name: /^Baixar PDF/ }).locator('..').getAttribute('class')).toBe('acoes');
       expect(await page.getByRole('button', { name: /^Cancelar emissão/ }).locator('..').getAttribute('class')).toBe('zona-perigo');
       await page.locator('.exclusao-documento summary').click();
@@ -98,7 +102,7 @@ it.each(['Usuários', 'Auditoria', 'Histórico'] as const)('padroniza filtro e a
       await page.locator('.exclusao-documento textarea').fill('');
       await page.getByRole('button', { name: /^Cancelar emissão/ }).click();
       expect(await page.getByRole('button', { name: 'Cancelar emissão', exact: true }).isDisabled()).toBe(true);
-      await page.getByRole('button', { name: 'Voltar ao Histórico', exact: true }).click();
+      await page.getByRole('button', { name: 'Voltar a Documentos emitidos', exact: true }).click();
     }
     await page.getByRole('button', { name: 'Limpar filtro', exact: true }).click();
     expect(await page.locator('tbody tr').count()).toBe(2);
@@ -147,7 +151,7 @@ it('mantém as abas da importação utilizáveis em 375 px sem overflow da pági
     await simular(page, 'admin');
     await page.goto(origem);
     await page.getByRole('button', { name: 'Menu', exact: true }).click();
-    await abrirAdministracao(page, 'Importação');
+    await abrirAdministracao(page, 'Importar planilhas');
     for (const titulo of ['Importar', 'Importações realizadas']) {
       await page.getByRole('tab', { name: titulo, exact: true }).click();
       expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
@@ -163,13 +167,18 @@ it('separa sincronização da importação, sem exportação nem Legado', async 
     await simular(page, 'admin');
     await page.goto(origem);
     await page.locator('aside nav button').first().waitFor();
-    expect(await page.locator('aside nav button').allTextContents()).toEqual(['Início', 'DOFs', 'DTCs', 'Histórico', 'Administração']);
+    expect(await page.locator('aside nav .titulo-menu').allTextContents())
+      .toEqual(['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos', 'Dados', 'Administração']);
     await page.getByRole('button', { name: 'Administração', exact: true }).click();
     const secoes = page.getByRole('navigation', { name: 'Seções da Administração' }).getByRole('button');
     await secoes.first().waitFor();
-    expect(await secoes.allTextContents()).toEqual(['Usuários', 'Importação', 'Atualização automática', 'Auditoria']);
-    await abrirAdministracao(page, 'Importação');
-    await page.getByRole('heading', { name: 'Importação de dados', exact: true }).waitFor();
+    expect(await secoes.allTextContents()).toEqual(['Usuários', 'Auditoria']);
+    await page.getByRole('button', { name: 'Dados', exact: true }).click();
+    const dados = page.getByRole('navigation', { name: 'Seções de Dados' }).getByRole('button');
+    await dados.first().waitFor();
+    expect(await dados.allTextContents()).toEqual(['Importar planilhas', 'Atualização automática']);
+    await abrirAdministracao(page, 'Importar planilhas');
+    await page.getByRole('heading', { name: 'Importar planilhas', exact: true }).waitFor();
     expect(await page.getByRole('tab').allTextContents()).toEqual(['Importar', 'Importações realizadas']);
     expect(await page.getByText(/Legado|Exportação/).count()).toBe(0);
   } finally { await page.close(); }
@@ -200,7 +209,7 @@ it('valida e grava um pacote ZIP com a validação do mesmo arquivo', async () =
       await rota.fulfill({ contentType: 'application/json', body: JSON.stringify(relatorio(consulta.get('modo') === 'gravar')) });
     });
     await page.goto(origem);
-    await abrirAdministracao(page, 'Importação');
+    await abrirAdministracao(page, 'Importar planilhas');
     await page.getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true }).setInputFiles({ name: 'pacote.zip', mimeType: 'application/zip', buffer });
     expect(await page.getByLabel(/^Planilha do arquivo/).count()).toBe(0);
     expect(await page.getByRole('button', { name: 'Gravar importação', exact: true }).isDisabled()).toBe(true);
@@ -233,7 +242,7 @@ it('envia um XLSX de uma tabela com a aba escolhida e a carga completa', async (
       }) });
     });
     await page.goto(origem);
-    await abrirAdministracao(page, 'Importação');
+    await abrirAdministracao(page, 'Importar planilhas');
     await page.getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true }).setInputFiles({ name: 'pessoas.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
     await page.getByLabel(/^Planilha do arquivo/).selectOption('pessoa');
     await page.getByRole('button', { name: 'Consultar abas do arquivo' }).click();
@@ -265,7 +274,7 @@ it('lista as cargas e desfaz uma carga mediante confirmação', async () => {
       await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({ cargaId, removidos: 3, restaurados: 0 }) });
     });
     await page.goto(origem);
-    await abrirAdministracao(page, 'Importação');
+    await abrirAdministracao(page, 'Importar planilhas');
     await page.getByRole('tab', { name: 'Importações realizadas', exact: true }).click();
     await page.getByRole('cell', { name: 'Gravada', exact: true }).waitFor();
     await page.getByRole('button', { name: 'Ocorrências', exact: true }).click();

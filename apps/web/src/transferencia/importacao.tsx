@@ -195,8 +195,12 @@ function Realizadas({ csrf, versao, onErro, onMensagem, onAlterada }: {
   </>;
 }
 
-export function ImportacaoAdmin({ csrf, onErro, onMensagem }: {
+export function ImportacaoAdmin({ csrf, aba: abaRota = 'importar', onAba, onErro, onMensagem }: {
   csrf: string;
+  /** Aba do endereço (fatia 6): `#/dados/importar` ou `#/dados/importacoes`. */
+  aba?: 'importar' | 'realizadas';
+  /** Troca de aba pelo operador: o endereço muda por replaceState, sem remontar a tela. */
+  onAba?: (aba: 'importar' | 'realizadas') => void;
   onErro: (erro: unknown) => void;
   onMensagem: (mensagem: string) => void;
 }) {
@@ -209,7 +213,13 @@ export function ImportacaoAdmin({ csrf, onErro, onMensagem }: {
   const [gravado, setGravado] = useState(false);
   const [enviando, setEnviando] = useState(false);
   const [versao, setVersao] = useState(0);
-  const [aba, setAba] = useState('importar');
+  const [aba, setAbaLocal] = useState<string>(abaRota);
+  // Voltar e Avançar entre as duas abas trocam a aba sem remontar a tela.
+  useEffect(() => { setAbaLocal(abaRota); }, [abaRota]);
+  const setAba = (destino: string) => {
+    setAbaLocal(destino);
+    if (destino === 'importar' || destino === 'realizadas') onAba?.(destino);
+  };
   const confirmar = useConfirmacao();
 
   const xlsx = arquivo?.name.toLowerCase().endsWith('.xlsx') ?? false;
@@ -266,7 +276,7 @@ export function ImportacaoAdmin({ csrf, onErro, onMensagem }: {
 
   return (
     <section aria-labelledby="importacao-titulo">
-      <h2 id="importacao-titulo">Importação de dados</h2>
+      <h2 id="importacao-titulo">Importar planilhas</h2>
       <p>Envie o arquivo no layout do SisDoc: uma planilha XLSX com uma aba por tipo de dado, um ZIP com um arquivo por planilha
         (<code>pessoa.csv</code>, <code>vinculo.csv</code>…) ou um único CSV/XLSX de uma planilha.</p>
       <p className="aviso">O sistema não corrige dados: linhas inválidas não são gravadas, com o motivo, e a correção acontece no sistema de origem.</p>

@@ -30,6 +30,11 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
   let pagina: Page;
   let erros: string[];
   let buscas: URLSearchParams[];
+  /** Fatia 6: a próxima leitura da ficha responde 401 (sessão expirada) e o login fictício devolve a mesma sessão. */
+  let expirarFicha: boolean;
+  let fichas: number;
+  /** Quem entra pelo login fictício: o mesmo analista da sessão (padrão) ou outro usuário. */
+  let outroUsuario: boolean;
 
   beforeAll(async () => {
     servidor = await preview({
@@ -48,13 +53,21 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
   });
   beforeEach(async () => {
     pagina = await navegador.newPage({ viewport: { width: 1366, height: 900 } });
-    erros = []; buscas = [];
+    erros = []; buscas = []; expirarFicha = false; fichas = 0; outroUsuario = false;
     pagina.on('pageerror', (erro) => erros.push(erro.message));
     await pagina.route('**/api/v1/**', async (rota) => {
       const req = rota.request();
       const url = new URL(req.url());
       let resposta: unknown;
-      if (url.pathname === '/api/v1/auth/me') {
+      if (url.pathname === `/api/v1/servidores/${pessoas[0]}/ficha`) fichas += 1;
+      if (url.pathname === `/api/v1/servidores/${pessoas[0]}/ficha` && expirarFicha) {
+        expirarFicha = false;
+        return rota.fulfill({ status: 401, contentType: 'application/json', body: '{"detail":"Sessão expirada."}' });
+      }
+      if (url.pathname === '/api/v1/auth/login' && req.method() === 'POST' && outroUsuario) {
+        resposta = { usuario: { id: '55555555-5555-4555-8555-555555555555', matricula: 'OUTRO-FICTICIO',
+          nome: 'Outro analista fictício', papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
+      } else if (url.pathname === '/api/v1/auth/me' || (url.pathname === '/api/v1/auth/login' && req.method() === 'POST')) {
         resposta = { usuario: { id: '44444444-4444-4444-8444-444444444444', matricula: 'ANALISTA-FICTICIO',
           nome: 'Analista fictício', papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
@@ -349,9 +362,21 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
     // O rascunho abre na lista do grupo, na aba da situação, com as ações que a lista dá ao item.
     await secao.getByRole('button', { name: /^Abrir DTC INSS/ }).click();
     await pagina.getByRole('heading', { name: `DTC INSS — ${previa.documento.nome}`, exact: true }).waitFor();
-    expect(new URL(pagina.url()).hash).toBe('#/dtcs/rascunhos?tipo=DTC_INSS');
+    // Fatia 6: o documento tem endereço próprio, só com o UUID dele (contracts/rotas-web.md §2).
+    expect(new URL(pagina.url()).hash).toBe(`#/dtcs/${documentoDtcId}`);
+    expect(await pagina.title()).toBe('DTC em rascunho · SisDoc');
     expect(listas.some((consulta) => consulta.get('grupo') === 'DTC' && consulta.get('aba') === 'rascunhos')).toBe(true);
     expect(pagina.url()).not.toContain(pessoas[0]);
+    // Voltar leva de volta à ficha (que volta a ler a ficha), Avançar reabre o documento.
+    await pagina.goBack();
+    await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(`#/servidor/${pessoas[0]}?vinculo=${pessoas[0]}`);
+    await pagina.goForward();
+    await pagina.getByRole('heading', { name: `DTC INSS — ${previa.documento.nome}`, exact: true }).waitFor();
+    // F5 no documento: a lista do grupo é consultada para achar o item e as ações que ela dá.
+    await pagina.reload();
+    await pagina.getByRole('heading', { name: `DTC INSS — ${previa.documento.nome}`, exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(`#/dtcs/${documentoDtcId}`);
   });
 
   // Fatia 5 (revisão): item que a ficha oferece abrir, mas que a lista não traz na página (mudou depois de a ficha
@@ -376,5 +401,146 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
     expect(await aviso.getAttribute('class')).toBe('aviso');
     expect(DOCUMENTO_NAO_ACHADO).not.toMatch(/paginação|ordenação/);
     expect(erros).toEqual([]);
+  });
+
+  // Fatia 6 (T110; US1 cenas 4 e 5; FR-001, FR-002; P1 aceita em 27/11/2026; contracts/rotas-web.md §1 e §4).
+  it('mantém resultados e ficha no Voltar e no Avançar, a ficha no F5, e pede a busca de novo depois do F5 nos resultados', async () => {
+    const central = pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
+    expect(await pagina.title()).toBe('Início · SisDoc');
+    await buscar(central, 'Pessoa fictícia');
+    await pagina.getByRole('heading', { name: 'Resultados', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/servidores');
+    expect(await pagina.title()).toBe('Resultados da busca · SisDoc');
+    const antes = buscas.length;
+    await pagina.getByRole('button', { name: /^Ver vínculos de Pessoa fictícia 1/ }).click();
+    await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(`#/servidor/${pessoas[0]}?vinculo=${pessoas[0]}`);
+    expect(await pagina.title()).toBe('Ficha do servidor · SisDoc');
+    // Voltar: a lista volta da memória da aba, sem nova busca, com o foco na linha de origem.
+    await pagina.goBack();
+    await pagina.getByRole('heading', { name: 'Resultados', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/servidores');
+    expect(await pagina.getByRole('button', { name: /^Ver vínculos/ }).count()).toBe(2);
+    expect(buscas.length).toBe(antes);
+    await expect.poll(() => pagina.evaluate(() => document.activeElement?.getAttribute('data-vinculo') ?? '')).toBe(pessoas[0]);
+    // Avançar: a ficha volta.
+    await pagina.goForward();
+    await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+    // F5 na ficha: mesma ficha e mesmo vínculo, lidos de novo pela API.
+    const lidas = fichas;
+    await pagina.reload();
+    await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+    await pagina.getByRole('heading', { name: 'Pessoa fictícia 1', exact: true }).waitFor();
+    expect(fichas).toBe(lidas + 1);
+    expect(new URL(pagina.url()).hash).toBe(`#/servidor/${pessoas[0]}?vinculo=${pessoas[0]}`);
+    // Depois do F5 o termo não existe mais (só a memória da aba o guardava): os resultados pedem a busca de novo.
+    await pagina.goBack();
+    await pagina.getByText('Faça a busca de novo', { exact: false }).first().waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/servidores');
+    expect(buscas.length).toBe(antes);
+    expect(await pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).inputValue()).toBe('');
+    // Nem o termo nem o CPF ficam no endereço, no título ou no armazenamento do navegador.
+    const guardado = await pagina.evaluate(() => JSON.stringify([location.href, document.title, { ...localStorage },
+      { ...sessionStorage }, history.state]));
+    expect(guardado).not.toContain('Pessoa');
+    expect(guardado).not.toMatch(/\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2}/);
+  });
+
+  it('mantém a página dos resultados no Voltar, com a pilha de cursores no history.state', async () => {
+    const cursores = ['aaaaaaaa-0000-4000-8000-000000000001'];
+    await pagina.route((url) => url.pathname === '/api/v1/servidores', async (rota) => {
+      const consulta = new URL(rota.request().url()).searchParams;
+      buscas.push(consulta);
+      const indice = consulta.get('cursor') === null ? 0 : 1;
+      const itens = Array.from({ length: 50 }, (_, i) => {
+        const id = i === 0 && indice === 1 ? pessoas[0] : `bbbbbbbb-0000-4000-8000-${String(indice * 100 + i + 1).padStart(12, '0')}`;
+        return { pessoaId: id, vinculoId: id, nome: `Pessoa fictícia ${indice + 1}-${i + 1}`, matricula: `P${indice + 1}-${i + 1}`,
+          cpfMascarado: mascaras[0], orgao: 'Órgão fictício', numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' };
+      });
+      return rota.fulfill({ status: 200, contentType: 'application/json',
+        body: JSON.stringify({ itens, proximoCursor: cursores[indice] ?? null }) });
+    });
+    await buscar(pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }), 'Pessoa fictícia');
+    await pagina.getByRole('cell', { name: 'Pessoa fictícia 1-1', exact: true }).waitFor();
+    await pagina.locator('.paginacao').getByRole('button', { name: 'Próxima', exact: true }).click();
+    await pagina.getByRole('cell', { name: 'Pessoa fictícia 2-1', exact: true }).waitFor();
+    expect(await pagina.evaluate(() => JSON.stringify(history.state))).toContain(cursores[0]);
+    const antes = buscas.length;
+    await pagina.getByRole('button', { name: /^Ver vínculos de Pessoa fictícia 2-1,/ }).click();
+    await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+    await pagina.goBack();
+    await pagina.getByRole('cell', { name: 'Pessoa fictícia 2-1', exact: true }).waitFor();
+    expect(await pagina.locator('.paginacao').textContent()).toContain('51–100');
+    expect(buscas.length).toBe(antes);
+    // O history.state só leva identificadores: nenhum nome nem termo.
+    expect(await pagina.evaluate(() => JSON.stringify(history.state))).not.toMatch(/Pessoa|fict/i);
+  });
+
+  it('mostra "Sem acesso" na rota restrita, com "Voltar ao Início", sem mudar o endereço', async () => {
+    await pagina.goto(`${endereco}#/admin/usuarios`);
+    await pagina.getByRole('heading', { name: 'Sem acesso', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/admin/usuarios');
+    expect(await pagina.title()).toBe('Sem acesso · SisDoc');
+    await pagina.goto(`${endereco}#/dados/importacoes`);
+    await pagina.getByRole('heading', { name: 'Sem acesso', exact: true }).waitFor();
+    await pagina.getByRole('button', { name: 'Voltar ao Início', exact: true }).click();
+    await pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/inicio');
+    // Rota desconhecida vai para o Início.
+    await pagina.goto(`${endereco}#/rota-inexistente`);
+    await expect.poll(() => new URL(pagina.url()).hash).toBe('#/inicio');
+  });
+
+  it('volta ao mesmo endereço depois do login por sessão expirada', async () => {
+    await buscar(pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }), 'Pessoa fictícia');
+    expirarFicha = true;
+    await pagina.getByRole('button', { name: /^Ver vínculos de Pessoa fictícia 1/ }).click();
+    await pagina.getByRole('button', { name: 'Entrar', exact: true }).waitFor();
+    await pagina.getByText('A sessão expirou', { exact: false }).first().waitFor();
+    const hash = `#/servidor/${pessoas[0]}?vinculo=${pessoas[0]}`;
+    expect(new URL(pagina.url()).hash).toBe(hash);
+    await pagina.getByLabel('Matrícula', { exact: true }).fill('ANALISTA-FICTICIO');
+    await pagina.getByLabel('Senha', { exact: true }).fill('SenhaFicticia!123');
+    await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await pagina.getByRole('heading', { name: 'Pessoa fictícia 1', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(hash);
+    expect(await pagina.title()).toBe('Ficha do servidor · SisDoc');
+  });
+
+  // Revisão da fatia 6 (LGPD): no computador compartilhado, quem entra depois da sessão expirada de outro usuário
+  // começa pelo Início; a ficha da sessão anterior não abre nem é lida pela API em nome de quem entrou.
+  it('leva ao Início, sem abrir a ficha anterior, quando outro usuário entra depois da sessão expirada', async () => {
+    await buscar(pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }), 'Pessoa fictícia');
+    expirarFicha = true;
+    await pagina.getByRole('button', { name: /^Ver vínculos de Pessoa fictícia 1/ }).click();
+    await pagina.getByRole('button', { name: 'Entrar', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(`#/servidor/${pessoas[0]}?vinculo=${pessoas[0]}`);
+    const lidas = fichas;
+    outroUsuario = true;
+    await pagina.getByLabel('Matrícula', { exact: true }).fill('OUTRO-FICTICIO');
+    await pagina.getByLabel('Senha', { exact: true }).fill('SenhaFicticia!123');
+    await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+    await pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/inicio');
+    expect(await pagina.title()).toBe('Início · SisDoc');
+    await pagina.waitForLoadState('networkidle');
+    expect(fichas).toBe(lidas);
+    expect(await pagina.getByRole('heading', { name: 'Pessoa fictícia 1', exact: true }).count()).toBe(0);
+    expect(await pagina.evaluate(() => JSON.stringify(history.state ?? null))).not.toContain('pessoaNova');
+  });
+
+  // Revisão da fatia 6 (glossário da auditoria, §6 "Foco"): a troca de tela dentro do cadastro (Início → Resultados →
+  // Ficha) leva o foco ao título da tela nova, também pelo teclado.
+  it('leva o foco ao título dos resultados na busca e ao da ficha ao abrir pelo teclado', async () => {
+    await buscar(pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }), 'Pessoa fictícia');
+    const tituloFocado = () => pagina.evaluate(() => document.activeElement?.tagName === 'H2' ? document.activeElement.textContent : '');
+    await expect.poll(tituloFocado).toBe('Resultados da busca');
+    // Busca nova já nos resultados, pelo campo da tela (que é remontado): o foco volta ao título.
+    await buscar(pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }), 'Pessoa fictícia');
+    await expect.poll(tituloFocado).toBe('Resultados da busca');
+    const abrir = pagina.getByRole('button', { name: /^Ver vínculos de Pessoa fictícia 1/ });
+    await abrir.focus();
+    await abrir.press('Enter');
+    await expect.poll(tituloFocado).toBe('Ficha do servidor');
   });
 });

@@ -21,6 +21,12 @@ export type Props = {
   rascunhoInicial?: RascunhoDof;
   /** Leva o foco ao título do editor ao abrir (rascunho criado por "Copiar como rascunho"). */
   focarTitulo?: boolean;
+  /** Aba aberta ao montar (etapa vinda do endereço, fatia 6); sem ela, Tabela no rascunho e Período na DOF nova. */
+  abaInicial?: Aba;
+  /** Troca de aba pelo operador (fatia 6): o endereço guarda a etapa por replaceState, sem remontar o editor. */
+  onAba?: (aba: Aba) => void;
+  /** Rascunho gravado (fatia 6): a DOF nova ganha o endereço do documento no primeiro salvamento. */
+  onSalvo?: (rascunho: RascunhoDof) => void;
   onFechar: (mensagem?: string) => void;
   onErro: (erro: unknown) => void;
   onLimpar: () => void;

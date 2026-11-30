@@ -188,7 +188,7 @@ it('mostra botões desabilitados como desabilitados, sem quebra em identificador
     for (const coluna of [1, 2]) {
       expect(await linha.locator('td').nth(coluna).evaluate((celula) => getComputedStyle(celula).whiteSpace)).toBe('nowrap');
     }
-    await pagina.getByRole('button', { name: 'Histórico', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     await pagina.locator('#historico-titulo').waitFor();
     const emissao = pagina.locator('.tabela tbody tr').first();
     for (const coluna of [1, 3, 4]) {
@@ -196,6 +196,72 @@ it('mostra botões desabilitados como desabilitados, sem quebra em identificador
     }
     expect(mock.inesperadas).toEqual([]);
   } finally { await pagina.close(); mock.liberar(); }
+});
+
+// Fatia 6 (T112; FR-003, FR-004; US5): menu por objetivo com subtítulos, Dados e Administração só ao admin, busca do
+// cabeçalho com o atalho "/" (que só busca com Enter) e lateral recolhível abaixo de 1280 px.
+it('organiza o menu por objetivo com subtítulos, a busca "/" do cabeçalho e a lateral recolhível abaixo de 1280 px', async () => {
+  for (const perfil of ['analista', 'admin'] as const) {
+    const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
+    const mock = await simular(pagina, { perfil, estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
+    const buscas: string[] = [];
+    pagina.on('request', (pedido) => { if (new URL(pedido.url()).pathname === '/api/v1/servidores') buscas.push(pedido.url()); });
+    try {
+      await pagina.goto(`${endereco}#/inicio`);
+      const menu = pagina.getByRole('navigation', { name: 'Navegação', exact: true });
+      await menu.waitFor();
+      const titulos = ['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos', ...(perfil === 'admin' ? ['Dados', 'Administração'] : [])];
+      expect(await menu.locator('.titulo-menu').allTextContents()).toEqual(titulos);
+      for (const titulo of titulos) {
+        // O nome acessível é só o título; o subtítulo é a descrição do botão.
+        const botao = menu.getByRole('button', { name: titulo, exact: true });
+        const descricao = await botao.getAttribute('aria-describedby');
+        expect(descricao, titulo).toBeTruthy();
+        const subtitulo = (await pagina.locator(`[id="${descricao}"]`).innerText()).trim();
+        expect(subtitulo.length, titulo).toBeGreaterThan(5);
+        if (titulo === 'DOFs') expect(subtitulo).toBe('Declaração de Ocorrências Funcionais');
+      }
+      expect(await menu.getByRole('button', { name: 'Início', exact: true }).getAttribute('aria-current')).toBe('page');
+      await menu.getByRole('button', { name: 'DOFs', exact: true }).click();
+      await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
+      expect(await menu.getByRole('button', { name: 'DOFs', exact: true }).getAttribute('aria-current')).toBe('page');
+      expect(await menu.getByRole('button', { name: 'Início', exact: true }).getAttribute('aria-current')).toBeNull();
+      // Foco no título da tela nova (glossário da auditoria, §6 "Foco").
+      await expect.poll(() => pagina.evaluate(() => document.activeElement?.textContent ?? '')).toBe('DOFs');
+
+      // "/" fora de campo de texto leva à busca do cabeçalho; digitar não busca, só o Enter.
+      await pagina.keyboard.press('/');
+      const topo = pagina.getByRole('textbox', { name: 'Termo de busca', exact: true });
+      expect(await topo.evaluate((campo) => campo === document.activeElement)).toBe(true);
+      await pagina.keyboard.type('Servidor fictício');
+      await pagina.waitForTimeout(300);
+      expect(buscas).toEqual([]);
+      expect(await topo.inputValue()).toBe('Servidor fictício');
+      await pagina.keyboard.press('Enter');
+      await pagina.getByRole('heading', { name: 'Resultados', exact: true }).waitFor();
+      expect(buscas).toHaveLength(1);
+      expect(new URL(pagina.url()).hash).toBe('#/servidores');
+      expect(await menu.getByRole('button', { name: 'Servidores', exact: true }).getAttribute('aria-current')).toBe('page');
+      // Num campo de texto, "/" é só um caractere.
+      await topo.fill('a');
+      await topo.press('/');
+      expect(await topo.inputValue()).toBe('a/');
+
+      // Lateral recolhível abaixo de 1280 px; a partir de 1280 px, sempre visível.
+      const alternar = pagina.getByRole('button', { name: 'Menu', exact: true });
+      await pagina.setViewportSize({ width: 1279, height: 768 });
+      expect(await alternar.isVisible()).toBe(true);
+      expect(await menu.isVisible()).toBe(false);
+      await alternar.click();
+      expect(await alternar.getAttribute('aria-expanded')).toBe('true');
+      expect(await menu.isVisible()).toBe(true);
+      expect(await pagina.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1279);
+      await pagina.setViewportSize({ width: 1280, height: 768 });
+      expect(await alternar.isVisible()).toBe(false);
+      expect(await menu.isVisible()).toBe(true);
+      expect(mock.inesperadas).toEqual([]);
+    } finally { await pagina.close(); mock.liberar(); }
+  }
 });
 
 /** Texto do motivo ligado ao botão por aria-describedby (FR-032), ou null se o botão não tem motivo. */

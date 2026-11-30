@@ -726,7 +726,9 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.goto(endereco);
     const menu = pagina.getByRole('navigation', { name: 'Navegação', exact: true });
     await menu.waitFor();
-    expect(await menu.getByRole('button').allTextContents()).toEqual(['Início', 'DOFs', 'DTCs', 'Histórico', 'Administração']);
+    // Fatia 6 (FR-003): menu por objetivo; Dados e Administração só ao admin.
+    expect(await menu.locator('.titulo-menu').allTextContents())
+      .toEqual(['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos', 'Dados', 'Administração']);
     await menu.getByRole('button', { name: 'DOFs', exact: true }).click();
     await pagina.getByRole('button', { name: /Rascunhos 52/ }).waitFor();
     expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Atualizado ↓', 'Ações']);
@@ -798,10 +800,73 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByLabel('Faltas em 1980').fill('2');
     pagina.once('dialog', (dialogo) => void dialogo.dismiss());
     await pagina.evaluate(() => { window.location.hash = '#/dtcs/rascunhos'; });
-    await pagina.waitForFunction(() => window.location.hash === '#/dofs/rascunhos');
+    // Fatia 6: o documento tem endereço próprio; recusada a saída, o endereço volta ao do documento.
+    await pagina.waitForFunction((id) => window.location.hash === `#/dofs/${id}`, documentoId);
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('2');
-    expect(await pagina.getByRole('navigation', { name: 'Navegação', exact: true }).getByRole('button').allTextContents())
-      .toEqual(['Início', 'DOFs', 'DTCs', 'Histórico']);
+    expect(await pagina.getByRole('navigation', { name: 'Navegação', exact: true }).locator('.titulo-menu').allTextContents())
+      .toEqual(['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos']);
+  });
+
+  // Fatia 6 (T110; US1 cenas 4 e 5; FR-001; contracts/rotas-web.md §1): documento e etapa com endereço próprio.
+  it('mantém documento e etapa no F5, no Voltar e no Avançar; a etapa troca por replaceState sem remontar nem confirmar', async () => {
+    estado.papel = 'analista';
+    semearRascunho(usuarioId);
+    const dialogos: string[] = [];
+    let aceitarSaida = false;
+    pagina.on('dialog', (dialogo) => { dialogos.push(dialogo.message()); void (aceitarSaida ? dialogo.accept() : dialogo.dismiss()); });
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
+    expect(await pagina.title()).toBe('DOF em rascunho · SisDoc');
+    // Aberto pela linha: o foco vai para o título do documento (revisão da fatia 6; glossário da auditoria, §6 "Foco").
+    await expect.poll(() => pagina.evaluate(() => document.activeElement?.id ?? '')).toBe('calculo-dof-titulo');
+    // Voltar com alteração não salva e saída recusada: o documento continua, e a entrada da lista não é sobrescrita.
+    await pagina.getByLabel('Faltas em 1980').fill('2');
+    await pagina.goBack();
+    await expect.poll(() => dialogos.length).toBe(1);
+    await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
+    expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('2');
+    expect(dialogos).toHaveLength(1);
+    // Voltar de novo, agora aceito: chega à lista (não pula para a entrada anterior a ela).
+    aceitarSaida = true;
+    await pagina.goBack();
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
+    aceitarSaida = false;
+    dialogos.length = 0;
+    // Avançar reabre o documento (a entrada dele também ficou intacta).
+    await pagina.goForward();
+    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
+    const entradas = await pagina.evaluate(() => history.length);
+    await selecionarAba(pagina, 'Blocos de texto');
+    await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=texto`);
+    expect(await pagina.evaluate(() => history.length)).toBe(entradas);
+    // F5: o mesmo documento, na mesma etapa.
+    await pagina.reload();
+    await pagina.getByRole('tab', { name: 'Blocos de texto', exact: true, selected: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=texto`);
+    // Voltar leva à lista; Avançar reabre o documento na etapa.
+    await pagina.goBack();
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
+    expect(await pagina.title()).toBe('DOFs · Rascunhos · SisDoc');
+    await pagina.goForward();
+    await pagina.getByRole('tab', { name: 'Blocos de texto', exact: true, selected: true }).waitFor();
+    // Sem remontar: a alteração não salva continua depois de trocar de etapa e voltar, sem pedir confirmação.
+    await selecionarAba(pagina, 'Tabela ano a ano');
+    await pagina.getByLabel('Faltas em 1980').fill('3');
+    await selecionarAba(pagina, 'Conferência');
+    await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=concluir`);
+    await selecionarAba(pagina, 'Tabela ano a ano');
+    await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=lancamentos`);
+    expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
+    expect(dialogos).toEqual([]);
+    // Trocar de tela com alteração não salva pede confirmação; recusada, nada muda.
+    await pagina.getByRole('navigation', { name: 'Navegação', exact: true }).getByRole('button', { name: 'DTCs', exact: true }).click();
+    expect(dialogos).toHaveLength(1);
+    expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=lancamentos`);
+    expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
   });
 
   it('mostra erro recuperável quando o download de uma tela falha', async () => {
@@ -818,14 +883,14 @@ describe('interface de rascunhos com API sintética', () => {
 
   it('copia uma emissão do Histórico e abre direto o rascunho criado, sem botão de emissão no editor', async () => {
     await pagina.goto(endereco);
-    await pagina.getByRole('button', { name: 'Histórico', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     const copiar = pagina.getByRole('button', { name: /^Copiar como rascunho/ });
     await copiar.waitFor();
     await copiar.click();
     await pagina.getByRole('dialog', { name: 'Copiar como rascunho' }).getByRole('button', { name: 'Criar rascunho', exact: true }).click();
     await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
     expect(estado.rascunho?.id).toBe(documentoId);
-    expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
+    expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
     expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
     await pagina.getByText('DOF/2026/7', { exact: false }).first().waitFor();
     // O foco vai para o título do editor aberto, não fica perdido no corpo da página.
@@ -848,7 +913,7 @@ describe('interface de rascunhos com API sintética', () => {
     });
     await pagina.route(`**/api/v1/dtc/${documentoDtcId}/previa`, (rota) => responder(rota, 200, previaDtc(config, 'DTC_IPAM', false)));
     await pagina.goto(endereco);
-    await pagina.getByRole('button', { name: 'Histórico', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     const copiar = pagina.getByRole('button', { name: /^Copiar como rascunho/ });
     await copiar.waitFor();
     await copiar.click();
@@ -856,7 +921,7 @@ describe('interface de rascunhos com API sintética', () => {
     const titulo = pagina.getByRole('heading', { name: `${ROTULOS_DTC.DTC_IPAM} — ${nomes(config)}`, exact: true });
     await titulo.waitFor();
     expect(copias).toBe(1);
-    expect(new URL(pagina.url()).hash).toBe('#/dtcs/rascunhos?tipo=DTC_IPAM');
+    expect(new URL(pagina.url()).hash).toBe(`#/dtcs/${documentoDtcId}`);
     await pagina.getByText('Rascunho criado a partir da emissão DTC-IPAM/2026/4. A emissão original não foi alterada.', { exact: true }).waitFor();
     expect(await pagina.getByRole('button', { name: 'Editar rascunho', exact: true }).isVisible()).toBe(true);
     expect(await titulo.evaluate((elemento) => document.activeElement === elemento)).toBe(true);
@@ -880,7 +945,7 @@ describe('interface de rascunhos com API sintética', () => {
       void (aceitar ? dialogo.accept() : dialogo.dismiss());
     });
     await pagina.goto(endereco);
-    await pagina.getByRole('button', { name: 'Histórico', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     await pagina.locator('summary').filter({ hasText: 'Excluir' }).click();
     await pagina.getByLabel('Motivo da exclusão').fill('Motivo fictício em andamento');
     await pagina.getByRole('button', { name: /^Copiar como rascunho/ }).click();
@@ -940,7 +1005,7 @@ describe('interface de rascunhos com API sintética', () => {
     expect(conferencia.x + conferencia.width).toBeLessThanOrEqual(editor.x + editor.width);
     expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
     expect(await pagina.getByRole('button', { name: 'DTCs', exact: true }).isDisabled()).toBe(false);
-    expect(await pagina.getByRole('button', { name: /Histórico/ }).isDisabled()).toBe(false);
+    expect(await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).isDisabled()).toBe(false);
     const dados = pagina.getByRole('tab', { name: 'Dados do servidor', exact: true });
     await dados.focus();
     await pagina.keyboard.press('ArrowRight');
@@ -1633,6 +1698,10 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
     await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
+    // F5 no documento (sem lista anterior na memória): o aviso de sucesso de Conferir não pode sumir (revisão da fatia 6).
+    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    await pagina.reload();
+    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
     await selecionarAba(pagina, 'Conferência');
     await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
     await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
@@ -1682,6 +1751,9 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.locator('iframe[title="Prévia atual da DOF conferida"]').getAttribute('sandbox')).toBe('');
     expect(await quadroConferido.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'))
       .toContain("default-src 'none'");
+    // F5 na revisão: o aviso "DOF devolvida ao autor" também continua visível depois de devolver.
+    await pagina.reload();
+    await quadroConferido.getByText(/PRÉVIA PROVISÓRIA/).waitFor();
     await pagina.getByLabel('Motivo da devolução ao autor').fill('Correção sintética <img src=x>');
     estado.falhaRede = true;
     await pagina.getByRole('button', { name: 'Devolver DOF para ajustes' }).click();
@@ -1779,7 +1851,9 @@ describe('interface de rascunhos com API sintética', () => {
     pagina.once('dialog', (dialogo) => void dialogo.accept());
     estado.papel = 'admin';
     await pagina.reload();
-    await pagina.getByRole('heading', { name: 'Início', exact: true }).waitFor();
+    // Fatia 6: o F5 mantém a DOF nova (#/dofs/nova?vinculo=); o admin só calcula, sem gravar.
+    await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
+    expect(await pagina.getByRole('button', { name: 'Salvar rascunho' }).count()).toBe(0);
     expect(await pagina.getByRole('button', { name: 'Início', exact: true }).count()).toBe(1);
     await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
     await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
@@ -2059,7 +2133,7 @@ describe('interface de rascunhos com API sintética', () => {
         status: 'emitido', canceladoEm: null, pdf: { status: 'falhou', tentativas: 1, erro: 'Erro fictício.', disponivel: false },
         nome, matricula, revisao: 3, podeCopiar: false, podeCancelar: false, podeBaixar: true, podeExcluir: false }] }));
     pagina.once('dialog', (dialogo) => void dialogo.accept());
-    await pagina.getByRole('button', { name: 'Histórico', exact: true }).click();
+    await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     const linha = pagina.getByRole('row').filter({ hasText: 'DOF/2026/7' });
     await linha.waitFor();
     expect(await linha.innerText()).toContain('PDF falhou; nova tentativa automática');

@@ -2,50 +2,76 @@ import {
   type PaginaBuscaServidores, type TipoDtc
 } from '@sisdoc/contratos';
 import { useEffect, useRef, useState } from 'react';
+import type { Rota } from '../aplicacao/rotas';
 import { DadosDe } from '../compartilhado/dados-de';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { Paginacao, usePaginacaoCursor } from '../compartilhado/paginacao';
 import { api } from '../infraestrutura/api';
-import { Consulta, Props, ProtecaoEdicao } from './contexto';
+import { gravarCursoresNoHistorico, memoriaBusca, type Consulta, type Props, type ProtecaoEdicao } from './contexto';
 import { Detalhe } from './detalhe';
 import type { AbrirDocumentoServidor } from './documentos-servidor';
 import { BuscaGlobal } from './busca-global';
 import type { Servidor } from '../dtc/contexto';
 
-/** Lista os vínculos encontrados (matrícula + número) e abre a pessoa com o vínculo escolhido. */
-export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServidor, onNovaDtc, onAbrirDocumento, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
-  csrf: string; podeSalvar: boolean; consulta: Consulta | null;
+export type RotaCadastro = Extract<Rota, { tela: 'inicio' | 'servidores' | 'servidor' }>;
+
+/**
+ * Início, resultados da busca (`#/servidores`) e ficha (`#/servidor/{pessoaId}`), derivados da rota (fatia 6). O termo
+ * e a página lida ficam só na memória da aba (`memoriaBusca`): Voltar e Avançar mostram os mesmos resultados sem
+ * nova busca; depois do F5 não há termo, e a tela pede a busca de novo (P1, exceção de FR-001).
+ */
+export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBuscar, onNovaDtc, onCalcularDof, onAbrirDocumento,
+  onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
+  csrf: string; podeSalvar: boolean; rota: RotaCadastro;
+  /** Muda a cada busca nova pedida pelo operador (o termo vem da memória da aba). */
+  versaoBusca: number;
+  onRota: (rota: Rota, modo: 'push' | 'replace') => void;
   onBuscar: (consulta: Consulta) => void;
-  onTrocarServidor: () => void;
   onNovaDtc: (tipo: TipoDtc, servidor: Servidor) => void;
-  /** Abre um documento da ficha na lista do grupo (fatia 5). */
+  onCalcularDof: (pessoaId: string, vinculoId: string) => void;
+  /** Abre um documento da ficha pelo endereço do documento (fatias 5 e 6). */
   onAbrirDocumento?: AbrirDocumentoServidor;
 }) {
-  const [pagina, setPagina] = useState<PaginaBuscaServidores | null>(null);
-  const [lidoEm, setLidoEm] = useState<Date | null>(null);
+  const inicial = memoriaBusca.ler();
+  const [consulta, setConsulta] = useState<Consulta | null>(inicial?.consulta ?? null);
+  const [pagina, setPagina] = useState<PaginaBuscaServidores | null>(inicial?.pagina ?? null);
+  const [lidoEm, setLidoEm] = useState<Date | null>(inicial?.lidoEm ?? null);
   /** Pilha de cursores dos resultados (R12): "Anterior" repete a página anterior com o cursor dela. */
-  const paginacao = usePaginacaoCursor();
-  const [pessoaId, setPessoaId] = useState<string | null>(null);
-  const [vinculoInicial, setVinculoInicial] = useState<string | null>(null);
+  const paginacao = usePaginacaoCursor(inicial?.pilha ?? [undefined]);
   const [falha, setFalha] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
-  /** Vínculo da linha de onde a ficha foi aberta: recebe o foco ao voltar aos resultados. */
-  const focoAoVoltar = useRef<string | null>(null);
+  /** Página guardada na memória: Voltar e Avançar não refazem a busca. */
+  const lida = useRef<{ consulta: Consulta; cursor: string | undefined; versao: number } | null>(
+    inicial?.pagina ? { consulta: inicial.consulta, cursor: inicial.pilha[inicial.pilha.length - 1], versao: 0 } : null);
   const tituloResultados = useRef<HTMLHeadingElement>(null);
+  const versaoVista = useRef(versaoBusca);
   const { cursor } = paginacao;
+  const pessoaId = rota.tela === 'servidor' ? rota.pessoaId : null;
+  const mostrarResultados = rota.tela === 'servidores';
+
+  // Busca nova pedida pelo operador: o termo já está na memória da aba.
   useEffect(() => {
-    if (pessoaId || focoAoVoltar.current === null) return;
-    const origem = document.querySelector<HTMLButtonElement>(`button[data-vinculo="${focoAoVoltar.current}"]`);
-    focoAoVoltar.current = null;
-    (origem ?? tituloResultados.current)?.focus();
-  }, [pessoaId]);
-  /** Protege a edição antes de substituir detalhe, paginação ou seleção atual. */
-  const trocarContexto = (acao: () => void) => {
-    if (confirmarSaida()) { onPendente(false); acao(); }
-  };
+    if (versaoVista.current === versaoBusca) return;
+    versaoVista.current = versaoBusca;
+    lida.current = null;
+    setConsulta(memoriaBusca.ler()?.consulta ?? null);
+    setPagina(null);
+    setFalha(null);
+    paginacao.reiniciar();
+  }, [versaoBusca, paginacao]);
+
+  // A pilha de cursores vai para o history.state da entrada dos resultados (só identificadores).
+  useEffect(() => {
+    if (!mostrarResultados || !consulta) return;
+    memoriaBusca.atualizar({ pilha: paginacao.pilha });
+    gravarCursoresNoHistorico(paginacao.pilha);
+  }, [mostrarResultados, consulta, paginacao.pilha]);
+
   useEffect(() => {
     // Sem termo não há busca: o Início não pede pessoas à API (FR-005, US1 cena 2).
-    if (!consulta) return;
+    if (!consulta || !mostrarResultados) return;
+    const guardada = lida.current;
+    if (guardada && guardada.consulta === consulta && guardada.cursor === cursor && guardada.versao === versao) return;
     let ativa = true;
     const termo = consulta;
     setPagina(null);
@@ -55,30 +81,70 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
       const primeiro = resultado.itens[0];
       // Busca por CPF ou matrícula de uma única pessoa abre a ficha direto (com o primeiro vínculo encontrado).
       const unicaPessoa = !!primeiro && !resultado.proximoCursor && resultado.itens.every((item) => item.pessoaId === primeiro.pessoaId);
-      if (ativa) {
-        setPagina(resultado);
-        setLidoEm(new Date());
-        if (!cursor && termo.tipo !== 'nome' && primeiro && unicaPessoa) {
-          setPessoaId(primeiro.pessoaId);
-          setVinculoInicial(primeiro.vinculoId);
-        }
+      if (!ativa) return;
+      const agora = new Date();
+      lida.current = { consulta: termo, cursor, versao };
+      setPagina(resultado);
+      setLidoEm(agora);
+      memoriaBusca.atualizar({ pagina: resultado, lidoEm: agora });
+      if (!cursor && termo.tipo !== 'nome' && primeiro && unicaPessoa) {
+        memoriaBusca.atualizar({ focoVinculo: primeiro.vinculoId });
+        onRota({ tela: 'servidor', pessoaId: primeiro.pessoaId, vinculo: primeiro.vinculoId }, 'replace');
       }
     }
     buscar().catch((erro: unknown) => {
       if (ativa) setFalha(falhaDaLista(erro, onErro));
     });
     return () => { ativa = false; };
-  }, [consulta, cursor, versao, onErro]);
+  }, [consulta, cursor, versao, mostrarResultados, onErro, onRota]);
 
-  // Os resultados ficam na memória da tela: "Voltar aos resultados" não refaz a busca.
+  // De volta aos resultados: mesma posição da lista e o foco na linha de onde a ficha foi aberta.
+  useEffect(() => {
+    if (!mostrarResultados || !pagina) return;
+    const memoria = memoriaBusca.ler();
+    if (!memoria || memoria.focoVinculo === null) return;
+    const vinculo = memoria.focoVinculo;
+    memoriaBusca.atualizar({ focoVinculo: null });
+    window.scrollTo(0, memoria.rolagem);
+    const origem = document.querySelector<HTMLButtonElement>(`button[data-vinculo="${vinculo}"]`);
+    (origem ?? tituloResultados.current)?.focus({ preventScroll: true });
+  }, [mostrarResultados, pagina]);
+
+  /** Protege a edição antes de trocar a página dos resultados. */
+  const trocarContexto = (acao: () => void) => {
+    if (confirmarSaida()) { onPendente(false); acao(); }
+  };
+
+  if (pessoaId) {
+    const memoria = memoriaBusca.ler();
+    return <Detalhe key={pessoaId} pessoaId={pessoaId} vinculoInicial={rota.tela === 'servidor' ? rota.vinculo ?? null : null}
+      csrf={csrf} podeSalvar={podeSalvar}
+      onFechar={() => onRota({ tela: 'inicio' }, 'push')}
+      onVinculo={(vinculo) => {
+        if (rota.tela !== 'servidor') return;
+        const { vinculo: _anterior, ...semVinculo } = rota;
+        onRota(vinculo ? { ...semVinculo, vinculo } : semVinculo, 'replace');
+      }}
+      onCalcularDof={(vinculoId) => onCalcularDof(pessoaId, vinculoId)}
+      {...(memoria?.pagina ? { onVoltarResultados: () => onRota({ tela: 'servidores' }, 'push') } : {})}
+      onNovaDtc={onNovaDtc} {...(onAbrirDocumento ? { onAbrirDocumento } : {})} onErro={onErro} onLimpar={onLimpar}
+      onPendente={onPendente} confirmarSaida={confirmarSaida} />;
+  }
+
+  const temBusca = mostrarResultados && consulta !== null;
+  /** O termo vem da memória da aba, que já tem a busca nova quando `versaoBusca` muda. */
+  const termoAtual = mostrarResultados ? memoriaBusca.ler()?.consulta : undefined;
   return (
     <section aria-labelledby="busca-titulo">
-      <h2 id="busca-titulo" className={pessoaId ? 'sr-only' : undefined}>Início</h2>
-      {!pessoaId && <BuscaGlobal inicio onBuscar={onBuscar} onErro={onErro} termoInicial={consulta?.termo ?? consulta?.q} />}
-      {!pessoaId && !consulta && <p className="estado-vazio">Busque por nome, CPF ou matrícula no campo acima ou no topo da tela.</p>}
-      {!pessoaId && consulta && <p>Os resultados são locais: uma linha por vínculo (matrícula + número do vínculo).</p>}
-      {!pessoaId && <p className="aviso">Dados pessoais completos para atividades autorizadas do setor. O acesso é auditado.</p>}
-      {!pessoaId && consulta && (falha !== null ? <EstadoConteudo tipo="erro" titulo="Não foi possível buscar os servidores." detalhe={falha}
+      <h2 id="busca-titulo">{mostrarResultados ? 'Resultados da busca' : 'Início'}</h2>
+      <BuscaGlobal key={`busca-${versaoBusca}-${rota.tela}`} inicio focar={!mostrarResultados} onBuscar={onBuscar} onErro={onErro}
+        termoInicial={termoAtual ? termoAtual.termo ?? termoAtual.q : undefined} />
+      {!mostrarResultados && <p className="estado-vazio">Busque por nome, CPF ou matrícula no campo acima ou no topo da tela.</p>}
+      {mostrarResultados && !consulta && <EstadoConteudo tipo="vazio" texto="Faça a busca de novo."
+        proximo="Por segurança, o termo da busca fica só nesta aba e não volta depois de recarregar a página." />}
+      {temBusca && <p>Os resultados são locais: uma linha por vínculo (matrícula + número do vínculo).</p>}
+      <p className="aviso">Dados pessoais completos para atividades autorizadas do setor. O acesso é auditado.</p>
+      {temBusca && (falha !== null ? <EstadoConteudo tipo="erro" titulo="Não foi possível buscar os servidores." detalhe={falha}
         onTentarDeNovo={() => { onLimpar(); setVersao((atual) => atual + 1); }} />
         : !pagina ? <EstadoConteudo tipo="carregando" texto="Buscando servidores..." /> : (
         <>
@@ -96,31 +162,23 @@ export function Servidores({ csrf, podeSalvar, consulta, onBuscar, onTrocarServi
                 <tr key={item.vinculoId}>
                   <td>{item.nome}</td><td className="nowrap">{item.cpfMascarado}</td><td className="nowrap">{item.matricula}</td><td>{item.numeroVinculo}</td>
                   <td>{item.situacao}</td><td>{item.cargo}</td><td>{item.orgao ?? 'Não informado'}</td>
-                  <td><button type="button" className="secundario" data-vinculo={item.vinculoId} onClick={() => {
-                    if (pessoaId === item.pessoaId) return;
-                    trocarContexto(() => { onLimpar(); setVinculoInicial(item.vinculoId); setPessoaId(item.pessoaId); });
-                  }}>Ver vínculos <span className="sr-only">de {item.nome}, matrícula {item.matricula}, vínculo {item.numeroVinculo}</span></button></td>
+                  <td><button type="button" className="secundario" data-vinculo={item.vinculoId} onClick={() => trocarContexto(() => {
+                    onLimpar();
+                    memoriaBusca.atualizar({ focoVinculo: item.vinculoId, rolagem: window.scrollY });
+                    onRota({ tela: 'servidor', pessoaId: item.pessoaId, vinculo: item.vinculoId }, 'push');
+                  })}>Ver vínculos <span className="sr-only">de {item.nome}, matrícula {item.matricula}, vínculo {item.numeroVinculo}</span></button></td>
                 </tr>
               ))}</tbody>
             </table></div>
           )}
           {(pagina.itens.length > 0 || paginacao.indice > 0) && <Paginacao rotulo="Páginas de resultados" indice={paginacao.indice}
             tamanho={50} quantidade={pagina.itens.length} temProxima={Boolean(pagina.proximoCursor)}
-            onAnterior={() => trocarContexto(() => { setPessoaId(null); paginacao.voltar(); })}
+            onAnterior={() => trocarContexto(() => paginacao.voltar())}
             onProxima={() => trocarContexto(() => {
-              setPessoaId(null);
               if (pagina.proximoCursor) paginacao.avancar(pagina.proximoCursor);
             })} />}
         </>
       ))}
-      {pessoaId && <Detalhe key={pessoaId} pessoaId={pessoaId} vinculoInicial={vinculoInicial} csrf={csrf} podeSalvar={podeSalvar}
-        onFechar={onTrocarServidor}
-        {...(pagina ? { onVoltarResultados: () => {
-          focoAoVoltar.current = vinculoInicial ?? '';
-          setPessoaId(null); setVinculoInicial(null);
-        } } : {})}
-        onNovaDtc={onNovaDtc} {...(onAbrirDocumento ? { onAbrirDocumento } : {})} onErro={onErro} onLimpar={onLimpar}
-        onPendente={onPendente} confirmarSaida={confirmarSaida} />}
     </section>
   );
 }

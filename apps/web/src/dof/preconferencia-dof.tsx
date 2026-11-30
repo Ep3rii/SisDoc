@@ -143,7 +143,7 @@ export function VerificacaoConferenciaDof({
         revisao: rascunho.revisao, provaFonte, provaRelatorio: relatorio.provaRelatorio, revisaoConfirmada: true,
       });
       if (situacao.documentoId !== rascunho.id) {
-        throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte o Histórico antes de tentar novamente.');
+        throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte Documentos emitidos antes de tentar novamente.');
       }
       if (ativa.current) onEmitido?.(situacao);
     } catch (erro) {
