@@ -1,0 +1,174 @@
+// Contagem de cliques por objetivo (spec 002, quickstart roteiro 9; auditoria visual, seção 5). Playwright com API
+// inteiramente fictícia: cada `click` e cada tecla de ação (Enter) conta, a partir de uma tela qualquer depois do login;
+// também são contados motivos digitados, gravações (requisições que não são GET) e trocas de aba.
+// Fatia 7 (T121): objetivo (a) — achar o servidor e ler os históricos em até 4 cliques; SC-003 — 20 registros do
+// histórico funcional em até 2 telas de rolagem a 1366x768.
+import path from 'node:path';
+import { chromium, type Browser, type Locator, type Page } from 'playwright';
+import { preview, type PreviewServer } from 'vite';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { mascararCpf } from '@sisdoc/contratos';
+import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
+import { consultaReferenciaValida } from './apoio/consulta-referencia';
+import { cpfSintetico } from './apoio/dados-sinteticos.js';
+
+const csrf = 'a'.repeat(43);
+const pessoas = ['11111111-1111-4111-8111-111111111111', '99999999-9999-4999-8999-999999999999'];
+const vinculos = ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
+const cpf = cpfSintetico(930000011);
+const cpfPontuado = `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`;
+const situacao = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null,
+  ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0,
+  suspensoAte: null, avisoAtraso: false };
+const TIPOS = ['FERIAS', 'FALTA', 'LICENCA_PREMIO', 'LICENCA_SAUDE', 'ABONO', 'PROGRESSAO', 'EVENTO'];
+
+/** 20 registros funcionais fictícios em ordem de data de início (como a API devolve), com descrição e portaria. */
+const funcional = Array.from({ length: 20 }, (_, i) => {
+  const tipo = TIPOS[i % TIPOS.length];
+  const mes = String((i % 12) + 1).padStart(2, '0');
+  const ano = 2010 + Math.floor(i / 2);
+  return { id: String(i + 1), campos: {
+    tipo, data_inicio: `${ano}-${mes}-01`, data_fim: `${ano}-${mes}-10`, dias: '10', codigo_ocorrencia: tipo === 'FALTA' ? 'F01' : null,
+    portaria: `${i + 1}/${ano}`, aquisitivo_inicio: tipo === 'FERIAS' ? `${ano - 1}-01-01` : null,
+    aquisitivo_fim: tipo === 'FERIAS' ? `${ano - 1}-12-31` : null, situacao: tipo === 'FERIAS' ? 'GOZADAS' : null,
+    terco_constitucional: tipo === 'FERIAS' ? 'S' : null, evento_setor: tipo === 'EVENTO' ? 'Setor fictício' : null,
+    evento_cargo: tipo === 'EVENTO' ? 'Cargo fictício' : null, evento_referencia: null, evento_jornada_semanal: null,
+    descricao: `Registro funcional fictício número ${i + 1}`, observacao: null,
+  } };
+});
+const financeiro = ['SALARIO', 'COMISSAO', 'VANTAGEM'].flatMap((tipo, g) => Array.from({ length: 3 }, (_, i) => ({
+  id: String(100 + g * 10 + i), campos: { tipo, data_inicio: `202${i}-01-01`, data_fim: null, referencia: 'R1', vigencia_tabela: null,
+    codigo: `C${g}${i}`, simbolo: null, descricao: `Rubrica fictícia ${g}-${i}`, valor: `${1000 + g * 100 + i}.25`, observacao: null },
+})));
+
+describe('cliques por objetivo com API fictícia', () => {
+  let navegador: Browser;
+  let servidor: PreviewServer;
+  let endereco: string;
+  let pagina: Page;
+  let erros: string[];
+  let gravacoes: string[];
+  let acoes: number;
+  let motivos: number;
+  let trocasDeAba: number;
+
+  beforeAll(async () => {
+    servidor = await preview({
+      configFile: false, root: path.join(process.cwd(), 'apps', 'web'), logLevel: 'silent',
+      preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
+    });
+    const porta = servidor.httpServer.address();
+    if (!porta || typeof porta === 'string') throw new Error('Prévia fictícia não iniciou.');
+    endereco = `http://127.0.0.1:${porta.port}/`;
+    navegador = await chromium.launch({ headless: true });
+  });
+  afterAll(async () => {
+    if (navegador) await navegador.close();
+    if (servidor) await new Promise<void>((resolve, reject) =>
+      servidor.httpServer.close((erro) => erro ? reject(erro) : resolve()));
+  });
+  beforeEach(async () => {
+    pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
+    erros = []; gravacoes = []; acoes = 0; motivos = 0; trocasDeAba = 0;
+    pagina.on('pageerror', (erro) => erros.push(erro.message));
+    await pagina.route('**/api/v1/**', async (rota) => {
+      const req = rota.request();
+      const url = new URL(req.url());
+      const caminho = url.pathname.replace('/api/v1/', '');
+      if (req.method() !== 'GET') gravacoes.push(`${req.method()} ${caminho}`);
+      let resposta: unknown;
+      if (caminho === 'auth/me') {
+        resposta = { usuario: { id: '44444444-4444-4444-8444-444444444444', matricula: 'ANALISTA-FICTICIO', nome: 'Analista fictício',
+          papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
+      } else if (caminho === 'notificacoes/declaracoes') resposta = { encaminhados: 0, retornos: 0 };
+      else if (caminho === 'sincronizacao/situacao') resposta = situacao;
+      else if (caminho === 'servidores') {
+        // Por CPF, uma só pessoa (a ficha abre direto); por nome, duas pessoas (homônimos).
+        const porCpf = url.searchParams.get('tipo') === 'cpf';
+        const quem = porCpf ? [0] : [0, 1];
+        resposta = { itens: quem.map((i) => ({ pessoaId: pessoas[i], vinculoId: vinculos[i], nome: `Servidora fictícia ${i + 1}`,
+          cpfMascarado: mascararCpf(i ? cpfSintetico(930000029) : cpf), matricula: `15-${i + 1}`, numeroVinculo: 1, situacao: 'ATIVO',
+          cargo: 'Cargo fictício', orgao: 'Órgão fictício' })), proximoCursor: null };
+      } else if (caminho === `servidores/${pessoas[0]}/ficha`) {
+        resposta = { pessoa: { id: pessoas[0], nome: 'Servidora fictícia 1', cpf },
+          matriculas: [{ matricula: '15-1', matricula2: null, vinculos: [{ id: vinculos[0], numeroVinculo: 1, situacao: 'ATIVO',
+            categoria: null, regimeJuridico: 'ESTATUTARIO', tipoVinculo: null, cargo: 'Cargo fictício', classe: null, nivel: null,
+            referencia: 'UNICA', setor: 'Setor fictício', orgao: 'Órgão fictício', unidadeExercicio: null, turno: null, jornadaSemanal: 40,
+            admissao: '2005-03-01', desligamento: null }] }], dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 20 };
+      } else if (caminho === `servidores/${pessoas[0]}/documentos`) resposta = { itens: [], proximoCursor: null };
+      else if (caminho === `servidores/${pessoas[0]}/referencias`) {
+        if (!consultaReferenciaValida(url.toString())) {
+          erros.push(`consulta inválida: ${url.search}`);
+          return rota.fulfill({ status: 400, contentType: 'application/json', body: '{"detail":"Consulta inválida."}' });
+        }
+        const filtro = url.searchParams.get('tipoRegistro');
+        const fonte = url.searchParams.get('tipo') === 'historico_financeiro' ? financeiro : funcional;
+        resposta = { pessoaId: pessoas[0], vinculoId: vinculos[0], revisaoPessoa: '1', revisaoVinculo: '1',
+          cadastro: { nome: 'Servidora fictícia 1', cpf, nascimento: null, nomeMae: null, nomePai: null, pisPasep: null, rgNumero: null,
+            rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null, matricula: '15-1', numeroVinculo: 1, situacao: 'ATIVO',
+            regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null, setor: null, orgaoCodigo: null, orgao: null,
+            admissao: '2005-03-01', desligamento: null },
+          pessoa: { Nome: 'Servidora fictícia 1' }, registros: fonte.filter((r) => !filtro || r.campos.tipo === filtro), proximoCursor: null };
+      } else if (caminho === 'documentos/lista') {
+        resposta = { itens: [], total: 0, totalPaginas: 0, pagina: 1, contagens: { rascunhos: 0, encaminhadas: 0, devolvidas: 0, conferidas: 0 } };
+      } else {
+        erros.push(`${req.method()} ${caminho}`);
+        return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Rota fictícia ausente"}' });
+      }
+      return rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resposta) });
+    });
+    // "Uma tela qualquer depois do login": a lista de DOFs.
+    await pagina.goto(`${endereco}#/dofs/rascunhos`);
+    await pagina.locator('#lista-documentos-titulo').waitFor();
+  });
+  afterEach(async () => {
+    await pagina.close({ runBeforeUnload: false });
+    expect(erros).toEqual([]);
+  });
+
+  const clicar = async (alvo: Locator) => { acoes += 1; await alvo.click(); };
+  const teclar = async (alvo: Locator, tecla: string) => { acoes += 1; await alvo.press(tecla); };
+  const trocarAba = async (nome: string) => {
+    trocasDeAba += 1;
+    await clicar(pagina.getByRole('tablist', { name: 'Abas da ficha', exact: true }).getByRole('tab', { name: nome, exact: true }));
+  };
+
+  /** Lê o histórico funcional e o financeiro da ficha aberta e confere o SC-003 a 1366x768. */
+  async function lerHistoricos() {
+    await trocarAba('Histórico funcional');
+    const painel = pagina.getByRole('tabpanel', { name: 'Histórico funcional', exact: true });
+    await expect.poll(() => painel.locator('tbody tr').count()).toBe(20);
+    // SC-003: do topo da página ao fim do 20º registro cabe em até 2 telas de rolagem (2 × 768 px).
+    const medida = await painel.locator('tbody tr').nth(19).evaluate((linha) => ({
+      fim: linha.getBoundingClientRect().bottom + window.scrollY, tela: window.innerHeight }));
+    expect(medida.tela).toBe(768);
+    expect(medida.fim, `fim do 20º registro em ${medida.fim}px`).toBeLessThanOrEqual(2 * medida.tela);
+    // Sem rolagem horizontal da página: a tabela larga rola no próprio contêiner.
+    expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+    await trocarAba('Histórico financeiro');
+    const financeiroPainel = pagina.getByRole('tabpanel', { name: 'Histórico financeiro', exact: true });
+    for (const grupo of ['Salário', 'Comissão', 'Vantagem']) {
+      await financeiroPainel.getByRole('region', { name: grupo, exact: true }).locator('tbody tr').nth(2).waitFor();
+    }
+  }
+
+  it('objetivo (a) por nome: busca, etiqueta do vínculo e os dois históricos em até 4 cliques (SC-003 a 1366x768)', async () => {
+    const campo = pagina.getByRole('textbox', { name: 'Termo de busca', exact: true });
+    await campo.fill('Servidora fictícia');
+    await teclar(campo, 'Enter');
+    await clicar(pagina.getByRole('button', { name: /^Abrir ficha de Servidora fictícia 1,/ }));
+    await pagina.getByRole('heading', { name: 'Servidora fictícia 1', exact: true }).waitFor();
+    await lerHistoricos();
+    expect({ acoes, motivos, gravacoes, trocasDeAba }).toEqual({ acoes: 4, motivos: 0, gravacoes: [], trocasDeAba: 2 });
+  });
+
+  it('objetivo (a) por CPF de uma só pessoa: a ficha abre direto e os históricos ficam a 3 cliques', async () => {
+    const campo = pagina.getByRole('textbox', { name: 'Termo de busca', exact: true });
+    await campo.fill(cpfPontuado);
+    await teclar(campo, 'Enter');
+    await pagina.getByRole('heading', { name: 'Servidora fictícia 1', exact: true }).waitFor();
+    await lerHistoricos();
+    expect({ acoes, motivos, gravacoes, trocasDeAba }).toEqual({ acoes: 3, motivos: 0, gravacoes: [], trocasDeAba: 2 });
+    expect(pagina.url()).not.toContain(cpf);
+  });
+});

@@ -82,8 +82,18 @@ it('mostra salvar rascunho desde a abertura do cálculo sem conceder criação a
     try {
       await pagina.goto(`${endereco}#/inicio`);
       await buscarNoInicio(pagina);
-      await pagina.getByRole('button', { name: /^Ver vínculos/ }).first().click();
-      await pagina.locator('.ficha-vinculo button').first().click();
+      await pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
+      await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+      // Fatia 7 (auditoria R3): as ações de criação da faixa ficam ocultas para o admin, que só consulta.
+      if (perfil === 'admin') {
+        await pagina.locator('.faixa-perfil').waitFor();
+        for (const nome of ['Nova DOF', 'Nova DTC', 'Nova DOF a partir da última emitida']) {
+          expect(await pagina.getByRole('button', { name: nome, exact: true }).count(), nome).toBe(0);
+        }
+        expect(mock.inesperadas).toEqual([]);
+        continue;
+      }
+      await pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DOF', exact: true }).click();
       await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
       await pagina.screenshot({ path: path.join(process.env.SISDOC_TEST_TEMP!, `sisdoc-salvar-${perfil}.png`) });
       const salvar = pagina.getByRole('button', { name: 'Salvar rascunho', exact: true });
@@ -185,9 +195,10 @@ it('mostra botões desabilitados como desabilitados, sem quebra em identificador
     // Datas, CPF, matrícula e número de documento não quebram linha.
     await buscarNoInicio(pagina);
     const linha = pagina.locator('.tabela tbody tr').first();
-    for (const coluna of [1, 2]) {
-      expect(await linha.locator('td').nth(coluna).evaluate((celula) => getComputedStyle(celula).whiteSpace)).toBe('nowrap');
-    }
+    expect(await linha.locator('td').nth(1).evaluate((celula) => getComputedStyle(celula).whiteSpace)).toBe('nowrap');
+    // Fatia 7: a matrícula e o número do vínculo ficam na etiqueta do vínculo, sem quebra.
+    expect(await linha.locator('td').nth(2).locator('.etiqueta-vinculo .nowrap').first()
+      .evaluate((trecho) => getComputedStyle(trecho).whiteSpace)).toBe('nowrap');
     await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     await pagina.locator('#historico-titulo').waitFor();
     const emissao = pagina.locator('.tabela tbody tr').first();
@@ -278,19 +289,24 @@ it('mostra o motivo do bloqueio ao lado dos botões desabilitados por regra de n
   const mock = await simular(pagina, { perfil: 'coordenador', estado: 'dados',
     viewport: { width: 1366, height: 768 }, zoom: 100 });
   try {
-    // Ficha com dois vínculos e nenhum escolhido: os botões de nova DTC dizem por que estão desabilitados.
+    // Ficha com dois vínculos e nenhum escolhido: as ações da faixa dizem por que estão desabilitadas (fatia 7).
     await pagina.goto(`${endereco}#/inicio`);
     await buscarNoInicio(pagina);
-    await pagina.getByRole('button', { name: /^Ver vínculos/ }).first().click();
-    await pagina.getByLabel('Vínculo para DTC').selectOption('');
-    // Glossário (fatia 4): "Nova DTC IPAM, Comissionado ou INSS".
-    for (const nome of ['Nova DTC IPAM', 'Nova DTC Comissionado', 'Nova DTC INSS']) {
-      const botao = pagina.getByRole('button', { name: nome, exact: true });
+    await pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
+    const faixa = pagina.locator('.faixa-ficha');
+    await faixa.getByRole('combobox', { name: 'Vínculo', exact: true }).selectOption('');
+    for (const nome of ['Nova DOF', 'Nova DTC', 'Nova DOF a partir da última emitida']) {
+      const botao = faixa.getByRole('button', { name: nome, exact: true });
       expect(await botao.isDisabled()).toBe(true);
-      expect(await motivoDe(botao)).toBe('Escolha o vínculo para DTC.');
+      expect(await motivoDe(botao)).toBe('Escolha o vínculo.');
     }
-    await pagina.getByLabel('Vínculo para DTC').selectOption({ index: 1 });
-    expect(await motivoDe(pagina.getByRole('button', { name: 'Nova DTC IPAM', exact: true }))).toBeNull();
+    await faixa.getByRole('combobox', { name: 'Vínculo', exact: true }).selectOption({ index: 1 });
+    expect(await motivoDe(faixa.getByRole('button', { name: 'Nova DTC', exact: true }))).toBeNull();
+    // Glossário (fatia 4): "Nova DTC IPAM, Comissionado ou INSS", no seletor de tipo da faixa ("Nova DTC ▾").
+    await faixa.getByRole('button', { name: 'Nova DTC', exact: true }).click();
+    for (const nome of ['Nova DTC IPAM', 'Nova DTC Comissionado', 'Nova DTC INSS']) {
+      expect(await faixa.getByRole('button', { name: nome, exact: true }).isEnabled(), nome).toBe(true);
+    }
     expect(await pagina.locator('.motivo-bloqueio').count()).toBe(0);
 
     // DOF conferida: emitir pede a confirmação da revisão; devolver pede o motivo.
@@ -346,10 +362,10 @@ it('volta aos resultados com o foco no botão da linha de origem e alinha as aç
   try {
     await pagina.goto(`${endereco}#/inicio`);
     await buscarNoInicio(pagina);
-    await pagina.getByRole('button', { name: /^Ver vínculos/ }).nth(1).click();
+    await pagina.getByRole('button', { name: /^Abrir ficha de / }).nth(1).click();
     await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
     // As ações do cabeçalho ficam na borda direita, não no meio, em tela larga.
-    const cabecalho = await pagina.locator('.ficha-servidor > .ficha-cabecalho').boundingBox();
+    const cabecalho = await pagina.locator('.faixa-ficha > .ficha-cabecalho').boundingBox();
     const trocar = await pagina.getByRole('button', { name: 'Trocar servidor', exact: true }).boundingBox();
     const voltar = await pagina.getByRole('button', { name: 'Voltar aos resultados', exact: true }).boundingBox();
     if (!cabecalho || !trocar || !voltar) throw new Error('Cabeçalho da ficha indisponível');
@@ -362,7 +378,7 @@ it('volta aos resultados com o foco no botão da linha de origem e alinha as aç
       const botoes = [...document.querySelectorAll('.tabela tbody button')];
       return { indice: ativo ? botoes.indexOf(ativo) : -1, texto: ativo?.textContent ?? '' };
     });
-    expect(focado.texto).toMatch(/^Ver vínculos/);
+    expect(focado.texto).toMatch(/^Abrir ficha de /);
     expect(focado.indice).toBe(1);
     expect(mock.inesperadas).toEqual([]);
   } finally { await pagina.close(); mock.liberar(); }
@@ -378,7 +394,7 @@ it('mostra "Dados de dd/mm hh:mm" nos resultados e na ficha do servidor', async 
     await buscarNoInicio(pagina);
     const formato = /^Dados de \d{2}\/\d{2} \d{2}:\d{2}$/;
     expect(await pagina.locator('.dados-de').innerText()).toMatch(formato);
-    await pagina.getByRole('button', { name: /^Ver vínculos/ }).first().click();
+    await pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
     await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
     await pagina.locator('.ficha-servidor .dados-de').waitFor();
     expect(await pagina.locator('.ficha-servidor .dados-de').innerText()).toMatch(formato);

@@ -86,7 +86,7 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
   for (const cenario of cenarios) {
     it.concurrent(cenario.id, async () => {
       const configs: ConfiguracaoVisual[] = cenario.perfis.flatMap((perfil) =>
-        viewports.flatMap((viewport) => cenario.estados.map((estado) => ({ perfil, viewport, estado, zoom: 100 }))));
+        (cenario.viewports ?? viewports).flatMap((viewport) => cenario.estados.map((estado) => ({ perfil, viewport, estado, zoom: 100 }))));
       // Zoom priorizado nas seis telas mais usadas, em dados e 1366x768.
       if (cenario.zoom) for (const perfil of cenario.perfis) for (const zoom of [125, 150]) {
         configs.push({ perfil, estado: 'dados', viewport: viewports[1], zoom });

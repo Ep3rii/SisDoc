@@ -12,7 +12,7 @@ import { NOME_DOF } from '../compartilhado/glossario';
 import { api, ErroApi } from '../infraestrutura/api';
 import { AvisoSincronizacao, EstadoSincronizacao, SincronizacaoAdmin } from '../transferencia/sincronizacao';
 import {
-  hashRota, lerRota, podeAbrirRota, rotaDaSecao, SECOES_ADMINISTRACAO, SECOES_DADOS, secoesPermitidas, telaDeAdministracao,
+  hashRota, lerRota, NOMES_ABAS, podeAbrirRota, rotaDaSecao, SECOES_ADMINISTRACAO, SECOES_DADOS, secoesPermitidas, telaDeAdministracao,
   telaDeDados, tituloRota, tituloSisdoc, type Rota,
 } from './rotas';
 
@@ -90,6 +90,39 @@ const ITENS_MENU: ItemMenu[] = [
   { id: 'emitidos', titulo: 'Documentos emitidos', subtitulo: 'Consultar, baixar e copiar emissões', destino: { tela: 'emitidos', filtros: {} },
     ativo: (rota) => rota.tela === 'emitidos' },
 ];
+
+/** Um nível da trilha: os de cima levam à rota; o último é a tela atual (`aria-current="page"`). */
+type NivelTrilha = { rotulo: string; destino?: Rota };
+
+/**
+ * Trilha mínima derivada da rota (fatia 7, T124a; plan.md:456): grupo › aba › documento; Servidores › Ficha;
+ * Dados/Administração › seção. Telas de um nível só (Início, Resultados, Documentos emitidos) não têm trilha. O nível
+ * da aba no documento só aparece quando a lista de origem é conhecida (sem ela, depois do F5, a trilha não inventa).
+ */
+function trilhaDa(rota: Rota, listaDe: (grupo: GrupoDocumento) => BaseLista | null,
+  primeiraSecao: { dados: Rota | null; administracao: Rota | null }): NivelTrilha[] {
+  const titulo = (destino: Rota) => tituloRota(destino).replace(/ · SisDoc$/, '');
+  const grupo = grupoDaRota(rota);
+  if (grupo) {
+    const nomeGrupo = grupo === 'DOF' ? 'DOFs' : 'DTCs';
+    const inicioGrupo: NivelTrilha = { rotulo: nomeGrupo, destino: { tela: 'lista', grupo, aba: 'rascunhos' } };
+    const nivelLista = (base: BaseLista): NivelTrilha => ({ rotulo: NOMES_ABAS[base.aba],
+      destino: grupo === 'DTC' && base.tipo ? { tela: 'lista', grupo, aba: base.aba, tipo: base.tipo } : { tela: 'lista', grupo, aba: base.aba } });
+    if (rota.tela === 'lista') return [inicioGrupo, { rotulo: NOMES_ABAS[rota.aba] }];
+    if (rota.tela === 'revisao') return [inicioGrupo, nivelLista({ aba: 'conferidas' }), { rotulo: titulo(rota) }];
+    if (rota.tela === 'documento') {
+      const base = listaDe(grupo);
+      return [inicioGrupo, ...(base ? [nivelLista(base)] : []), { rotulo: titulo(rota) }];
+    }
+    return [inicioGrupo, { rotulo: titulo(rota) }];
+  }
+  if (rota.tela === 'servidor') return [{ rotulo: 'Servidores', destino: { tela: 'servidores' } }, { rotulo: titulo(rota) }];
+  if (telaDeDados(rota.tela) && primeiraSecao.dados) return [{ rotulo: 'Dados', destino: primeiraSecao.dados }, { rotulo: titulo(rota) }];
+  if (telaDeAdministracao(rota.tela) && primeiraSecao.administracao) {
+    return [{ rotulo: 'Administração', destino: primeiraSecao.administracao }, { rotulo: titulo(rota) }];
+  }
+  return [];
+}
 
 /**
  * Compõe navegação por perfil, sessão e proteção global de alterações não salvas. O hash é a fonte da verdade
@@ -516,6 +549,23 @@ export function App() {
     </>;
   }
 
+  /** Trilha da tela exibida (T124a), em `<nav aria-label="Trilha">`, com o último nível em `aria-current="page"`. */
+  function trilha(papel: RespostaSessao['usuario']['papel']) {
+    if (!podeAbrirRota(papel, exibida)) return null;
+    const niveis = trilhaDa(exibida, (grupo) => ultimaLista.current[grupo],
+      { dados: secoesDados[0] ? rotaDaSecao(secoesDados[0][0]) : null,
+        administracao: secoesAdministracao[0] ? rotaDaSecao(secoesAdministracao[0][0]) : null });
+    if (!niveis.length) return null;
+    return <nav className="trilha" aria-label="Trilha"><ol>
+      {niveis.map((nivel, indice) => <li key={`${indice}-${nivel.rotulo}`}>
+        {indice > 0 && <span className="separador-trilha" aria-hidden="true">›</span>}
+        {indice < niveis.length - 1 && nivel.destino
+          ? <button type="button" className="link-trilha" onClick={() => navegar(nivel.destino!)}>{nivel.rotulo}</button>
+          : <span aria-current={indice === niveis.length - 1 ? 'page' : undefined}>{nivel.rotulo}</span>}
+      </li>)}
+    </ol></nav>;
+  }
+
   function tela(papel: RespostaSessao['usuario']['papel'], csrf: string) {
     if (!podeAbrirRota(papel, exibida)) return <section className="painel sem-acesso" aria-labelledby="sem-acesso-titulo">
       <h2 id="sem-acesso-titulo" tabIndex={-1}>Sem acesso</h2>
@@ -539,6 +589,10 @@ export function App() {
             ir({ tela: 'nova', grupo: 'DOF', vinculo: vinculoId }, { pessoaNova: pessoaId });
           }}
           onAbrirDocumento={abrirDocumentoDaFicha}
+          {...(podeSalvar ? { onAbrirCopia: (tipo: 'DOF' | TipoDtc, documentoId: string, numero: string) => {
+            setServidorDtc(undefined); setDicaDocumento(undefined);
+            abrirCopia(tipo, documentoId, numero);
+          } } : {})}
           onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />;
       case 'nova':
         if (exibida.grupo === 'DOF') return <NovaDof pessoaId={pessoaNovaDof ?? uuidDoHistorico('pessoaNova') ?? null}
@@ -643,6 +697,7 @@ export function App() {
           <Suspense fallback={<p role="status">Carregando tela...</p>}>
             {alteracoesPendentes && <p className="etiqueta" role="status">Há alterações não salvas.</p>}
             <AvisoSincronizacao key={`situacao-${chave}-${geracao}`} />
+            {trilha(sessao.usuario.papel)}
             {tela(sessao.usuario.papel, sessao.csrf)}
           </Suspense>
           </ProtecaoTela>

@@ -390,15 +390,19 @@ describe('Editor DTC', () => {
         const busca = pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
         await busca.waitFor();
         expect(await busca.evaluate((campo) => campo === document.activeElement)).toBe(true);
-        // As únicas três interações após o login: digitar, Enter e calcular.
+        // As únicas três interações após o login: digitar, Enter e "Nova DOF" na faixa da ficha (fatia 7).
         await busca.fill('15-1');
         await busca.press('Enter');
-        const calcular = pagina.getByRole('button', { name: 'Calcular DOF da matrícula 15, vínculo 1', exact: true });
+        const calcular = pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DOF', exact: true });
         await calcular.waitFor();
-        expect(await pagina.getByRole('button', { name: 'Calcular DOF da matrícula 15, vínculo 2', exact: true }).count()).toBe(1);
-        await pagina.getByRole('cell', { name: 'DOF/2026/1', exact: true }).waitFor();
+        // O vínculo da busca vem escolhido na faixa; o outro vínculo da pessoa continua no seletor e na tabela do Resumo.
+        const seletor = pagina.locator('.faixa-ficha').getByRole('combobox', { name: 'Vínculo', exact: true });
+        expect(await seletor.inputValue()).toBe(vinculoId);
+        expect(await seletor.locator('option').allInnerTexts()).toEqual(['Escolha o vínculo',
+          'Matrícula 15 — vínculo 1 — Cargo fictício', 'Matrícula 15 — vínculo 2 — Cargo fictício']);
         expect(await pagina.getByText('01/01/2020', { exact: false }).count()).toBeGreaterThan(0);
-        expect(await pagina.getByRole('heading', { name: /73 registros funcionais/ }).count()).toBe(1);
+        expect(await pagina.getByText('01/01/2021', { exact: false }).count()).toBeGreaterThan(0);
+        await pagina.getByText('73 registro(s) funcional(is)', { exact: false }).waitFor();
         expect(await pagina.locator('body').evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(true);
         const captura = path.join(process.env.SISDOC_TEST_TEMP ?? os.tmpdir(), `sisdoc-ficha-${largura}-${process.pid}.png`);
         await pagina.screenshot({ path: captura, fullPage: true });
@@ -411,13 +415,19 @@ describe('Editor DTC', () => {
       await pagina.getByRole('button', { name: 'Início', exact: true }).click();
       const busca = pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
       await busca.fill('15-1'); await busca.press('Enter');
-      await pagina.getByRole('heading', { name: /73 registros funcionais/ }).waitFor();
+      await pagina.getByText('73 registro(s) funcional(is)', { exact: false }).waitFor();
       expect(leituras.filter((rota) => rota.endsWith('/historico'))).toHaveLength(0);
+      // Fatia 7: os documentos ficam na aba Documentos, lida só quando aberta.
+      expect(leituras.filter((rota) => rota.endsWith('/documentos'))).toHaveLength(0);
+      await pagina.getByRole('tab', { name: 'Documentos', exact: true }).click();
+      await pagina.getByRole('cell', { name: 'DOF/2026/1', exact: true }).waitFor();
       for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
         if (tipo !== 'DTC_IPAM') {
           await pagina.getByRole('button', { name: 'Início', exact: true }).click();
           await busca.fill('15-1'); await busca.press('Enter');
         }
+        // "Nova DTC ▾" na faixa pergunta o tipo (fatia 7).
+        await pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }).click();
         await pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}`, exact: true }).click();
         await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} — ${nome}`, exact: true }).waitFor();
         expect(await pagina.getByRole('heading', { name: 'Selecionar servidor', exact: true }).count()).toBe(0);
@@ -955,8 +965,9 @@ describe('Editor DTC', () => {
       const campo = sessao.pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
       await campo.fill('Servidor fictício');
       await campo.press('Enter');
-      await sessao.pagina.getByRole('button', { name: /^Ver vínculos/ }).first().click();
+      await sessao.pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
       await sessao.pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+      await sessao.pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }).click();
       await sessao.pagina.getByRole('button', { name: 'Nova DTC IPAM', exact: true }).waitFor();
       for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
         expect(await sessao.pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}`, exact: true }).count(), tipo).toBe(1);

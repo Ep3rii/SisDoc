@@ -132,6 +132,26 @@ export function acoesLista(config: ConfiguracaoVisual, grupo: 'DOF' | 'DTC', aba
     emitir: pode('emitir') && autor, retirarEncaminhamento: false };
 }
 
+/**
+ * Registro fictício de histórico conforme a consulta (fatia 7): funcional com férias e faltas (campos próprios de cada
+ * tipo) ou financeiro do grupo pedido (`tipoRegistro`), com valor em texto como a API devolve.
+ */
+function registroReferencia(consulta: URLSearchParams, i: number, config: ConfiguracaoVisual): Record<string, string | null> {
+  const descricao = config.estado === 'texto-longo'
+    ? 'Registro fictício com descrição extensa para conferir a quebra de linha dentro da célula da tabela do histórico'
+    : 'Registro fictício';
+  const ano = 2020 + i;
+  if (consulta.get('tipo') === 'historico_financeiro') {
+    return { tipo: consulta.get('tipoRegistro') ?? 'SALARIO', data_inicio: `${ano}-01-01`, data_fim: `${ano}-12-31`, referencia: 'R1',
+      vigencia_tabela: null, codigo: `00${i + 1}`, simbolo: null, descricao, valor: `${1234 + i}.56`, observacao: null };
+  }
+  const ferias = (consulta.get('tipoRegistro') ?? (i % 2 ? 'FALTA' : 'FERIAS')) === 'FERIAS';
+  return { tipo: ferias ? 'FERIAS' : 'FALTA', data_inicio: `${ano}-01-10`, data_fim: `${ano}-02-08`, dias: ferias ? '30' : '1',
+    codigo_ocorrencia: ferias ? null : 'F01', portaria: `${i + 1}/${ano}`, aquisitivo_inicio: ferias ? `${ano - 2}-03-01` : null,
+    aquisitivo_fim: ferias ? `${ano - 1}-02-28` : null, situacao: ferias ? 'GOZADAS' : null, terco_constitucional: ferias ? 'S' : null,
+    evento_setor: null, evento_cargo: null, evento_referencia: null, evento_jornada_semanal: null, descricao, observacao: null };
+}
+
 export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean; devolvida?: boolean };
 
 export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: OpcoesFixture = {}) {
@@ -175,7 +195,9 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
         situacao: 'ATIVO', categoria: null, regimeJuridico: 'ESTATUTARIO', tipoVinculo: null, cargo: 'Cargo fictício', classe: null,
         nivel: null, referencia: 'UNICA', setor: 'Setor fictício', orgao: 'Órgão fictício', unidadeExercicio: null, turno: null,
         jornadaSemanal: null, admissao: '2020-01-01', desligamento: null }), quantidadeVinculos) }],
-      dependentes: [], totalVinculos: quantidadeVinculos, totalHistoricoFuncional: count,
+      // Fatia 7: um dependente fictício para a aba Dependentes (CPF mascarado na tela).
+      dependentes: count ? [{ seq: 1, nome: 'Dependente fictício', cpf: cpfSintetico(920000099), parentesco: 'FILHO',
+        dataNascimento: '2010-05-01' }] : [], totalVinculos: quantidadeVinculos, totalHistoricoFuncional: count,
     };
     else if (p === `servidores/${pessoaId}/documentos`) dados = { itens: lista((i) => ({
       id: uuid(i), vinculoId, tipo: 'DOF', matricula: '15', numeroVinculo: 1, situacao: 'rascunho', numero: null, emissaoId: null, atualizadoEm: agora,
@@ -185,8 +207,7 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       return route.fulfill({ status: 400, contentType: 'application/json', body: '{"detail":"Consulta de referências inválida."}' });
     } else if (p.endsWith('/referencias')) dados = { pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
       cadastro: cadastro(config), pessoa: { Nome: nomes(config), admissao: '2020-01-01' },
-      registros: lista((i) => ({ id: String(i + 1), campos: { tipo: 'FERIAS', descricao: 'Registro fictício', data_inicio: '2020-01-01',
-        data_fim: '2021-12-31' } })), proximoCursor: null };
+      registros: lista((i) => ({ id: String(i + 1), campos: registroReferencia(url.searchParams, i, config) })), proximoCursor: null };
     else if (p === 'documentos/lista') {
       const aba = url.searchParams.get('aba') ?? 'rascunhos';
       const grupo = url.searchParams.get('grupo');

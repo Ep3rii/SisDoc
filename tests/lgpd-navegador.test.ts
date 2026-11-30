@@ -13,9 +13,13 @@ import type { PerfilVisual } from './visual/tipos';
 
 const cpf = cpfSintetico();
 const cpfPontuado = `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${cpf.slice(9)}`;
+/** Fatia 7: o dependente fictício da ficha e um valor do histórico financeiro da massa (registro 1: 1234.56). */
+const cpfDependente = cpfSintetico(920000099);
+const cpfDependentePontuado = `${cpfDependente.slice(0, 3)}.${cpfDependente.slice(3, 6)}.${cpfDependente.slice(6, 9)}-${cpfDependente.slice(9)}`;
 /** Nomes da massa fictícia (fixtures da auditoria visual) e os termos digitados nas buscas. */
 const proibidos = [cpf, cpfPontuado, mascararCpf(cpf), 'Servidor fictício visual', 'Servidor fictício', 'Autor fictício',
-  'Coordenador fictício', 'Conferente fictício', 'Emitente fictício', 'Mãe fictícia', 'Servidor ficticio', 'Servidor%20fict'];
+  'Coordenador fictício', 'Conferente fictício', 'Emitente fictício', 'Mãe fictícia', 'Servidor ficticio', 'Servidor%20fict',
+  'Dependente fictício', cpfDependente, cpfDependentePontuado, mascararCpf(cpfDependente), '1234.56', '1.234,56'];
 
 type Rastro = { onde: string; href: string; titulo: string; local: string; sessao: string; estado: string };
 
@@ -87,19 +91,44 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
       rastros.push(await rastro(pagina, 'resultados por nome'));
 
       // Ficha aberta pela linha: só UUIDs no endereço.
-      await pagina.getByRole('button', { name: /^Ver vínculos/ }).first().click();
+      await pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
       await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
       expect(new URL(pagina.url()).hash.startsWith(`#/servidor/${pessoaId}`)).toBe(true);
       rastros.push(await rastro(pagina, 'ficha'));
-      await pagina.getByLabel('Dados de referência do vínculo').selectOption({ index: 2 });
+      // Fatia 7: o vínculo escolhido na faixa e a aba vão ao endereço por replaceState, só como identificadores.
+      await pagina.locator('.faixa-ficha').getByRole('combobox', { name: 'Vínculo', exact: true }).selectOption({ index: 2 });
       await expect.poll(() => new URL(pagina.url()).hash).toContain(`vinculo=${uuid(1)}`);
       rastros.push(await rastro(pagina, 'ficha com vínculo'));
+      await pagina.getByRole('tab', { name: 'Histórico funcional', exact: true }).click();
+      await expect.poll(() => new URL(pagina.url()).hash).toContain('aba=funcional');
+      await pagina.getByRole('tabpanel', { name: 'Histórico funcional', exact: true }).locator('tbody tr').first().waitFor();
+      rastros.push(await rastro(pagina, 'ficha na aba do histórico funcional'));
+      // Fatia 7: as demais abas e o cadastro completo (CPF completo na tela) também não deixam rastro fora da página.
+      await pagina.getByRole('tab', { name: 'Histórico financeiro', exact: true }).click();
+      for (const grupo of ['salário', 'comissão', 'vantagem']) {
+        await pagina.getByRole('region', { name: `Tabela de ${grupo}` }).locator('tbody tr').first().waitFor();
+      }
+      expect(await pagina.getByRole('tabpanel', { name: 'Histórico financeiro', exact: true }).innerText()).toContain('R$ 1.234,56');
+      rastros.push(await rastro(pagina, 'ficha na aba do histórico financeiro'));
+      await pagina.getByRole('tab', { name: 'Dependentes', exact: true }).click();
+      const painelDependentes = pagina.getByRole('tabpanel', { name: 'Dependentes', exact: true });
+      await painelDependentes.getByRole('cell', { name: 'Dependente fictício', exact: true }).waitFor();
+      expect(await painelDependentes.innerText()).toContain(mascararCpf(cpfDependente));
+      rastros.push(await rastro(pagina, 'ficha na aba de dependentes'));
+      await pagina.getByRole('tab', { name: 'Documentos', exact: true }).click();
+      await pagina.getByRole('region', { name: 'Documentos deste servidor' }).locator('tbody tr').first().waitFor();
+      rastros.push(await rastro(pagina, 'ficha na aba de documentos'));
+      await pagina.getByRole('tab', { name: 'Resumo', exact: true }).click();
+      await pagina.locator('summary').filter({ hasText: 'Cadastro completo' }).click();
+      await pagina.locator('.dados-servidor').waitFor();
+      rastros.push(await rastro(pagina, 'ficha com o cadastro completo aberto'));
 
       // Busca por CPF pontuado pelo topo: uma só pessoa abre a ficha direto, sem o CPF no endereço.
       const topo = pagina.getByRole('textbox', { name: 'Termo de busca', exact: true });
       await topo.fill(cpfPontuado);
       await topo.press('Enter');
-      await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/servidor/${pessoaId}?vinculo=${vinculoId}`);
+      // Fatia 7: a pessoa tem dois vínculos na massa; a ficha abre sem escolher vínculo (auditoria, objetivo (a)).
+      await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/servidor/${pessoaId}`);
       await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
       rastros.push(await rastro(pagina, 'ficha pela busca por CPF'));
 

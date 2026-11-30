@@ -8,7 +8,7 @@ import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { Paginacao, usePaginacaoCursor } from '../compartilhado/paginacao';
 import { api } from '../infraestrutura/api';
 import { gravarCursoresNoHistorico, memoriaBusca, type Consulta, type Props, type ProtecaoEdicao } from './contexto';
-import { Detalhe } from './detalhe';
+import { Detalhe, type AbrirCopia } from './detalhe';
 import type { AbrirDocumentoServidor } from './documentos-servidor';
 import { BuscaGlobal } from './busca-global';
 import type { Servidor } from '../dtc/contexto';
@@ -21,7 +21,7 @@ export type RotaCadastro = Extract<Rota, { tela: 'inicio' | 'servidores' | 'serv
  * nova busca; depois do F5 não há termo, e a tela pede a busca de novo (P1, exceção de FR-001).
  */
 export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBuscar, onNovaDtc, onCalcularDof, onAbrirDocumento,
-  onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
+  onAbrirCopia, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
   csrf: string; podeSalvar: boolean; rota: RotaCadastro;
   /** Muda a cada busca nova pedida pelo operador (o termo vem da memória da aba). */
   versaoBusca: number;
@@ -31,6 +31,8 @@ export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBusc
   onCalcularDof: (pessoaId: string, vinculoId: string) => void;
   /** Abre um documento da ficha pelo endereço do documento (fatias 5 e 6). */
   onAbrirDocumento?: AbrirDocumentoServidor;
+  /** "Nova DOF a partir da última emitida" (fatia 7): abre o rascunho criado pela cópia da emissão. */
+  onAbrirCopia?: AbrirCopia;
 }) {
   const inicial = memoriaBusca.ler();
   const [consulta, setConsulta] = useState<Consulta | null>(inicial?.consulta ?? null);
@@ -79,7 +81,8 @@ export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBusc
     async function buscar() {
       const resultado = await api.buscarServidores(termo.q, termo.tipo, cursor);
       const primeiro = resultado.itens[0];
-      // Busca por CPF ou matrícula de uma única pessoa abre a ficha direto (com o primeiro vínculo encontrado).
+      // Busca por CPF ou matrícula de uma única pessoa abre a ficha direto (FR-006); o vínculo só vai junto quando é o
+      // único: com mais de um, a ficha pede a escolha, sem destacar nenhum (auditoria, objetivo (a)).
       const unicaPessoa = !!primeiro && !resultado.proximoCursor && resultado.itens.every((item) => item.pessoaId === primeiro.pessoaId);
       if (!ativa) return;
       const agora = new Date();
@@ -89,7 +92,8 @@ export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBusc
       memoriaBusca.atualizar({ pagina: resultado, lidoEm: agora });
       if (!cursor && termo.tipo !== 'nome' && primeiro && unicaPessoa) {
         memoriaBusca.atualizar({ focoVinculo: primeiro.vinculoId });
-        onRota({ tela: 'servidor', pessoaId: primeiro.pessoaId, vinculo: primeiro.vinculoId }, 'replace');
+        onRota(resultado.itens.length === 1 ? { tela: 'servidor', pessoaId: primeiro.pessoaId, vinculo: primeiro.vinculoId }
+          : { tela: 'servidor', pessoaId: primeiro.pessoaId }, 'replace');
       }
     }
     buscar().catch((erro: unknown) => {
@@ -118,7 +122,15 @@ export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBusc
   if (pessoaId) {
     const memoria = memoriaBusca.ler();
     return <Detalhe key={pessoaId} pessoaId={pessoaId} vinculoInicial={rota.tela === 'servidor' ? rota.vinculo ?? null : null}
+      {...(rota.tela === 'servidor' && rota.aba ? { aba: rota.aba } : {})}
       csrf={csrf} podeSalvar={podeSalvar}
+      onAba={(aba) => {
+        if (rota.tela !== 'servidor') return;
+        // Resumo é a aba padrão: o endereço fica sem o parâmetro.
+        const { aba: _anterior, ...semAba } = rota;
+        onRota(aba === 'resumo' ? semAba : { ...semAba, aba }, 'replace');
+      }}
+      {...(onAbrirCopia ? { onAbrirCopia } : {})}
       onFechar={() => onRota({ tela: 'inicio' }, 'push')}
       onVinculo={(vinculo) => {
         if (rota.tela !== 'servidor') return;
@@ -142,7 +154,7 @@ export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBusc
       {!mostrarResultados && <p className="estado-vazio">Busque por nome, CPF ou matrícula no campo acima ou no topo da tela.</p>}
       {mostrarResultados && !consulta && <EstadoConteudo tipo="vazio" texto="Faça a busca de novo."
         proximo="Por segurança, o termo da busca fica só nesta aba e não volta depois de recarregar a página." />}
-      {temBusca && <p>Os resultados são locais: uma linha por vínculo (matrícula + número do vínculo).</p>}
+      {temBusca && <p>Os resultados são locais: uma linha por pessoa, com os vínculos (matrícula e número do vínculo) como etiquetas.</p>}
       <p className="aviso">Dados pessoais completos para atividades autorizadas do setor. O acesso é auditado.</p>
       {temBusca && (falha !== null ? <EstadoConteudo tipo="erro" titulo="Não foi possível buscar os servidores." detalhe={falha}
         onTentarDeNovo={() => { onLimpar(); setVersao((atual) => atual + 1); }} />
@@ -154,23 +166,29 @@ export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBusc
           </div>
           <div className="acoes"><button type="button" className="secundario" onClick={() => setVersao((atual) => atual + 1)}>Atualizar resultados</button></div>
           {pagina.itens.length === 0 ? <EstadoConteudo tipo="vazio" texto="Nenhum vínculo encontrado para este termo."
-            proximo="Confira o termo ou busque por CPF ou matrícula." /> : (
-            <div className="tabela"><table>
-              <thead><tr><th scope="col">Nome</th><th scope="col">CPF</th><th scope="col">Matrícula</th><th scope="col">Vínculo</th>
-                <th scope="col">Situação</th><th scope="col">Cargo</th><th scope="col">Órgão</th><th scope="col">Detalhes</th></tr></thead>
-              <tbody>{pagina.itens.map((item) => (
-                <tr key={item.vinculoId}>
-                  <td>{item.nome}</td><td className="nowrap">{item.cpfMascarado}</td><td className="nowrap">{item.matricula}</td><td>{item.numeroVinculo}</td>
-                  <td>{item.situacao}</td><td>{item.cargo}</td><td>{item.orgao ?? 'Não informado'}</td>
-                  <td><button type="button" className="secundario" data-vinculo={item.vinculoId} onClick={() => trocarContexto(() => {
-                    onLimpar();
-                    memoriaBusca.atualizar({ focoVinculo: item.vinculoId, rolagem: window.scrollY });
-                    onRota({ tela: 'servidor', pessoaId: item.pessoaId, vinculo: item.vinculoId }, 'push');
-                  })}>Ver vínculos <span className="sr-only">de {item.nome}, matrícula {item.matricula}, vínculo {item.numeroVinculo}</span></button></td>
-                </tr>
-              ))}</tbody>
-            </table></div>
-          )}
+            proximo="Confira o termo ou busque por CPF ou matrícula." /> : (() => {
+            const grupos = agruparPorPessoa(pagina.itens);
+            return <>
+              <p className="nota-tabela">{grupos.length === 1 ? '1 pessoa' : `${grupos.length} pessoas`} nesta página
+                ({pagina.itens.length === 1 ? '1 vínculo' : `${pagina.itens.length} vínculos`}). Escolha o vínculo para abrir a ficha.</p>
+              <div className="tabela"><table className="tabela-resultados">
+                <thead><tr><th scope="col">Nome</th><th scope="col">CPF</th><th scope="col">Vínculos</th></tr></thead>
+                <tbody>{grupos.map((grupo) => (
+                  <tr key={grupo.pessoaId}>
+                    <td>{grupo.nome}</td><td className="nowrap">{grupo.cpfMascarado}</td>
+                    <td><ul className="etiquetas-vinculo">{grupo.vinculos.map((item) => <li key={item.vinculoId}>
+                      <button type="button" className="secundario etiqueta-vinculo" data-vinculo={item.vinculoId} onClick={() => trocarContexto(() => {
+                        onLimpar();
+                        memoriaBusca.atualizar({ focoVinculo: item.vinculoId, rolagem: window.scrollY });
+                        onRota({ tela: 'servidor', pessoaId: item.pessoaId, vinculo: item.vinculoId }, 'push');
+                      })}><span className="sr-only">{`Abrir ficha de ${item.nome}, matrícula ${item.matricula}, vínculo ${item.numeroVinculo}: `}</span>
+                        <span className="nowrap">{`${item.matricula} · vínculo ${item.numeroVinculo}`}</span>{` · ${item.cargo} · ${item.situacao}`}</button>
+                    </li>)}</ul></td>
+                  </tr>
+                ))}</tbody>
+              </table></div>
+            </>;
+          })()}
           {(pagina.itens.length > 0 || paginacao.indice > 0) && <Paginacao rotulo="Páginas de resultados" indice={paginacao.indice}
             tamanho={50} quantidade={pagina.itens.length} temProxima={Boolean(pagina.proximoCursor)}
             onAnterior={() => trocarContexto(() => paginacao.voltar())}
@@ -181,4 +199,17 @@ export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBusc
       ))}
     </section>
   );
+}
+
+type ItemBusca = PaginaBuscaServidores['itens'][number];
+
+/** Agrupa as linhas da busca (uma por vínculo) por pessoa, na ordem em que a API as devolveu (FR-006). */
+function agruparPorPessoa(itens: ReadonlyArray<ItemBusca>) {
+  const grupos: Array<{ pessoaId: string; nome: string; cpfMascarado: string; vinculos: ItemBusca[] }> = [];
+  for (const item of itens) {
+    const grupo = grupos.find((atual) => atual.pessoaId === item.pessoaId);
+    if (grupo) grupo.vinculos.push(item);
+    else grupos.push({ pessoaId: item.pessoaId, nome: item.nome, cpfMascarado: item.cpfMascarado, vinculos: [item] });
+  }
+  return grupos;
 }
