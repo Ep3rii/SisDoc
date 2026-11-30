@@ -78,13 +78,29 @@ describe('administração de usuários com API fictícia', () => {
       }
       return rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resposta) });
     });
-    await pagina.goto(`${endereco}#/administracao/usuarios`);
+    await pagina.goto(`${endereco}#/admin/usuarios`);
     await pagina.getByRole('heading', { name: 'Usuários cadastrados', exact: true }).waitFor();
     await pagina.getByRole('button', { name: 'Editar Usuário fictício' }).waitFor();
   });
   afterEach(async () => {
     await pagina.close({ runBeforeUnload: false });
     expect(erros).toEqual([]);
+  });
+
+  // Fatia 6 (T111; FR-001): a área Administração tem endereço próprio e sobrevive ao F5.
+  it('mantém Usuários no F5, com título próprio e a seção marcada', async () => {
+    expect(new URL(pagina.url()).hash).toBe('#/admin/usuarios');
+    expect(await pagina.title()).toBe('Usuários · SisDoc');
+    await pagina.reload();
+    await pagina.getByRole('heading', { name: 'Usuários cadastrados', exact: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/admin/usuarios');
+    const secoes = pagina.getByRole('navigation', { name: 'Seções da Administração', exact: true });
+    expect(await secoes.getByRole('button').allTextContents()).toEqual(['Usuários', 'Auditoria']);
+    expect(await secoes.getByRole('button', { name: 'Usuários', exact: true }).getAttribute('aria-current')).toBe('page');
+    // O endereço antigo continua funcionando e vira o novo.
+    await pagina.goto(`${endereco}#/administracao/usuarios`);
+    await expect.poll(() => new URL(pagina.url()).hash).toBe('#/admin/usuarios');
+    await pagina.getByRole('heading', { name: 'Usuários cadastrados', exact: true }).waitFor();
   });
 
   it('mostra lista primeiro e abre formulário acessível em duas colunas até 640px', async () => {

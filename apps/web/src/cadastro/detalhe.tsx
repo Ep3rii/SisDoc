@@ -1,7 +1,6 @@
 import { ROTULOS_DTC, type FichaServidor, type TipoDtc, type VinculoServidor } from '@sisdoc/contratos';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { dataTabela } from '../compartilhado/datas-tabela';
-import { CalculoDof } from '../dof/calculo-dof';
 import type { Servidor } from '../dtc/contexto';
 import { api } from '../infraestrutura/api';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
@@ -17,9 +16,15 @@ type VinculoComMatricula = VinculoServidor & { matricula: string };
 const SEM_VINCULO = 'Este servidor não tem vínculo cadastrado; não é possível calcular DOF nem preparar DTC.';
 
 /** Ficha da pessoa: matrículas e seus vínculos, dependentes, documentos e consulta dos históricos. */
-export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, onVoltarResultados, onNovaDtc, onAbrirDocumento, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
-  pessoaId: string; vinculoInicial: string | null; csrf: string; podeSalvar: boolean;
+export function Detalhe({ pessoaId, vinculoInicial, podeSalvar, onFechar, onVoltarResultados, onNovaDtc, onCalcularDof, onVinculo, onAbrirDocumento, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
+  pessoaId: string;
+  /** Vínculo do endereço (fatia 6): escolhido ao abrir a ficha; depois, as trocas voltam ao endereço por `onVinculo`. */
+  vinculoInicial: string | null; csrf: string; podeSalvar: boolean;
   onFechar: () => void; onNovaDtc: (tipo: TipoDtc, servidor: Servidor) => void;
+  /** "Calcular DOF" abre a DOF nova pelo endereço próprio (`#/dofs/nova?vinculo=`, fatia 6). */
+  onCalcularDof: (vinculoId: string) => void;
+  /** Troca do vínculo escolhido: o endereço guarda o vínculo por replaceState, sem recarregar a ficha. */
+  onVinculo: (vinculoId: string | null) => void;
   /** Volta à lista de resultados guardada em memória, sem refazer a busca. */
   onVoltarResultados?: () => void;
   /** Abre um documento de "Documentos deste servidor" na lista do grupo (fatia 5). */
@@ -28,7 +33,8 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
   const [detalhe, setDetalhe] = useState<FichaServidor | null>(null);
   const [referenciaId, setReferenciaId] = useState<string | null>(null);
   const [vinculoDtc, setVinculoDtc] = useState('');
-  const [vinculoCalculo, setVinculoCalculo] = useState<{ id: string; matricula: string; admissao: string } | null>(null);
+  /** Só o vínculo de quando a ficha abriu: as trocas seguintes não recarregam a ficha. */
+  const vinculoAoAbrir = useRef(vinculoInicial);
   const [falha, setFalha] = useState<string | null>(null);
   const [lidoEm, setLidoEm] = useState<Date | null>(null);
   const [versao, setVersao] = useState(0);
@@ -41,20 +47,16 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
     api.fichaServidor(pessoaId).then((ficha) => {
       if (!ativa) return;
       const vinculos = ficha.matriculas.flatMap((m) => m.vinculos);
-      const selecionado = vinculos.find((item) => item.id === vinculoInicial) ?? (vinculos.length === 1 ? vinculos[0] : undefined);
+      const selecionado = vinculos.find((item) => item.id === vinculoAoAbrir.current) ?? (vinculos.length === 1 ? vinculos[0] : undefined);
       setVinculoDtc(selecionado?.id ?? '');
       setReferenciaId(selecionado?.id ?? null);
       setDetalhe(ficha);
       setLidoEm(new Date());
     }).catch((erro: unknown) => { if (ativa) setFalha(falhaDaLista(erro, onErro)); });
     return () => { ativa = false; };
-  }, [pessoaId, vinculoInicial, versao, onErro]);
+  }, [pessoaId, versao, onErro]);
 
   const vinculos: VinculoComMatricula[] = detalhe?.matriculas.flatMap((m) => m.vinculos.map((v) => ({ ...v, matricula: m.matricula }))) ?? [];
-  if (vinculoCalculo && detalhe) return <CalculoDof key={vinculoCalculo.id} pessoaId={pessoaId} vinculoId={vinculoCalculo.id}
-    nome={detalhe.pessoa.nome} matricula={vinculoCalculo.matricula} admissao={vinculoCalculo.admissao}
-    csrf={csrf} podeSalvar={podeSalvar} podeConferir={podeSalvar} onFechar={() => setVinculoCalculo(null)} onErro={onErro} onLimpar={onLimpar}
-    onPendente={onPendente} confirmarSaida={confirmarSaida} />;
   const selecionadoDtc = vinculos.find((item) => item.id === vinculoDtc);
   /** Motivo dos botões de nova DTC desabilitados, ao lado deles (FR-032). */
   const motivoNovaDtc = vinculos.length > 1 && !selecionadoDtc ? 'Escolha o vínculo para DTC.' : null;
@@ -82,7 +84,7 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
             <h3>Matrícula {matricula.matricula}{matricula.matricula2 ? ` (matrícula 2: ${matricula.matricula2})` : ''}</h3>
             {matricula.vinculos.length === 0 && <p>Nenhum vínculo nesta matrícula.</p>}
             {matricula.vinculos.map((vinculo) => {
-              const selecionado = vinculo.id === vinculoInicial;
+              const selecionado = vinculo.id === vinculoAoAbrir.current;
               return <article className={`ficha-vinculo${selecionado ? ' selecionado' : ''}`} key={vinculo.id}
                 aria-label={`Vínculo ${vinculo.numeroVinculo} da matrícula ${matricula.matricula}`}>
                 <div><h4>Vínculo {vinculo.numeroVinculo} — {[vinculo.cargo, vinculo.referencia].filter(Boolean).join(' / ')}</h4>
@@ -93,7 +95,7 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
                   {(vinculo.turno || vinculo.jornadaSemanal) && <p>Turno / jornada: {[vinculo.turno, vinculo.jornadaSemanal ? `${vinculo.jornadaSemanal} h semanais` : null].filter(Boolean).join(' / ')}</p>}
                 </div>
                 <button type="button" className={selecionado ? undefined : 'secundario'}
-                  onClick={() => trocarContexto(() => { onLimpar(); setVinculoCalculo({ id: vinculo.id, matricula: matricula.matricula, admissao: vinculo.admissao }); })}>
+                  onClick={() => trocarContexto(() => { onLimpar(); onCalcularDof(vinculo.id); })}>
                   Calcular DOF <span className="sr-only">da matrícula {matricula.matricula}, vínculo {vinculo.numeroVinculo}</span>
                 </button>
               </article>;
@@ -109,7 +111,7 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
         <section className="separado" aria-labelledby="outro-documento"><h3 id="outro-documento">Emitir outro documento</h3>
           {/* Sem vínculo, o aviso do topo da ficha já explica: a seção não repete a mensagem. */}
           {vinculos.length === 0 ? <p>Indisponível sem vínculo cadastrado.</p> : podeSalvar ? <>
-            {vinculos.length > 1 && <label>Vínculo para DTC<select value={vinculoDtc} onChange={(e) => trocarContexto(() => setVinculoDtc(e.target.value))}>
+            {vinculos.length > 1 && <label>Vínculo para DTC<select value={vinculoDtc} onChange={(e) => trocarContexto(() => { setVinculoDtc(e.target.value); onVinculo(e.target.value || null); })}>
               <option value="">Escolha o vínculo</option>{opcoes}
             </select></label>}
             <div className="acoes">{(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const).map((tipo) =>
@@ -126,7 +128,7 @@ export function Detalhe({ pessoaId, vinculoInicial, csrf, podeSalvar, onFechar, 
           {...(onAbrirDocumento ? { onAbrirDocumento } : {})} />
         <section className="separado" aria-label="Históricos e dados completos">
           <h3>Históricos e dados completos ({detalhe.totalHistoricoFuncional} registros funcionais)</h3>
-          {vinculos.length === 0 ? <p>Sem vínculo, não há históricos para consultar.</p> : <label>Dados de referência do vínculo<select value={referenciaId ?? ''} onChange={(e) => trocarContexto(() => setReferenciaId(e.target.value || null))}>
+          {vinculos.length === 0 ? <p>Sem vínculo, não há históricos para consultar.</p> : <label>Dados de referência do vínculo<select value={referenciaId ?? ''} onChange={(e) => trocarContexto(() => { setReferenciaId(e.target.value || null); onVinculo(e.target.value || null); })}>
             <option value="">Selecionar para consultar dados completos</option>{opcoes}
           </select></label>}
           {referenciaId && <Referencias key={referenciaId} pessoaId={pessoaId} vinculoId={referenciaId} onErro={onErro} />}

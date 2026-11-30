@@ -17,6 +17,8 @@ import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { DOCUMENTO_NAO_ACHADO, NOME_DOF, SELOS_INELEGIBILIDADE, SELOS_SITUACAO } from '../compartilhado/glossario';
 import { FiltrosLista, useFiltroLista } from '../compartilhado/filtros-lista';
 import { Paginacao } from '../compartilhado/paginacao';
+import { abaDaEtapaDof, abaDaEtapaDtc, etapaDaAbaDof, etapaDaAbaDtc } from '../aplicacao/etapas';
+import type { EtapaDof, EtapaDtc, Rota } from '../aplicacao/rotas';
 
 export const abasDocumentos: ReadonlyArray<readonly [AbaDocumentos, string]> = [
   ['rascunhos', 'Rascunhos'], ['encaminhadas', 'Encaminhadas'],
@@ -41,25 +43,39 @@ function colunaDaFila(aba: AbaDocumentos): { rotulo: string; valor: (item: Item)
 }
 /** Documento a abrir direto ao entrar na lista (rascunho criado por "Copiar como rascunho"). */
 export type DocumentoInicial = { tipo: 'DOF' | TipoDtc; id: string };
+/** Documento do endereço (`#/dofs/{id}`, `#/dtcs/{id}/revisao`; fatia 6): a lista acha o item e abre com as ações dele. */
+export type DocumentoRota = { id: string; etapa?: EtapaDof | EtapaDtc };
+/**
+ * Nova DTC do endereço (`#/dtcs/nova?vinculo=&tipo=`): a pessoa do vínculo vem da memória da tela (`servidor`, aberto
+ * pela ficha) ou do history.state (`pessoaId`, só o UUID); sem vínculo, a tela pede o servidor.
+ */
+export type NovaDtcRota = { vinculo?: string; tipo?: TipoDtc; pessoaId?: string; servidor?: Servidor };
+/** Onde procurar o documento aberto pela ficha: a aba da situação e o tipo da DTC (só na memória da tela). */
+export type DicaDocumento = { aba: AbaDocumentos; tipo?: TipoDtc };
+const ABAS_PROCURA: readonly AbaDocumentos[] = ['rascunhos', 'devolvidas', 'encaminhadas', 'conferidas'];
 type Props = {
   grupo: 'DOF' | 'DTC'; aba: AbaDocumentos; tipo?: TipoDtc; csrf: string; papel: Papel;
-  /** Nova DTC aberta da ficha: servidor e tipo escolhidos lá, sem depender do filtro. */
-  servidorInicial?: Servidor; tipoInicial?: TipoDtc;
-  documentoInicial?: DocumentoInicial;
+  documento?: DocumentoRota;
+  nova?: NovaDtcRota;
   /**
-   * Documento a abrir quando a lista carregar (linha de "Documentos deste servidor", fatia 5): aberto com as ações
-   * que a lista dá ao item. O rascunho devolvido fica na aba Devolvidas, procurada quando não está em Rascunhos.
+   * Documento pedido pela ficha (fatia 5): procurado primeiro na aba da situação; o rascunho devolvido fica em
+   * Devolvidas, procurada quando não está em Rascunhos. Sem dica (F5), a lista procura nas quatro abas.
    */
-  abrirAoCarregar?: string;
-  onNavegar: (aba: AbaDocumentos, tipo?: TipoDtc) => void;
+  dica?: DicaDocumento;
+  documentoInicial?: DocumentoInicial;
+  /** Endereço da tela (fatia 6): troca de aba, documento aberto, etapa e nova DTC. */
+  onRota: (rota: Rota, modo: 'push' | 'replace', estado?: Record<string, unknown>) => void;
   onBuscarServidor: () => void;
   onRegistrarBusca: (buscar: ((consulta: Consulta) => void) | null) => void;
   onErro: (erro: unknown) => void; onLimpar: () => void;
   onPendente: (valor: boolean) => void; confirmarSaida: () => boolean;
 };
 
-export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorInicial, tipoInicial, documentoInicial, abrirAoCarregar, onNavegar,
+export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, documento, nova, dica, documentoInicial, onRota,
   onBuscarServidor, onRegistrarBusca, onErro, onLimpar, onPendente, confirmarSaida }: Props) {
+  const onNavegar = (destino: AbaDocumentos, tipoDestino?: TipoDtc) => onRota(grupo === 'DTC'
+    ? { tela: 'lista', grupo, aba: destino, ...(tipoDestino ? { tipo: tipoDestino } : {}) } : { tela: 'lista', grupo, aba: destino }, 'push');
+  const docId = documento?.id;
   const [dados, setDados] = useState<ListaDocumentos | null>(null);
   /** Exclusão e emissão em lote convivem na lista: cada uma limpa só a própria pendência. */
   const pendencias = usePendencias(onPendente);
@@ -71,6 +87,8 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   const [selecionado, setSelecionado] = useState<Item | null>(null);
   const [rascunho, setRascunho] = useState<RascunhoDof | null>(null);
   const [abrindo, setAbrindo] = useState(false);
+  /** Item aberto pela linha (não pelo endereço): o foco vai para o título do documento, como na cópia. */
+  const [focarItem, setFocarItem] = useState(false);
   const [menu, setMenu] = useState<string | null>(null);
   const [exclusao, setExclusao] = useState<Item | null>(null);
   const [mensagem, setMensagem] = useState('');
@@ -79,12 +97,13 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   // Botões pela matriz única (FR-035) e, por item, pelas flags `acoes` da API; nenhum papel fixo aqui.
   const podeCriar = perfilPermiteAcao(papel, 'criar_rascunho');
   const podeExcluir = perfilPermiteAcao(papel, 'administrar_documentos');
-  const [novo, setNovo] = useState<'busca' | Servidor | null>(servidorInicial && podeCriar ? servidorInicial : null);
+  const [novo, setNovo] = useState<'busca' | Servidor | null>(() => !nova || !podeCriar ? null
+    : nova.servidor && nova.servidor.vinculoId === nova.vinculo ? nova.servidor : !nova.vinculo ? 'busca' : null);
   /** Tipo da nova DTC escolhido pelo operador (ou na ficha), nunca o filtro da lista. */
-  const [tipoNovo, setTipoNovo] = useState<TipoDtc>(tipoInicial ?? 'DTC_IPAM');
+  const [tipoNovo, setTipoNovo] = useState<TipoDtc>(nova?.tipo ?? 'DTC_IPAM');
   const [escolhendoTipo, setEscolhendoTipo] = useState(false);
   const botaoNovaDtc = useRef<HTMLButtonElement>(null);
-  const [aberto, setAberto] = useState<DocumentoInicial | null>(documentoInicial ?? null);
+  const [aberto, setAberto] = useState<DocumentoInicial | null>(documentoInicial && documentoInicial.id === docId ? documentoInicial : null);
   const ativa = useRef(true);
   const painelExclusao = useRef<HTMLElement | null>(null);
   const abrirId = useRef<string | null>(null);
@@ -94,7 +113,9 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   /** Filtro nas filas (fatia 5): só os itens carregados; a contagem das abas não muda. */
   const filtro = useFiltroLista(dados?.itens ?? [], (item) => [item.nome, item.matricula, item.autorNome,
     item.tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[item.tipo], filaAba?.valor(item) ?? '', seloInelegivel(item) ?? ''].join(' '));
-  const pendenteAbrir = useRef(abrirAoCarregar ?? null);
+  /** Documento do endereço em procura nas listas (F5, Voltar, Avançar ou linha da ficha). */
+  const procurando = useRef<string | null>(null);
+  const [procura, setProcura] = useState(false);
 
   useEffect(() => {
     ativa.current = true;
@@ -141,7 +162,7 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     return () => { document.removeEventListener('click', fecharMenu); document.removeEventListener('keydown', tecla); };
   }, [menu]);
   useEffect(() => {
-    if (selecionado || novo || aberto) return;
+    if (selecionado || novo || aberto || docId || nova) return;
     let corrente = true;
     let sequencia = 0;
     async function atualizar() {
@@ -163,29 +184,89 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
       window.removeEventListener('sisdoc:alteracao', atualizar);
       window.removeEventListener('focus', atualizar);
     };
-  }, [grupo, aba, tipo, pagina, ordem, direcao, versao, selecionado, novo, aberto, onErro]);
+  }, [grupo, aba, tipo, pagina, ordem, direcao, versao, selecionado, novo, aberto, docId, nova, onErro]);
 
-  // Abre o documento pedido pela ficha assim que a página chega (uma vez); procura em Devolvidas o rascunho devolvido.
+  // Documento do endereço sem o item na memória (F5, Voltar, Avançar ou linha da ficha): a lista do grupo é
+  // consultada para achar o item e as ações que ela dá (matriz + regra de linha). Primeiro a aba da dica; sem dica,
+  // as quatro abas, só a primeira página de cada uma.
   useEffect(() => {
-    const alvo = pendenteAbrir.current;
-    if (!alvo || !dados) return;
-    pendenteAbrir.current = null;
-    const achado = dados.itens.find((item) => item.id === alvo);
-    if (achado) { void abrir(achado); return; }
-    if (aba !== 'rascunhos') { setAvisoAbrir(DOCUMENTO_NAO_ACHADO); return; }
-    void api.listarDocumentos({ grupo, aba: 'devolvidas', tipo, pagina: 1, ordem: 'atualizadoEm', direcao: 'desc', limite: 50 })
-      .then((devolvidas) => {
-        const item = devolvidas.itens.find((linha) => linha.id === alvo);
-        if (!ativa.current) return;
-        if (item) void abrir(item);
-        else setAvisoAbrir(DOCUMENTO_NAO_ACHADO);
-      }).catch((erro: unknown) => { if (ativa.current) onErro(erro); });
-  });
+    if (!docId || selecionado?.id === docId || aberto?.id === docId || procurando.current === docId) return;
+    procurando.current = docId;
+    setProcura(true);
+    let corrente = true;
+    const abasProcura: readonly AbaDocumentos[] = !dica ? ABAS_PROCURA : dica.aba === 'rascunhos' ? ['rascunhos', 'devolvidas'] : [dica.aba];
+    async function procurar() {
+      for (const abaProcura of abasProcura) {
+        const lista = await api.listarDocumentos({ grupo, aba: abaProcura, ...(dica?.tipo ? { tipo: dica.tipo } : {}),
+          pagina: 1, ordem: 'atualizadoEm', direcao: 'desc', limite: 50 });
+        if (!corrente) return;
+        const item = lista.itens.find((linha) => linha.id === docId);
+        if (item) { await abrirItem(item, false); return; }
+      }
+      if (!corrente) return;
+      setAvisoAbrir(DOCUMENTO_NAO_ACHADO);
+      const abaLista = dica?.aba ?? aba;
+      const tipoLista = dica?.tipo ?? tipo;
+      onRota(grupo === 'DTC' ? { tela: 'lista', grupo, aba: abaLista, ...(tipoLista ? { tipo: tipoLista } : {}) }
+        : { tela: 'lista', grupo, aba: abaLista }, 'replace');
+    }
+    procurar().catch((erro: unknown) => { if (corrente) onErro(erro); })
+      .finally(() => {
+        if (procurando.current === docId) procurando.current = null;
+        if (ativa.current) setProcura(false);
+      });
+    return () => { corrente = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- a procura roda uma vez por documento do endereço
+  }, [docId]);
+
+  // Endereço sem documento (Voltar ou Avançar para a lista): fecha o que estava aberto, já confirmado pela aplicação.
+  useEffect(() => {
+    if (docId || nova) return;
+    if (selecionado || aberto || rascunho) {
+      setSelecionado(null); setRascunho(null); setAberto(null); onPendente(false); setVersao((v) => v + 1);
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- só a troca de endereço fecha o documento
+  }, [docId, nova]);
+
+  // Nova DTC do endereço: escolher o servidor (sem vínculo) ou reabrir o editor do vínculo (F5 lê a ficha pelo UUID).
+  const novaVinculo = nova?.vinculo;
+  const novaPessoa = nova?.pessoaId;
+  const novaTipo = nova?.tipo;
+  const novaAtiva = Boolean(nova);
+  useEffect(() => {
+    if (!novaAtiva) { setNovo((atual) => atual === null ? atual : null); return; }
+    if (!podeCriar) return;
+    if (novaTipo) setTipoNovo(novaTipo);
+    if (!novaVinculo) { setNovo('busca'); return; }
+    if (nova?.servidor && nova.servidor.vinculoId === novaVinculo) { setNovo(nova.servidor); return; }
+    if (!novaPessoa) { setNovo('busca'); return; }
+    let corrente = true;
+    const pessoa = novaPessoa;
+    api.fichaServidor(pessoa).then((ficha) => {
+      if (!corrente) return;
+      const matricula = ficha.matriculas.find((item) => item.vinculos.some((vinculo) => vinculo.id === novaVinculo));
+      setNovo(matricula ? { pessoaId: pessoa, vinculoId: novaVinculo, nome: ficha.pessoa.nome, matricula: matricula.matricula } : 'busca');
+    }).catch((erro: unknown) => { if (corrente) onErro(erro); });
+    return () => { corrente = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- o servidor da memória só vale para o mesmo vínculo
+  }, [novaAtiva, novaVinculo, novaPessoa, novaTipo, podeCriar, onErro]);
+
+  /** Etapa do endereço, só para o documento do endereço. */
+  const etapaDe = (id: string) => documento?.id === id ? documento.etapa : undefined;
+  /** Endereço do item aberto: o conferido abre na revisão; os demais, no documento (fatia 6). */
+  const rotaDoItem = (item: Item): Rota => item.situacao === 'conferidas' ? { tela: 'revisao', grupo, id: item.id }
+    : grupo === 'DOF' ? { tela: 'documento', grupo, id: item.id } : { tela: 'documento', grupo, id: item.id };
+  /** Rota da etapa do documento aberto (replaceState, sem remontar). */
+  const rotaDaEtapa = (id: string, etapa: EtapaDof | EtapaDtc | null): Rota => grupo === 'DOF'
+    ? { tela: 'documento', grupo, id, ...(etapa ? { etapa: etapa as EtapaDof } : {}) }
+    : { tela: 'documento', grupo, id, ...(etapa ? { etapa: etapa as EtapaDtc } : {}) };
 
   function voltar(aviso?: string) {
     if (!confirmarSaida()) return;
+    onPendente(false);
     pendencias.limpar(); setSelecionado(null); setRascunho(null); setNovo(null); setAberto(null); setVersao((v) => v + 1);
     if (aviso) setMensagem(aviso);
+    onNavegar(aba, tipo);
   }
   function mudarPagina(destino: number) {
     if (!confirmarSaida()) return;
@@ -193,16 +274,33 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
   }
   async function abrir(item: Item) {
     if (abrindo || !confirmarSaida()) return;
-    onLimpar(); setMenu(null); setExclusao(null); setAvisoAbrir(''); pendencias.limpar();
-    if (item.tipo !== 'DOF' || item.situacao === 'conferidas') { setSelecionado(item); return; }
+    await abrirItem(item, true);
+  }
+  /** Abre o item com as ações da lista; `comRota` leva o endereço ao documento (pushState). */
+  async function abrirItem(item: Item, comRota: boolean) {
+    onLimpar(); setMenu(null); setExclusao(null); setAvisoAbrir(''); pendencias.limpar(); setFocarItem(comRota);
+    if (item.tipo !== 'DOF' || item.situacao === 'conferidas') {
+      setSelecionado(item);
+      if (comRota) onRota(rotaDoItem(item), 'push');
+      return;
+    }
     abrirId.current = item.id; setAbrindo(true);
     try {
-      const documento = await api.obterRascunhoDof(item.id);
-      if (ativa.current && abrirId.current === item.id) { setRascunho(documento); setSelecionado(item); }
+      const rascunhoDof = await api.obterRascunhoDof(item.id);
+      if (ativa.current && abrirId.current === item.id) {
+        setRascunho(rascunhoDof); setSelecionado(item);
+        if (comRota) onRota(rotaDoItem(item), 'push');
+      }
     } catch (erro) { if (ativa.current) onErro(erro); }
     finally { if (ativa.current) setAbrindo(false); }
   }
-  if (novo === 'busca') return <BuscaServidor onSelecionar={setNovo} onRegistrarBusca={onRegistrarBusca} onErro={onErro} />;
+  if (novo === 'busca') return <BuscaServidor onSelecionar={(servidor) => {
+    setNovo(servidor);
+    // O endereço leva só o vínculo e o tipo; a pessoa (UUID) vai para o history.state, para o F5 reabrir o editor.
+    onRota({ tela: 'nova', grupo: 'DTC', vinculo: servidor.vinculoId, tipo: tipoNovo }, 'replace', { pessoaNova: servidor.pessoaId });
+  }} onRegistrarBusca={onRegistrarBusca} onErro={onErro} />;
+  if (nova && !novo) return <EstadoConteudo tipo="carregando" texto="Abrindo a nova DTC..." />;
+  if (docId && procura && !selecionado && !aberto) return <EstadoConteudo tipo="carregando" texto="Abrindo documento..." />;
   if (novo) return <div className="estudio-dof"><Editor tipo={tipoNovo} inicial={conteudoInicial(tipoNovo)}
     documento={null} servidor={novo} csrf={csrf} onSalvo={(documento) => {
       setNovo(null);
@@ -214,27 +312,37 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
           editar: perfilPermiteAcao(papel, 'editar_rascunho'), conferir: perfilPermiteAcao(papel, 'conferir'), devolver: false,
           emitir: perfilPermiteAcao(papel, 'emitir'), retirarEncaminhamento: false,
         } });
+      // Primeiro salvamento: o endereço da nova DTC vira o do documento, sem remontar a tela.
+      onRota(rotaDaEtapa(documento.id, null), 'replace');
     }} onCancelar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} /></div>;
   if (aberto && aberto.tipo !== 'DOF') return <Documento id={aberto.id} tipo={aberto.tipo} focarTitulo
+    etapaInicial={abaDaEtapaDtc(etapaDe(aberto.id) as EtapaDtc | undefined, aberto.tipo)}
+    onEtapa={(abaEditor) => onRota(rotaDaEtapa(aberto.id, abaEditor ? etapaDaAbaDtc(abaEditor, aberto.tipo as TipoDtc) : null), 'replace')}
     csrf={csrf} papel={papel} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
   // Rascunho criado por "Copiar como rascunho": é do próprio usuário (a cópia exige criar_rascunho).
   if (aberto) return rascunho ? <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId} focarTitulo
     nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
     csrf={csrf} podeSalvar={perfilPermiteAcao(papel, 'editar_rascunho')} podeConferir={perfilPermiteAcao(papel, 'conferir')}
     podeEmitir={perfilPermiteAcao(papel, 'emitir')} onFechar={voltar}
+    abaInicial={abaDaEtapaDof(etapaDe(aberto.id) as EtapaDof | undefined)}
+    onAba={(abaEditor) => onRota(rotaDaEtapa(aberto.id, etapaDaAbaDof(abaEditor)), 'replace')}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />
     : <p role="status">Abrindo rascunho...</p>;
-  if (selecionado?.tipo !== 'DOF' && selecionado) return <Documento id={selecionado.id} tipo={selecionado.tipo}
+  if (selecionado?.tipo !== 'DOF' && selecionado) return <Documento id={selecionado.id} tipo={selecionado.tipo} focarTitulo={focarItem}
     csrf={csrf} papel={papel} acoes={selecionado.acoes} devolvida={selecionado.situacao === 'devolvidas'}
-    emissaoItem={selecionado.emissao} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
+    emissaoItem={selecionado.emissao} onVoltar={voltar}
+    etapaInicial={abaDaEtapaDtc(etapaDe(selecionado.id) as EtapaDtc | undefined, selecionado.tipo)}
+    onEtapa={(abaEditor) => onRota(rotaDaEtapa(selecionado.id, abaEditor ? etapaDaAbaDtc(abaEditor, selecionado.tipo as TipoDtc) : null), 'replace')} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
   if (selecionado?.conferenciaDof) return <ConferidosDof documentoInicial={selecionado.conferenciaDof}
     onVoltarLista={voltar} csrf={csrf} podeDevolver={selecionado.acoes.devolver} podeEmitir={selecionado.acoes.emitir}
     modeloSemAprovacaoInicial={selecionado.emissao?.motivo === 'modelo_sem_aprovacao'}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
-  if (selecionado && rascunho) return <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId}
+  if (selecionado && rascunho) return <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId} focarTitulo={focarItem}
     nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
     csrf={csrf} podeSalvar={!selecionado.somenteLeitura} somenteLeitura={selecionado.somenteLeitura}
     podeConferir={selecionado.acoes.conferir} podeEmitir={selecionado.acoes.emitir} podeDevolver={selecionado.acoes.devolver} onFechar={voltar}
+    abaInicial={abaDaEtapaDof(etapaDe(selecionado.id) as EtapaDof | undefined)}
+    onAba={(abaEditor) => onRota(rotaDaEtapa(selecionado.id, etapaDaAbaDof(abaEditor)), 'replace')}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
 
   const colunas: ReadonlyArray<readonly [ConsultaListaDocumentos['ordem'], string]> = [
@@ -254,7 +362,8 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, servidorIni
     {grupo === 'DTC' && podeCriar && escolhendoTipo && <div id="tipos-nova-dtc" className="acoes" role="group" aria-label="Tipo da nova DTC">
       {TIPOS_DTC.map((opcao) => <button key={opcao} type="button" className="secundario" onClick={() => {
         if (!confirmarSaida()) return;
-        setTipoNovo(opcao); setEscolhendoTipo(false); setNovo('busca');
+        setTipoNovo(opcao); setEscolhendoTipo(false);
+        onRota({ tela: 'nova', grupo: 'DTC', tipo: opcao }, 'push');
       }}>{ROTULOS_DTC[opcao]}</button>)}
     </div>}
     {grupo === 'DTC' && <label className="filtro-tipo-documento">Tipo de DTC

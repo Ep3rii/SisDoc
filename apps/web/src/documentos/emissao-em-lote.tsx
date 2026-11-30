@@ -124,7 +124,7 @@ export function EmissaoEmLote({ documentos, carregar, emitir, onConcluido, onErr
         try {
           const resultado = await emitir(item.documento, item.chave, item.previa!.provaFonte);
           if (resultado.documentoId !== item.documento.id || resultado.status !== 'emitido') {
-            throw new ErroApi(0, 'A resposta não confirmou a emissão deste documento. Consulte o histórico antes de repetir.');
+            throw new ErroApi(0, 'A resposta não confirmou a emissão deste documento. Consulte Documentos emitidos antes de repetir.');
           }
           setItens((atuais) => ({ ...atuais, [item.documento.id]: {
             ...atuais[item.documento.id], emitindo: false, situacao: resultado,

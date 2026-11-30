@@ -4,11 +4,13 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
  * Pilha de cursores das listas paginadas por cursor (spec 002 R12): `[undefined, c1, c2, …]`. Avançar empilha
  * o próximo cursor recebido da API; voltar desempilha e repete a página anterior com o cursor dela.
  */
-export function usePaginacaoCursor() {
-  const [pilha, setPilha] = useState<ReadonlyArray<string | undefined>>([undefined]);
+export function usePaginacaoCursor(inicial: ReadonlyArray<string | undefined> = [undefined]) {
+  const [pilha, setPilha] = useState<ReadonlyArray<string | undefined>>(inicial.length ? inicial : [undefined]);
   return useMemo(() => ({
     cursor: pilha[pilha.length - 1],
     indice: pilha.length - 1,
+    /** Pilha atual, para guardar fora do componente (a da busca vai para o history.state, fatia 6). */
+    pilha,
     avancar: (proximo: string) => setPilha((atual) => [...atual, proximo]),
     voltar: () => setPilha((atual) => atual.length > 1 ? atual.slice(0, -1) : atual),
     reiniciar: () => setPilha((atual) => atual.length > 1 ? [undefined] : atual),

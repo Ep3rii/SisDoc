@@ -2,21 +2,26 @@ import { perfilPermiteAcao, type AbaDocumentos, type TipoDtc, type RespostaSessa
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Login, TrocaSenha } from '../autenticacao/acesso';
 import { BuscaGlobal } from '../cadastro/busca-global';
-import type { Consulta } from '../cadastro/contexto';
+import { memoriaBusca, type Consulta } from '../cadastro/contexto';
 import type { Servidor } from '../dtc/contexto';
-import type { DocumentoInicial } from '../documentos/lista-documentos';
+import type { DicaDocumento, DocumentoInicial } from '../documentos/lista-documentos';
 import '../compartilhado/estilos.css';
 import { ProvedorConfirmacao } from '../compartilhado/dialogo-confirmacao';
 import { RECORRER_ADMIN } from '../compartilhado/estado-conteudo';
+import { NOME_DOF } from '../compartilhado/glossario';
 import { api, ErroApi } from '../infraestrutura/api';
 import { AvisoSincronizacao, EstadoSincronizacao, SincronizacaoAdmin } from '../transferencia/sincronizacao';
-import { hashRota, lerRota, podeAbrirTela, secoesPermitidas, telaAdministrativa, type Rota, type Tela } from './rotas';
+import {
+  hashRota, lerRota, podeAbrirRota, rotaDaSecao, SECOES_ADMINISTRACAO, SECOES_DADOS, secoesPermitidas, telaDeAdministracao,
+  telaDeDados, tituloRota, tituloSisdoc, type Rota,
+} from './rotas';
 
 const Usuarios = lazy(() => import('../administracao/usuarios').then((m) => ({ default: m.Usuarios })));
 const Auditoria = lazy(() => import('../administracao/auditoria').then((m) => ({ default: m.Auditoria })));
 const Servidores = lazy(() => import('../cadastro/servidores').then((m) => ({ default: m.Servidores })));
 const Historico = lazy(() => import('../documentos/historico').then((m) => ({ default: m.Historico })));
 const ListaDocumentosTela = lazy(() => import('../documentos/lista-documentos').then((m) => ({ default: m.ListaDocumentosTela })));
+const NovaDof = lazy(() => import('../dof/nova-dof').then((m) => ({ default: m.NovaDof })));
 const ImportacaoAdmin = lazy(() => import('../transferencia/importacao').then((m) => ({ default: m.ImportacaoAdmin })));
 const nomesPerfis = { admin: 'Administrador', analista: 'Analista', coordenador: 'Coordenador' };
 
@@ -39,7 +44,58 @@ class ProtecaoTela extends Component<{ children: ReactNode; confirmarSaida: () =
   }
 }
 
-/** Compõe navegação por perfil, sessão e proteção global de alterações não salvas. */
+/** Rota do endereço atual; o caminho antigo sem hash (`/rascunhos`) também vale. */
+function rotaDoEndereco(): Rota {
+  return lerRota(window.location.hash || `#${window.location.pathname}`);
+}
+
+/** UUID guardado no history.state da entrada atual (pessoa da DOF ou DTC nova); nada além de identificadores. */
+function uuidDoHistorico(chave: string): string | undefined {
+  const estado: unknown = window.history.state;
+  if (!estado || typeof estado !== 'object') return undefined;
+  const valor = (estado as Record<string, unknown>)[chave];
+  return typeof valor === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(valor) ? valor : undefined;
+}
+
+/** Chave do history.state com a posição da entrada na pilha desta aba (só um número). */
+const CHAVE_INDICE = 'indiceSisdoc';
+/** Posição da entrada atual na pilha, gravada por `aplicar`; ausente numa entrada criada por hash digitado. */
+function indiceDoHistorico(): number | undefined {
+  const estado: unknown = window.history.state;
+  if (!estado || typeof estado !== 'object') return undefined;
+  const valor = (estado as Record<string, unknown>)[CHAVE_INDICE];
+  return typeof valor === 'number' && Number.isInteger(valor) ? valor : undefined;
+}
+/** Estado da entrada com a posição na pilha, preservando o resto (pessoaNova, cursoresBusca). */
+function comIndice(estado: unknown, indice: number): Record<string, unknown> {
+  return { ...(estado && typeof estado === 'object' ? estado as Record<string, unknown> : {}), [CHAVE_INDICE]: indice };
+}
+
+type GrupoDocumento = 'DOF' | 'DTC';
+type BaseLista = { aba: AbaDocumentos; tipo?: TipoDtc };
+const grupoDaRota = (rota: Rota): GrupoDocumento | null =>
+  rota.tela === 'lista' || rota.tela === 'nova' || rota.tela === 'documento' || rota.tela === 'revisao' || rota.tela === 'lote' ? rota.grupo : null;
+
+/** Itens do menu por objetivo (FR-003): título e subtítulo; Dados e Administração só para quem a matriz autoriza. */
+type ItemMenu = { id: string; titulo: string; subtitulo: string; destino: Rota; ativo: (rota: Rota) => boolean };
+const ITENS_MENU: ItemMenu[] = [
+  { id: 'inicio', titulo: 'Início', subtitulo: 'Buscar servidor e começar o trabalho', destino: { tela: 'inicio' },
+    ativo: (rota) => rota.tela === 'inicio' },
+  { id: 'servidores', titulo: 'Servidores', subtitulo: 'Resultados da busca e ficha do servidor', destino: { tela: 'servidores' },
+    ativo: (rota) => rota.tela === 'servidores' || rota.tela === 'servidor' },
+  { id: 'dofs', titulo: 'DOFs', subtitulo: NOME_DOF, destino: { tela: 'lista', grupo: 'DOF', aba: 'rascunhos' },
+    ativo: (rota) => grupoDaRota(rota) === 'DOF' },
+  { id: 'dtcs', titulo: 'DTCs', subtitulo: 'Tempo de contribuição: IPAM, Comissionado e INSS', destino: { tela: 'lista', grupo: 'DTC', aba: 'rascunhos' },
+    ativo: (rota) => grupoDaRota(rota) === 'DTC' },
+  { id: 'emitidos', titulo: 'Documentos emitidos', subtitulo: 'Consultar, baixar e copiar emissões', destino: { tela: 'emitidos', filtros: {} },
+    ativo: (rota) => rota.tela === 'emitidos' },
+];
+
+/**
+ * Compõe navegação por perfil, sessão e proteção global de alterações não salvas. O hash é a fonte da verdade
+ * (fatia 6; contracts/rotas-web.md; R11): a tela é derivada da rota; troca de tela ou de entidade usa pushState com
+ * confirmação de saída; troca de sub-rota (aba da ficha, vínculo, etapa) usa replaceState sem remontar a tela.
+ */
 export function App() {
   const [sessao, setSessao] = useState<RespostaSessao | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -50,18 +106,36 @@ export function App() {
   const temSessao = useRef(false);
   /** Perfil da sessão: a faixa de falta de conexão diz a quem recorrer conforme o perfil (FR-030). */
   const papelSessao = useRef<string | null>(null);
-  const [tela, setTela] = useState<Tela>('busca');
-  const [aba, setAba] = useState<AbaDocumentos>('rascunhos');
-  const [tipoDtc, setTipoDtc] = useState<TipoDtc | undefined>();
-  const [chaveTela, setChaveTela] = useState(0);
-  const [consulta, setConsulta] = useState<Consulta | null>(null);
-  const [servidorDtc, setServidorDtc] = useState<{ servidor: Servidor; tipo: TipoDtc } | undefined>();
+  const [rota, setRota] = useState<Rota>(rotaDoEndereco);
+  /** Rota de quando a tela montou: a DOF nova continua montada quando o endereço vira o do documento salvo. */
+  const [rotaMontada, setRotaMontada] = useState<Rota>(rotaDoEndereco);
+  /** Chave da tela = tela + entidade (R11); muda só com pushState ou navegação externa, nunca com replaceState. */
+  const [chave, setChave] = useState('');
+  const chaveAtual = useRef('');
+  /** Recarga pedida para a mesma rota (clicar de novo no item do menu atual). */
+  const [geracao, setGeracao] = useState(0);
+  /** Hash já aplicado: o hashchange/popstate de uma troca feita aqui mesmo é ignorado. */
+  const hashAplicado = useRef('');
+  /** Posição, na pilha desta aba, da entrada aplicada: a saída recusada no Voltar/Avançar desfaz o movimento. */
+  const indiceAplicado = useRef(0);
+  /** Tela + entidade aplicada (sem sub-rota): quando muda, o foco vai para o título da tela nova. */
+  const entidadeAtual = useRef('');
+  const [trocaFoco, setTrocaFoco] = useState(0);
+  /** Usuário da sessão que expirou: outro usuário que entrar depois começa pelo Início, não na tela dele (LGPD). */
+  const usuarioExpirado = useRef<string | null>(null);
+  const usuarioSessao = useRef<string | null>(null);
+  /** Aba e tipo da última lista de cada grupo: o documento aberto dela fica na mesma tela (Voltar não recarrega). */
+  const ultimaLista = useRef<Record<GrupoDocumento, BaseLista | null>>({ DOF: null, DTC: null });
+  /** Busca nova pedida: o termo fica só na memória da aba (memoriaBusca). */
+  const [versaoBusca, setVersaoBusca] = useState(0);
+  /** Dados que não vão ao endereço, só para a próxima tela: servidor da DTC nova, dica e rascunho da cópia. */
+  const [servidorDtc, setServidorDtc] = useState<Servidor | undefined>();
+  const [dicaDocumento, setDicaDocumento] = useState<DicaDocumento | undefined>();
   const [documentoInicial, setDocumentoInicial] = useState<DocumentoInicial | undefined>();
-  /** Documento da ficha a abrir quando a lista do grupo carregar (fatia 5); só o UUID, na memória da tela. */
-  const [abrirAoCarregar, setAbrirAoCarregar] = useState<string | undefined>();
+  /** Pessoa da DOF nova aberta pela ficha (só o UUID, também no history.state). */
+  const [pessoaNovaDof, setPessoaNovaDof] = useState<string | undefined>();
   const [menuAberto, setMenuAberto] = useState(false);
   const [alteracoesPendentes, setAlteracoesPendentes] = useState(false);
-  const aoMudarHash = useRef<() => void>(() => {});
   const pendencias = useRef(false);
   const buscaSelecionarServidor = useRef<((consulta: Consulta) => void) | null>(null);
   const registrarBusca = useCallback((buscar: ((consulta: Consulta) => void) | null) => {
@@ -78,8 +152,10 @@ export function App() {
     // Faixa global só para sessão expirada ou sistema fora do ar (FR-030); os demais erros ficam na tela.
     if (problema instanceof ErroApi && problema.status === 401 && temSessao.current) {
       const pendente = pendencias.current;
+      usuarioExpirado.current = usuarioSessao.current;
       setSessao(null);
-      setConsulta(null);
+      // A busca anterior não sobra para quem entrar depois; o endereço continua, para voltar a ele após o login.
+      memoriaBusca.limpar();
       registrarPendencia(false);
       setErro('');
       setFaixa(pendente ? 'A sessão expirou. As alterações não salvas foram descartadas; entre novamente.'
@@ -95,19 +171,158 @@ export function App() {
     setFaixa('');
     setErro(problema instanceof Error ? problema.message : 'Erro inesperado. Contate o administrador.');
   }, [registrarPendencia]);
-  useEffect(() => { temSessao.current = sessao !== null; papelSessao.current = sessao?.usuario.papel ?? null; }, [sessao]);
-
   useEffect(() => {
-    const mudar = () => aoMudarHash.current();
+    temSessao.current = sessao !== null; papelSessao.current = sessao?.usuario.papel ?? null;
+    usuarioSessao.current = sessao?.usuario.id ?? null;
+  }, [sessao]);
+
+  const limparMensagens = useCallback(() => {
+    setErro('');
+    setMensagem('');
+    setFaixa('');
+  }, []);
+
+  /** Chave da tela: a lista e o documento aberto dela compartilham a tela; as demais telas, por tela + entidade. */
+  const chaveDe = useCallback((destino: Rota): string => {
+    const grupo = grupoDaRota(destino);
+    if (grupo) {
+      if (destino.tela === 'lista') return `${grupo}|${destino.aba}|${destino.tipo ?? ''}`;
+      if (destino.tela === 'lote') return `${grupo}|lote`;
+      // A DOF nova é tela própria (fora da lista); continua montada quando o primeiro salvamento troca o endereço.
+      if (destino.tela === 'nova' && grupo === 'DOF') return 'DOF|nova';
+      // Sem lista anterior (F5, login, endereço colado): a mesma chave da lista a que o Voltar do documento leva
+      // (Rascunhos, como `baseLista`), para o aviso de sucesso do Voltar não sumir com a tela remontada.
+      const base = ultimaLista.current[grupo] ?? { aba: 'rascunhos' };
+      return `${grupo}|${base.aba}|${base.tipo ?? ''}`;
+    }
+    if (destino.tela === 'inicio' || destino.tela === 'servidores' || destino.tela === 'servidor') return 'cadastro';
+    if (destino.tela === 'importar' || destino.tela === 'importacoes') return 'importacao';
+    return destino.tela;
+  }, []);
+  /** Tela + entidade, sem sub-rota (etapa, aba da ficha, vínculo): a troca dela leva o foco ao título. */
+  const entidadeDe = useCallback((destino: Rota): string => {
+    switch (destino.tela) {
+      case 'servidor': return `servidor|${destino.pessoaId}`;
+      case 'documento': case 'revisao': return `${destino.tela}|${destino.grupo}|${destino.id}`;
+      case 'nova': return `nova|${destino.grupo}`;
+      case 'importar': case 'importacoes': return 'importacao';
+      default: return chaveDe(destino) === destino.tela ? destino.tela : `${destino.tela}|${chaveDe(destino)}`;
+    }
+  }, [chaveDe]);
+
+  /**
+   * Aplica a rota. `push` e `externa` (hashchange, popstate, login) trocam a tela quando a chave muda; `replace` só
+   * troca o endereço da mesma tela, sem remontar (aba da ficha, vínculo, etapa, documento recém-salvo).
+   */
+  const aplicar = useCallback((destino: Rota, modo: 'push' | 'replace' | 'externa', estado?: Record<string, unknown>) => {
+    const hash = hashRota(destino);
+    if (modo === 'push') {
+      indiceAplicado.current += 1;
+      window.history.pushState(comIndice(estado, indiceAplicado.current), '', hash);
+    } else if (modo === 'replace') {
+      window.history.replaceState(comIndice(estado ?? window.history.state, indiceAplicado.current), '', hash);
+    } else {
+      // Entrada vinda de fora: a posição gravada nela (Voltar, Avançar, F5) ou, no hash digitado, a seguinte à atual.
+      const indice = indiceDoHistorico();
+      if (indice === undefined) {
+        indiceAplicado.current += 1;
+        window.history.replaceState(comIndice(window.history.state, indiceAplicado.current), '', hash);
+      } else indiceAplicado.current = indice;
+    }
+    hashAplicado.current = hash;
+    if (destino.tela === 'lista') ultimaLista.current[destino.grupo] = { aba: destino.aba, ...(destino.tipo ? { tipo: destino.tipo } : {}) };
+    setRota(destino);
+    if (modo === 'replace') return;
+    // Troca de tela já confirmada (ou sem alteração não salva): a pendência da tela anterior não vale mais.
+    registrarPendencia(false);
+    setMenuAberto(false);
+    const novaChave = chaveDe(destino);
+    // Tela ou entidade nova (também dentro da mesma chave: Início → Resultados → Ficha, lista → documento): foco no título.
+    const novaEntidade = entidadeDe(destino);
+    if (entidadeAtual.current !== novaEntidade) {
+      entidadeAtual.current = novaEntidade;
+      setTrocaFoco((atual) => atual + 1);
+    }
+    if (chaveAtual.current !== novaChave) {
+      chaveAtual.current = novaChave;
+      limparMensagens();
+      setRotaMontada(destino);
+      setChave(novaChave);
+    }
+  }, [chaveDe, entidadeDe, registrarPendencia, limparMensagens]);
+
+  /** Troca de tela ou de entidade: pede confirmação quando há alteração não salva (contracts/rotas-web.md §1). */
+  const ir = useCallback((destino: Rota, estado?: Record<string, unknown>): boolean => {
+    if (!confirmarSaida()) return false;
+    const hash = hashRota(destino);
+    if (hash === window.location.hash && !estado) {
+      // Mesmo endereço (clique no item do menu atual): recarrega a tela, como antes.
+      registrarPendencia(false); limparMensagens(); setMenuAberto(false);
+      setGeracao((atual) => atual + 1);
+      return true;
+    }
+    aplicar(destino, 'push', estado);
+    return true;
+  }, [aplicar, confirmarSaida, registrarPendencia, limparMensagens]);
+
+  /** Endereço pedido por uma tela: sub-rota por replaceState; troca de tela ou de entidade por pushState. */
+  const aoRota = useCallback((destino: Rota, modo: 'push' | 'replace', estado?: Record<string, unknown>) => {
+    if (modo === 'replace') aplicar(destino, 'replace', estado);
+    else ir(destino, estado);
+  }, [aplicar, ir]);
+
+  /** Lê o endereço atual (início, login, hashchange): forma canônica por replaceState, sem parâmetro desconhecido. */
+  const lerEndereco = useCallback(() => {
+    const destino = rotaDoEndereco();
+    const canonico = hashRota(destino);
+    if (window.location.pathname !== '/' || window.location.hash !== canonico) {
+      const atual: unknown = window.history.state;
+      window.history.replaceState(atual && typeof atual === 'object' ? atual : null, '', `/${canonico}`);
+    }
+    return destino;
+  }, []);
+
+  // Voltar, Avançar e hash digitado: a tela segue o endereço, com confirmação se houver alteração não salva.
+  const aoMudarEndereco = useRef<() => void>(() => {});
+  const desfazendo = useRef(false);
+  aoMudarEndereco.current = () => {
+    if (window.location.hash === hashAplicado.current) { desfazendo.current = false; return; }
+    // Volta pedida por `history.go` depois de uma saída recusada: o hashchange do movimento original ainda chega.
+    if (desfazendo.current) return;
+    if (!sessao || sessao.usuario.trocaSenhaObrigatoria) { hashAplicado.current = window.location.hash; return; }
+    if (!confirmarSaida()) {
+      // Recusada no Voltar/Avançar: desfaz o movimento (a entrada de destino fica intacta, com o history.state dela);
+      // o popstate dessa volta chega com o hash aplicado e é ignorado. Hash digitado (entrada nova, sem posição):
+      // a própria entrada nova volta ao endereço aplicado.
+      const indice = indiceDoHistorico();
+      if (indice !== undefined && indice !== indiceAplicado.current) {
+        desfazendo.current = true;
+        window.history.go(indiceAplicado.current - indice);
+      }
+      else {
+        if (indice === undefined) indiceAplicado.current += 1;
+        window.history.replaceState(comIndice(window.history.state, indiceAplicado.current), '', hashAplicado.current);
+      }
+      return;
+    }
+    setServidorDtc(undefined); setDicaDocumento(undefined); setDocumentoInicial(undefined);
+    setPessoaNovaDof(uuidDoHistorico('pessoaNova'));
+    aplicar(lerEndereco(), 'externa');
+  };
+  useEffect(() => {
+    const mudar = () => aoMudarEndereco.current();
     window.addEventListener('hashchange', mudar);
-    return () => window.removeEventListener('hashchange', mudar);
+    window.addEventListener('popstate', mudar);
+    return () => { window.removeEventListener('hashchange', mudar); window.removeEventListener('popstate', mudar); };
   }, []);
 
   useEffect(() => {
+    // "/" leva à busca do cabeçalho (ou à do Início); fora de campos de texto, sem buscar: a busca só roda com Enter.
     function focarBusca(evento: KeyboardEvent) {
       if (evento.key !== '/' || evento.ctrlKey || evento.altKey || evento.metaKey || evento.isComposing) return;
       const alvo = evento.target;
       if (alvo instanceof HTMLElement && (alvo.closest('input, textarea, select') || alvo.isContentEditable)) return;
+      if (document.querySelector('[role="dialog"], dialog[open]')) return;
       const campo = document.querySelector<HTMLInputElement>('.busca-inicio input[name="q"]')
         ?? document.querySelector<HTMLInputElement>('.cabecalho input[name="q"]');
       if (campo) { evento.preventDefault(); campo.focus(); }
@@ -131,22 +346,48 @@ export function App() {
   useEffect(() => {
     let ativa = true;
     api.sessao().then((resultado) => {
-      if (ativa) {
-        setSessao(resultado);
-        const rota = lerRota(window.location.hash || `#${window.location.pathname}`);
-        if (!podeAbrirTela(resultado.usuario.papel, rota.tela)) {
-          rota.tela = 'busca'; setErro('Administração disponível apenas para administradores.');
-        }
-        setTela(rota.tela); setAba(rota.aba); setTipoDtc(rota.tipo);
-        window.history.replaceState(null, '', `/${hashRota(rota)}`);
-      }
+      if (!ativa) return;
+      setSessao(resultado);
+      setPessoaNovaDof(uuidDoHistorico('pessoaNova'));
+      aplicar(lerEndereco(), 'externa');
     }).catch((problema: unknown) => {
       if (ativa && (!(problema instanceof ErroApi) || problema.status !== 401)) tratarErro(problema);
     }).finally(() => {
       if (ativa) setCarregando(false);
     });
     return () => { ativa = false; };
-  }, [tratarErro]);
+  }, [tratarErro, aplicar, lerEndereco]);
+
+  // Título por tela, sem dado pessoal (contracts/rotas-web.md §1).
+  const podeAbrir = sessao ? podeAbrirRota(sessao.usuario.papel, rota) : true;
+  useEffect(() => {
+    document.title = carregando ? tituloSisdoc('Carregando') : !sessao ? tituloSisdoc('Entrar')
+      : sessao.usuario.trocaSenhaObrigatoria ? tituloSisdoc('Troca de senha') : !podeAbrir ? tituloSisdoc('Sem acesso') : tituloRota(rota);
+  }, [carregando, sessao, podeAbrir, rota]);
+
+  // Foco no título da tela nova (glossário da auditoria, §6 "Foco"), salvo quando a própria tela já pôs o foco num campo.
+  const primeiraTela = useRef(true);
+  useEffect(() => {
+    if (!sessao || !chave) return;
+    if (primeiraTela.current) { primeiraTela.current = false; return; }
+    let quadros = 0;
+    let pedido = 0;
+    const tentar = () => {
+      const ativo = document.activeElement;
+      const livre = !ativo || ativo === document.body || Boolean(ativo.closest('aside, .menu-toggle'));
+      if (!livre) return;
+      // O título da área (Dados, Administração) não é o da tela: o foco vai para o título da seção aberta.
+      const titulo = document.querySelector<HTMLElement>('.conteudo h2:not(.sr-only):not(.titulo-area)');
+      if (titulo) {
+        if (!titulo.hasAttribute('tabindex')) titulo.setAttribute('tabindex', '-1');
+        titulo.focus();
+        return;
+      }
+      if (++quadros < 120) pedido = requestAnimationFrame(tentar);
+    };
+    pedido = requestAnimationFrame(tentar);
+    return () => cancelAnimationFrame(pedido);
+  }, [trocaFoco, chave, geracao, sessao]);
 
   /** Encerra sessão no servidor somente após confirmar descarte de alterações pendentes. */
   async function sair() {
@@ -154,28 +395,39 @@ export function App() {
     try {
       await api.sair(sessao.csrf);
       setSessao(null);
-      setConsulta(null);
+      memoriaBusca.limpar();
       registrarPendencia(false);
       setErro('');
       setMensagem('Sessão encerrada.');
+      // Saída explícita: quem entrar depois começa pelo Início, não no endereço da sessão anterior.
+      window.history.replaceState(null, '', '#/inicio');
+      hashAplicado.current = '#/inicio';
     } catch (problema) {
       tratarErro(problema);
     }
   }
+  /** Depois do login (inclusive por sessão expirada), volta ao endereço em que o operador estava (§1). */
   const entrar = (resultado: RespostaSessao) => {
-    setConsulta(null);
+    memoriaBusca.limpar();
     setSessao(resultado);
     setErro('');
     setFaixa('');
     setMensagem('');
-    setServidorDtc(undefined);
-    setTela('busca');
-    setAba('rascunhos'); setTipoDtc(undefined);
-    window.history.replaceState(null, '', '#/inicio');
+    setServidorDtc(undefined); setDicaDocumento(undefined); setDocumentoInicial(undefined);
+    // Outro usuário depois da sessão expirada começa pelo Início, como depois de "Sair": a ficha, o documento ou a
+    // DTC nova (pessoa no history.state) da sessão anterior não abrem para quem não os pediu (LGPD).
+    if (usuarioExpirado.current !== null && usuarioExpirado.current !== resultado.usuario.id) {
+      window.history.replaceState(null, '', '#/inicio');
+    }
+    usuarioExpirado.current = null;
+    setPessoaNovaDof(uuidDoHistorico('pessoaNova'));
+    chaveAtual.current = '';
+    setChave('');
+    aplicar(lerEndereco(), 'externa');
   };
   const encerrarLocal = (texto: string) => {
     setSessao(null);
-    setConsulta(null);
+    memoriaBusca.limpar();
     setErro('');
     setMensagem(texto);
   };
@@ -185,71 +437,157 @@ export function App() {
     setFaixa('');
     setMensagem(texto);
   };
-  const limparMensagens = () => {
-    setErro('');
-    setMensagem('');
-    setFaixa('');
-  };
-  const aplicarRota = (rota: Rota, busca: Consulta | null = null) => {
-    setTela(rota.tela); setAba(rota.aba); setTipoDtc(rota.tipo);
-    setChaveTela((atual) => atual + 1); setConsulta(busca); setServidorDtc(undefined); setDocumentoInicial(undefined); setAbrirAoCarregar(undefined);
-    setMenuAberto(false); registrarPendencia(false); limparMensagens();
-  };
-  const navegar = (destino: Tela, busca: Consulta | null = null, abaDestino: AbaDocumentos = 'rascunhos', tipo?: TipoDtc) => {
+  /** Navega pelo menu ou por um botão de tela, limpando os dados que só valiam para a tela anterior. */
+  const navegar = (destino: Rota) => {
     if (!confirmarSaida()) return;
-    const rota = { tela: destino, aba: abaDestino, tipo };
-    aplicarRota(rota, busca);
-    const hash = hashRota(rota);
-    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    registrarPendencia(false);
+    setServidorDtc(undefined); setDicaDocumento(undefined); setDocumentoInicial(undefined);
+    ir(destino);
   };
-  aoMudarHash.current = () => {
-    if (!sessao || sessao.usuario.trocaSenhaObrigatoria) return;
-    if (!confirmarSaida()) { window.history.replaceState(null, '', hashRota({ tela, aba, tipo: tipoDtc })); return; }
-    const rota = lerRota(window.location.hash);
-    const acessoNegado = !podeAbrirTela(sessao.usuario.papel, rota.tela);
-    if (acessoNegado) rota.tela = 'busca';
-    aplicarRota(rota);
-    if (acessoNegado) setErro('Administração disponível apenas para administradores.');
-    window.history.replaceState(null, '', hashRota(rota));
-  };
+  /** Busca pedida no cabeçalho ou no Início: termo só na memória da aba; resultados em `#/servidores`. */
   const buscarServidor = (busca: Consulta) => {
     if (buscaSelecionarServidor.current) {
       limparMensagens();
       buscaSelecionarServidor.current(busca);
+      return;
     }
-    else navegar('busca', busca);
+    if (!confirmarSaida()) return;
+    registrarPendencia(false);
+    memoriaBusca.iniciar(busca);
+    setVersaoBusca((atual) => atual + 1);
+    limparMensagens();
+    // Busca nova: o foco vai para o título "Resultados da busca", também quando já se está nos resultados.
+    setTrocaFoco((atual) => atual + 1);
+    if (window.location.hash !== '#/servidores') aplicar({ tela: 'servidores' }, 'push');
   };
-  /**
-   * "Copiar como rascunho": abre direto o rascunho criado, na lista do grupo, com o aviso da origem.
-   * A saída da tela já foi confirmada pelo Histórico antes da cópia; aqui o rascunho existe e só é aberto.
-   */
+  /** "Copiar como rascunho": abre direto o rascunho criado, com o aviso da origem; a saída já foi confirmada. */
   const abrirCopia = (tipo: 'DOF' | TipoDtc, documentoId: string, numero: string) => {
-    const rota = tipo === 'DOF' ? { tela: 'dofs' as const, aba: 'rascunhos' as const } : { tela: 'dtcs' as const, aba: 'rascunhos' as const, tipo };
-    aplicarRota(rota);
+    const grupo: GrupoDocumento = tipo === 'DOF' ? 'DOF' : 'DTC';
+    ultimaLista.current[grupo] = { aba: 'rascunhos', ...(tipo !== 'DOF' ? { tipo } : {}) };
     setDocumentoInicial({ tipo, id: documentoId });
+    registrarPendencia(false);
+    aplicar(grupo === 'DOF' ? { tela: 'documento', grupo, id: documentoId } : { tela: 'documento', grupo, id: documentoId }, 'push');
     setMensagem(`Rascunho criado a partir da emissão ${numero}. A emissão original não foi alterada.`);
-    const hash = hashRota(rota);
-    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
   };
   /**
-   * Linha de "Documentos deste servidor" (fatia 5): abre o documento na lista do grupo, na aba da situação, para que
-   * as ações venham da lista (matriz + regra de linha da API). O endereço leva só a tela, a aba e o tipo.
+   * Linha de "Documentos deste servidor" (fatia 5): abre o documento pelo endereço próprio (fatia 6). A aba da
+   * situação e o tipo vão como dica, só na memória: a lista do grupo acha o item e as ações dele.
    */
   const abrirDocumentoDaFicha = (tipo: 'DOF' | TipoDtc, documentoId: string, situacao: 'rascunho' | 'encaminhado' | 'conferido') => {
     if (!confirmarSaida()) return;
-    const abaDestino: AbaDocumentos = situacao === 'conferido' ? 'conferidas' : situacao === 'encaminhado' ? 'encaminhadas' : 'rascunhos';
-    const rota = tipo === 'DOF' ? { tela: 'dofs' as const, aba: abaDestino } : { tela: 'dtcs' as const, aba: abaDestino, tipo };
-    aplicarRota(rota);
-    setAbrirAoCarregar(documentoId);
-    const hash = hashRota(rota);
-    if (window.location.hash !== hash) window.history.pushState(null, '', hash);
+    registrarPendencia(false);
+    const aba: AbaDocumentos = situacao === 'conferido' ? 'conferidas' : situacao === 'encaminhado' ? 'encaminhadas' : 'rascunhos';
+    const grupo: GrupoDocumento = tipo === 'DOF' ? 'DOF' : 'DTC';
+    const dica: DicaDocumento = { aba, ...(tipo !== 'DOF' ? { tipo } : {}) };
+    ultimaLista.current[grupo] = dica;
+    setDicaDocumento(dica); setDocumentoInicial(undefined);
+    ir(situacao === 'conferido' ? { tela: 'revisao', grupo, id: documentoId }
+      : grupo === 'DOF' ? { tela: 'documento', grupo, id: documentoId } : { tela: 'documento', grupo, id: documentoId });
   };
   // Botões pela matriz única de @sisdoc/contratos (FR-035): nenhum papel fixo no código da tela.
   const podeSalvar = Boolean(sessao && perfilPermiteAcao(sessao.usuario.papel, 'criar_rascunho'));
-  /** Seções da Administração que a matriz autoriza (FR-035); vazio esconde o botão "Administração". */
-  const secoesAdministracao = sessao ? secoesPermitidas(sessao.usuario.papel) : [];
+  const secoesDados = sessao ? secoesPermitidas(SECOES_DADOS, sessao.usuario.papel) : [];
+  const secoesAdministracao = sessao ? secoesPermitidas(SECOES_ADMINISTRACAO, sessao.usuario.papel) : [];
   const escoposHistorico: ReadonlyArray<'proprio' | 'todos'> = sessao && perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros')
     ? ['proprio', 'todos'] : ['proprio'];
+  const itensMenu: ItemMenu[] = [
+    ...ITENS_MENU,
+    ...(secoesDados.length ? [{ id: 'dados', titulo: 'Dados', subtitulo: 'Importar planilhas e atualização automática',
+      destino: rotaDaSecao(secoesDados[0][0]), ativo: (atual: Rota) => telaDeDados(atual.tela) }] : []),
+    ...(secoesAdministracao.length ? [{ id: 'administracao', titulo: 'Administração', subtitulo: 'Usuários e auditoria',
+      destino: rotaDaSecao(secoesAdministracao[0][0]), ativo: (atual: Rota) => telaDeAdministracao(atual.tela) }] : []),
+  ];
+  /** A DOF nova continua montada depois do primeiro salvamento, quando o endereço vira o do documento. */
+  const exibida: Rota = rotaMontada.tela === 'nova' && rotaMontada.grupo === 'DOF' && rota.tela === 'documento' && rota.grupo === 'DOF'
+    && chave === chaveDe(rotaMontada) ? rotaMontada : rota;
+  const grupoExibido = grupoDaRota(exibida);
+  const baseLista: BaseLista = exibida.tela === 'lista' ? { aba: exibida.aba, ...(exibida.tipo ? { tipo: exibida.tipo } : {}) }
+    : exibida.tela === 'lote' ? { aba: 'conferidas' }
+      : grupoExibido ? ultimaLista.current[grupoExibido] ?? dicaDocumento ?? { aba: 'rascunhos' } : { aba: 'rascunhos' };
+
+  function secoes(rotulo: string, titulo: string, lista: ReadonlyArray<readonly [string, string, string]>, atual: (tela: string) => boolean) {
+    return <>
+      <h2 className="titulo-area">{titulo}</h2>
+      <nav className="abas-documentos" aria-label={rotulo}>
+        {lista.map(([destino, nome]) => <button type="button" className="secundario" key={destino}
+          aria-current={atual(destino) ? 'page' : undefined}
+          onClick={() => navegar(rotaDaSecao(destino as 'importar' | 'atualizacao' | 'usuarios' | 'auditoria'))}>{nome}</button>)}
+      </nav>
+    </>;
+  }
+
+  function tela(papel: RespostaSessao['usuario']['papel'], csrf: string) {
+    if (!podeAbrirRota(papel, exibida)) return <section className="painel sem-acesso" aria-labelledby="sem-acesso-titulo">
+      <h2 id="sem-acesso-titulo" tabIndex={-1}>Sem acesso</h2>
+      <p>Seu perfil não permite abrir esta tela. Se o acesso for necessário para o seu trabalho, peça ao administrador.</p>
+      <button type="button" onClick={() => navegar({ tela: 'inicio' })}>Voltar ao Início</button>
+    </section>;
+    switch (exibida.tela) {
+      case 'inicio': case 'servidores': case 'servidor':
+        return <Servidores csrf={csrf} podeSalvar={podeSalvar} rota={exibida} versaoBusca={versaoBusca}
+          onRota={aoRota} onBuscar={buscarServidor}
+          onNovaDtc={(tipo, servidor) => {
+            if (!podeSalvar || !confirmarSaida()) return;
+            registrarPendencia(false);
+            setServidorDtc(servidor);
+            ir({ tela: 'nova', grupo: 'DTC', vinculo: servidor.vinculoId, tipo }, { pessoaNova: servidor.pessoaId });
+          }}
+          onCalcularDof={(pessoaId, vinculoId) => {
+            if (!confirmarSaida()) return;
+            registrarPendencia(false);
+            setPessoaNovaDof(pessoaId);
+            ir({ tela: 'nova', grupo: 'DOF', vinculo: vinculoId }, { pessoaNova: pessoaId });
+          }}
+          onAbrirDocumento={abrirDocumentoDaFicha}
+          onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />;
+      case 'nova':
+        if (exibida.grupo === 'DOF') return <NovaDof pessoaId={pessoaNovaDof ?? uuidDoHistorico('pessoaNova') ?? null}
+          vinculoId={exibida.vinculo ?? null} csrf={csrf} papel={papel} onRota={aoRota}
+          onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />;
+        return lista(papel, csrf);
+      case 'lista': case 'documento': case 'revisao': case 'lote':
+        return lista(papel, csrf);
+      case 'emitidos':
+        return <Historico csrf={csrf} escopos={escoposHistorico}
+          onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida}
+          {...(podeSalvar ? { onAbrirRascunhos: () => navegar({ tela: 'lista', grupo: 'DOF', aba: 'rascunhos' }) } : {})}
+          {...(podeSalvar ? { onAbrirCopia: abrirCopia } : {})} />;
+      case 'importar': case 'importacoes': case 'atualizacao':
+        return <>
+          {secoes('Seções de Dados', 'Dados', secoesDados, (destino) => destino === 'importar'
+            ? exibida.tela === 'importar' || exibida.tela === 'importacoes' : destino === exibida.tela)}
+          {exibida.tela === 'atualizacao'
+            ? <SincronizacaoAdmin csrf={csrf} onErro={tratarErro} onMensagem={informar} />
+            : <ImportacaoAdmin csrf={csrf} aba={exibida.tela === 'importacoes' ? 'realizadas' : 'importar'}
+              onAba={(aba) => aplicar({ tela: aba === 'realizadas' ? 'importacoes' : 'importar' }, 'replace')}
+              onErro={tratarErro} onMensagem={informar} />}
+        </>;
+      case 'usuarios': case 'auditoria':
+        return <>
+          {secoes('Seções da Administração', 'Administração', secoesAdministracao, (destino) => destino === exibida.tela)}
+          {exibida.tela === 'usuarios'
+            ? <Usuarios sessao={sessao!} onErro={tratarErro} onMensagem={informar} onSessaoEncerrada={encerrarLocal}
+              onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />
+            : <Auditoria onErro={tratarErro} />}
+        </>;
+    }
+  }
+
+  function lista(papel: RespostaSessao['usuario']['papel'], csrf: string) {
+    const grupo = grupoExibido ?? 'DOF';
+    const documento = exibida.tela === 'documento' ? { id: exibida.id, ...(exibida.etapa ? { etapa: exibida.etapa } : {}) }
+      : exibida.tela === 'revisao' ? { id: exibida.id } : undefined;
+    const nova = exibida.tela === 'nova' && exibida.grupo === 'DTC' ? {
+      ...(exibida.vinculo ? { vinculo: exibida.vinculo } : {}), ...(exibida.tipo ? { tipo: exibida.tipo } : {}),
+      ...(uuidDoHistorico('pessoaNova') ? { pessoaId: uuidDoHistorico('pessoaNova') } : {}),
+      ...(servidorDtc ? { servidor: servidorDtc } : {}),
+    } : undefined;
+    return <ListaDocumentosTela grupo={grupo} aba={baseLista.aba} {...(grupo === 'DTC' && baseLista.tipo ? { tipo: baseLista.tipo } : {})}
+      csrf={csrf} papel={papel} {...(documento ? { documento } : {})} {...(nova ? { nova } : {})}
+      {...(dicaDocumento ? { dica: dicaDocumento } : {})} {...(documentoInicial ? { documentoInicial } : {})}
+      onRota={aoRota} onBuscarServidor={() => navegar({ tela: 'inicio' })} onRegistrarBusca={registrarBusca}
+      onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />;
+  }
 
   return (
     <ProvedorConfirmacao>
@@ -261,12 +599,11 @@ export function App() {
             <button type="button" className="menu-toggle" aria-expanded={menuAberto} aria-controls="navegacao-principal"
               onClick={() => setMenuAberto((valor) => !valor)}>Menu</button>
             <nav id="navegacao-principal" aria-label="Navegação">
-              <button type="button" aria-current={tela === 'busca' ? 'page' : undefined} onClick={() => navegar('busca')}>Início</button>
-              <button type="button" aria-current={tela === 'dofs' ? 'page' : undefined} onClick={() => navegar('dofs')}>DOFs</button>
-              <button type="button" aria-current={tela === 'dtcs' ? 'page' : undefined} onClick={() => navegar('dtcs')}>DTCs</button>
-              <button type="button" aria-current={tela === 'historico' ? 'page' : undefined} onClick={() => navegar('historico')}>Histórico</button>
-              {secoesAdministracao.length > 0 && <button type="button"
-                aria-current={telaAdministrativa(tela) ? 'page' : undefined} onClick={() => navegar(secoesAdministracao[0][0])}>Administração</button>}
+              {itensMenu.map((item) => <button key={item.id} type="button" aria-current={item.ativo(rota) ? 'page' : undefined}
+                aria-describedby={`menu-${item.id}-subtitulo`} onClick={() => navegar(item.destino)}>
+                <span className="titulo-menu">{item.titulo}</span>
+                <span className="subtitulo-menu" id={`menu-${item.id}-subtitulo`} aria-hidden="true">{item.subtitulo}</span>
+              </button>)}
             </nav>
           </>
         )}
@@ -280,7 +617,7 @@ export function App() {
         {sessao && !sessao.usuario.trocaSenhaObrigatoria
           ? <BuscaGlobal onBuscar={buscarServidor} onErro={tratarErro} />
           : <span>Declarações funcionais e de tempo de contribuição</span>}
-        {sessao && !sessao.usuario.trocaSenhaObrigatoria ? <EstadoSincronizacao key={`estado-${chaveTela}`} /> : (
+        {sessao && !sessao.usuario.trocaSenhaObrigatoria ? <EstadoSincronizacao key={`estado-${chave}-${geracao}`} /> : (
           <span className="estado-fonte" role="status" tabIndex={0} title="Acesse o SisDoc para verificar a situação da sincronização."
             aria-label="Acesse o SisDoc para verificar a situação da sincronização.">
             <span className="ponto-status atencao" aria-hidden="true" />
@@ -301,56 +638,15 @@ export function App() {
           <Login onEntrar={entrar} onErro={tratarErro} />
         ) : sessao.usuario.trocaSenhaObrigatoria ? (
           <TrocaSenha sessao={sessao} onConcluir={() => encerrarLocal('Senha alterada. Entre novamente.')} onErro={tratarErro} />
-        ) : (
-          <ProtecaoTela key={`${tela}-${chaveTela}`} confirmarSaida={confirmarSaida}>
+        ) : chave ? (
+          <ProtecaoTela key={`${chave}-${geracao}`} confirmarSaida={confirmarSaida}>
           <Suspense fallback={<p role="status">Carregando tela...</p>}>
             {alteracoesPendentes && <p className="etiqueta" role="status">Há alterações não salvas.</p>}
-            {telaAdministrativa(tela) && podeAbrirTela(sessao.usuario.papel, tela) && <>
-              <h2>Administração</h2>
-              <nav className="abas-documentos" aria-label="Seções da Administração">
-                {secoesAdministracao
-                  .map(([destino, rotulo]) => <button type="button" className="secundario" key={destino}
-                    aria-current={tela === destino ? 'page' : undefined} onClick={() => navegar(destino)}>{rotulo}</button>)}
-              </nav>
-            </>}
-            {sessao && <AvisoSincronizacao key={`situacao-${chaveTela}`} />}
-            {tela === 'sincronizacao' && perfilPermiteAcao(sessao.usuario.papel, 'administrar_sincronizacao') && (
-              <SincronizacaoAdmin key={chaveTela} csrf={sessao.csrf} onErro={tratarErro} onMensagem={informar} />
-            )}
-            {tela === 'importacao' && perfilPermiteAcao(sessao.usuario.papel, 'administrar_importacao') && (
-              <ImportacaoAdmin key={chaveTela} csrf={sessao.csrf} onErro={tratarErro} onMensagem={informar} />
-            )}
-            {sessao && tela === 'busca' && <Servidores key={chaveTela} csrf={sessao.csrf}
-              podeSalvar={podeSalvar}
-              consulta={consulta} onBuscar={buscarServidor} onTrocarServidor={() => navegar('busca')}
-              onNovaDtc={(tipo, servidor) => {
-                if (!podeSalvar || !confirmarSaida()) return;
-                navegar('dtcs', null, 'rascunhos', tipo); setServidorDtc({ servidor, tipo });
-              }}
-              onAbrirDocumento={abrirDocumentoDaFicha}
-              onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />}
-            {(tela === 'dofs' || tela === 'dtcs') && <ListaDocumentosTela key={`${tela}-${chaveTela}`} grupo={tela === 'dofs' ? 'DOF' : 'DTC'}
-              aba={aba} tipo={tipoDtc} csrf={sessao.csrf} papel={sessao.usuario.papel}
-              servidorInicial={servidorDtc?.servidor} tipoInicial={servidorDtc?.tipo} documentoInicial={documentoInicial} abrirAoCarregar={abrirAoCarregar}
-              onNavegar={(destino, tipo) => navegar(tela, null, destino, tipo)}
-              onBuscarServidor={() => navegar('busca')} onRegistrarBusca={registrarBusca}
-              onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />}
-            {tela === 'historico' && (
-              <Historico key={chaveTela} csrf={sessao.csrf} escopos={escoposHistorico}
-                onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida}
-                {...(podeSalvar ? { onAbrirRascunhos: () => navegar('dofs') } : {})}
-                {...(podeSalvar ? { onAbrirCopia: abrirCopia } : {})} />
-            )}
-            {tela === 'usuarios' && perfilPermiteAcao(sessao.usuario.papel, 'gerenciar_usuarios') && (
-              <Usuarios sessao={sessao} onErro={tratarErro} onMensagem={informar} onSessaoEncerrada={encerrarLocal}
-                onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />
-            )}
-            {tela === 'auditoria' && perfilPermiteAcao(sessao.usuario.papel, 'consultar_auditoria') && (
-              <Auditoria onErro={tratarErro} />
-            )}
+            <AvisoSincronizacao key={`situacao-${chave}-${geracao}`} />
+            {tela(sessao.usuario.papel, sessao.csrf)}
           </Suspense>
           </ProtecaoTela>
-        )}
+        ) : null}
       </div>
       </main>
       </div>

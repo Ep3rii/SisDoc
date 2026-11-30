@@ -103,13 +103,14 @@ describe('importações realizadas, importação de arquivo e atualização auto
     expect(nativos).toEqual([]);
   });
 
+  /** Fatia 6 (T111; FR-001): as importações realizadas têm endereço próprio, que já abre a aba. */
   async function abrirRealizadas() {
-    await pagina.goto(`${endereco}#/administracao/importacao`);
-    await pagina.getByRole('tab', { name: 'Importações realizadas', exact: true }).click();
+    await pagina.goto(`${endereco}#/dados/importacoes`);
+    await pagina.getByRole('tab', { name: 'Importações realizadas', exact: true, selected: true }).waitFor();
   }
 
   async function conferirArquivo() {
-    await pagina.goto(`${endereco}#/administracao/importacao`);
+    await pagina.goto(`${endereco}#/dados/importar`);
     const painel = pagina.getByRole('tabpanel').filter({ visible: true });
     await painel.getByLabel('Arquivo CSV, XLSX ou ZIP').setInputFiles({ name: 'pessoa.csv', mimeType: 'text/csv', buffer: Buffer.from('cpf;nome\n') });
     await painel.getByLabel(/^Planilha do arquivo/).selectOption('pessoa');
@@ -155,8 +156,8 @@ describe('importações realizadas, importação de arquivo e atualização auto
       for (const rotulo of Object.values(colunas)) expect(rotulo).not.toMatch(termosDeSistema);
     }
     falhar = false;
-    await pagina.goto(`${endereco}#/administracao/importacao`);
-    await pagina.getByRole('heading', { name: 'Importação de dados', exact: true }).waitFor();
+    await pagina.goto(`${endereco}#/dados/importar`);
+    await pagina.getByRole('heading', { name: 'Importar planilhas', exact: true }).waitFor();
     expect(await pagina.getByRole('tab').allTextContents()).toEqual(['Importar', 'Importações realizadas']);
     const inicial = pagina.getByRole('tabpanel').filter({ visible: true });
     expect(await inicial.getByRole('checkbox', { name: /^Conferir ausências/ }).count()).toBe(1);
@@ -225,6 +226,36 @@ describe('importações realizadas, importação de arquivo e atualização auto
     await expect.poll(() => lista.evaluate((elemento) => elemento === document.activeElement)).toBe(true);
   });
 
+  // Fatia 6 (T111; FR-001; contracts/rotas-web.md §1): a área Dados sobrevive ao F5; a aba troca por replaceState.
+  it('mantém Importações realizadas no F5 e troca a aba da importação sem nova entrada no histórico', async () => {
+    falhar = false;
+    cargas = [cargaGravada];
+    await abrirRealizadas();
+    expect(await pagina.title()).toBe('Importações realizadas · SisDoc');
+    await pagina.getByRole('row').filter({ hasText: 'Administrador fictício' }).waitFor();
+    await pagina.reload();
+    await pagina.getByRole('tab', { name: 'Importações realizadas', exact: true, selected: true }).waitFor();
+    await pagina.getByRole('row').filter({ hasText: 'Administrador fictício' }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe('#/dados/importacoes');
+    const entradas = await pagina.evaluate(() => history.length);
+    await pagina.getByRole('tab', { name: 'Importar', exact: true }).click();
+    await expect.poll(() => new URL(pagina.url()).hash).toBe('#/dados/importar');
+    expect(await pagina.evaluate(() => history.length)).toBe(entradas);
+    expect(await pagina.title()).toBe('Importar planilhas · SisDoc');
+    // A seção Dados mostra as áreas do administrador, com a atual marcada.
+    const secoes = pagina.getByRole('navigation', { name: 'Seções de Dados', exact: true });
+    expect(await secoes.getByRole('button').allTextContents()).toEqual(['Importar planilhas', 'Atualização automática']);
+    expect(await secoes.getByRole('button', { name: 'Importar planilhas', exact: true }).getAttribute('aria-current')).toBe('page');
+    // Trocar de seção leva o foco ao título da seção aberta, não ao da área ("Dados").
+    await secoes.getByRole('button', { name: 'Atualização automática', exact: true }).click();
+    await expect.poll(() => pagina.evaluate(() => document.activeElement?.tagName === 'H2' ? document.activeElement.textContent : ''))
+      .toBe('Atualização automática');
+    await pagina.goto(`${endereco}#/dados/atualizacao`);
+    await pagina.reload();
+    await pagina.getByRole('heading', { name: 'Atualização automática', exact: true }).waitFor();
+    expect(await pagina.title()).toBe('Atualização automática · SisDoc');
+  });
+
   it('nomeia modo e ausência pelo canal: a atualização automática não tem arquivo', async () => {
     falhar = false;
     const cargaApi = { ...cargaGravada, id: '44444444-4444-4444-8444-444444444444', canal: 'api', modo: 'incremental',
@@ -249,7 +280,7 @@ describe('importações realizadas, importação de arquivo e atualização auto
 
   it('chama o pull de "atualização automática" e confirma "Atualizar agora" no diálogo único', async () => {
     falhar = false;
-    await pagina.goto(`${endereco}#/administracao/sincronizacao`);
+    await pagina.goto(`${endereco}#/dados/atualizacao`);
     await pagina.getByRole('heading', { name: 'Atualização automática', exact: true }).waitFor();
     expect(await pagina.locator('main').innerText()).not.toMatch(/\bpull\b|sincroniza/i);
     const atualizar = pagina.getByRole('button', { name: 'Atualizar agora', exact: true });
@@ -271,7 +302,7 @@ describe('importações realizadas, importação de arquivo e atualização auto
     situacao = { ...situacaoConfigurada,
       ultimoResultado: 'Pull incremental: 3 itens lidos, 1 inclusões, 0 alterações, 0 ocorrências para conferência.' };
     recusaAtualizacao = 'Já existe um pull em andamento; aguarde a conclusão.';
-    await pagina.goto(`${endereco}#/administracao/sincronizacao`);
+    await pagina.goto(`${endereco}#/dados/atualizacao`);
     await pagina.getByRole('heading', { name: 'Atualização automática', exact: true }).waitFor();
     await pagina.getByText('Atualização só das alterações: 3 itens lidos', { exact: false }).waitFor();
     expect(await pagina.locator('main').innerText()).not.toMatch(/\bpull\b|API externa/i);

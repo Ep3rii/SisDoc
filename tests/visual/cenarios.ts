@@ -1,4 +1,5 @@
 import type { Page } from 'playwright';
+import { pessoaId as pessoaIdVisual, vinculoId as vinculoIdVisual } from './fixtures';
 import type { CenarioVisual, ConfiguracaoVisual, EstadoVisual, PerfilVisual } from './tipos';
 
 const todos: PerfilVisual[] = ['admin', 'analista', 'coordenador'];
@@ -196,30 +197,46 @@ export const cenarios: Cenario[] = [
         await page.locator('.painel-previa iframe').first().waitFor();
       } },
   ]),
-  { id: 'usuarios', rota: '#/administracao/usuarios', perfis: ['admin'], estados: listas, alvo: /^admin\/usuarios$/,
+  { id: 'usuarios', rota: '#/admin/usuarios', perfis: ['admin'], estados: listas, alvo: /^admin\/usuarios$/,
     preparar: async (page, config) => { await aguardar(page, config, '#usuarios-titulo'); } },
-  { id: 'novo-usuario', rota: '#/administracao/usuarios', perfis: ['admin'], estados: dados, preparar: async (page) => {
+  { id: 'novo-usuario', rota: '#/admin/usuarios', perfis: ['admin'], estados: dados, preparar: async (page) => {
     await page.getByRole('button', { name: 'Novo usuário', exact: true }).click();
     await page.getByRole('dialog', { name: 'Novo usuário', exact: true }).waitFor();
   } },
-  { id: 'editar-usuario', rota: '#/administracao/usuarios', perfis: ['admin'], estados: dados, preparar: async (page) => {
+  { id: 'editar-usuario', rota: '#/admin/usuarios', perfis: ['admin'], estados: dados, preparar: async (page) => {
     // Fatia 4 (FR-028): a edição abre num diálogo, com a matrícula só para leitura.
     await page.getByRole('button', { name: /^Editar / }).first().click();
     await page.getByRole('dialog', { name: /^Editar / }).waitFor();
   } },
-  { id: 'auditoria', rota: '#/administracao/auditoria', perfis: ['admin'], estados: listas, alvo: /^admin\/auditoria$/,
+  { id: 'auditoria', rota: '#/admin/auditoria', perfis: ['admin'], estados: listas, alvo: /^admin\/auditoria$/,
     preparar: async (page, config) => { await aguardar(page, config, '#auditoria-titulo'); } },
-  { id: 'sincronizacao', rota: '#/administracao/sincronizacao', perfis: ['admin'], estados: listas, alvo: /^sincronizacao\/situacao$/,
+  { id: 'sincronizacao', rota: '#/dados/atualizacao', perfis: ['admin'], estados: listas, alvo: /^sincronizacao\/situacao$/,
     preparar: async (page, config) => { await aguardar(page, config, '#sincronizacao-titulo'); } },
   ...(['Importar', 'Importações realizadas'] as const).map((aba, i): Cenario => ({
-    id: ['importacao', 'importacao-cargas'][i], rota: '#/administracao/importacao', perfis: ['admin'], estados: i === 1 ? listas : dados,
+    // Fatia 6: cada aba da importação tem endereço próprio (#/dados/importar e #/dados/importacoes).
+    id: ['importacao', 'importacao-cargas'][i], rota: ['#/dados/importar', '#/dados/importacoes'][i], perfis: ['admin'], estados: i === 1 ? listas : dados,
     alvo: /^admin\/cargas$/,
     preparar: async (page, config) => {
-      await page.getByRole('tab', { name: aba, exact: true }).click();
+      await page.getByRole('tab', { name: aba, exact: true, selected: true }).waitFor();
       if (i === 1) await aguardar(page, config, '[role="tabpanel"]:not([hidden])');
       else await page.getByRole('tabpanel').filter({ visible: true }).waitFor();
     },
   })),
-  { id: 'historico-emissoes', rota: '#/historico', perfis: todos, estados: listas, alvo: /^historico$/,
+  { id: 'historico-emissoes', rota: '#/emitidos', perfis: todos, estados: listas, alvo: /^historico$/,
     preparar: async (page, config) => { await aguardar(page, config, '#historico-titulo'); } },
+  // Fatia 6 (T118; FR-001, FR-003, FR-004): telas novas da navegação por endereço.
+  { id: 'sem-acesso', rota: '#/admin/usuarios', perfis: ['analista', 'coordenador'], estados: ['dados'],
+    preparar: async (page) => { await page.getByRole('heading', { name: 'Sem acesso', exact: true }).waitFor(); } },
+  { id: 'busca-de-novo', rota: '#/servidores', perfis: todos, estados: ['dados'],
+    preparar: async (page) => { await page.getByText('Faça a busca de novo.', { exact: true }).waitFor(); } },
+  { id: 'ficha-por-endereco', rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}`, perfis: todos, estados: ['dados'],
+    preparar: async (page) => { await page.locator('.ficha-vinculo').first().waitFor(); } },
+  { id: 'menu-aberto', rota: '#/inicio', perfis: todos, estados: ['dados'],
+    preparar: async (page) => {
+      // Abaixo de 1280 px a lateral recolhe; o botão Menu abre a lista por objetivo, com os subtítulos.
+      const alternar = page.getByRole('button', { name: 'Menu', exact: true });
+      await page.locator('.menu-toggle').waitFor({ state: 'attached' });
+      if (await alternar.isVisible()) await alternar.click();
+      await page.getByRole('navigation', { name: 'Navegação', exact: true }).locator('.subtitulo-menu').first().waitFor();
+    } },
 ];

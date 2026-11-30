@@ -44,7 +44,15 @@ button:disabled { cursor: not-allowed; color: #414b53; background: #e5e9ec; bord
   color: #e0eaf0;
   background: transparent;
 }
-.barra-lateral nav button span { display: block; margin-top: .15rem; color: #a6b6c4; font-size: .8125rem; }
+/* Menu por objetivo (fatia 6, FR-003): título e subtítulo; o subtítulo é a descrição do botão (aria-describedby).
+   Itens compactos: os sete do admin cabem a 1366x768 sem rolar o menu. */
+.barra-lateral nav button { margin: .1rem 0; padding: .45rem .75rem; }
+.barra-lateral nav button .titulo-menu { display: block; }
+.barra-lateral nav button .subtitulo-menu { display: block; margin-top: .1rem; color: #a6b6c4; font-size: .8125rem; font-weight: 400; line-height: 1.25; }
+@media (min-width: 1280px) {
+  .barra-lateral .identidade { padding: .9rem .5rem; }
+  .barra-lateral .usuario-local { padding: .6rem .5rem; }
+}
 .barra-lateral nav button[aria-current="page"], .barra-lateral nav button:not(:disabled):hover { background: #1b405c; }
 .barra-lateral nav button:disabled { color: #a6b6c4; opacity: 1; }
 .usuario-local { flex: 0 0 auto; margin-top: auto; padding: .8rem .5rem; border-top: 1px solid #304456; font-size: .8125rem; overflow-wrap: anywhere; }
@@ -255,6 +263,21 @@ th { background: #e7eef2; }
 @media (max-width: 1200px) {
   .barra-totais { flex-wrap: wrap; }
 }
+/* Lateral recolhível abaixo de 1280 px (fatia 6, FR-004): faixa no topo com o botão Menu, que abre a lista logo abaixo da faixa. */
+@media (max-width: 1279px) {
+  .pagina { display: block; }
+  .barra-lateral { position: static; height: auto; display: flex; flex-direction: row; flex-wrap: wrap; align-items: center;
+    gap: .25rem .75rem; overflow: visible; }
+  .identidade { flex: 0 0 auto; border: 0; padding: .6rem .5rem; }
+  .barra-lateral .identidade span:not(.marca) { display: none; }
+  .usuario-local { order: 2; flex: 1 1 16rem; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: .25rem .75rem;
+    margin: 0; padding: .4rem .5rem; border-top: 0; }
+  .usuario-local p { margin: 0; font-size: .8125rem; }
+  .usuario-local strong { display: inline; }
+  .menu-toggle { display: block; order: 3; }
+  .barra-lateral nav { display: none; order: 4; flex: 1 1 100%; min-height: 0; padding-top: 0; }
+  .barra-lateral.aberta nav { display: block; max-height: calc(100dvh - 8rem); overflow-y: auto; padding-bottom: .5rem; }
+}
 @media (max-width: 900px) {
   .usuario-local p { font-size: .8125rem; }
   .situacao-implantacao { font-size: .8125rem; }
@@ -267,7 +290,8 @@ th { background: #e7eef2; }
   .menu-toggle { display: block; }
   .barra-lateral nav { display: none; grid-column: 1 / -1; }
   .barra-lateral.aberta nav { display: block; max-height: calc(100dvh - 11rem); overflow-y: auto; }
-  .usuario-local { grid-column: 1 / -1; width: 100%; margin: 0; padding: .5rem; }
+  .menu-toggle, .usuario-local, .barra-lateral nav { order: 0; }
+  .usuario-local { grid-column: 1 / -1; width: 100%; margin: 0; padding: .5rem; display: block; }
   .usuario-local p { margin: .2rem 0; }
   .usuario-local strong { display: inline; }
   .usuario-local button { margin-top: .4rem; }

@@ -44,7 +44,7 @@ const TEXTOS_ENCAMINHAMENTO_DTC: TextosEncaminhamento = {
 };
 
 /** Exibe revisão salva e coordena edição, conferência, devolução e emissão autorizadas. */
-export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emissaoItem = null, focarTitulo = false, onVoltar, onErro, onLimpar, onPendente }: {
+export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emissaoItem = null, focarTitulo = false, etapaInicial, onEtapa, onVoltar, onErro, onLimpar, onPendente }: {
   id: string; tipo: TipoDtc; csrf: string; papel: Papel; onVoltar: () => void;
   /** Flags do item da lista (matriz + regra de linha da API). Sem elas, o rascunho é do próprio usuário (cópia). */
   acoes?: AcoesDocumento;
@@ -54,12 +54,19 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
   emissaoItem?: CamposFilaDocumento['emissao'];
   /** Leva o foco ao título ao abrir (rascunho criado por "Copiar como rascunho"). */
   focarTitulo?: boolean;
+  /** Aba do editor vinda da etapa do endereço (fatia 6): abre a edição nela, se a sessão edita o rascunho. */
+  etapaInicial?: string;
+  /** Edição aberta, trocada de aba ou fechada: o endereço guarda a etapa (ou a tira) por replaceState. */
+  onEtapa?: (aba: string | null) => void;
   onErro: (erro: unknown) => void; onLimpar: () => void; onPendente: (valor: boolean) => void;
 }) {
   const [previa, setPrevia] = useState<PreviaDtc | null>(null);
   const [falha, setFalha] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
   const [editando, setEditando] = useState(false);
+  /** Aba em que o editor abre: a da etapa do endereço ou Identificação. */
+  const [abaEditor, setAbaEditor] = useState<string | undefined>();
+  const etapaAoAbrir = useRef(etapaInicial);
   /** Ainda devolvida: deixa de ser ao salvar a correção (a lista já a tira de Devolvidas). */
   const [aindaDevolvida, setAindaDevolvida] = useState(devolvida);
   /** Devolução lida uma vez pela rota auditada; reaproveitada na edição e ao voltar dela, sem nova leitura. */
@@ -86,6 +93,18 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
   useEffect(() => { if (emissao) tituloEmitida.current?.focus(); }, [emissao]);
   // Editor fechado (descarte ou gravação): o botão acionado saiu da tela; o foco volta ao título do documento.
   const focarTituloAoVoltar = useFocoAposRecarga(!editando && previa !== null, () => titulo.current);
+
+  // Etapa no endereço (F5, Voltar ou Avançar): reabre a edição na mesma aba, só para quem edita o rascunho.
+  useEffect(() => {
+    if (!previa || etapaAoAbrir.current === undefined) return;
+    const aba = etapaAoAbrir.current;
+    etapaAoAbrir.current = undefined;
+    const doc = previa.documento;
+    const edita = doc.status === 'rascunho' && !doc.encaminhamento && (acoes ? acoes.editar : perfilPermiteAcao(papel, 'editar_rascunho'));
+    if (edita) { setAbaEditor(aba); setEditando(true); }
+  }, [previa, acoes, papel]);
+  /** Abre a edição e leva a etapa ao endereço. */
+  const editar = () => { setAbaEditor(undefined); setEditando(true); onEtapa?.('identificacao'); };
 
   useEffect(() => {
     let corrente = true;
@@ -159,7 +178,7 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
       const resultado = await api.emitirDtc(csrf, id, chave.current.valor, {
         revisao: documento.revisao, provaFonte: fonte.provaFonte, revisaoConfirmada: true,
       });
-      if (resultado.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte o Histórico.');
+      if (resultado.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte Documentos emitidos antes de tentar novamente.');
       setEmissao(resultado);
     });
   };
@@ -174,7 +193,7 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
     await executar(async () => {
       if (chave.current?.revisao !== documento.revisao) chave.current = { revisao: documento.revisao, valor: crypto.randomUUID() };
       const resultado = await api.emitirDtc(csrf, id, chave.current.valor, { revisao: documento.revisao, provaFonte: fonte.provaFonte });
-      if (resultado.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte o Histórico.');
+      if (resultado.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte Documentos emitidos antes de tentar novamente.');
       setEmissao(resultado);
     });
   };
@@ -185,11 +204,12 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
   if (editando) {
     return <>{aindaDevolvida && devolucaoLida && <FaixaDevolucao devolucao={devolucaoLida} onIrParaEtapa={null} />}
       <Editor tipo={tipo} inicial={documento.conteudo} documento={documento} servidor={servidor} csrf={csrf}
+      {...(abaEditor ? { abaInicial: abaEditor } : {})} {...(onEtapa ? { onAba: onEtapa } : {})}
       onSalvo={() => {
         focarTituloAoVoltar(); setEditando(false); setPrevia(null); setVersao((atual) => atual + 1);
-        setAindaDevolvida(false); setDevolucaoLida(null);
+        setAindaDevolvida(false); setDevolucaoLida(null); onEtapa?.(null);
       }}
-      onCancelar={() => { focarTituloAoVoltar(); onPendente(false); setEditando(false); }} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} /></>;
+      onCancelar={() => { focarTituloAoVoltar(); onPendente(false); setEditando(false); onEtapa?.(null); }} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} /></>;
   }
 
   return (
@@ -200,9 +220,9 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
         {/* Fatia 5 (US4 cena 1): só o autor, na DTC aberta pela aba Devolvidas, pede o motivo (rota só de participantes). */}
         {/* A devolução já lida é reaproveitada (sem nova leitura auditada); depois de salvar, a faixa sai. */}
         {aindaDevolvida && !conferida && !encaminhamento && autorDoRascunho && (devolucaoLida
-          ? <FaixaDevolucao devolucao={devolucaoLida} onIrParaEtapa={podeEditar ? () => setEditando(true) : null} />
+          ? <FaixaDevolucao devolucao={devolucaoLida} onIrParaEtapa={podeEditar ? editar : null} />
           : <FaixaDevolucaoDtc id={id} revisao={documento.revisao} onLida={setDevolucaoLida}
-            onIrParaEtapa={podeEditar ? () => setEditando(true) : null} />)}
+            onIrParaEtapa={podeEditar ? editar : null} />)}
         {/* Mesmo selo da DOF conferida (glossário, "Avisos"). */}
         {conferida && <AvisoSituacao selo={SELOS_SITUACAO.conferidas} />}
         <dl className="dados-servidor">
@@ -221,7 +241,7 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
         {modeloSemAprovacao && <AvisoModeloSemAprovacao tipo={ROTULOS_DTC[tipo]} />}
         {documento.status === 'rascunho' && <>
           {podeEditar && <div className="acoes">
-            <button type="button" className="secundario" disabled={ocupado} onClick={() => setEditando(true)}>Editar rascunho</button>
+            <button type="button" className="secundario" disabled={ocupado} onClick={editar}>Editar rascunho</button>
           </div>}
           {(podeConferir || podeEmitirAgora) && <label className="marcador"><input type="checkbox" checked={confirmado}
             onChange={(evento) => setConfirmado(evento.target.checked)} />

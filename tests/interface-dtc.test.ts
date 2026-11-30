@@ -214,7 +214,8 @@ describe('Editor DTC', () => {
       const buscaInicio = pagina.waitForResponse((r) => new URL(r.url()).searchParams.get('q') === 'Pessoa');
       await topo.press('Enter');
       await buscaInicio;
-      await pagina.getByRole('heading', { name: 'Início', exact: true }).waitFor();
+      // Fatia 6: os resultados têm endereço próprio (#/servidores) e título próprio.
+      await pagina.getByRole('heading', { name: 'Resultados da busca', exact: true }).waitFor();
       expect(erros).toEqual([]);
     } finally {
       await pagina.close();

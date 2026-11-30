@@ -112,7 +112,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
       setOcupado(true);
       const resultado = await api.cancelarEmitido(csrf, cancelando.documentoId, { motivo, confirmar: true });
       if (resultado.emissaoId !== cancelando.emissaoId || resultado.status !== 'cancelado') {
-        throw new ErroApi(0, 'Não foi possível confirmar o cancelamento. Consulte o Histórico antes de tentar novamente.');
+        throw new ErroApi(0, 'Não foi possível confirmar o cancelamento. Consulte Documentos emitidos antes de tentar novamente.');
       }
       if (ativa.current) {
         setMensagem(`Emissão ${cancelando.numero} cancelada. O número não é reutilizado.`);
@@ -154,7 +154,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
             <button type="button" className="secundario" disabled={ocupado} onClick={() => {
               if (!confirmarSaida()) return;
               setCancelando(null); setMotivo(''); setConfirmado(false); pendencias.parte('cancelamento')(false);
-            }}>Voltar ao Histórico</button>
+            }}>Voltar a Documentos emitidos</button>
           </div>
         </form>
       </section>
@@ -163,7 +163,7 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
 
   return (
     <section className="painel" aria-labelledby="historico-titulo">
-      <h2 id="historico-titulo">Histórico de emissões</h2>
+      <h2 id="historico-titulo">Documentos emitidos</h2>
       <FiltrosLista filtro={filtro} antesAlterar={confirmarSaida} onAtualizar={() => setVersao((atual) => atual + 1)}>
         <label>Grupo
           <select value={grupo} onChange={(evento) => {
@@ -188,9 +188,9 @@ export function Historico({ csrf, escopos, onErro, onLimpar, onPendente, confirm
           <button type="button" className="secundario" onClick={onAbrirRascunhos}>Abrir Meus rascunhos</button></>}
       </p>}
       {falha !== null ? (
-        <EstadoConteudo tipo="erro" titulo="Não foi possível carregar o Histórico." detalhe={falha}
+        <EstadoConteudo tipo="erro" titulo="Não foi possível carregar Documentos emitidos." detalhe={falha}
           onTentarDeNovo={() => { onLimpar(); setVersao((atual) => atual + 1); }} />
-      ) : !dados ? <EstadoConteudo tipo="carregando" texto="Carregando Histórico..." /> : dados.itens.length === 0 ? (
+      ) : !dados ? <EstadoConteudo tipo="carregando" texto="Carregando documentos emitidos..." /> : dados.itens.length === 0 ? (
         <EstadoConteudo tipo="vazio" texto={grupo === 'DTC' ? 'Nenhuma DTC emitida encontrada.' : 'Nenhuma DOF emitida encontrada.'}
           proximo="Troque o grupo ou o escopo acima para ver outras emissões." />
       ) : (
