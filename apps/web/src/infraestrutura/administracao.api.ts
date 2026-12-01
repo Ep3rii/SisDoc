@@ -1,10 +1,12 @@
 import {
   paginaAuditoriaSchema,
+  paginaSessoesSchema,
   paginaUsuariosSchema,
   usuarioAdministrativoSchema,
   type AtualizarUsuario,
   type CriarUsuario,
   type PaginaAuditoria,
+  type PaginaSessoes,
   type PaginaUsuarios,
   type UsuarioAdministrativo
 } from '@sisdoc/contratos';
@@ -30,5 +32,9 @@ export const administracaoApi = {
   /** Carrega eventos administrativos paginados sem ampliar o conteúdo dos logs. */
   async auditoria(cursor?: string): Promise<PaginaAuditoria> {
     return validar(paginaAuditoriaSchema, await requisitar(`admin/auditoria?${parametros(cursor)}`));
+  },
+  /** Carrega as sessões de acesso (login, IP, saída e duração), da mais recente para a mais antiga. */
+  async sessoesAuditoria(cursor?: string): Promise<PaginaSessoes> {
+    return validar(paginaSessoesSchema, await requisitar(`admin/auditoria/sessoes?${parametros(cursor)}`));
   },
 };

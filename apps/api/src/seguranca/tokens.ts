@@ -41,9 +41,23 @@ export function csrfValido(token: string, recebido: string | undefined, chave: s
   return Boolean(informado && esperado && timingSafeEqual(informado, esperado));
 }
 
-/** Aceita somente a origem HTTPS pública do proxy; o proxy não reescreve Origin. */
+/**
+ * Aceita somente as origens HTTPS do proxy: a pública e as adicionais configuradas (ex.: nome e IP).
+ * A comparação é exata; o proxy não reescreve Origin.
+ */
 export function origemValida(req: IncomingMessage, config: Configuracao): boolean {
-  return req.headers.origin === config.proxy.origemPublica;
+  const origem = req.headers.origin;
+  if (origem === undefined) return false;
+  return origem === config.proxy.origemPublica || (config.proxy.origensAdicionais ?? []).includes(origem);
+}
+
+/**
+ * Referência opaca que liga o login ao término da mesma sessão na auditoria. Deriva do hash já
+ * guardado (não do token) com a chave HMAC da instalação, então não permite recuperar nem usar a sessão.
+ */
+export function referenciaSessao(hash: Buffer, chave: string): string {
+  return createHmac('sha256', Buffer.from(chave, 'base64'))
+    .update('sisdoc/sessao-auditoria/v1\0', 'utf8').update(hash).digest('base64url').slice(0, 22);
 }
 
 export function cookieSessao(token: string): string {

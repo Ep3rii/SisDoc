@@ -29,6 +29,8 @@ const opcoesSchema = z.strictObject({
   }),
   /** Endereço HTTPS atendido pelo proxy (ex.: https://sisdoc.local); a API não termina TLS. */
   origemPublica: configuracaoSchema.shape.proxy.shape.origemPublica,
+  /** Outros endereços do mesmo proxy (ex.: o IP além do nome); preservados pela troca do banco. */
+  origensAdicionais: configuracaoSchema.shape.proxy.shape.origensAdicionais,
   /** Windows: SID da conta do serviço. Linux: nome do usuário do sistema que executa o serviço. */
   contaServico: z.string().trim().min(1).max(256),
   listaSenhas: caminho,
@@ -401,7 +403,10 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
         usuario: opcoes.banco.usuario,
         senha: opcoes.banco.senha,
       },
-      proxy: { origemPublica: opcoes.origemPublica },
+      proxy: {
+        origemPublica: opcoes.origemPublica,
+        ...(opcoes.origensAdicionais?.length ? { origensAdicionais: opcoes.origensAdicionais } : {}),
+      },
       chaves: { cifra: randomBytes(32).toString('base64'), hmac: randomBytes(32).toString('base64') },
       seguranca: { listaSenhas },
       ...(opcoes.processos ? { processos: opcoes.processos } : {}),

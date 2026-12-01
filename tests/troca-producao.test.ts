@@ -125,7 +125,7 @@ describe.skipIf(!disponivel)('troca do banco da Produção (ensaio)', () => {
       chaves: { cifra: Buffer.alloc(32, 1).toString('base64'), hmac: Buffer.alloc(32, 2).toString('base64') },
       seguranca: { listaSenhas },
       processos: { mascaras: ['####/####'] },
-      proxy: { origemPublica: origemTeste },
+      proxy: { origemPublica: origemTeste, origensAdicionais: ['https://192.0.2.10'] },
     }, null, 2)}\n`);
     await writeFile(caddyfile, 'sisdoc.local {\n\treverse_proxy 127.0.0.1:3443\n}\n');
   }
@@ -297,6 +297,9 @@ describe.skipIf(!disponivel)('troca do banco da Produção (ensaio)', () => {
       expect(await login(portaApi, usuario.matricula, usuario.senha), usuario.papel).toBe(200);
     }
     expect(await login(portaApi, USUARIOS[0].matricula, 'SenhaErradaFicticia!99')).toBe(401);
+    // A instalação nova mantém os endereços adicionais do proxy (nome e IP).
+    const configNova = await carregarConfiguracao(path.join(raiz, 'config', 'aplicacao.json'));
+    expect(configNova.proxy).toEqual({ origemPublica: origemTeste, origensAdicionais: ['https://192.0.2.10'] });
   }, 600000);
 
   for (const passoFalho of [5, 7]) {

@@ -22,6 +22,7 @@ import {
   paginaEncaminhamentosDofSchema,
   paginaUsuariosSchema,
   paginaRascunhosDofSchema,
+  paginaSessoesSchema,
   preconferenciaDofSchema,
   previaConferidaDofSchema,
   rascunhoDofSchema,
@@ -44,6 +45,7 @@ import { carregarConfiguracao } from '../apps/api/dist/configuracao.js';
 import { CHAVE_BLOQUEIO_FONTE_DOF } from '../apps/api/dist/esquema/constantes.js';
 import { ProtetorDados } from '../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../apps/api/dist/seguranca/senhas.js';
+import { referenciaSessao } from '../apps/api/dist/seguranca/tokens.js';
 import { instalar, type OpcoesInstalacao } from '../apps/api/dist/setup/instalador.js';
 import { lerUsuariosDoBanco } from '../apps/api/dist/setup/arquivo-usuarios.js';
 import { processarCarga as processarCargaNucleo } from '../apps/api/dist/importacao/carga-nucleo.js';
@@ -1412,6 +1414,119 @@ describe('fundação em recursos descartáveis', () => {
       expect(logout.status).toBe(200);
       expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/auth/me', cookie: cookieRotacionado })).status).toBe(401);
     } finally {
+      await encerrar();
+    }
+  });
+
+  it('registra cada sessão na auditoria com nome, IP, login, logout e duração', async () => {
+    const encerrar = await iniciarServico(portaHttps, caPem, arquivoConfig);
+    const config = await carregarConfiguracao(arquivoConfig);
+    const cliente = new Client({
+      host: '127.0.0.1', port: portaBanco, database: opcoes.banco.nome,
+      user: 'sisdoc_migrador', password: senhaMigrador,
+    });
+    await cliente.connect();
+    type SessaoTeste = { cookie: string; csrf: string; hash: Buffer; usuario: z.infer<typeof respostaSessaoSchema>['usuario'] };
+    const entrar = async (cookieAnterior?: string): Promise<SessaoTeste> => {
+      const resposta = await requisitarApi(portaHttps, caPem, {
+        metodo: 'POST', rota: '/api/v1/auth/login', cookie: cookieAnterior,
+        corpo: { matricula: administradorTeste.matricula, senha: senhaAdminNova },
+      });
+      expect(resposta.status, resposta.corpo).toBe(200);
+      const cookie = resposta.headers['set-cookie']?.[0].split(';')[0];
+      if (!cookie) throw new Error('Cookie de sessão ausente.');
+      const hash = createHash('sha256').update(Buffer.from(cookie.slice(cookie.indexOf('=') + 1), 'base64url')).digest();
+      return { cookie, hash, ...respostaSessaoSchema.parse(JSON.parse(resposta.corpo)) };
+    };
+    const referencia = (sessao: SessaoTeste) => referenciaSessao(sessao.hash, config.chaves.hmac);
+    try {
+      // A: substituída por novo login no mesmo navegador (B).
+      const sessaoA = await entrar();
+      const sessaoB = await entrar(sessaoA.cookie);
+      // C: 31 minutos sem uso. D: passou do limite de 8 h.
+      const sessaoC = await entrar();
+      await cliente.query("UPDATE seguranca.sessao SET ultimo_uso = now() - interval '31 minutes' WHERE id_hash = $1", [sessaoC.hash]);
+      const sessaoD = await entrar();
+      await cliente.query(`
+        UPDATE seguranca.sessao SET criada_em = now() - interval '9 hours', expira_em = now() - interval '1 minute',
+          ultimo_uso = now() - interval '2 minutes'
+        WHERE id_hash = $1
+      `, [sessaoD.hash]);
+      const vencimentos = await cliente.query<{ fim_c: Date; fim_d: Date }>(`
+        SELECT (SELECT ultimo_uso + interval '30 minutes' FROM seguranca.sessao WHERE id_hash = $1) AS fim_c,
+          (SELECT expira_em FROM seguranca.sessao WHERE id_hash = $2) AS fim_d
+      `, [sessaoC.hash, sessaoD.hash]);
+      // B sai pelo botão Sair; E fica ativa e consulta.
+      const logout = await requisitarApi(portaHttps, caPem, {
+        metodo: 'POST', rota: '/api/v1/auth/logout', cookie: sessaoB.cookie, csrf: sessaoB.csrf,
+      });
+      expect(logout.status, logout.corpo).toBe(200);
+      const sessaoE = await entrar();
+
+      const login = await cliente.query<{ detalhes: { sessao?: string }; ip: string | null }>(
+        "SELECT detalhes, host(ip) AS ip FROM seguranca.auditoria WHERE acao = 'login' ORDER BY id DESC LIMIT 1",
+      );
+      expect(login.rows[0].detalhes.sessao).toBe(referencia(sessaoE));
+      expect(login.rows[0].ip).not.toBeNull();
+
+      const resposta = await requisitarApi(portaHttps, caPem, {
+        metodo: 'GET', rota: '/api/v1/admin/auditoria/sessoes?limite=5', cookie: sessaoE.cookie,
+      });
+      expect(resposta.status, resposta.corpo).toBe(200);
+      const pagina = paginaSessoesSchema.parse(JSON.parse(resposta.corpo));
+      const [e, d, c, b, a] = pagina.itens;
+      for (const item of pagina.itens) {
+        expect(item.usuarioNome).toBe(sessaoE.usuario.nome);
+        expect(item.usuarioMatricula).toBe(sessaoE.usuario.matricula);
+        expect(item.ip).toBe(login.rows[0].ip);
+      }
+      expect(e).toMatchObject({ situacao: 'ativa', fim: null });
+      expect(e.duracaoSegundos).toBeGreaterThanOrEqual(0);
+      expect(d).toMatchObject({ situacao: 'limite_8h', fim: vencimentos.rows[0].fim_d.toISOString() });
+      expect(c).toMatchObject({ situacao: 'inatividade', fim: vencimentos.rows[0].fim_c.toISOString() });
+      expect(b.situacao).toBe('logout');
+      expect(Date.parse(b.fim ?? '')).toBeGreaterThanOrEqual(Date.parse(b.inicio));
+      expect(b.duracaoSegundos).toBe(Math.round((Date.parse(b.fim ?? '') - Date.parse(b.inicio)) / 1000));
+      expect(a.situacao).toBe('novo_login');
+      expect(pagina.proximoCursor).not.toBeNull();
+
+      // A varredura registrou e removeu as vencidas; cada término aparece uma única vez.
+      const restantes = await cliente.query('SELECT 1 FROM seguranca.sessao WHERE id_hash = ANY($1::bytea[])', [[sessaoC.hash, sessaoD.hash]]);
+      expect(restantes.rowCount).toBe(0);
+      const terminos = await cliente.query<{ acao: string; motivo: string; total: number }>(`
+        SELECT acao, detalhes->>'motivo' AS motivo, count(*)::int AS total FROM seguranca.auditoria
+        WHERE detalhes->>'sessao' = ANY($1::text[]) AND acao <> 'login'
+        GROUP BY acao, detalhes->>'motivo' ORDER BY acao, motivo
+      `, [[sessaoA, sessaoB, sessaoC, sessaoD].map(referencia)]);
+      expect(terminos.rows).toEqual([
+        { acao: 'logout', motivo: 'logout', total: 1 },
+        { acao: 'sessao_encerrada', motivo: 'novo_login', total: 1 },
+        { acao: 'sessao_expirada', motivo: 'inatividade', total: 1 },
+        { acao: 'sessao_expirada', motivo: 'limite_8h', total: 1 },
+      ]);
+
+      const seguinte = await requisitarApi(portaHttps, caPem, {
+        metodo: 'GET', rota: `/api/v1/admin/auditoria/sessoes?limite=5&cursor=${pagina.proximoCursor}`, cookie: sessaoE.cookie,
+      });
+      const proxima = paginaSessoesSchema.parse(JSON.parse(seguinte.corpo));
+      expect(proxima.itens.length).toBeGreaterThan(0);
+      expect(proxima.itens.every((item) => !pagina.itens.some((anterior) => anterior.id === item.id))).toBe(true);
+      // Logins do teste anterior: a troca de senha encerrou a primeira sessão.
+      expect(proxima.itens.some((item) => item.situacao === 'troca_senha')).toBe(true);
+
+      const eventos = await requisitarApi(portaHttps, caPem, {
+        metodo: 'GET', rota: '/api/v1/admin/auditoria?limite=5', cookie: sessaoE.cookie,
+      });
+      const paginaEventos = paginaAuditoriaSchema.parse(JSON.parse(eventos.corpo));
+      expect(paginaEventos.itens.find((evento) => evento.acao === 'sessoes_consultadas')).toMatchObject({
+        usuarioNome: sessaoE.usuario.nome, usuarioMatricula: sessaoE.usuario.matricula,
+      });
+      for (const segredo of [sessaoE.cookie.slice(sessaoE.cookie.indexOf('=') + 1), sessaoE.hash.toString('base64url')]) {
+        expect(resposta.corpo).not.toContain(segredo);
+        expect(JSON.stringify((await cliente.query('SELECT detalhes FROM seguranca.auditoria')).rows)).not.toContain(segredo);
+      }
+    } finally {
+      await cliente.end();
       await encerrar();
     }
   });

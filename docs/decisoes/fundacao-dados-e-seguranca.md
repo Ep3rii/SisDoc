@@ -115,7 +115,15 @@ Origem: decisões 005, 014, 026, 028
 
 **Decisão.** Eventos de acesso, administração, acesso negado, consultas funcionais, transições, emissão, download e transferência de dados são auditados sem senhas, tokens, corpos de requisição, provas HMAC, CPF, filiação ou motivos em texto. A consulta de auditoria (somente administrador) retorna dados minimizados e só identifica o alvo quando é um usuário. Erros de cálculo ou de negócio não apagam o registro de auditoria da tentativa.
 
-**Motivo.** Rastreabilidade sem transformar a auditoria em nova cópia de dados sensíveis.
+**Atualização (01/12/2026): sessões de acesso.** A pedido do responsável, a consulta mostra o nome e a matrícula de quem praticou cada ato (usuário do sistema, não dado de servidor) e ganhou a visão **Sessões de acesso**: nome e matrícula, IP do login, hora do login, hora do logout, tempo da sessão e como ela terminou. Sem mudança de esquema:
+
+- o evento `login` grava em `detalhes.sessao` uma referência opaca (HMAC do hash da sessão com a chave da instalação), que não permite recuperar nem usar a sessão;
+- todo término grava a mesma referência: `logout` (Sair), `sessao_encerrada` com `detalhes.motivo` (`troca_senha`, `administrador` ou `novo_login`) e `sessao_expirada` com `motivo` (`inatividade` ou `limite_8h`) e `detalhes.fim`, o momento real do vencimento;
+- uma varredura a cada 5 minutos, e antes de cada consulta de sessões, registra e remove as sessões vencidas, que antes ficavam na tabela;
+- o término por ato do administrador fica no nome de quem perdeu a sessão, sem IP; o ato do administrador continua no seu próprio evento (`usuario_atualizado`, `senha_redefinida`);
+- logins anteriores a 01/12/2026 não têm referência e aparecem com "Término não registrado".
+
+**Motivo.** Rastreabilidade sem transformar a auditoria em nova cópia de dados sensíveis. Para os acessos, responder quem entrou, de onde, quando e por quanto tempo.
 
 Origem: decisões 004, 006, 017
 

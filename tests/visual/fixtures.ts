@@ -246,7 +246,8 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       nome: nomes(config), email: null, papel: i ? 'analista' : 'admin', ativo: i % 2 === 0, trocaSenhaObrigatoria: true })),
       proximoCursor: longo ? uuid(51) : null };
     else if (p === 'admin/auditoria') dados = { itens: lista((i) => ({ id: uuid(i), em: agora, acao: 'consulta_ficticia',
-      entidade: 'servidor', entidadeId: pessoaId, usuarioId })), proximoCursor: longo ? agora : null };
+      entidade: 'servidor', entidadeId: pessoaId, usuarioId, usuarioNome: nomes(config), usuarioMatricula: `VISUAL-${i}` })),
+      proximoCursor: longo ? agora : null };
     else if (p === 'admin/cargas') dados = { itens: lista((i) => ({ id: uuid(i), canal: i % 2 ? 'api' : 'arquivo',
       modo: i % 2 ? 'incremental' : 'completa', situacao: i % 2 ? 'falhou' : 'gravada', usuario: nomes(config),
       iniciadaEm: agora, concluidaEm: agora, desfeitaEm: null,

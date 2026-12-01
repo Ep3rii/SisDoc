@@ -22,7 +22,7 @@ Origem: decisões 031, 036
 
 - O TLS termina somente no Caddy (`ops/Caddyfile` único para os dois sistemas). A API escuta HTTP apenas em `127.0.0.1` e não tem bloco `tls` em `aplicacao.json`.
 - O Caddy escuta na interface configurada: loopback para uso local, ou interface da LAN com regra de firewall restrita ao escopo de rede autorizado. Certificado e chave ficam fora do repositório, chave legível só pelo Caddy.
-- `proxy.origemPublica` é obrigatório e é a única `Origin` aceita (CSRF). O proxy não reescreve `Origin` e cabeçalhos encaminhados não contornam CSRF.
+- `proxy.origemPublica` é obrigatório e é a `Origin` aceita (CSRF), junto com as listadas no opcional `proxy.origensAdicionais` (até 10, todas HTTPS e sem caminho; ex.: o nome no DNS e o IP do servidor). A comparação é exata. O proxy não reescreve `Origin` e cabeçalhos encaminhados não contornam CSRF. A sessão é por endereço: quem entra pelo IP e depois abre pelo nome entra de novo.
 - O Caddy acrescenta o IP real em `X-Forwarded-For`; a API usa só o último item e só de conexões de loopback (ver [autenticação](fundacao-dados-e-seguranca.md#autenticacao-e-sessoes)).
 - Cookie `__Host-` seguro e HSTS continuam válidos, pois o navegador fala HTTPS com o proxy.
 - Banco e API nunca ficam expostos na rede; DNS público não é configurado.

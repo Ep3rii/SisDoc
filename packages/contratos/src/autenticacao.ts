@@ -71,10 +71,38 @@ export const paginaAuditoriaSchema = z.strictObject({
   itens: z.array(z.strictObject({
     id: z.string(),
     usuarioId: z.uuid().nullable(),
+    /** Quem praticou o ato (usuário do sistema), para responder "quem fez isto". */
+    usuarioNome: z.string().nullable(),
+    usuarioMatricula: z.string().nullable(),
     acao: z.string(),
     entidade: z.string(),
     entidadeId: z.uuid().nullable(),
     em: z.iso.datetime(),
+  })),
+  proximoCursor: z.string().nullable(),
+});
+
+/**
+ * Como a sessão terminou: `ativa` (ainda em uso), `logout` (Sair), `inatividade` (30 min sem uso),
+ * `limite_8h` (duração máxima), `troca_senha`, `administrador` (perfil, desativação ou senha redefinida),
+ * `novo_login` (outro login no mesmo navegador) ou `nao_registrado` (login anterior a este registro).
+ */
+export const situacaoSessaoSchema = z.enum([
+  'ativa', 'logout', 'inatividade', 'limite_8h', 'troca_senha', 'administrador', 'novo_login', 'nao_registrado',
+]);
+
+export const paginaSessoesSchema = z.strictObject({
+  itens: z.array(z.strictObject({
+    id: z.string(),
+    usuarioNome: z.string().nullable(),
+    usuarioMatricula: z.string().nullable(),
+    /** IP de origem do login, como visto pelo proxy. */
+    ip: z.string().nullable(),
+    inicio: z.iso.datetime(),
+    fim: z.iso.datetime().nullable(),
+    /** Até o fim ou, na sessão ativa, até agora; nulo quando o término não foi registrado. */
+    duracaoSegundos: z.number().int().nonnegative().nullable(),
+    situacao: situacaoSessaoSchema,
   })),
   proximoCursor: z.string().nullable(),
 });
@@ -85,3 +113,5 @@ export type RespostaSessao = z.infer<typeof respostaSessaoSchema>;
 export type UsuarioAdministrativo = z.infer<typeof usuarioAdministrativoSchema>;
 export type PaginaUsuarios = z.infer<typeof paginaUsuariosSchema>;
 export type PaginaAuditoria = z.infer<typeof paginaAuditoriaSchema>;
+export type SituacaoSessao = z.infer<typeof situacaoSessaoSchema>;
+export type PaginaSessoes = z.infer<typeof paginaSessoesSchema>;
