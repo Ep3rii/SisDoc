@@ -827,12 +827,18 @@ describe('interface de rascunhos com API sintética', () => {
     // Aberto pela linha: o foco vai para o título do documento (revisão da fatia 6; glossário da auditoria, §6 "Foco").
     await expect.poll(() => pagina.evaluate(() => document.activeElement?.id ?? '')).toBe('calculo-dof-titulo');
     // Voltar com alteração não salva e saída recusada: o documento continua, e a entrada da lista não é sobrescrita.
+    const entradasAntes = await pagina.evaluate(() => history.length);
     await pagina.getByLabel('Faltas em 1980').fill('2');
+    // A proteção só vale depois que a tela registra a alteração pendente (aviso no cabeçalho).
+    await pagina.getByText('Há alterações não salvas.', { exact: true }).waitFor();
+    // A prévia recalculada não cria entrada no histórico (iframe novo por conteúdo); senão o Voltar só voltaria a prévia.
+    await new Promise((resolver) => setTimeout(resolver, 1500));
+    expect(await pagina.evaluate(() => history.length)).toBe(entradasAntes);
     // Sem esperar o goBack: o app desfaz o movimento recusado (history.go) dentro do diálogo, e o Playwright no Windows
     // fica esperando uma navegação que não conclui (nem "load" nem "commit"). O efeito é conferido logo abaixo.
     void pagina.goBack({ timeout: 10000 }).catch(() => undefined);
-    await expect.poll(() => dialogos.length).toBe(1);
-    await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
+    await expect.poll(() => dialogos.length, { timeout: 10000 }).toBe(1);
+    await expect.poll(() => new URL(pagina.url()).hash, { timeout: 10000 }).toBe(`#/dofs/${documentoId}`);
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('2');
     expect(dialogos).toHaveLength(1);
     // Voltar de novo, agora aceito: chega à lista (não pula para a entrada anterior a ela).

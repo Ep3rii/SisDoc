@@ -50,7 +50,9 @@ export function PreviaDocumento({ html, titulo }: { html: string; titulo: string
     </div>
     <div className="janela-previa" ref={destino} role="region" aria-label={titulo} tabIndex={0} style={{ height: altura }}>
       <div style={{ width: 794 * escala, height: altura, margin: '0 auto' }}>
-        <iframe title={titulo} sandbox="" srcDoc={html} style={{
+        {/* Um iframe novo a cada conteúdo: trocar o srcDoc de um iframe já carregado cria entrada no histórico do
+            navegador, e o Voltar passaria a voltar só a prévia, sem sair da tela nem pedir confirmação. */}
+        <iframe key={html} title={titulo} sandbox="" srcDoc={html} style={{
           width: 794, height: altura / Math.max(escala, 0.1),
           transform: `scale(${escala})`, transformOrigin: 'top left', margin: 0,
         }} />
