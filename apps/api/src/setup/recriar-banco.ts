@@ -75,7 +75,7 @@ const configuracaoAnteriorSchema = z.object({
     host: z.string().min(1), porta: z.number().int().min(1).max(65535), nome: z.string().min(1),
     usuario: z.string().min(1), senha: z.string().min(1),
   }),
-  proxy: z.object({ origemPublica: z.string().min(1) }),
+  proxy: z.object({ origemPublica: z.string().min(1), origensAdicionais: z.array(z.string().min(1)).optional() }),
   seguranca: z.object({ listaSenhas: z.string().min(1) }),
   processos: z.object({ mascaras: z.array(z.string()) }).optional(),
 });
@@ -534,6 +534,7 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
         usuario: configuracao.banco.usuario, senha: configuracao.banco.senha,
       },
       origemPublica: configuracao.proxy.origemPublica,
+      ...(configuracao.proxy.origensAdicionais ? { origensAdicionais: configuracao.proxy.origensAdicionais } : {}),
       contaServico: opcoes.contaServico,
       listaSenhas: configuracao.seguranca.listaSenhas,
       ...(configuracao.processos ? { processos: configuracao.processos } : {}),

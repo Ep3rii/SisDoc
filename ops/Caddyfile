@@ -3,10 +3,13 @@
 # O TLS termina aqui; a API escuta HTTP somente em 127.0.0.1. O Caddy acrescenta o
 # endereço real do cliente em X-Forwarded-For e a API usa apenas esse último item
 # (cabeçalhos recebidos de clientes não confiáveis são descartados pelo Caddy).
-# Não reescreva Origin: a API exige que ela seja igual a proxy.origemPublica.
+# Não reescreva Origin: a API exige que ela seja proxy.origemPublica ou uma das
+# proxy.origensAdicionais.
 #
 # Variáveis (definidas no serviço):
-#   SISDOC_PROXY_HOST  nome/IP do certificado e de proxy.origemPublica (ex.: sisdoc.local)
+#   SISDOC_PROXY_HOST  nome/IP do certificado e de proxy.origemPublica (ex.: sisdoc.local);
+#                      vários endereços separados por vírgula (ex.: "sisdoc.local, 192.0.2.10"),
+#                      com os extras também em proxy.origensAdicionais
 #   SISDOC_PROXY_BIND  interface de escuta (127.0.0.1 só local; IP da LAN para a rede)
 #   SISDOC_TLS_CERT    caminho do certificado do servidor (fora do repositório)
 #   SISDOC_TLS_KEY     caminho da chave privada (fora do repositório, legível só pelo Caddy)

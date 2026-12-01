@@ -61,4 +61,12 @@ export class UsuariosController {
     if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
     return this.usuarios.listarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
   }
+
+  @ExigirAcao('consultar_auditoria')
+  @Get('auditoria/sessoes')
+  sessoes(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+    const dados = paginaAuditoriaQuerySchema.safeParse(consulta);
+    if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
+    return this.usuarios.listarSessoes(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
+  }
 }

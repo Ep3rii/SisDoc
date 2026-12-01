@@ -239,6 +239,23 @@ lançamentos. Se a comunicação falhar, consulte as listas antes de repetir.
 - Sem `seguranca.listaSenhas` configurada, criar ou trocar senha falha.
 - Bloqueio de login: 5 falhas por matrícula ou 20 por IP em 15 minutos.
 
+## Auditoria
+
+Em **Administração → Auditoria** (só administrador):
+
+- **Eventos**: data e hora, ação, entidade, alvo administrativo e o usuário
+  que praticou o ato (nome e matrícula).
+- **Sessões de acesso**: um login por linha, do mais recente ao mais antigo,
+  com usuário, IP do login, hora do login, hora do logout, tempo da sessão e
+  situação: Ativa, Saiu pelo botão Sair, Expirou por inatividade (30 min),
+  Expirou no limite de 8 h, Encerrada pela troca de senha, Encerrada pelo
+  administrador ou Substituída por novo login. Na sessão que expirou, o logout
+  é o momento do vencimento, não o da última tela aberta.
+- O IP é o do computador do usuário, visto pelo proxy. Logins anteriores a
+  01/12/2026 aparecem com "Término não registrado".
+- Cada consulta fica registrada na própria auditoria (`auditoria_consultada`,
+  `sessoes_consultadas`).
+
 ## Aprovação formal de modelos
 
 Só depois da validação formal da regra e do layout pela área responsável, o

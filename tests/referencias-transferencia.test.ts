@@ -64,8 +64,8 @@ it.each(['Usuários', 'Auditoria', 'Documentos emitidos'] as const)('padroniza f
         if (nome === 'ALVO') marcador = exibido;
         if (menu === 'Usuários') return { id, matricula: nome, nome: exibido, papel: 'analista',
           trocaSenhaObrigatoria: false, email: null, ativo: true };
-        if (menu === 'Auditoria') return { id, usuarioId: null, acao: exibido, entidade: 'documento',
-          entidadeId: null, em: '2026-11-01T12:00:00.000Z' };
+        if (menu === 'Auditoria') return { id, usuarioId: null, usuarioNome: null, usuarioMatricula: null, acao: exibido,
+          entidade: 'documento', entidadeId: null, em: '2026-11-01T12:00:00.000Z' };
         return { emissaoId: id, documentoId: randomUUID(), tipo: 'DOF', numero: nome, emitidoEm: '2026-11-01T12:00:00.000Z',
           emitidoPorNome: 'Operador fictício', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z', status: 'emitido', canceladoEm: null,
           pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },

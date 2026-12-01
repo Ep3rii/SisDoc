@@ -5,6 +5,16 @@ de São Luís), em ordem cronológica inversa. Decisões e justificativas ficam 
 [docs/decisoes](docs/decisoes/); o planejamento das próximas etapas, em
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## 01/12/2026 — sessões de acesso na auditoria; nome e IP no mesmo proxy
+
+- **Auditoria** — nova aba **Sessões de acesso**: nome e matrícula, IP do login, hora do
+  login, hora do logout, tempo da sessão e como terminou (Sair, inatividade, limite de 8 h,
+  troca de senha, administrador, novo login). A aba **Eventos** mostra nome e matrícula no
+  lugar do identificador. Sessões vencidas passam a ser registradas e removidas a cada 5 minutos.
+  Sem mudança de esquema ([decisão](docs/decisoes/fundacao-dados-e-seguranca.md#auditoria)).
+- **Proxy** — `proxy.origensAdicionais` em `aplicacao.json` aceita outros endereços do mesmo
+  proxy como origem; na Produção, `https://sisdoc.semadnet` e `https://192.168.70.26`.
+
 ## 25/11/2026 — spec 000-baseline (implementada; troca na Produção pendente)
 
 Entrega da [spec 000-baseline](specs/000-baseline/spec.md), que leva o sistema ao

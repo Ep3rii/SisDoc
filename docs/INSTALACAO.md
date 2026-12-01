@@ -164,8 +164,23 @@ as variáveis por `systemctl edit caddy`.
 
 O Caddy acrescenta o IP real do cliente em `X-Forwarded-For`; a API usa só o
 último item e só de conexões em loopback. Não reescreva `Origin`: a API
-recusa escritas cuja origem não seja `proxy.origemPublica`. Para acesso pela
-LAN, libere a porta 443 no firewall apenas para o escopo de rede autorizado.
+recusa escritas cuja origem não seja `proxy.origemPublica` nem uma das
+`proxy.origensAdicionais`. Para acesso pela LAN, libere a porta 443 no
+firewall apenas para o escopo de rede autorizado.
+
+Para atender por mais de um endereço (por exemplo, o nome no DNS e o IP),
+declare um bloco de site por endereço no Caddyfile, todos com o mesmo
+`reverse_proxy`, e liste os endereços extras em `aplicacao.json`:
+
+```json
+"proxy": {
+  "origemPublica": "https://sisdoc.exemplo",
+  "origensAdicionais": ["https://192.0.2.10"]
+}
+```
+
+O login vale para o endereço usado: quem entra pelo IP e depois abre pelo
+nome entra de novo. Reinicie o serviço SisDoc depois de alterar o arquivo.
 
 ## 6. Ligar, desligar e reiniciar
 

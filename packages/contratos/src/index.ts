@@ -44,6 +44,8 @@ export const configuracaoSchema = z.strictObject({
   /** Endereço HTTPS que o navegador usa; o TLS termina no proxy e a API escuta HTTP em loopback. */
   proxy: z.strictObject({
     origemPublica: origemHttps,
+    /** Outros endereços do mesmo proxy aceitos como origem (ex.: o IP além do nome no DNS). */
+    origensAdicionais: z.array(origemHttps).max(10).optional(),
   }),
   chaves: z.strictObject({
     cifra: chave,
