@@ -13,13 +13,20 @@ import { RascunhosController } from './rascunhos.controller';
 import { WorkerPdfEmissao } from './worker-pdf-emissao';
 import { InteracoesController, InteracoesService } from './interacoes';
 import { ListaDocumentosService } from './lista-documentos';
+import { PendenciasController, PendenciasService } from './pendencias';
 
 /** Mantém rascunhos, DTC, emissões e worker no mesmo limite transacional e de ciclo de vida. */
 @Module({
-  controllers: [RascunhosController, EmissoesController, DtcController, AdminDocumentosController, InteracoesController],
+  controllers: [RascunhosController, EmissoesController, DtcController, AdminDocumentosController, InteracoesController,
+    PendenciasController],
   providers: [
     { provide: ListaDocumentosService, useFactory: (banco: Pool) => new ListaDocumentosService(banco), inject: [BANCO] },
     { provide: InteracoesService, useFactory: (banco: Pool) => new InteracoesService(banco), inject: [BANCO] },
+    {
+      provide: PendenciasService,
+      useFactory: (banco: Pool, configuracao: Configuracao) => new PendenciasService(banco, configuracao),
+      inject: [BANCO, CONFIGURACAO],
+    },
     {
       provide: RascunhosService,
       useFactory: (banco: Pool, configuracao: Configuracao) => new RascunhosService(banco, configuracao),

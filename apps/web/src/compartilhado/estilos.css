@@ -442,3 +442,23 @@ html:has(.faixa-ficha) { scroll-padding-top: 13rem; }
 .tabela-historico tbody tr:nth-child(even) td:first-child { background: #f7f9fc; }
 .grupo-financeiro h4 { margin: 1rem 0 .4rem; }
 .grupo-financeiro:first-of-type h4 { margin-top: .25rem; }
+
+/* Fatia 8 (US5; FR-003, FR-023, FR-024): Início com cartões de pendências, painel do admin e "Continuar de onde parei". */
+.inicio-trabalho { display: grid; gap: 1.25rem; margin: 1rem 0; }
+.inicio-trabalho h3 { margin: 0 0 .6rem; }
+.cartoes-pendencias { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 15rem), 1fr)); gap: .75rem; margin: 0; padding: 0; list-style: none; }
+.cartao-pendencia { display: flex; flex-direction: column; gap: .35rem; min-width: 0; padding: .9rem 1rem; background: #fff; border: 1px solid #b8cbd5; border-radius: .5rem; }
+.cartao-pendencia h4 { margin: 0; font-size: 1rem; overflow-wrap: anywhere; }
+.cartao-pendencia p { margin: 0; overflow-wrap: anywhere; }
+.numero-cartao { color: #0d4b6a; font-size: 1.6rem; font-weight: 700; line-height: 1.2; }
+.detalhe-cartao, .vazio-cartao { color: #526775; font-size: .875rem; }
+.acoes-cartao { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: auto; padding-top: .35rem; }
+.cartao-pendencia .bloqueio-modelo { font-size: .875rem; }
+.aviso-pendencias { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem .75rem; margin: 0 0 .75rem; }
+.aviso-pendencias p { margin: 0; overflow-wrap: anywhere; }
+.lista-recentes { display: grid; gap: .4rem; margin: 0; padding: 0; list-style: none; }
+.lista-recentes button { max-width: 100%; text-align: left; overflow-wrap: anywhere; }
+/* Contadores do menu (FR-003): logo abaixo de Início, com o mesmo destino dos cartões. */
+.barra-lateral nav .contadores-menu { display: grid; margin: 0 0 .2rem .75rem; }
+.barra-lateral nav button.contador-menu { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0;
+  padding: .3rem .6rem; color: #e0eaf0; font-size: .8125rem; font-weight: 500; }

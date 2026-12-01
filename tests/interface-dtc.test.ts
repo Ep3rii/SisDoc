@@ -11,6 +11,7 @@ import { consultaReferenciaValida } from './apoio/consulta-referencia.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { simular } from './visual/fixtures';
 import type { ConfiguracaoVisual } from './visual/tipos';
+import { respostaDoInicio, rotaDoInicio } from './apoio/inicio-simulado';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
 const vinculoId = '22222222-2222-4222-8222-222222222222';
@@ -154,6 +155,8 @@ describe('Editor DTC', () => {
           papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
+      } else if (rotaDoInicio(url.pathname)) {
+        resposta = respostaDoInicio(url.pathname);
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
@@ -236,6 +239,8 @@ describe('Editor DTC', () => {
           papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
+      } else if (rotaDoInicio(url.pathname)) {
+        resposta = respostaDoInicio(url.pathname);
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
@@ -344,6 +349,8 @@ describe('Editor DTC', () => {
           papel, trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
+      } else if (rotaDoInicio(url.pathname)) {
+        resposta = respostaDoInicio(url.pathname);
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
@@ -478,6 +485,8 @@ describe('Editor DTC', () => {
           resposta = { itens: [], proximoCursor: null };
         } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
           resposta = { encaminhados: 0, retornos: 0 };
+        } else if (rotaDoInicio(url.pathname)) {
+          resposta = respostaDoInicio(url.pathname);
         } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
           resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
         } else if (url.pathname === '/api/v1/servidores') {
@@ -643,6 +652,8 @@ describe('Editor DTC', () => {
           papel: 'coordenador', trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
+      } else if (rotaDoInicio(url.pathname)) {
+        resposta = respostaDoInicio(url.pathname);
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/servidores') {
@@ -775,6 +786,8 @@ describe('Editor DTC', () => {
           papel, trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
+      } else if (rotaDoInicio(url.pathname)) {
+        resposta = respostaDoInicio(url.pathname);
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/documentos/lista') {
@@ -872,6 +885,8 @@ describe('Editor DTC', () => {
           papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
+      } else if (rotaDoInicio(url.pathname)) {
+        resposta = respostaDoInicio(url.pathname);
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/documentos/lista') {
@@ -1059,6 +1074,8 @@ describe('Editor DTC', () => {
           papel, trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 1 };
+      } else if (rotaDoInicio(url.pathname)) {
+        resposta = respostaDoInicio(url.pathname);
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
       } else if (url.pathname === '/api/v1/documentos/lista') {

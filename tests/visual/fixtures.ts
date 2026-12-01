@@ -152,6 +152,44 @@ function registroReferencia(consulta: URLSearchParams, i: number, config: Config
     evento_setor: null, evento_cargo: null, evento_referencia: null, evento_jornada_semanal: null, descricao, observacao: null };
 }
 
+/**
+ * Pendências do Início (fatia 8; contracts/pendencias.md §1), só números e identificadores: o admin recebe as filas
+ * nulas; o coordenador também tem "Aguardando minha conferência"; o modelo da DOF e o da DTC INSS sem aprovação (FR-018).
+ */
+export function pendenciasVisual(config: ConfiguracaoVisual) {
+  const n = quantidade(config);
+  const contagem = (DOF: number, DTC: number, unico: string | null = null) => ({ DOF, DTC,
+    unicoDocumentoId: DOF + DTC === 1 ? unico ?? documentoId : null, tiposDtc: DTC > 0 ? ['DTC_IPAM'] : [] });
+  const modeloAprovado = { DOF: false, DTC_IPAM: true, DTC_COMISSIONADO: true, DTC_INSS: false };
+  if (config.perfil === 'admin') return { meusRascunhos: null, devolvidasAMim: null, encaminhadasPorMim: null,
+    aguardandoMinhaConferencia: null, prontasParaEmitir: null, prontasComDadosAlterados: null, modeloAprovado };
+  const vazio = n === 0;
+  return {
+    meusRascunhos: contagem(n, vazio ? 0 : 1), devolvidasAMim: contagem(0, vazio ? 0 : n),
+    encaminhadasPorMim: contagem(vazio ? 0 : 1, 0), prontasParaEmitir: contagem(vazio ? 0 : 1, 0),
+    aguardandoMinhaConferencia: config.perfil === 'coordenador' ? contagem(vazio ? 0 : n + 1, 0) : null,
+    prontasComDadosAlterados: contagem(0, 0), modeloAprovado,
+  };
+}
+
+/** Rótulos dos recentes (fatia 8; §2): vêm só da resposta, a partir dos identificadores pedidos. */
+export function recentesVisual(config: ConfiguracaoVisual, itens: string[]) {
+  return { itens: itens.slice(0, 5).map((item) => item.startsWith('s:')
+    ? { item, rotulo: `${nomes(config)} · matrícula 15 · vínculo 1`, situacao: null }
+    : item.startsWith('d:') ? { item, rotulo: `DOF · ${nomes(config)} · matrícula 15 · vínculo 1`, situacao: 'rascunhos' }
+      : { item, rotulo: `DTC IPAM · ${nomes(config)} · matrícula 15 · vínculo 1`, situacao: 'devolvidas' }), descartados: [] };
+}
+
+/** Painel do admin (fatia 8; §3): só contagens, datas e situações, sem dado pessoal. */
+export function painelVisual(config: ConfiguracaoVisual) {
+  const vazio = quantidade(config) === 0;
+  return {
+    ultimaCarga: vazio ? null : { id: uuid(70), canal: 'arquivo', em: agora, situacao: 'gravada', ocorrencias: 3 },
+    atualizacaoAutomatica: { configurada: false, proximaEm: null, situacao: 'nao_configurada' },
+    usuariosBloqueados: vazio ? 0 : 1, exclusoes: { pendentes: vazio ? 0 : 2, comFalha: vazio ? 0 : 1 },
+  };
+}
+
 export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean; devolvida?: boolean };
 
 export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: OpcoesFixture = {}) {
@@ -180,6 +218,9 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       return route.fulfill({ status: 401, contentType: 'application/json', body: '{"detail":"Credenciais inválidas. Confira matrícula e senha e tente novamente."}' });
     } else if (p === 'sincronizacao/situacao') dados = situacao;
     else if (p === 'notificacoes/declaracoes') dados = { encaminhados: 2, retornos: 1 };
+    else if (p === 'pendencias') dados = pendenciasVisual(config);
+    else if (p === 'recentes') dados = recentesVisual(config, url.searchParams.getAll('item'));
+    else if (p === 'admin/painel') dados = painelVisual(config);
     else if (p === 'servidores' && !buscarServidoresQuerySchema.safeParse(Object.fromEntries(url.searchParams)).success) {
       // Sem termo (ou termo inválido) a API recusa com a mensagem do contrato (FR-005); a tela nunca deveria pedir.
       inesperadas.push(`${req.method()} ${p}${url.search}`);

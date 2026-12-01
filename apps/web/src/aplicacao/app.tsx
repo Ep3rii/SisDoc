@@ -1,5 +1,8 @@
-import { perfilPermiteAcao, type AbaDocumentos, type TipoDtc, type RespostaSessao } from '@sisdoc/contratos';
-import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  perfilPermiteAcao, type AbaDocumentos, type ContagemPendencia, type RecenteArmazenado, type RespostaSessao, type SituacaoRecente,
+  type TipoDtc,
+} from '@sisdoc/contratos';
+import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Login, TrocaSenha } from '../autenticacao/acesso';
 import { BuscaGlobal } from '../cadastro/busca-global';
 import { memoriaBusca, type Consulta } from '../cadastro/contexto';
@@ -7,9 +10,11 @@ import type { Servidor } from '../dtc/contexto';
 import type { DicaDocumento, DocumentoInicial } from '../documentos/lista-documentos';
 import '../compartilhado/estilos.css';
 import { ProvedorConfirmacao } from '../compartilhado/dialogo-confirmacao';
-import { RECORRER_ADMIN } from '../compartilhado/estado-conteudo';
+import { detalheFalha, RECORRER_ADMIN } from '../compartilhado/estado-conteudo';
 import { NOME_DOF } from '../compartilhado/glossario';
 import { api, ErroApi } from '../infraestrutura/api';
+import { Inicio, type EstadoPendencias } from '../inicio/inicio';
+import { registrarRecente, type NovoRecente } from '../inicio/recentes';
 import { AvisoSincronizacao, EstadoSincronizacao, SincronizacaoAdmin } from '../transferencia/sincronizacao';
 import {
   hashRota, lerRota, NOMES_ABAS, podeAbrirRota, rotaDaSecao, SECOES_ADMINISTRACAO, SECOES_DADOS, secoesPermitidas, telaDeAdministracao,
@@ -168,6 +173,9 @@ export function App() {
   /** Pessoa da DOF nova aberta pela ficha (só o UUID, também no history.state). */
   const [pessoaNovaDof, setPessoaNovaDof] = useState<string | undefined>();
   const [menuAberto, setMenuAberto] = useState(false);
+  /** Pendências do Início e dos contadores do menu (fatia 8): uma leitura só, sem polling. */
+  const [pendenciasInicio, setPendenciasInicio] = useState<EstadoPendencias | null>(null);
+  const [versaoPendencias, setVersaoPendencias] = useState(0);
   const [alteracoesPendentes, setAlteracoesPendentes] = useState(false);
   const pendencias = useRef(false);
   const buscaSelecionarServidor = useRef<((consulta: Consulta) => void) | null>(null);
@@ -208,6 +216,47 @@ export function App() {
     temSessao.current = sessao !== null; papelSessao.current = sessao?.usuario.papel ?? null;
     usuarioSessao.current = sessao?.usuario.id ?? null;
   }, [sessao]);
+
+  // Pendências (fatia 8; FR-003; contracts/pendencias.md §1): ao entrar, ao focar a janela e no evento sisdoc:alteracao,
+  // sem polling. Só para quem tem fila (o admin vê o painel, sem filas nem contadores). A falha não usa a faixa global:
+  // o Início mostra o erro no lugar dos cartões e o menu fica sem contadores; só a sessão expirada segue adiante.
+  const usuarioPendencias = sessao && !sessao.usuario.trocaSenhaObrigatoria ? sessao.usuario.id : null;
+  const papelPendencias = sessao?.usuario.papel ?? null;
+  const temFilas = papelPendencias !== null
+    && (['criar_rascunho', 'receber_encaminhamento', 'emitir'] as const).some((acao) => perfilPermiteAcao(papelPendencias, acao));
+  useEffect(() => {
+    if (!usuarioPendencias || !temFilas) { setPendenciasInicio(null); return; }
+    let ativo = true;
+    let sequencia = 0;
+    const atualizar = () => {
+      const pedido = ++sequencia;
+      api.pendencias().then((dados) => {
+        if (ativo && pedido === sequencia) setPendenciasInicio({ dados, falha: null });
+      }).catch((problema: unknown) => {
+        if (!ativo || pedido !== sequencia) return;
+        if (problema instanceof ErroApi && problema.status === 401) { tratarErro(problema); return; }
+        setPendenciasInicio((atual) => ({ dados: atual?.dados ?? null, falha: detalheFalha(problema) }));
+      });
+    };
+    // O foco que só foi a um quadro da própria página (a prévia do documento) e voltou não é "voltar à janela": a
+    // janela recebe blur/focus a cada ida e volta, e cada uma pediria as pendências de novo.
+    let foiAoQuadro = false;
+    const aoSair = () => { foiAoQuadro = document.activeElement instanceof HTMLIFrameElement; };
+    const aoFocar = () => {
+      if (foiAoQuadro) { foiAoQuadro = false; return; }
+      atualizar();
+    };
+    atualizar();
+    window.addEventListener('blur', aoSair);
+    window.addEventListener('focus', aoFocar);
+    window.addEventListener('sisdoc:alteracao', atualizar);
+    return () => {
+      ativo = false;
+      window.removeEventListener('blur', aoSair);
+      window.removeEventListener('focus', aoFocar);
+      window.removeEventListener('sisdoc:alteracao', atualizar);
+    };
+  }, [usuarioPendencias, temFilas, versaoPendencias, tratarErro]);
 
   const limparMensagens = useCallback(() => {
     setErro('');
@@ -391,6 +440,14 @@ export function App() {
     return () => { ativa = false; };
   }, [tratarErro, aplicar, lerEndereco]);
 
+  // Entrar de novo no Início (vindo de outra tela) relê as pendências; a primeira tela já leu ao entrar no sistema.
+  const telaPendencias = useRef<string | null>(null);
+  useEffect(() => {
+    const anterior = telaPendencias.current;
+    telaPendencias.current = usuarioPendencias ? rota.tela : null;
+    if (usuarioPendencias && rota.tela === 'inicio' && anterior !== null && anterior !== 'inicio') setVersaoPendencias((atual) => atual + 1);
+  }, [rota.tela, usuarioPendencias]);
+
   // Título por tela, sem dado pessoal (contracts/rotas-web.md §1).
   const podeAbrir = sessao ? podeAbrirRota(sessao.usuario.papel, rota) : true;
   useEffect(() => {
@@ -517,6 +574,43 @@ export function App() {
     ir(situacao === 'conferido' ? { tela: 'revisao', grupo, id: documentoId }
       : grupo === 'DOF' ? { tela: 'documento', grupo, id: documentoId } : { tela: 'documento', grupo, id: documentoId });
   };
+  /**
+   * Documento de um cartão, de um contador ou de "Continuar de onde parei" (fatia 8): a aba vai como dica, só na
+   * memória, para a lista do grupo achar o item; o conferido abre na revisão.
+   */
+  const abrirDocumentoPendente = (grupo: GrupoDocumento, documentoId: string, aba: AbaDocumentos) => {
+    if (!confirmarSaida()) return;
+    registrarPendencia(false);
+    const dica: DicaDocumento = { aba };
+    ultimaLista.current[grupo] = dica;
+    setServidorDtc(undefined); setDicaDocumento(dica); setDocumentoInicial(undefined);
+    ir(aba === 'conferidas' ? { tela: 'revisao', grupo, id: documentoId }
+      : grupo === 'DOF' ? { tela: 'documento', grupo, id: documentoId } : { tela: 'documento', grupo, id: documentoId });
+  };
+  /**
+   * Destino de uma contagem (FR-023): um documento só abre o documento; um grupo só, a lista da aba; no cartão com
+   * os dois grupos, cada botão leva à lista do seu grupo. Do menu, sem grupo definido (zero ou os dois), vai ao Início.
+   */
+  const abrirContagem = (aba: AbaDocumentos, contagem: ContagemPendencia, grupo?: GrupoDocumento) => {
+    if (contagem.unicoDocumentoId) {
+      abrirDocumentoPendente(contagem.DOF === 1 ? 'DOF' : 'DTC', contagem.unicoDocumentoId, aba);
+      return;
+    }
+    const destino = grupo ?? (contagem.DOF > 0 && contagem.DTC === 0 ? 'DOF' : contagem.DTC > 0 && contagem.DOF === 0 ? 'DTC' : null);
+    navegar(destino ? { tela: 'lista', grupo: destino, aba } : { tela: 'inicio' });
+  };
+  /**
+   * "Tentar de novo" das pendências: tira a falha antes de pedir de novo, para o clique ter retorno (sem dados, o
+   * Início volta a "Carregando"; com dados, o aviso de desatualização some até a resposta), como no painel do admin.
+   */
+  const tentarDeNovoPendencias = () => {
+    setPendenciasInicio((atual) => ({ dados: atual?.dados ?? null, falha: null }));
+    setVersaoPendencias((atual) => atual + 1);
+  };
+  const abrirRecente = (item: RecenteArmazenado, situacao: SituacaoRecente | null) => {
+    if (item.t === 'servidor') { navegar({ tela: 'servidor', pessoaId: item.id, ...(item.v ? { vinculo: item.v } : {}) }); return; }
+    abrirDocumentoPendente(item.t === 'dof' ? 'DOF' : 'DTC', item.id, situacao ?? 'rascunhos');
+  };
   // Botões pela matriz única de @sisdoc/contratos (FR-035): nenhum papel fixo no código da tela.
   const podeSalvar = Boolean(sessao && perfilPermiteAcao(sessao.usuario.papel, 'criar_rascunho'));
   const secoesDados = sessao ? secoesPermitidas(SECOES_DADOS, sessao.usuario.papel) : [];
@@ -534,9 +628,39 @@ export function App() {
   const exibida: Rota = rotaMontada.tela === 'nova' && rotaMontada.grupo === 'DOF' && rota.tela === 'documento' && rota.grupo === 'DOF'
     && chave === chaveDe(rotaMontada) ? rotaMontada : rota;
   const grupoExibido = grupoDaRota(exibida);
+  // "Continuar de onde parei" (fatia 8; FR-024): o servidor ou o documento aberto vai ao navegador só por identificadores.
+  const recenteExibido: NovoRecente | null = !sessao || sessao.usuario.trocaSenhaObrigatoria || !podeAbrirRota(sessao.usuario.papel, exibida)
+    ? null : exibida.tela === 'servidor' ? { t: 'servidor', id: exibida.pessoaId, ...(exibida.vinculo ? { v: exibida.vinculo } : {}) }
+      : exibida.tela === 'documento' || exibida.tela === 'revisao' ? { t: exibida.grupo === 'DOF' ? 'dof' : 'dtc', id: exibida.id } : null;
+  const chaveRecente = recenteExibido ? [recenteExibido.t, recenteExibido.id, recenteExibido.t === 'servidor' ? recenteExibido.v ?? '' : ''].join('|') : '';
+  const usuarioRecentes = sessao?.usuario.id ?? null;
+  const recenteAtual = useRef(recenteExibido);
+  recenteAtual.current = recenteExibido;
+  useEffect(() => {
+    if (usuarioRecentes && recenteAtual.current) registrarRecente(usuarioRecentes, recenteAtual.current);
+  }, [usuarioRecentes, chaveRecente]);
   const baseLista: BaseLista = exibida.tela === 'lista' ? { aba: exibida.aba, ...(exibida.tipo ? { tipo: exibida.tipo } : {}) }
     : exibida.tela === 'lote' ? { aba: 'conferidas' }
       : grupoExibido ? ultimaLista.current[grupoExibido] ?? dicaDocumento ?? { aba: 'rascunhos' } : { aba: 'rascunhos' };
+
+  /**
+   * Contadores do menu (FR-003): "Devolvidas a mim" e, só para quem recebe encaminhamentos, "Aguardando minha
+   * conferência". Mesmo destino do cartão; sem leitura própria (usam as pendências da aplicação).
+   */
+  function contadoresMenu() {
+    const dados = pendenciasInicio?.dados;
+    if (!dados) return null;
+    const contadores = ([['Devolvidas a mim', 'devolvidas', dados.devolvidasAMim],
+      ['Aguardando minha conferência', 'encaminhadas', dados.aguardandoMinhaConferencia]] as const)
+      .flatMap(([titulo, aba, contagem]) => contagem ? [{ titulo, aba, contagem }] : []);
+    if (!contadores.length) return null;
+    return <div className="contadores-menu">
+      {contadores.map(({ titulo, aba, contagem }) => <button key={titulo} type="button" className="contador-menu"
+        onClick={() => abrirContagem(aba, contagem)}>
+        {`${titulo}: `}<span className="contador-aba">{contagem.DOF + contagem.DTC}</span>
+      </button>)}
+    </div>;
+  }
 
   function secoes(rotulo: string, titulo: string, lista: ReadonlyArray<readonly [string, string, string]>, atual: (tela: string) => boolean) {
     return <>
@@ -575,6 +699,8 @@ export function App() {
     switch (exibida.tela) {
       case 'inicio': case 'servidores': case 'servidor':
         return <Servidores csrf={csrf} podeSalvar={podeSalvar} rota={exibida} versaoBusca={versaoBusca}
+          inicio={<Inicio papel={papel} usuarioId={sessao!.usuario.id} pendencias={pendenciasInicio} onAbrirContagem={abrirContagem}
+            onAbrirRecente={abrirRecente} onIr={navegar} onTentarDeNovo={tentarDeNovoPendencias} onErro={tratarErro} />}
           onRota={aoRota} onBuscar={buscarServidor}
           onNovaDtc={(tipo, servidor) => {
             if (!podeSalvar || !confirmarSaida()) return;
@@ -653,11 +779,14 @@ export function App() {
             <button type="button" className="menu-toggle" aria-expanded={menuAberto} aria-controls="navegacao-principal"
               onClick={() => setMenuAberto((valor) => !valor)}>Menu</button>
             <nav id="navegacao-principal" aria-label="Navegação">
-              {itensMenu.map((item) => <button key={item.id} type="button" aria-current={item.ativo(rota) ? 'page' : undefined}
-                aria-describedby={`menu-${item.id}-subtitulo`} onClick={() => navegar(item.destino)}>
-                <span className="titulo-menu">{item.titulo}</span>
-                <span className="subtitulo-menu" id={`menu-${item.id}-subtitulo`} aria-hidden="true">{item.subtitulo}</span>
-              </button>)}
+              {itensMenu.map((item) => <Fragment key={item.id}>
+                <button type="button" aria-current={item.ativo(rota) ? 'page' : undefined}
+                  aria-describedby={`menu-${item.id}-subtitulo`} onClick={() => navegar(item.destino)}>
+                  <span className="titulo-menu">{item.titulo}</span>
+                  <span className="subtitulo-menu" id={`menu-${item.id}-subtitulo`} aria-hidden="true">{item.subtitulo}</span>
+                </button>
+                {item.id === 'inicio' && contadoresMenu()}
+              </Fragment>)}
             </nav>
           </>
         )}
