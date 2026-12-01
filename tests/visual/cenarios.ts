@@ -1,5 +1,7 @@
 import type { Page } from 'playwright';
-import { pessoaId as pessoaIdVisual, vinculoId as vinculoIdVisual } from './fixtures';
+import {
+  documentoId as documentoIdVisual, pessoaId as pessoaIdVisual, usuarioId as usuarioIdVisual, vinculoId as vinculoIdVisual,
+} from './fixtures';
 import type { CenarioVisual, ConfiguracaoVisual, EstadoVisual, PerfilVisual } from './tipos';
 
 const todos: PerfilVisual[] = ['admin', 'analista', 'coordenador'];
@@ -47,10 +49,24 @@ export const cenarios: Cenario[] = [
     } },
   { id: 'troca-senha', rota: '#/inicio', perfis: todos, estados: dados, trocaSenha: true,
     preparar: async (page) => { await page.getByRole('heading', { name: 'Troca obrigatória de senha' }).waitFor(); } },
-  { id: 'inicio', rota: '#/inicio', perfis: todos, estados: ['dados'], zoom: true,
-    preparar: async (page) => {
+  // Fatia 8 (T136; US5; FR-023, FR-024): Início por perfil — cartões de pendências (analista e coordenador) ou painel
+  // do admin, nos estados dados, vazio, carregando, erro e texto longo; "Continuar de onde parei" com itens guardados.
+  { id: 'inicio', rota: '#/inicio', perfis: todos, estados: ['dados', 'vazio', 'carregando', 'erro', 'texto-longo'], zoom: true,
+    alvo: /^(pendencias|admin\/painel)$/,
+    preparar: async (page, config) => {
       await page.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).waitFor();
       await page.getByText('Busque por nome, CPF ou matrícula', { exact: false }).first().waitFor();
+      await aguardar(page, config, '.cartao-pendencia');
+    } },
+  { id: 'inicio-recentes', rota: '#/inicio', perfis: todos, estados: dados,
+    preparar: async (page) => {
+      const em = '2026-11-08T12:00:00.000Z';
+      // Só identificadores no navegador (FR-024); os rótulos vêm de GET /recentes (fixture).
+      await page.evaluate(({ chave, valor }) => localStorage.setItem(chave, valor), { chave: `sisdoc:recentes:${usuarioIdVisual}`,
+        valor: JSON.stringify([{ t: 'dof', id: documentoIdVisual, em }, { t: 'dtc', id: documentoIdVisual, em },
+          { t: 'servidor', id: pessoaIdVisual, v: vinculoIdVisual, em }]) });
+      await page.reload();
+      await page.getByRole('region', { name: 'Continuar de onde parei', exact: true }).locator('.lista-recentes button').first().waitFor();
     } },
   { id: 'busca-servidores', rota: '#/inicio', perfis: todos, estados: listas, zoom: true, alvo: /^servidores$/,
     preparar: async (page, config) => {

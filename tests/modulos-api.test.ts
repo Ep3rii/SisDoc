@@ -53,7 +53,7 @@ describe('Composição modular da API', () => {
       expect(controllers.sort()).toEqual([
         'AdminDocumentosController', 'AutenticacaoController', 'CalculosController', 'DtcController',
         'EmissoesController', 'HealthController', 'ImportacaoController',
-        'InteracoesController', 'RascunhosController',
+        'InteracoesController', 'PendenciasController', 'RascunhosController',
         'ServidoresController', 'SincronizacaoController', 'UsuariosController',
       ]);
       const guardas = [...modulos.values()].flatMap((modulo) =>

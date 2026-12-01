@@ -12,6 +12,7 @@ const contagem = z.strictObject({
   DOF: z.number().int().nonnegative(),
   DTC: z.number().int().nonnegative(),
   unicoDocumentoId: z.uuid().nullable(),   // preenchido só quando DOF + DTC = 1
+  tiposDtc: z.array(tipoDtcSchema).max(3), // tipos das DTCs contadas, sem repetir; vazio só quando DTC = 0
 });
 
 z.strictObject({
@@ -40,7 +41,11 @@ z.strictObject({
 | `prontasComDadosAlterados` | como acima, com a fonte alterada depois da conferência |
 
 - **Admin**: todos os campos de fila vêm `null`; o painel usa a seção 3.
-- **Atualização**: ao entrar, ao focar a janela e no evento `sisdoc:alteracao`. Sem polling.
+- **Aviso do modelo (FR-018)**: o cartão cita como "Emissão indisponível" só os tipos que ele conta de fato
+  (`DOF > 0` ou o tipo em `tiposDtc`) cujo `modeloAprovado` é falso (revisão da fatia 8).
+- **Atualização**: ao entrar, ao focar a janela e no evento `sisdoc:alteracao`. Sem polling. O foco que só
+  foi a um quadro da própria página (a prévia) e voltou não relê. Releitura que falha com números na tela
+  mantém os cartões com um aviso de que podem estar desatualizados.
 - **Auditoria**: nenhuma (só números e identificadores, P7).
 - **Erros**: 401 sem sessão.
 

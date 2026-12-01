@@ -165,6 +165,25 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
       await pagina.getByText('Faça a busca de novo', { exact: false }).first().waitFor();
       rastros.push(await rastro(pagina, 'resultados depois do F5'));
 
+      // Fatia 8: o Início com "Continuar de onde parei" preenchido mostra nome e matrícula vindos de GET /recentes (só na
+      // memória da tela); nada disso vai ao endereço, ao título, ao history.state ou ao armazenamento, nem ao abrir um recente.
+      await pagina.goto(`${endereco}#/inicio`);
+      const recentes = pagina.getByRole('region', { name: 'Continuar de onde parei', exact: true });
+      const recenteDof = recentes.getByRole('button', { name: /^DOF · Servidor fictício visual · matrícula 15 · vínculo 1/ });
+      const recenteServidor = recentes.getByRole('button', { name: /^Servidor fictício visual · matrícula 15 · vínculo 1/ });
+      await recenteDof.waitFor();
+      await recenteServidor.waitFor();
+      rastros.push(await rastro(pagina, 'início com recentes'));
+      await recenteDof.click();
+      await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
+      await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
+      rastros.push(await rastro(pagina, 'DOF aberta pelo recente'));
+      await pagina.goto(`${endereco}#/inicio`);
+      await recenteServidor.click();
+      await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/servidor/${pessoaId}`);
+      await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+      rastros.push(await rastro(pagina, 'ficha aberta pelo recente'));
+
       conferir(rastros);
       expect(mock.inesperadas).toEqual([]);
     } finally { await pagina.close({ runBeforeUnload: false }); mock.liberar(); }

@@ -222,6 +222,8 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, documento, 
   // Endereço sem documento (Voltar ou Avançar para a lista): fecha o que estava aberto, já confirmado pela aplicação.
   useEffect(() => {
     if (docId || nova) return;
+    // Abertura ainda pendente (F5 ou linha) não pode reabrir o documento por cima da lista quando a resposta chegar.
+    abrirId.current = null;
     if (selecionado || aberto || rascunho) {
       setSelecionado(null); setRascunho(null); setAberto(null); onPendente(false); setVersao((v) => v + 1);
     }

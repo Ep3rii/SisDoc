@@ -32,6 +32,7 @@ import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { limiteTempo } from './apoio/tempo.js';
 import { consultaReferenciaValida } from './apoio/consulta-referencia.js';
 import { documentoId as documentoDtcId, nomes, previaDtc } from './visual/fixtures';
+import { respostaDoInicio, rotaDoInicio } from './apoio/inicio-simulado';
 
 const pessoaId = '11111111-1111-4111-8111-111111111111';
 const vinculoId = '22222222-2222-4222-8222-222222222222';
@@ -211,6 +212,7 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         return responder(rota, 200, { itens: [], proximoCursor: null,
           totais: { registros: 0, proventosPagos: '0.00', descontosPagos: '0.00', proventosEstornados: '0.00', descontosEstornados: '0.00' } });
       }
+      if (rotaDoInicio(caminho)) return responder(rota, 200, respostaDoInicio(caminho));
       if (caminho === '/api/v1/sincronizacao/situacao') {
         return responder(rota, 200, { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false });
       }
@@ -678,12 +680,27 @@ async function abrirRascunho(pagina: Page) {
   await menu(pagina, 'DOFs').click();
   await pagina.locator('.paginacao-documentos').waitFor({ state: 'attached' }); // só existe com a lista carregada (fatia 4)
   if (!await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()) {
-    const encaminhadas = pagina.getByRole('button', { name: /^Encaminhadas/ });
+    // Só as abas da lista (main): o menu tem o contador "Devolvidas a mim" desde a fatia 8.
+    const encaminhadas = pagina.locator('main').getByRole('button', { name: /^Encaminhadas/ });
     if ((await encaminhadas.textContent())?.includes('1')) await encaminhadas.click();
-    else await pagina.getByRole('button', { name: /^Devolvidas/ }).click();
+    else await pagina.locator('main').getByRole('button', { name: /^Devolvidas/ }).click();
   }
   await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
   await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+}
+
+/** Aba Encaminhadas da lista de DOFs; se não aparecer, registra o estado da tela (instabilidade rara no CI). */
+async function clicarAbaEncaminhadas(pagina: Page): Promise<void> {
+  try { await pagina.getByRole('button', { name: /^Encaminhadas/ }).click({ timeout: 15000 }); }
+  catch (erro) {
+    const diag = await pagina.evaluate(() => ({
+      hash: location.hash, titulo: document.title,
+      titulos: [...document.querySelectorAll('h1, h2, h3')].map((e) => e.textContent),
+      botoes: [...document.querySelectorAll('button')].map((e) => e.textContent?.trim()).filter(Boolean).slice(0, 40),
+      status: [...document.querySelectorAll('[role=status], [role=alert]')].map((e) => e.textContent),
+    }));
+    throw new Error(`DIAG-ENCAMINHADAS ${JSON.stringify(diag)}`, { cause: erro });
+  }
 }
 
 describe('interface de rascunhos com API sintética', () => {
@@ -814,6 +831,36 @@ describe('interface de rascunhos com API sintética', () => {
   });
 
   // Fatia 6 (T110; US1 cenas 4 e 5; FR-001; contracts/rotas-web.md §1): documento e etapa com endereço próprio.
+  // Revisão da fatia 8: depois do F5 no documento, a abertura ainda pendente não pode reabrir o documento por cima da
+  // lista quando o operador já foi para DOFs (o endereço mudava e a tela continuava no documento).
+  it('não reabre o documento do F5 depois que o operador já voltou à lista', async () => {
+    estado.papel = 'analista';
+    semearRascunho(usuarioId);
+    let liberar: (() => void) | null = null;
+    const caminhoDocumento = `**/api/v1/documentos/${documentoId}`;
+    await pagina.route(caminhoDocumento, async (rota) => {
+      if (rota.request().method() !== 'GET') return rota.fallback();
+      await new Promise<void>((resolve) => { liberar = resolve; });
+      return rota.fallback();
+    });
+    try {
+      await pagina.goto(`${endereco}#/dofs/${documentoId}`);
+      await expect.poll(() => liberar !== null, { timeout: 10000 }).toBe(true);
+      await menu(pagina, 'DOFs').click();
+      await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
+      const resposta = pagina.waitForResponse((r) => r.url().endsWith(`/api/v1/documentos/${documentoId}`) && r.request().method() === 'GET');
+      (liberar as (() => void) | null)?.();
+      await resposta;
+      // A resposta atrasada já chegou: a tela fica na lista (sem esperar por tempo; o React aplica no mesmo ciclo).
+      await pagina.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
+      expect(await pagina.getByRole('heading', { name: 'DOF — Pessoa Ficticia' }).count()).toBe(0);
+      expect(await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()).toBe(1);
+    } finally {
+      await pagina.unroute(caminhoDocumento);
+    }
+  });
+
   it('mantém documento e etapa no F5, no Voltar e no Avançar; a etapa troca por replaceState sem remontar nem confirmar', async () => {
     estado.papel = 'analista';
     semearRascunho(usuarioId);
@@ -1125,10 +1172,15 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.setViewportSize({ width: 375, height: 812 });
     const medidas = await pagina.evaluate(() => ({
       tela: document.documentElement.clientWidth, conteudo: document.documentElement.scrollWidth,
-      local: localStorage.length, sessao: sessionStorage.length,
+      // Fatia 8: só "Continuar de onde parei" fica no localStorage, e só com identificadores.
+      local: Object.keys(localStorage).filter((chave) => !chave.startsWith('sisdoc:recentes:')).length, sessao: sessionStorage.length,
+      recentes: Object.keys(localStorage).filter((chave) => chave.startsWith('sisdoc:recentes:')).map((chave) => localStorage.getItem(chave) ?? ''),
     }));
     expect(medidas.conteudo).toBeLessThanOrEqual(medidas.tela);
     expect(medidas.local).toBe(0);
+    for (const valor of medidas.recentes) {
+      for (const item of JSON.parse(valor) as Array<Record<string, unknown>>) expect(Object.keys(item).every((campo) => ['t', 'id', 'v', 'em'].includes(campo))).toBe(true);
+    }
     expect(medidas.sessao).toBe(0);
   });
 
@@ -1296,10 +1348,15 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.setViewportSize({ width: 375, height: 812 });
     const medidas = await pagina.evaluate(() => ({
       tela: document.documentElement.clientWidth, conteudo: document.documentElement.scrollWidth,
-      local: localStorage.length, sessao: sessionStorage.length,
+      // Fatia 8: só "Continuar de onde parei" fica no localStorage, e só com identificadores.
+      local: Object.keys(localStorage).filter((chave) => !chave.startsWith('sisdoc:recentes:')).length, sessao: sessionStorage.length,
+      recentes: Object.keys(localStorage).filter((chave) => chave.startsWith('sisdoc:recentes:')).map((chave) => localStorage.getItem(chave) ?? ''),
     }));
     expect(medidas.conteudo).toBeLessThanOrEqual(medidas.tela);
     expect(medidas.local).toBe(0);
+    for (const valor of medidas.recentes) {
+      for (const item of JSON.parse(valor) as Array<Record<string, unknown>>) expect(Object.keys(item).every((campo) => ['t', 'id', 'v', 'em'].includes(campo))).toBe(true);
+    }
     expect(medidas.sessao).toBe(0);
   });
 
@@ -1597,7 +1654,7 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'coordenador';
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
-    await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
+    await clicarAbaEncaminhadas(pagina);
     await pagina.getByText('Analista Ficticio', { exact: true }).waitFor();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.getByText('Rascunho encaminhado — revisão 2.', { exact: false }).waitFor();
@@ -1642,7 +1699,7 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'coordenador';
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
-    await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
+    await clicarAbaEncaminhadas(pagina);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await selecionarAba(pagina, 'Conferência');
     await pagina.getByRole('heading', { name: 'Devolver para ajustes' }).waitFor();
@@ -1715,7 +1772,7 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'coordenador';
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
-    await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
+    await clicarAbaEncaminhadas(pagina);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     // F5 no documento (sem lista anterior na memória): o aviso de sucesso de Conferir não pode sumir (revisão da fatia 6).
     await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
@@ -2100,7 +2157,7 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.locator('.selo-situacao').innerText()).toBe('Rascunho — prévia sem validade');
     for (const [aba, selo] of [['Encaminhadas', 'Encaminhada — para conferir'], ['Devolvidas', 'Devolvida — para ajustes'],
       ['Conferidas', 'Conferida — aguardando emissão']] as const) {
-      await pagina.getByRole('button', { name: new RegExp(`^${aba}`) }).click();
+      await abas.filter({ hasText: new RegExp(`^${aba}`) }).click();
       await expect.poll(() => pagina.locator('.selo-situacao').innerText()).toBe(selo);
     }
     await pagina.getByRole('button', { name: /^Rascunhos/ }).click();

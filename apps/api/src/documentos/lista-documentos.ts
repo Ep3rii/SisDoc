@@ -12,6 +12,73 @@ type ItemComFatos = ListaDocumentos['itens'][number] & { _fatos: FatosFila };
 
 const colunas = { nome: 'nome', matricula: 'matricula', autor: 'autor_nome', situacao: 'situacao', atualizadoEm: 'atualizado_em' } as const;
 
+/**
+ * Classificação dos documentos ativos (fatia 8, T133; research.md R8): uma linha por documento em rascunho ou conferido,
+ * com a situação da lista (`rascunhos`, `encaminhadas`, `devolvidas`, `conferidas`), o encaminhamento ativo, a
+ * conferência vigente de DOF e DTC e se a fonte mudou depois dela. Exclusões pendentes ficam de fora. Compartilhada por
+ * `GET /documentos/lista` e `GET /pendencias`, para que a lista e os cartões do Início nunca divirjam. `filtro` é
+ * um trecho `AND ...` acrescentado ao WHERE (com os parâmetros de quem chama).
+ */
+export function sqlClassificados(filtro = ''): string {
+  return `
+      SELECT d.id, d.pessoa_id, d.vinculo_id, d.tipo, p.nome, v.matricula, v.numero_vinculo, autor.nome AS autor_nome,
+        d.criado_por, d.revisao, d.atualizado_em, e.destinatario_id, e.encaminhado_em, e.encaminhado_por, destinatario.nome AS destinatario_nome,
+        c.conferido_em, c.conferido_por, conferente.nome AS conferido_por_nome,
+        (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_alterada,
+        -- Conferência vigente de DOF ou DTC (fatia 5): quem, quando e se a fonte mudou depois dela.
+        COALESCE(c.conferido_por, cd.conferido_por) AS conf_por, COALESCE(c.conferido_em, cd.conferido_em) AS conf_em,
+        COALESCE(conferente.nome, conferente_dtc.nome) AS conf_nome,
+        COALESCE(c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte,
+          cd.revisao_pessoa <> p.revisao_fonte OR cd.revisao_vinculo <> v.revisao_fonte) AS conf_fonte_alterada,
+        CASE WHEN d.status = 'conferido' THEN 'conferidas'
+          WHEN e.documento_id IS NOT NULL THEN 'encaminhadas'
+          WHEN r.em IS NOT NULL AND d.atualizado_em <= r.em THEN 'devolvidas'
+          ELSE 'rascunhos' END AS situacao
+      FROM documentos.documento d
+      JOIN nucleo.pessoa p ON p.id = d.pessoa_id
+      JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
+      JOIN seguranca.usuario autor ON autor.id = d.criado_por
+      LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id AND e.recolhido_em IS NULL
+      LEFT JOIN seguranca.usuario destinatario ON destinatario.id = e.destinatario_id
+      LEFT JOIN (${consultaRetornosDocumentos}) r ON r.documento_id = d.id
+      LEFT JOIN documentos.conferencia_dof c ON c.documento_id = d.id AND c.revisao_documento = d.revisao AND d.tipo = 'DOF'
+      LEFT JOIN seguranca.usuario conferente ON conferente.id = c.conferido_por
+      LEFT JOIN documentos.conferencia_dtc cd ON cd.documento_id = d.id AND cd.revisao_documento = d.revisao AND d.tipo <> 'DOF'
+      LEFT JOIN seguranca.usuario conferente_dtc ON conferente_dtc.id = cd.conferido_por
+      WHERE d.status IN ('rascunho', 'conferido')
+        ${filtro}
+        AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente')`;
+}
+
+/**
+ * Visibilidade de uma linha de `sqlClassificados` para a sessão (`usuario`, `admin` e `coordenador` são os
+ * parâmetros de quem chama): a mesma das abas de `GET /documentos/lista`.
+ */
+export function regraVisibilidade(usuario: string, admin: string, coordenador: string): string {
+  return `CASE
+            WHEN situacao = 'rascunhos' THEN criado_por = ${usuario} OR ${admin}::boolean OR ${coordenador}::boolean
+            WHEN situacao = 'devolvidas' THEN criado_por = ${usuario} OR ${admin}::boolean
+            WHEN situacao = 'encaminhadas' THEN criado_por = ${usuario} OR ${admin}::boolean OR (destinatario_id = ${usuario} AND ${coordenador}::boolean)
+            WHEN tipo <> 'DOF' THEN criado_por = ${usuario} OR ${admin}::boolean OR ${coordenador}::boolean
+            ELSE conferido_em IS NOT NULL AND (criado_por = ${usuario} OR ${admin}::boolean OR (destinatario_id = ${usuario} AND ${coordenador}::boolean)
+              OR (${coordenador}::boolean AND conferido_por = criado_por AND destinatario_id IS NULL))
+          END`;
+}
+
+/**
+ * Regra de linha de "Emitir" (sem a matriz, que quem chama acrescenta): no conferido, o autor, o destinatário ou, na
+ * DOF conferida pelo próprio autor sem encaminhamento, quem a vê; na DTC conferida sem encaminhamento a outro; no
+ * encaminhado, só o destinatário; no rascunho, o autor (contracts/permissoes-e-emissao.md §2).
+ */
+export function regraLinhaEmitir(usuario: string): string {
+  return `CASE
+                WHEN situacao = 'conferidas' AND tipo <> 'DOF' THEN destinatario_id IS NULL OR destinatario_id = ${usuario} OR criado_por = ${usuario}
+                WHEN situacao = 'conferidas' THEN criado_por = ${usuario} OR destinatario_id = ${usuario}
+                  OR (conferido_por = criado_por AND destinatario_id IS NULL)
+                WHEN situacao = 'encaminhadas' THEN destinatario_id = ${usuario} AND criado_por <> ${usuario}
+                ELSE criado_por = ${usuario} END`;
+}
+
 export class ListaDocumentosService {
   constructor(private readonly banco: Pool) {}
 
@@ -20,45 +87,10 @@ export class ListaDocumentosService {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       // Contagens e página usam o mesmo snapshot e os mesmos predicados de autorização.
       const resultado = await cliente.query<{ dados: unknown }>(`
-        WITH classificados AS (
-          SELECT d.id, d.pessoa_id, d.vinculo_id, d.tipo, p.nome, v.matricula, v.numero_vinculo, autor.nome AS autor_nome,
-            d.criado_por, d.revisao, d.atualizado_em, e.destinatario_id, e.encaminhado_em, destinatario.nome AS destinatario_nome,
-            c.conferido_em, c.conferido_por, conferente.nome AS conferido_por_nome,
-            (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_alterada,
-            -- Conferência vigente de DOF ou DTC (fatia 5): quem, quando e se a fonte mudou depois dela.
-            COALESCE(c.conferido_por, cd.conferido_por) AS conf_por, COALESCE(c.conferido_em, cd.conferido_em) AS conf_em,
-            COALESCE(conferente.nome, conferente_dtc.nome) AS conf_nome,
-            COALESCE(c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte,
-              cd.revisao_pessoa <> p.revisao_fonte OR cd.revisao_vinculo <> v.revisao_fonte) AS conf_fonte_alterada,
-            CASE WHEN d.status = 'conferido' THEN 'conferidas'
-              WHEN e.documento_id IS NOT NULL THEN 'encaminhadas'
-              WHEN r.em IS NOT NULL AND d.atualizado_em <= r.em THEN 'devolvidas'
-              ELSE 'rascunhos' END AS situacao
-          FROM documentos.documento d
-          JOIN nucleo.pessoa p ON p.id = d.pessoa_id
-          JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
-          JOIN seguranca.usuario autor ON autor.id = d.criado_por
-          LEFT JOIN documentos.encaminhamento_dof e ON e.documento_id = d.id AND e.recolhido_em IS NULL
-          LEFT JOIN seguranca.usuario destinatario ON destinatario.id = e.destinatario_id
-          LEFT JOIN (${consultaRetornosDocumentos}) r ON r.documento_id = d.id
-          LEFT JOIN documentos.conferencia_dof c ON c.documento_id = d.id AND c.revisao_documento = d.revisao AND d.tipo = 'DOF'
-          LEFT JOIN seguranca.usuario conferente ON conferente.id = c.conferido_por
-          LEFT JOIN documentos.conferencia_dtc cd ON cd.documento_id = d.id AND cd.revisao_documento = d.revisao AND d.tipo <> 'DOF'
-          LEFT JOIN seguranca.usuario conferente_dtc ON conferente_dtc.id = cd.conferido_por
-          WHERE d.status IN ('rascunho', 'conferido')
-            AND (($1 = 'DOF' AND d.tipo = 'DOF') OR ($1 = 'DTC' AND d.tipo IN ('DTC_IPAM','DTC_COMISSIONADO','DTC_INSS')))
-            AND ($2::text IS NULL OR d.tipo = $2)
-            AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente')
+        WITH classificados AS (${sqlClassificados(`AND (($1 = 'DOF' AND d.tipo = 'DOF') OR ($1 = 'DTC' AND d.tipo IN ('DTC_IPAM','DTC_COMISSIONADO','DTC_INSS')))
+            AND ($2::text IS NULL OR d.tipo = $2)`)}
         ), visiveis AS (
-          SELECT * FROM classificados
-          WHERE CASE
-            WHEN situacao = 'rascunhos' THEN criado_por = $3 OR $4::boolean OR $5::boolean
-            WHEN situacao = 'devolvidas' THEN criado_por = $3 OR $4::boolean
-            WHEN situacao = 'encaminhadas' THEN criado_por = $3 OR $4::boolean OR (destinatario_id = $3 AND $5::boolean)
-            WHEN tipo <> 'DOF' THEN criado_por = $3 OR $4::boolean OR $5::boolean
-            ELSE conferido_em IS NOT NULL AND (criado_por = $3 OR $4::boolean OR (destinatario_id = $3 AND $5::boolean)
-              OR ($5::boolean AND conferido_por = criado_por AND destinatario_id IS NULL))
-          END
+          SELECT * FROM classificados WHERE ${regraVisibilidade('$3', '$4', '$5')}
         ), contagens AS (
           SELECT count(*) FILTER (WHERE situacao = 'rascunhos')::int AS rascunhos,
             count(*) FILTER (WHERE situacao = 'encaminhadas')::int AS encaminhadas,
@@ -84,24 +116,20 @@ export class ListaDocumentosService {
             -- Ações = matriz ($10-$13, perfilPermiteAcao) e regra de linha (contracts/listas-documentos.md §1);
             -- para o admin a matriz nega todas. Fatia 3: a DTC também tem encaminhamento; com ele aberto, só o
             -- destinatário confere ou devolve; no rascunho, o autor só retira o encaminhamento; conferida, o autor
-            -- também emite, como na DOF (decisão de 29/11/2026).
+            -- também emite, como na DOF (decisão de 29/11/2026). Fatia 8: COALESCE porque a comparação com o
+            -- destinatário nulo dava null (500 na lista do coordenador com rascunho alheio sem encaminhamento).
             'acoes', jsonb_build_object(
               'editar', $10::boolean AND situacao IN ('rascunhos', 'devolvidas'),
-              'conferir', $11::boolean AND situacao <> 'conferidas' AND CASE
+              'conferir', COALESCE($11::boolean AND situacao <> 'conferidas' AND CASE
                 WHEN tipo = 'DOF' THEN criado_por = $3 OR ($5::boolean AND destinatario_id = $3)
                 WHEN situacao = 'encaminhadas' THEN $5::boolean AND destinatario_id = $3
-                ELSE criado_por = $3 OR $5::boolean END,
-              'devolver', $12::boolean AND ((situacao = 'encaminhadas' AND destinatario_id = $3 AND criado_por <> $3)
+                ELSE criado_por = $3 OR $5::boolean END, false),
+              'devolver', COALESCE($12::boolean AND ((situacao = 'encaminhadas' AND destinatario_id = $3 AND criado_por <> $3)
                 OR (situacao = 'conferidas' AND CASE
                   WHEN tipo = 'DOF' THEN criado_por = $3 OR destinatario_id = $3
                     OR (conferido_por = criado_por AND destinatario_id IS NULL)
-                  ELSE destinatario_id IS NULL OR destinatario_id = $3 END)),
-              'emitir', $13::boolean AND CASE
-                WHEN situacao = 'conferidas' AND tipo <> 'DOF' THEN destinatario_id IS NULL OR destinatario_id = $3 OR criado_por = $3
-                WHEN situacao = 'conferidas' THEN criado_por = $3 OR destinatario_id = $3
-                  OR (conferido_por = criado_por AND destinatario_id IS NULL)
-                WHEN situacao = 'encaminhadas' THEN destinatario_id = $3 AND criado_por <> $3
-                ELSE criado_por = $3 END,
+                  ELSE destinatario_id IS NULL OR destinatario_id = $3 END)), false),
+              'emitir', COALESCE($13::boolean AND ${regraLinhaEmitir('$3')}, false),
               'retirarEncaminhamento', $10::boolean AND situacao = 'encaminhadas' AND criado_por = $3),
             'conferenciaDof', CASE WHEN tipo = 'DOF' AND situacao = 'conferidas' THEN jsonb_build_object(
               'id', id, 'pessoaId', pessoa_id, 'vinculoId', vinculo_id, 'nome', nome, 'matricula', matricula,

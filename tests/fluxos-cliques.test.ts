@@ -11,6 +11,7 @@ import { mascararCpf } from '@sisdoc/contratos';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { consultaReferenciaValida } from './apoio/consulta-referencia';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
+import { respostaDoInicio, rotaDoInicio } from './apoio/inicio-simulado';
 
 const csrf = 'a'.repeat(43);
 const pessoas = ['11111111-1111-4111-8111-111111111111', '99999999-9999-4999-8999-999999999999'];
@@ -81,6 +82,7 @@ describe('cliques por objetivo com API fictícia', () => {
         resposta = { usuario: { id: '44444444-4444-4444-8444-444444444444', matricula: 'ANALISTA-FICTICIO', nome: 'Analista fictício',
           papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
       } else if (caminho === 'notificacoes/declaracoes') resposta = { encaminhados: 0, retornos: 0 };
+      else if (rotaDoInicio(`/api/v1/${caminho}`)) resposta = respostaDoInicio(`/api/v1/${caminho}`);
       else if (caminho === 'sincronizacao/situacao') resposta = situacao;
       else if (caminho === 'servidores') {
         // Por CPF, uma só pessoa (a ficha abre direto); por nome, duas pessoas (homônimos).

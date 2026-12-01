@@ -1,7 +1,7 @@
 import {
   type PaginaBuscaServidores, type TipoDtc
 } from '@sisdoc/contratos';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Rota } from '../aplicacao/rotas';
 import { DadosDe } from '../compartilhado/dados-de';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
@@ -20,11 +20,13 @@ export type RotaCadastro = Extract<Rota, { tela: 'inicio' | 'servidores' | 'serv
  * e a página lida ficam só na memória da aba (`memoriaBusca`): Voltar e Avançar mostram os mesmos resultados sem
  * nova busca; depois do F5 não há termo, e a tela pede a busca de novo (P1, exceção de FR-001).
  */
-export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBuscar, onNovaDtc, onCalcularDof, onAbrirDocumento,
+export function Servidores({ csrf, podeSalvar, rota, versaoBusca, inicio, onRota, onBuscar, onNovaDtc, onCalcularDof, onAbrirDocumento,
   onAbrirCopia, onErro, onLimpar, onPendente, confirmarSaida }: Props & ProtecaoEdicao & {
   csrf: string; podeSalvar: boolean; rota: RotaCadastro;
   /** Muda a cada busca nova pedida pelo operador (o termo vem da memória da aba). */
   versaoBusca: number;
+  /** Área de trabalho do Início (fatia 8): pendências ou painel do admin e "Continuar de onde parei". */
+  inicio?: ReactNode;
   onRota: (rota: Rota, modo: 'push' | 'replace') => void;
   onBuscar: (consulta: Consulta) => void;
   onNovaDtc: (tipo: TipoDtc, servidor: Servidor) => void;
@@ -152,6 +154,7 @@ export function Servidores({ csrf, podeSalvar, rota, versaoBusca, onRota, onBusc
       <BuscaGlobal key={`busca-${versaoBusca}-${rota.tela}`} inicio focar={!mostrarResultados} onBuscar={onBuscar} onErro={onErro}
         termoInicial={termoAtual ? termoAtual.termo ?? termoAtual.q : undefined} />
       {!mostrarResultados && <p className="estado-vazio">Busque por nome, CPF ou matrícula no campo acima ou no topo da tela.</p>}
+      {!mostrarResultados && inicio}
       {mostrarResultados && !consulta && <EstadoConteudo tipo="vazio" texto="Faça a busca de novo."
         proximo="Por segurança, o termo da busca fica só nesta aba e não volta depois de recarregar a página." />}
       {temBusca && <p>Os resultados são locais: uma linha por pessoa, com os vínculos (matrícula e número do vínculo) como etiquetas.</p>}

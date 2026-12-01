@@ -1,7 +1,7 @@
 import {
   buscarServidoresQuerySchema, cpfSchema
 } from '@sisdoc/contratos';
-import { useId, type FormEvent } from 'react';
+import { useId, useLayoutEffect, useRef, type FormEvent } from 'react';
 import { ErroApi } from '../infraestrutura/api';
 import type { Consulta } from './contexto';
 
@@ -33,6 +33,14 @@ export function BuscaGlobal({ onBuscar, onErro, inicio = false, focar = inicio, 
   inicio?: boolean; focar?: boolean; termoInicial?: string;
 }) {
   const orientacaoId = useId();
+  const campo = useRef<HTMLInputElement>(null);
+  // Foco ao montar (no lugar de autoFocus) só com o foco livre (página ou menu), a mesma regra do foco no título da
+  // tela: quem já começou a digitar na busca do topo enquanto o Início carregava não perde o foco nem o texto.
+  useLayoutEffect(() => {
+    if (!focar) return;
+    const ativo = document.activeElement;
+    if (!ativo || ativo === document.body || ativo.closest('aside, .menu-toggle')) campo.current?.focus();
+  }, [focar]);
   function buscar(evento: FormEvent<HTMLFormElement>) {
     evento.preventDefault();
     const valores = new FormData(evento.currentTarget);
@@ -51,7 +59,7 @@ export function BuscaGlobal({ onBuscar, onErro, inicio = false, focar = inicio, 
   return (
     <form className={`busca-global${inicio ? ' busca-inicio' : ''}`} onSubmit={buscar} aria-label={inicio ? 'Busca de servidores no Início' : 'Busca de servidores no topo'}>
       <label><span className="sr-only">{inicio ? 'Buscar servidor no Início' : 'Termo de busca'}</span>
-        <input name="q" maxLength={200} required autoComplete="off" autoFocus={focar} defaultValue={termoInicial}
+        <input ref={campo} name="q" maxLength={200} required autoComplete="off" defaultValue={termoInicial}
           placeholder="Nome, CPF ou matrícula do servidor" aria-describedby={orientacaoId} aria-keyshortcuts="/" />
       </label>
       <button type="submit" className={inicio ? undefined : 'secundario'}>Buscar</button>

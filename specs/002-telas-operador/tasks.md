@@ -792,7 +792,7 @@ mudança na API.
 - [X] T124a [US1] *(saiu de T114, fatia 6)* Em `apps/web/src/aplicacao/app.tsx`, trilha mínima derivada da `Rota` (grupo › aba › documento; Servidores › Ficha; Dados/Administração › seção) em `<nav aria-label="Trilha">` com `aria-current="page"` no último item, cada nível acima acionável; teste em `tests/interface-busca-servidor.test.ts` (ficha por endereço) e em `tests/interface-rascunhos.test.ts` (revisão por endereço) e cenários visuais regerados com T126 (plan.md:456)
 - [X] T125 [US1] Em `apps/web/src/cadastro/referencias.tsx`, históricos em tabela ordenada por data, filtro por tipo, rótulos de T122, financeiro agrupado sem somatório, tabelas largas rolando no contêiner com a primeira coluna fixa (FR-008, FR-009); com T123 e T124 faz passar T120 e T121
 - [X] T126 [US1] Acrescentar os cenários visuais das 5 abas a 1366x768 e a 1024x768 em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json` (SC-006)
-- [ ] T127 [US1] Implantação da fatia 7: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: objetivo (a) em até 4 cliques, sem rolagem longa
+- [X] T127 [US1] Implantação da fatia 7: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: objetivo (a) em até 4 cliques, sem rolagem longa
 
 **Notas de execução da fatia 7 (30/11/2026)** — divergências entre o texto das tarefas e o código ou a
 decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto):
@@ -868,7 +868,7 @@ decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção 
   `f7-final-busca-fluxos.log`). Baseline visual regerada com `SISDOC_VISUAL_PHASE=baseline` (62/62 cenários, 1.658 capturas,
   nenhuma ocorrência automatizada: axe, rolagem horizontal, fonte menor que 13 px, datas ISO, mais de uma ação primária;
   `f7-visual-baseline.log`) e capturas das 5 abas, dos resultados e do Resumo do admin revistas. Logs `f7-*`.
-- T127 (PR, CI, merge e Produção) fica com o responsável.
+- T127: fatia 7 implantada na Produção em 30/11/2026 (marcada na fatia 8).
 
 - Revisão da fatia 7 (30/11/2026) — achados confirmados e corrigidos:
   - Leituras em segundo plano na troca de vínculo (princípio VII): com `montarAoAbrir`, a aba já aberta continua
@@ -912,19 +912,155 @@ armazenamento.
 
 ### Tests for fatia 8 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T128 [US5] Criar `tests/pendencias.test.ts` *(NOVO)* (cluster descartável, com `tests/apoio/documentos-sinteticos.ts`), provando `GET /pendencias` ([contracts/pendencias.md](contracts/pendencias.md) §1): analista com 2 DTCs devolvidas → `devolvidasAMim.DTC = 2` (US5 cena 1); coordenador com 1 DOF encaminhada → `aguardandoMinhaConferencia.DOF = 1` e `unicoDocumentoId` preenchido, que fica `null` quando o total ≠ 1; rascunhos de terceiros fora de `meusRascunhos`; contagens consistentes com `GET /documentos/lista` para o próprio autor; `aguardandoMinhaConferencia` só para quem tem `receber_encaminhamento`; `prontasParaEmitir` do analista = os próprios conferidos (fatia 3); `modeloAprovado` falso sem aprovação; admin com todas as filas `null`; nenhuma linha de auditoria gravada (P7); 401 sem sessão
-- [ ] T129 [US5] No mesmo `tests/pendencias.test.ts`, provar `GET /recentes` (até 5 `item` `s:`, `d:`, `t:`; rótulos só na resposta; itens sem acesso em `descartados`; auditoria `recentes_consultados` por pessoa resolvida) e `GET /admin/painel` (só admin, 403 aos demais; última carga, atualização automática, usuários bloqueados por `bloqueado_ate > now()`, exclusões pendentes e "com falha" = `status = 'pendente' AND erro_sanitizado IS NOT NULL`; sem dado pessoal; sem auditoria) ([contracts/pendencias.md](contracts/pendencias.md) §2–§3; US5 cena 3)
-- [ ] T130 [P] [US5] Em `tests/contratos.test.ts`, provar `pendenciasSchema`, o schema de `/recentes` e `painelAdminSchema` ([contracts/pendencias.md](contracts/pendencias.md))
-- [ ] T131 [P] [US5] Criar `tests/interface-inicio.test.ts` *(NOVO)*: cartões por perfil (analista: Meus rascunhos, Devolvidas a mim, Encaminhadas por mim, Prontas para emitir; coordenador: também Aguardando minha conferência; admin: painel) (FR-023; US5 cenas 1–3); cartão com um só documento abre o documento, senão a lista filtrada; contadores "Devolvidas a mim" e "Aguardando minha conferência" no menu (FR-003); aviso de modelo sem aprovação no cartão (FR-018); "Continuar de onde parei" guarda em `localStorage` `sisdoc:recentes:{usuarioId}` só `{ t, id, v?, em }` e sobrevive a fechar e reabrir (US5 cena 4; FR-024); atualização ao entrar, ao focar e no evento `sisdoc:alteracao`, sem polling
+- [X] T128 [US5] Criar `tests/pendencias.test.ts` *(NOVO)* (cluster descartável, com `tests/apoio/documentos-sinteticos.ts`), provando `GET /pendencias` ([contracts/pendencias.md](contracts/pendencias.md) §1): analista com 2 DTCs devolvidas → `devolvidasAMim.DTC = 2` (US5 cena 1); coordenador com 1 DOF encaminhada → `aguardandoMinhaConferencia.DOF = 1` e `unicoDocumentoId` preenchido, que fica `null` quando o total ≠ 1; rascunhos de terceiros fora de `meusRascunhos`; contagens consistentes com `GET /documentos/lista` para o próprio autor; `aguardandoMinhaConferencia` só para quem tem `receber_encaminhamento`; `prontasParaEmitir` do analista = os próprios conferidos (fatia 3); `modeloAprovado` falso sem aprovação; admin com todas as filas `null`; nenhuma linha de auditoria gravada (P7); 401 sem sessão
+- [X] T129 [US5] No mesmo `tests/pendencias.test.ts`, provar `GET /recentes` (até 5 `item` `s:`, `d:`, `t:`; rótulos só na resposta; itens sem acesso em `descartados`; auditoria `recentes_consultados` por pessoa resolvida) e `GET /admin/painel` (só admin, 403 aos demais; última carga, atualização automática, usuários bloqueados por `bloqueado_ate > now()`, exclusões pendentes e "com falha" = `status = 'pendente' AND erro_sanitizado IS NOT NULL`; sem dado pessoal; sem auditoria) ([contracts/pendencias.md](contracts/pendencias.md) §2–§3; US5 cena 3)
+- [X] T130 [P] [US5] Em `tests/contratos.test.ts`, provar `pendenciasSchema`, o schema de `/recentes` e `painelAdminSchema` ([contracts/pendencias.md](contracts/pendencias.md))
+- [X] T131 [P] [US5] Criar `tests/interface-inicio.test.ts` *(NOVO)*: cartões por perfil (analista: Meus rascunhos, Devolvidas a mim, Encaminhadas por mim, Prontas para emitir; coordenador: também Aguardando minha conferência; admin: painel) (FR-023; US5 cenas 1–3); cartão com um só documento abre o documento, senão a lista filtrada; contadores "Devolvidas a mim" e "Aguardando minha conferência" no menu (FR-003); aviso de modelo sem aprovação no cartão (FR-018); "Continuar de onde parei" guarda em `localStorage` `sisdoc:recentes:{usuarioId}` só `{ t, id, v?, em }` e sobrevive a fechar e reabrir (US5 cena 4; FR-024); atualização ao entrar, ao focar e no evento `sisdoc:alteracao`, sem polling
 
 ### Implementation for fatia 8
 
-- [ ] T132 [P] [US5] Criar `packages/contratos/src/pendencias.ts` *(NOVO)* com `pendenciasSchema`, o schema de recentes e `painelAdminSchema` e exportar em `packages/contratos/src/index.ts`; faz passar T130
-- [ ] T133 [US5] Em `apps/api/src/documentos/lista-documentos.ts`, extrair o CTE `classificados` para uma função compartilhada, sem mudar o resultado de `GET /documentos/lista` (testes atuais verdes)
-- [ ] T134 [US5] Criar `apps/api/src/documentos/pendencias.ts` *(NOVO)* com o serviço e o controlador de `GET /pendencias`, `GET /recentes` e `GET /admin/painel` (permissões `consultar_documentos` e `administrar_importacao`) e registrá-lo em `apps/api/src/documentos/documentos.module.ts` ([contracts/pendencias.md](contracts/pendencias.md) §1–§3); faz passar T128 e T129
-- [ ] T135 [US5] Criar `apps/web/src/inicio/` *(NOVO)*: `inicio.tsx` (cartões por perfil), `painel-admin.tsx` e `recentes.ts` (leitura e escrita em `localStorage` em `try/catch`, validação Zod na leitura, só identificadores; rótulos de `GET /recentes`), com as chamadas em `apps/web/src/infraestrutura/documentos.api.ts`; ligar em `#/inicio` e os contadores no menu de `apps/web/src/aplicacao/app.tsx`; faz passar T131
-- [ ] T136 [US5] Acrescentar um cenário visual do Início por perfil em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [X] T132 [P] [US5] Criar `packages/contratos/src/pendencias.ts` *(NOVO)* com `pendenciasSchema`, o schema de recentes e `painelAdminSchema` e exportar em `packages/contratos/src/index.ts`; faz passar T130
+- [X] T133 [US5] Em `apps/api/src/documentos/lista-documentos.ts`, extrair o CTE `classificados` para uma função compartilhada, sem mudar o resultado de `GET /documentos/lista` (testes atuais verdes)
+- [X] T134 [US5] Criar `apps/api/src/documentos/pendencias.ts` *(NOVO)* com o serviço e o controlador de `GET /pendencias`, `GET /recentes` e `GET /admin/painel` (permissões `consultar_documentos` e `administrar_importacao`) e registrá-lo em `apps/api/src/documentos/documentos.module.ts` ([contracts/pendencias.md](contracts/pendencias.md) §1–§3); faz passar T128 e T129
+- [X] T135 [US5] Criar `apps/web/src/inicio/` *(NOVO)*: `inicio.tsx` (cartões por perfil), `painel-admin.tsx` e `recentes.ts` (leitura e escrita em `localStorage` em `try/catch`, validação Zod na leitura, só identificadores; rótulos de `GET /recentes`), com as chamadas em `apps/web/src/infraestrutura/documentos.api.ts`; ligar em `#/inicio` e os contadores no menu de `apps/web/src/aplicacao/app.tsx`; faz passar T131
+- [X] T136 [US5] Acrescentar um cenário visual do Início por perfil em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
 - [ ] T137 [US5] Implantação da fatia 8: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: US5 cenas 1 a 4; nenhum contador conta rascunho de terceiros como "meu"
+
+**Notas de execução da fatia 8 (30/11/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto):
+
+- TDD: `tests/pendencias.test.ts` (novo), os casos novos de `tests/contratos.test.ts` e `tests/interface-inicio.test.ts`
+  (novo) rodaram contra o código da origin/main antes da implementação (`f8-antes-pendencias.log`: 6 de 6 falham com
+  404 nas rotas novas, com a massa montada no cluster descartável; `f8-antes-contratos-interface.log`: 4 casos de contrato e
+  7 de interface falham — esquemas ausentes, Início sem cartões, sem contadores no menu, sem painel e sem recentes).
+- `tests/apoio/documentos-sinteticos.ts` (T003) não existe: `tests/pendencias.test.ts` monta a massa com os auxiliares
+  atuais (`servico-descartavel`, `fonte-sintetica`) e as rotas da API (DOF e DTC criadas, encaminhadas, devolvidas e
+  conferidas pelo autor), como `tests/encaminhamento-dof.test.ts`; o ciclo de exclusões fica desligado no teste
+  (`SISDOC_WORKER_EXCLUSAO=desligado`) para o painel contar as pendentes.
+- T132 — `packages/contratos/src/pendencias.ts`: `pendenciasSchema` (com `refine`: `unicoDocumentoId` preenchido se e
+  somente se DOF + DTC = 1), `itemRecenteSchema`, `consultaRecentesSchema` (até 5), `recentesSchema`,
+  `recenteArmazenadoSchema` (o item do `localStorage`, estrito: `{ t, id, v?, em }`, `v` só no servidor) e
+  `painelAdminSchema`. **Decisões:** as situações do painel são enums em vez de texto livre (`ultimaCarga.situacao` =
+  os valores do `CHECK` de `importacao.carga`; `atualizacaoAutomatica.situacao` = `nao_configurada`, `suspensa`,
+  `com_falha`, `atrasada`, `em_dia`); `situacao` dos recentes continua `string | null` como no contrato, mas a API só
+  devolve a aba do documento (`rascunhos`, `encaminhadas`, `devolvidas`, `conferidas`, `situacaoRecenteSchema`) ou `null`
+  no servidor, e a web ignora qualquer outro valor.
+- T133 — `lista-documentos.ts`: o CTE virou `sqlClassificados(filtro)`, e a visibilidade das abas e a regra de linha de
+  "Emitir" viraram `regraVisibilidade` e `regraLinhaEmitir`, usadas pela lista e pelas pendências (a classificação ganhou
+  só a coluna `encaminhado_por`). Testes atuais da lista verdes (`encaminhamento-dof`, `dtc`, `emissao`;
+  `f8-depois-listas-api.log`, 80/80). **Defeito achado e corrigido:** com um rascunho de DOF de outro autor sem
+  encaminhamento, a lista do coordenador respondia 500 (`acoes.conferir` = `null`: a comparação com o destinatário nulo
+  dava `null` no SQL, e o esquema exige booleano). `conferir`, `devolver` e `emitir` passaram a `COALESCE(..., false)`,
+  sem mudar nenhum valor verdadeiro ou falso. O caso do coordenador em `tests/pendencias.test.ts` falhava com o 500 antes
+  da correção (`f8-depois-api.log`).
+- T134 — `apps/api/src/documentos/pendencias.ts` (`PendenciasService`, `PendenciasController`, registrados em
+  `documentos.module.ts`; `tests/modulos-api.test.ts` lista o controlador novo):
+  - `GET /pendencias` (`consultar_documentos`): uma consulta sobre as linhas visíveis (mesma visibilidade da lista).
+    `encaminhadasPorMim` conta pelo `encaminhado_por` (DTC incluída, B2 já existe); `aguardandoMinhaConferencia` pelo
+    destinatário; prontas = conferidas com a regra de linha de "Emitir", separadas pela fonte alterada. Cartão `null`
+    quando a matriz não dá a ação (`criar_rascunho` para os três de quem prepara, `receber_encaminhamento`, `emitir`):
+    o admin recebe todos nulos. `modeloAprovado` por tipo pela mesma condição da emissão (regra vigente + template oficial
+    + `aprovacao_modelo`). Sem auditoria.
+  - `GET /recentes` (`consultar_documentos`): `item` repetido, até 5, só no formato do contrato (400 para o resto, sem
+    eco do valor); repetidos são unidos. Servidor: a pessoa e, se pedido, o vínculo **dela**; documento: só os ativos
+    (rascunho ou conferido) que a lista desta sessão mostra, do grupo pedido (`d:` DOF, `t:` DTC). Emitidos, sem acesso,
+    inexistentes ou com tipo trocado vão para `descartados`, sem motivo. Rótulos: "Nome · matrícula M · vínculo N" e
+    "DOF · Nome · matrícula M · vínculo N" (o contrato dava o formato só como exemplo). Auditoria `recentes_consultados`
+    uma linha por pessoa resolvida (entidade `pessoa`, com `pessoa_id`); sem pessoa resolvida, nenhuma linha.
+  - `GET /admin/painel` (`administrar_importacao`; 403 aos demais): última carga por `iniciada_em` (`em` = conclusão ou
+    início) com o número de `carga_ocorrencia`, situação da atualização automática pela configuração do serviço e por
+    `pull_estado`, usuários com `bloqueado_ate > now()` e exclusões pendentes. **Decisão (sem mudar o banco):** o papel
+    do aplicativo não tem `SELECT` em `exclusao_documento.erro_sanitizado`; a única escrita dessa coluna
+    (`registrar_falha_exclusao_documento_admin`) também incrementa `tentativas`, que ele lê, e a conclusão zera o erro.
+    Por isso "com falha" = `status = 'pendente' AND tentativas > 0`, equivalente à regra do contrato; o teste grava a
+    falha pela função do banco. Sem auditoria e sem dado pessoal.
+- T135 — `apps/web/src/inicio/`:
+  - `inicio.tsx`: "Minhas pendências" com cartões (`h4`) por perfil — analista: Meus rascunhos, Devolvidas a mim,
+    Encaminhadas por mim, Prontas para emitir; coordenador: Aguardando minha conferência e Prontas para emitir primeiro,
+    depois os de quem prepara; "Conferidas com dados alterados" só quando há alguma. Cada cartão mostra o total e
+    "DOF n · DTC n"; um documento só → botão "Abrir a DOF/DTC" (o documento; o conferido abre na revisão); um grupo só →
+    "Ver as DOFs/DTCs" (a lista da aba); os dois grupos → um botão por grupo. Nome acessível com a contagem
+    ("Devolvidas a mim (2): ver as DTCs"). Aviso "Emissão indisponível: modelo aguardando aprovação (tipos)" nos cartões
+    Aguardando minha conferência e Prontas para emitir quando há documento de tipo sem aprovação (FR-018); na DTC, só
+    os tipos que o cartão conta (`tiposDtc`, acrescentado na revisão; ver abaixo).
+  - `painel-admin.tsx`: Última importação (situação, canal, data, problemas para conferir, "Ver importações
+    realizadas"), Atualização automática (situação e próxima, "Abrir atualização automática"), Usuários bloqueados
+    ("Abrir usuários") e Exclusões de documentos (pendentes e com falha; sem destino: a tela de emitidos com "Exclusão em
+    andamento" é da fatia 9). O admin não vê filas nem contadores e não chama `/pendencias`.
+  - `recentes.ts`: `sisdoc:recentes:{usuarioId}`, até 5 itens `{ t, id, v?, em }`, leitura e escrita em try/catch e
+    leitura validada por `recentesArmazenadosSchema`; conteúdo inválido é ignorado **e apagado**; itens descartados pela
+    API saem do armazenamento. A aplicação registra o item ao exibir a ficha (com o vínculo) ou um documento/revisão por
+    endereço (só identificadores da rota). "Continuar de onde parei" aparece para todos os perfis (não é fila) e chama
+    `GET /recentes` uma vez por abertura do Início, só quando há itens guardados: sem itens, o Início continua sem pedir
+    dado pessoal (US1 cena 2). O nome existe só na memória da tela.
+  - `app.tsx`: uma leitura de `/pendencias` serve o Início e os contadores — ao entrar no sistema, ao voltar ao Início
+    vindo de outra tela, no `focus` da janela e no `sisdoc:alteracao`; sem `setInterval`. A falha não usa a faixa global
+    (o Início mostra o erro com "Tentar de novo" e o menu fica sem contadores); 401 segue para a sessão expirada.
+    Contadores logo abaixo de "Início" no menu: "Devolvidas a mim: n" e, só com `receber_encaminhamento`, "Aguardando
+    minha conferência: n"; o nome acessível dos itens do menu não muda. **Decisão:** o contador vai ao mesmo destino do
+    cartão quando há um documento ou um grupo só; com zero ou com os dois grupos, vai ao Início (onde os cartões separam).
+    Os documentos abertos pelos cartões levam a aba como dica, como a ficha (fatia 5). Voltar, Avançar e F5 seguem as
+    regras das fatias 6 e 7 (cartões navegam por `pushState`).
+  - **Pendência:** "a lista filtrada" é a aba da lista do grupo (`#/dofs/{aba}`, `#/dtcs/{aba}`); a lista não tem filtro
+    "só os meus", então para o coordenador a aba Rascunhos (visibilidade) mostra também rascunhos de terceiros, embora o
+    cartão conte só os dele. Um filtro de autor exigiria parâmetro novo em `GET /documentos/lista` e na rota.
+  - **Pendência:** o documento além da primeira página (50) da aba continua sem abrir pelo endereço (já registrada na fatia 6).
+- Testes adaptados: os mocks próprios de `interface-busca-servidor`, `interface-dtc`, `interface-rascunhos` e
+  `fluxos-cliques` respondem às leituras do Início por `tests/apoio/inicio-simulado.ts` (zeros); a fixture visual ganhou
+  `pendencias`, `recentes` e `admin/painel`; as verificações de armazenamento passaram a aceitar só a chave dos recentes
+  com `{ t, id, v?, em }` (e o regex de CPF ignora UUIDs); em `interface-rascunhos`, os cliques nas abas da lista ficaram
+  restritos ao `main`/navegação das abas (o menu agora tem "Devolvidas a mim").
+- T136 — cenários visuais: `inicio` (os três perfis, estados dados, vazio, carregando, erro e texto longo, com zoom) e
+  `inicio-recentes` (itens guardados no navegador, rótulos da fixture); baseline regerada com `SISDOC_VISUAL_PHASE=baseline`
+  (63/63 cenários, 1.730 capturas, nenhuma ocorrência automatizada; `f8-visual-baseline.log`) e capturas revistas (cartões do
+  analista e do coordenador com o aviso do modelo, painel do admin, erro com "Tentar de novo", recentes a 1920 e a 1024).
+- Verificação: `npm run typecheck` e `tsc -p tsconfig.tests.json` sem erros; `pendencias`, `contratos`, `modulos-api`,
+  `encaminhamento-dof`, `dtc`, `emissao`, `interface-inicio`, `interface-ajustes-visuais`, `interface-componentes`,
+  `interface-busca-servidor`, `interface-rascunhos`, `interface-dtc`, `lgpd-navegador`, `fluxos-cliques`,
+  `referencias-transferencia`, `interface-cargas`, `interface-usuarios` e `rotas-web` verdes. Logs `f8-*`.
+- **Revisão da fatia 8 (30/11/2026)** — achados confirmados corrigidos, com teste:
+  - (0, LGPD) `tests/lgpd-navegador.test.ts` volta ao Início no fim do roteiro, com "Continuar de onde parei" preenchido
+    pelos rótulos da fixture ("Servidor fictício visual · matrícula 15 · vínculo 1" e "DOF · ..."), e abre a DOF e a ficha
+    pelos recentes; os três rastros novos passam por `conferir()` (título, endereço, `history.state`, `localStorage` e
+    `sessionStorage`) nos três perfis.
+  - (1, LGPD) `tests/interface-inicio.test.ts`: no mesmo contexto e na mesma página, o analista A abre ficha e DOF, sai,
+    e o usuário B entra (sessão fictícia com outro `usuarioId`): o Início de B não chama `GET /recentes`, mostra o estado
+    vazio, a chave de A fica intacta e separada, o que B abre vai para `sisdoc:recentes:{B}` e o Início de B pede só os
+    itens de B. O código já separava por chave; o caso protege contra regressão.
+  - (2, interface) "Tentar de novo" das pendências tira a falha antes de pedir de novo (`tentarDeNovoPendencias` em
+    `app.tsx`): sem dados, o Início volta a "Carregando" e mostra o erro de novo se a nova tentativa falhar. Com números na
+    tela e releitura (foco ou `sisdoc:alteracao`) com falha, os cartões ficam e aparece o aviso "Não foi possível atualizar
+    as pendências: os números abaixo e os do menu podem estar desatualizados." (`role="status"`) com "Tentar de novo". Os
+    contadores do menu não mudam de texto (o nome acessível fica o mesmo); o aviso fica no Início. Teste com rota fictícia
+    que falha e segura a resposta (sem espera por tempo).
+  - (3, interface) `contagemPendenciaSchema` ganhou `tiposDtc` (tipos das DTCs contadas, sem repetir, em ordem; vazio só
+    quando DTC = 0, com `refine`). A API agrega `array_agg(DISTINCT tipo)` na mesma consulta das contagens; a web cita no
+    aviso do modelo só os tipos que o cartão tem. Contrato atualizado em [contracts/pendencias.md](contracts/pendencias.md);
+    casos novos em `contratos`, `pendencias` (DTC IPAM e DTC INSS de um mesmo autor) e `interface-inicio` (DTC IPAM pronta
+    sem aviso com a DTC INSS sem aprovação). Fixtures (`visual/fixtures.ts`, `apoio/inicio-simulado.ts`) com `tiposDtc`.
+  - (4, interface) O `focus` da janela não relê as pendências quando o foco só foi a um quadro da página (a prévia,
+    iframe) e voltou: no `blur` da janela, se o foco foi para um `HTMLIFrameElement`, o `focus` seguinte é ignorado.
+    Teste com um iframe sandbox: três idas e voltas reais (a janela recebe `focus` em cada uma) sem leitura nova; blur e
+    focus fora do quadro continuam relendo.
+  - **Instabilidade achada e corrigida:** `interface-rascunhos` falhava em cerca de metade das execuções (já na
+    implementação, `f8-depois-rascunhos.log`) em "Abrir ficha de": o `autoFocus` do campo de busca do Início, montado
+    depois (tela carregada sob demanda), tirava o foco do campo do topo no meio do `fill`, e o texto ia para o campo do
+    Início. É defeito real (quem começa a digitar no topo enquanto o Início carrega perde o foco). `BuscaGlobal` troca o
+    `autoFocus` por foco ao montar só com o foco livre (página ou menu), a mesma regra do foco no título da tela.
+    Diagnóstico com MutationObserver e eventos `input` (`f8-rev-diag-*.log`); depois da correção, três execuções verdes.
+  - Verificação da revisão: `typecheck` e `tsc -p tsconfig.tests.json` sem erros; `interface-inicio`, `contratos`,
+    `lgpd-navegador`, `pendencias`, `modulos-api`, `interface-rascunhos`, `interface-busca-servidor`, `fluxos-cliques`,
+    `interface-dtc`, `interface-ajustes-visuais`, `referencias-transferencia`, `interface-cargas`,
+    `interface-componentes` e `interface-usuarios` verdes; auditoria visual
+    (`f8-rev-visual.log`): 63/63 cenários contra a baseline, sem regerar. Logs `f8-rev-*`.
+- **Defeito achado na suíte final (01/12/2026):** depois do F5 num documento, se o operador clicava em DOFs antes de o
+  rascunho chegar, a resposta atrasada reabria o documento por cima da lista (endereço e título já na lista). Era a
+  falha rara de "Encaminhadas" no CI do Windows (também em main). `lista-documentos.tsx` cancela a abertura pendente
+  quando o endereço deixa de ter documento. Teste novo em `interface-rascunhos` ("não reabre o documento do F5...")
+  segura a resposta, falhava antes da correção e passa depois; o clique em "Encaminhadas" registra o estado da tela se
+  falhar (`clicarAbaEncaminhadas`).
+- Sem mudança no esquema do banco, nos modelos do PDF ou na matriz de permissões.
+- T137 (PR, CI, merge e Produção) fica com o responsável.
 
 **Checkpoint**: Início como área de trabalho.
 

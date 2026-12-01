@@ -1,5 +1,11 @@
 import {
   historicoEmissoesSchema,
+  painelAdminSchema,
+  pendenciasSchema,
+  recentesSchema,
+  type PainelAdmin,
+  type Pendencias,
+  type Recentes,
   listaDocumentosSchema,
   type ConsultaListaDocumentos,
   resultadoCopiaEmitidoSchema,
@@ -17,6 +23,20 @@ import {
 import { ErroApi, requisitar, validar } from './http';
 
 export const documentosApi = {
+  /** Pendências do Início (fatia 8): só números e identificadores, sem auditoria. */
+  async pendencias(): Promise<Pendencias> {
+    return validar(pendenciasSchema, await requisitar('pendencias'));
+  },
+  /** Rótulos de "Continuar de onde parei" a partir só dos identificadores guardados (até 5). */
+  async recentes(itens: readonly string[]): Promise<Recentes> {
+    const parametros = new URLSearchParams();
+    for (const item of itens) parametros.append('item', item);
+    return validar(recentesSchema, await requisitar(`recentes?${parametros.toString()}`));
+  },
+  /** Painel do admin (fatia 8): última carga, atualização automática, bloqueios e exclusões. */
+  async painelAdmin(): Promise<PainelAdmin> {
+    return validar(painelAdminSchema, await requisitar('admin/painel'));
+  },
   async listarDocumentos(consulta: ConsultaListaDocumentos) {
     const parametros = new URLSearchParams({
       grupo: consulta.grupo, aba: consulta.aba, ordem: consulta.ordem, direcao: consulta.direcao,

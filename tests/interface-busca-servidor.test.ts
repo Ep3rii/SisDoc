@@ -9,6 +9,7 @@ import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { consultaReferenciaValida } from './apoio/consulta-referencia';
 import { documentoId as documentoDtcId, previaDtc } from './visual/fixtures';
+import { respostaDoInicio, rotaDoInicio } from './apoio/inicio-simulado';
 /** Aviso neutro de documento pedido pela ficha e não achado (DOCUMENTO_NAO_ACHADO no glossário da web). */
 const DOCUMENTO_NAO_ACHADO = 'O documento pedido não está na primeira página desta aba ou não está mais disponível para esta sessão.';
 
@@ -74,6 +75,8 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
           nome: 'Analista fictício', papel: 'analista', trocaSenhaObrigatoria: false }, csrf };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
+      } else if (rotaDoInicio(url.pathname)) {
+        resposta = respostaDoInicio(url.pathname);
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = situacaoSincronizacao;
       } else if (url.pathname === '/api/v1/servidores') {
@@ -449,7 +452,9 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
     const guardado = await pagina.evaluate(() => JSON.stringify([location.href, document.title, { ...localStorage },
       { ...sessionStorage }, history.state]));
     expect(guardado).not.toContain('Pessoa');
-    expect(guardado).not.toMatch(/\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2}/);
+    // Fatia 8: os UUIDs de "Continuar de onde parei" (sequências de dígitos) não contam como CPF.
+    expect(guardado.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, 'UUID'))
+      .not.toMatch(/\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2}/);
   });
 
   it('mantém a página dos resultados no Voltar, com a pilha de cursores no history.state', async () => {
