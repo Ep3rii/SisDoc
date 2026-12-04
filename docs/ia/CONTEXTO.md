@@ -75,7 +75,12 @@ Spec ativa: `specs/000-baseline`.
   valores monetários `numeric(15,2)`. Nenhuma tabela tem campo de origem e
   nenhuma feature presume de qual sistema veio um registro. Não armazenar
   valores derivados (idade, tempo de serviço, vigência). Não corrigir,
-  completar nem inferir dado; não inventar datas ou campos ausentes.
+  completar nem inferir dado; não inventar datas ou campos ausentes. A
+  emenda 2.0.0 da constituição (proposta em 04/12/2026; vale com a aprovação
+  do PR) admite, só na importação da base de 18 tabelas, o campo de origem
+  da própria fonte, a normalização de formato com aviso e o valor calculado
+  recebido conferido por recálculo
+  ([DADOS_E_IMPORTACAO.md](../DADOS_E_IMPORTACAO.md#importação-única-da-base-de-18-tabelas)).
 - **Mensagens** explícitas e acionáveis em português; não ocultar dados
   ausentes, falhas de infraestrutura ou regras indefinidas.
 - **Versionamento de conteúdo:** templates, regras e blocos são versionados;

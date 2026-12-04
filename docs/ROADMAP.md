@@ -33,10 +33,13 @@ Critérios de conclusão válidos para todas as frentes:
   heurísticas por nome nem sobrescrita silenciosa. Nenhum documento mistura
   vínculos sem declarar isso (princípio IV).
 - O sistema não corrige nem infere dado funcional/financeiro: validações
-  apenas sinalizam e geram pendência (princípio II).
+  apenas sinalizam ou rejeitam e geram pendência; a importação só normaliza
+  formato, com aviso e valor original registrado (princípio II, emenda 2.0.0 proposta).
 - Valores exatos (DECIMAL(15,2)), datas como DATA, ausência distinta de zero,
-  carga e revisões rastreáveis (sem campo de origem); valores derivados (idade, tempo de serviço,
-  vigência) não são armazenados (princípio III).
+  carga e revisões rastreáveis (campo de origem só quando a própria fonte o
+  traz, gravado como veio; princípio I); valores derivados pelo SisDoc (idade,
+  tempo de serviço, vigência) não são armazenados, e valor calculado recebido
+  da origem é gravado como tal e conferido por recálculo (princípio III).
 - Documento reflete o banco e declara seus limites; nenhum modelo vai para
   produção sem spec com lista de campos, fonte de cada campo e regras de
   cálculo (princípio V).
@@ -78,14 +81,21 @@ integração externa, OCR automático ou reescrever documentos emitidos.
   evento e um arquivo por ano
   ([DADOS_SISDOC.md](DADOS_SISDOC.md#55-financeiro)). A base fictícia tem 5
   tipos de folha e 19,8 milhões de lançamentos em 5 anos. Na origem real, a
-  fonte ainda é PDF e cobre só a SEMED de 01 a 10/2026. Nenhum dos 14 campos
-  tem destino no banco, o motor não consome lançamentos e os indicadores não
-  reproduzem o IPAM da própria base no 13º e na suplementar (pendência Q5).
+  fonte ainda é PDF e cobre só a SEMED de 01 a 10/2026. O motor não consome
+  lançamentos, e os indicadores não reproduzem o IPAM da própria base no 13º
+  e na suplementar.
+- **Decidido em 04/12/2026:** catálogo e lançamentos entram pela importação
+  única, em tabelas novas do núcleo (DI-1, DI-2), ligados ao vínculo pela
+  matrícula do SIARH (DI-3). O pacote traz código, nome e tipo do evento; as
+  marcações `base_ipam`, `base_inss`, `usar_em_dof` e `usar_em_dtc` são
+  mantidas no SisDoc pela área (DI-11). A base fictícia não é referência
+  numérica (padrão adotado, a confirmar).
 - **Falta:**
   1. Identificar as tabelas/arquivos que compõem a ficha, dicionário de campos
      e chaves, e como se relacionam com pessoa, matrícula e vínculo
-     (**atendido** pela estrutura de 04/12/2026; falta confirmar com a
-     exportação real e decidir a ligação da matrícula com o vínculo, Q2).
+     (**atendido** pela estrutura de 04/12/2026 e pela decisão DI-3; falta
+     confirmar com a exportação real, pendências P1 e P2 de
+     [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências)).
   2. Apurar competência, exercício, folha (normal/complementar), rubricas,
      proventos/descontos, bases e contribuições quando presentes, retroativos,
      cancelamentos e estornos — sem presumir que toda coluna exista.
@@ -107,11 +117,10 @@ integração externa, OCR automático ou reescrever documentos emitidos.
 - **Dependências:** dicionário de dados
   ([`data-model.md`](../specs/000-baseline/data-model.md)), estrutura das
   fontes fornecida pela área responsável.
-- **Ponto de retomada:** com a estrutura e a base fictícia em mãos, obter do
-  responsável a decisão Q5 (a folha é só consulta ou alimenta DOF/DTC) e
-  escrever a spec da ficha financeira (catálogo de eventos, lançamento mensal
-  e reconciliação com o `historico_financeiro` por período), sem usar os
-  valores fictícios como referência (Q13).
+- **Ponto de retomada:** com os lançamentos vindos da importação única,
+  escrever a spec da ficha financeira (consulta e reconciliação com o
+  `historico_financeiro` por período). O uso das marcações em DOF e DTC fica
+  na frente D (pendência P10).
 
 ### B. Histórico funcional — estrutura definida pela base de 18 tabelas
 
@@ -129,13 +138,16 @@ integração externa, OCR automático ou reescrever documentos emitidos.
   `ferias`, `afastamento_licenca`, `ato_funcional` e `documento_digitalizado`
   ([DADOS_SISDOC.md](DADOS_SISDOC.md#54-histórico-funcional)).
   `historico_vinculo`, `historico_cargo` e `afastamento_licenca` dependem de
-  nova exportação do SIARH; as férias já estão disponíveis. Problemas já
-  conhecidos:
-  três tabelas sem `id` estável e colisão de `id` entre férias e atos (Q7);
-  o mesmo fato em `historico_vinculo`, `ato_funcional` e progressão/promoção
-  (Q16); P/F e os indicadores de efetivo exercício e de suspensão do estágio
-  sem tipo no histórico (Q14); situação das férias sem correspondência (Q15);
-  atos de dossiê e campo de origem (Q1, Q6).
+  nova exportação do SIARH; as férias já estão disponíveis.
+- **Decidido em 04/12/2026:** `historico_vinculo` manda no histórico
+  funcional; atos, progressões e promoções ficam em tabelas próprias e são
+  cruzados com ele, sem contar o fato duas vezes (DI-10). Históricos sem
+  `id` usam chave natural composta, e o `id` estável fica pedido (padrão
+  adotado, a confirmar; P6). Tipos de afastamento (inclusive P/F) e situação das férias saem de
+  tabelas de correspondência aprovadas pela área (padrão adotado, a confirmar; P5). Os
+  indicadores de efetivo exercício e de suspensão do estágio ganham colunas
+  (DI-2). O cargo em comissão vira período no histórico (DI-9). Os atos
+  trazem a origem (DI-7).
 - **Falta:**
   1. Apurar quais tabelas contêm o histórico e se há tabela consolidada ou
      composição de várias fontes (**atendido** pela estrutura de 04/12/2026;
@@ -158,9 +170,10 @@ integração externa, OCR automático ou reescrever documentos emitidos.
   é contado duas vezes; nenhum efeito no cálculo ativado só por existir no histórico.
 - **Dependências:** spec `000-baseline`; valores de `tipo` do histórico só
   mudam por spec (restrição da constituição).
-- **Ponto de retomada:** obter do responsável as decisões Q7, Q14, Q15 e Q16
-  e o código fixo por registro na exportação; depois, escrever a spec do
-  catálogo de fatos e dos tipos novos do histórico (os tipos só mudam por spec).
+- **Ponto de retomada:** obter da área as tabelas de correspondência (P5) e
+  da origem o código fixo por registro (P6); escrever a spec do catálogo de
+  fatos e dos tipos novos do histórico (os tipos só mudam por spec) junto com
+  a spec da importação única.
 
 ### C. Dossiês antigos — preparação e incorporação posterior
 
@@ -170,15 +183,17 @@ integração externa, OCR automático ou reescrever documentos emitidos.
 - **Proposta da base de 18 tabelas (04/12/2026):** `documento_digitalizado`
   (uma linha por página, com caminho do arquivo, tipo do documento, texto do
   OCR, situação do OCR e conferência) e atos com origem DOSSIÊ FÍSICO ligados
-  à página. Na base fictícia, só os admitidos antes de 2008 têm dossiê. A
-  proposta conflita com o princípio VI e com a decisão de 25/11/2026 sobre
-  campo de origem; fica como pendência do responsável (Q1 e Q6 em
-  [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências)), com a recomendação de
-  manter os dois.
-- **Restrição da constituição (princípio VI):** dossiês físicos são
-  digitalizados e mantidos em sistema separado, como imagens; **não entram**
-  na importação nem nas tabelas de dados funcionais, histórico funcional e
-  histórico financeiro — o SisDoc pode, no máximo, apontar para eles.
+  à página. Na base fictícia, só os admitidos antes de 2008 têm dossiê.
+- **Decidido em 04/12/2026 (DI-7):** a importação traz `documento_digitalizado`
+  só como referência (caminho, página, tipo, situação e conferência do OCR),
+  sem as imagens, e o campo de origem dos atos. Importar ou não o
+  `texto_ocr` está pendente (P4; recomendação: não importar). Revê a decisão
+  de 25/11/2026 e pede a emenda dos princípios I e VI (constituição 2.0.0).
+- **Restrição da constituição (princípio VI, emenda 2.0.0 proposta):** as imagens dos
+  dossiês ficam em sistema separado e **não entram** na importação nem nas
+  tabelas; a importação pode trazer só referências às páginas e a origem
+  dos atos; o uso do texto do OCR depende da pendência P4. O SisDoc
+  pode, no máximo, apontar para o dossiê.
   Integração com o sistema de dossiês é somente leitura ou link e exige spec
   própria (princípio I). As etapas abaixo do rascunho original que previam
   extrair informação para o cadastro precisam ser reavaliadas à luz desse princípio.
@@ -239,7 +254,7 @@ integração externa, OCR automático ou reescrever documentos emitidos.
        lançamentos na pré-conferência DOF (não implementado);
      - campo **Classe** da DOF sem fonte contratada (fica vazio; não inferir).
        A base de 18 tabelas traz `historico_cargo.classe` (I a III), fonte
-       possível depois da decisão Q8;
+       possível depois da definição da composição de "Classe" (pendência P8);
      - formato oficial da numeração das DTCs (hoje sem sufixo, independente por tipo);
      - formato institucional do número de processo (máscaras configuráveis — a confirmar).
 - **Entregáveis:** matriz campo–fonte–regra, catálogo versionado de regras,
@@ -255,7 +270,8 @@ integração externa, OCR automático ou reescrever documentos emitidos.
 ### E. Importação do Núcleo — tipos e layout
 
 - **Objetivo:** o operador escolhe o tipo de importação pela finalidade, com
-  destino e efeitos claros antes de gravar.
+  destino e efeitos claros antes de gravar. Para a base de 18 tabelas, a
+  importação é única: um só pacote com as 18 tabelas (DI-1, 04/12/2026).
 - **Já existe (spec `000-baseline`):** importação única de um pacote no
   [layout do SisDoc](../specs/000-baseline/contracts/layout-carga.md) (até
   seis tabelas — pessoa, matrícula, vínculo, dependente, históricos funcional
@@ -267,7 +283,7 @@ integração externa, OCR automático ou reescrever documentos emitidos.
 - **Estrutura definida pela base de 18 tabelas (04/12/2026):** a origem vai
   exportar um CSV por tabela (UTF-8, `;`, datas `aaaa-mm-dd`, decimal com
   ponto, financeiro um arquivo por ano), em 5 módulos
-  ([formato e validação recomendada](DADOS_E_IMPORTACAO.md#formato-da-base-de-18-tabelas)).
+  ([formato, de-para e cruzamento interno](DADOS_E_IMPORTACAO.md#importação-única-da-base-de-18-tabelas)).
   A [base fictícia](BASE_FICTICIA.md) mostrou que a carga atual não a
   recebe: os arquivos são recusados na primeira coluna fora do layout, 30%
   dos vínculos passam do tamanho de `nivel`, `referencia` ou `situacao`, três
@@ -276,19 +292,23 @@ integração externa, OCR automático ou reescrever documentos emitidos.
   nem na gravação tudo ou nada. Também mostrou que as regras recomendadas
   detectam 100% dos 47.335 erros injetados, sem marcação na base limpa.
 - **Falta:**
-  1. Escrever a **spec da importação da base de 18 tabelas** (dependência da
-     fatia 13 da spec 002): adaptador versionado da base para o banco, com a
-     tabela de correspondência aprovada; ampliação do dicionário; chave de
-     origem estável nos históricos; regras de validação com severidade e
-     causa raiz; carga em lotes por tabela e por ano, com validação em fluxo.
-     Antes, o responsável decide as pendências Q1 a Q17 de
-     [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências). A importação única
-     não basta para a folha mensal (A) nem para avaliação e carreira (I).
+  1. Escrever a **spec da importação única da base de 18 tabelas**
+     (dependência da fatia 13 da spec 002), com `/speckit-specify` a partir
+     de [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#importação-única-da-base-de-18-tabelas)
+     e das decisões de 04/12/2026 (DI-1 a DI-11 em
+     [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências)): um só pacote com as
+     18 tabelas; de-para versionado com tabela de correspondência aprovada e
+     núcleo ampliado (DI-2); cruzamento interno em seis etapas, com causa
+     raiz e cascata (DI-4); normalização de formato com aviso; recálculo dos
+     valores recebidos (DI-5); modo completa sem apagar (DI-6); tela e API,
+     em segundo plano e em lotes (DI-8). A importação traz os dados da folha
+     (A) e de avaliação e carreira (I); as consultas e regras dessas frentes
+     têm specs próprias.
   2. Separar na interface destino, tipo de dado e formato.
   3. Revisar rótulos, ajuda e agrupamentos — agrupamento a avaliar, pelos
-     módulos da base: cadastro e vínculo; histórico funcional; ficha
-     financeira; avaliação e carreira, se entrar; dossiês somente quando
-     houver tratamento definido.
+     módulos da base: cadastro e vínculo; histórico funcional e referências
+     de dossiê; ficha financeira; avaliação e carreira. O pacote é um só
+     (DI-1): os grupos servem para o relatório, não para cargas separadas.
   4. Reutilizar o fluxo existente; não criar importadores paralelos.
   5. Modelos e versionamento por tipo, campos obrigatórios, chaves,
      dependências entre cargas e relações entre abas/tabelas. XML de terceiros
@@ -305,17 +325,24 @@ integração externa, OCR automático ou reescrever documentos emitidos.
 - **Entregáveis:** spec da importação da base de 18 tabelas; matriz
   tipo–entidade–formato–dependência, esboço do assistente, modelos sintéticos.
 - **Aceite:** tipos ainda não definidos não aparecem como importação
-  disponível; nada é sobrescrito silenciosamente; na base suja, 100% dos
-  erros injetados detectados pela regra do tipo, sem marcação sem causa, e
-  zero marcações na base limpa nas regras G e K e nas N testadas (as
-  divergências DIV-1 a DIV-7 de [BASE_FICTICIA.md](BASE_FICTICIA.md) são
-  marcações esperadas até o gerador ser corrigido); cada regra testada
-  contra amostra real antes
-  de ser ativada (constituição; a base fictícia não substitui a amostra).
-- **Dependências:** decisões Q1 a Q17 do responsável; exportação real com
-  código fixo por registro (Q7); A e B para as tabelas novas.
-- **Ponto de retomada:** levar as pendências Q1 a Q17 ao responsável e, com
-  as respostas, escrever a spec da importação da base de 18 tabelas.
+  disponível; nada é sobrescrito silenciosamente; na base limpa, zero
+  rejeições e só os avisos conhecidos (DIV-x de
+  [BASE_FICTICIA.md](BASE_FICTICIA.md)); na base suja, 100% dos 47.335 erros
+  injetados detectados pela regra do tipo, com as cascatas atribuídas à
+  causa raiz e nenhuma marcação sem causa; reenvio do mesmo pacote sem
+  mudanças
+  ([critério completo](DADOS_E_IMPORTACAO.md#critério-de-aceite-com-a-base-fictícia));
+  cada regra testada contra amostra real antes de ser ativada
+  (constituição; a base fictícia não substitui a amostra).
+- **Dependências:** decisões de 04/12/2026 (tomadas); emenda 2.0.0 da
+  constituição; pendências P1 a P16 de
+  [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências), sobretudo a confirmação
+  da matrícula (P1, P2) e as tabelas de correspondência (P5); exportação real
+  com código fixo por registro (P6).
+- **Ponto de retomada:** aprovar a emenda 2.0.0 e escrever a spec da
+  importação única; em paralelo, confirmar no SIARH que o `NÚMERO` da
+  matrícula é o `numfunc` (P1) e obter da área as tabelas de correspondência
+  (P5).
 
 ### F. Operação, backup e endurecimento (antigas fatias 8–9)
 
@@ -365,7 +392,8 @@ Itens da avaliação de UI/UX e da auditoria visual ainda não implementados:
 - **Objetivo:** levar o banco, a importação e os documentos ao modelo de
   [DADOS_SISDOC.md](DADOS_SISDOC.md), aprovado em 25/11/2026: hierarquia
   pessoa (CPF) → matrícula → vínculo (nº) → históricos, documentos por vínculo
-  e **sem campo de origem**.
+  e **sem campo de origem** (revisto em 04/12/2026 para o campo que a própria
+  fonte traz, como a origem dos atos: DI-7).
 - **Situação:** implementada e testada na spec
   [`000-baseline`](../specs/000-baseline/spec.md) (fases 1–8 de
   [tasks.md](../specs/000-baseline/tasks.md)); **ainda não publicada**: a
@@ -421,10 +449,10 @@ Itens da avaliação de UI/UX e da auditoria visual ainda não implementados:
 - **Ponto de retomada:** combinar com o responsável o dia e a janela da troca
   (T065) e pedir a amostra anonimizada da nova exportação (T072).
 
-### I. Avaliação e carreira (Lei 4.616) — a decidir
+### I. Avaliação e carreira (Lei 4.616) — dados decididos em 04/12/2026
 
-- **Objetivo:** se o responsável decidir que entra (pendência Q12), registrar
-  e consultar estágio probatório, avaliações (estágio e desempenho anual),
+- **Objetivo:** os dados entram pela importação única (DI-1), num módulo novo
+  do núcleo (DI-2). Falta registrar e consultar estágio probatório, avaliações (estágio e desempenho anual),
   fatores de avaliação, progressões, promoções, capacitações e a comissão de
   desenvolvimento, conforme o Estatuto (Lei 4.615/2006) e o PCCV (Lei
   4.616/2006).
@@ -436,11 +464,15 @@ Itens da avaliação de UI/UX e da auditoria visual ainda não implementados:
   `comissao_desenvolvimento`), que nascem no SisDoc
   ([DADOS_SISDOC.md](DADOS_SISDOC.md#56-avaliação-e-carreira)).
 - **Falta:**
-  1. Decisão de escopo (Q12). Se não entrar, só as progressões e promoções
-     concedidas vão para o histórico funcional, sem médias.
-  2. Separar fatos de valores calculados (`data_fim_prevista`,
-     `dias_suspensos`, `nota_final`, `divergencia_maior_20` e as médias), que
-     o princípio III não deixa armazenar (Q11).
+  1. **Decidido:** as 8 tabelas entram (DI-1, DI-2). O fato da progressão e
+     da promoção concedidas vem de `historico_vinculo`; as tabelas da
+     carreira são cruzadas com ele (DI-10). Falta a spec do que o SisDoc
+     mostra e faz com esses dados.
+  2. **Decidido:** os valores calculados que vêm prontos
+     (`data_fim_prevista`, `dias_suspensos`, `nota_final`,
+     `divergencia_maior_20` e as médias) são gravados como recebidos e
+     conferidos por recálculo (DI-5; princípio III emendado). Faltam as
+     fórmulas das médias (P7) e a regra do art. 39 (P12).
   3. Fontes normativas: decreto dos fatores e do formulário (art. 34),
      fatores do estágio e estatuto do magistério (Lei 4.749/2007), ainda a
      confirmar segundo o próprio responsável.
@@ -450,8 +482,10 @@ Itens da avaliação de UI/UX e da auditoria visual ainda não implementados:
 - **Aceite:** regras reproduzíveis a partir dos fatos gravados. A base
   fictícia ainda não serve de gabarito: suas médias não se reproduzem pelas
   avaliações e o art. 39 não foi aplicado ([BASE_FICTICIA.md](BASE_FICTICIA.md)).
-- **Dependências:** Q11 e Q12; fontes normativas; não bloqueia A, B, D e E.
-- **Ponto de retomada:** decisão Q12 do responsável.
+- **Dependências:** spec da importação única (frente E); pendências P7 e
+  P12; fontes normativas; não bloqueia A, B, D e E.
+- **Ponto de retomada:** com os dados importados, escrever a spec da
+  consulta de avaliação e carreira.
 
 ## 3. Specs previstas pela constituição
 
@@ -469,11 +503,13 @@ existem no repositório:
   de cálculo com exemplos numéricos: ficha funcional, histórico funcional
   completo, DOF, DTC IPAM, DTC Comissionado e DTC INSS.
 - Spec de integração com o sistema de dossiês digitalizados (princípios I e VI), quando houver.
-- Spec da importação da base de 18 tabelas (frente E; dependência da fatia
-  13 da spec `002-telas-operador`), depois das decisões Q1 a Q17 de
-  [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências).
+- Spec da importação única da base de 18 tabelas (frente E; dependência da
+  fatia 13 da spec `002-telas-operador`), a criar com `/speckit-specify` a
+  partir de [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#importação-única-da-base-de-18-tabelas);
+  as decisões do responsável foram tomadas em 04/12/2026
+  ([DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências)).
 - Specs da ficha financeira (frente A), do catálogo de fatos do histórico
-  (frente B) e, se o responsável decidir, de avaliação e carreira (frente I).
+  (frente B) e da consulta de avaliação e carreira (frente I).
 
 Pendências da própria constituição: ratificação formal pela SEMAD
 (`TODO(RATIFICACAO_SEMAD)`); confirmar o princípio VII com a SEMAD
@@ -481,7 +517,11 @@ Pendências da própria constituição: ratificação formal pela SEMAD
 princípios. **Decidido em 25/11/2026:** vale o princípio I — não haverá campo
 de origem; o sistema (vínculo identificado por origem + matrícula, importação
 rastreando origem/lote) foi ajustado pela spec `000-baseline` (frente H), sem
-emenda; na Produção, o ajuste só vale depois da troca (T065).
+emenda; na Produção, o ajuste só vale depois da troca (T065). **Revisto em
+04/12/2026 (DI-7):** entra o campo de origem que a própria fonte traz
+(`ato_funcional.origem`), gravado como veio. A emenda 2.0.0 (princípios I, II,
+III e VI) foi proposta junto com a documentação da importação única e vale
+quando o PR for aprovado.
 
 ## 4. Pendências operacionais conhecidas
 
@@ -498,11 +538,12 @@ emenda; na Produção, o ajuste só vale depois da troca (T065).
   contra amostra real anonimizada da nova exportação da origem; a carga não
   é ativada na Produção antes disso. A base fictícia de 04/12/2026 não conta
   como amostra real.
-- **Base de 18 tabelas:** 17 decisões do responsável pendentes (Q1 a Q17 em
-  [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências)), cinco delas em conflito
-  com decisões registradas ou com a constituição (campo de origem, matrícula
-  por vínculo, dossiês, valores calculados e normalização de formato na
-  carga). Correções sugeridas ao
+- **Base de 18 tabelas:** decisões tomadas em 04/12/2026 (DI-1 a DI-11 e
+  padrões adotados, em [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências)).
+  Ficam abertas as pendências P1 a P16, entre elas confirmar que o `NÚMERO`
+  da matrícula da Produção é o `numfunc` (P1) e onde guardar a matrícula do
+  SIARH de quem tem dois vínculos (P2). A emenda 2.0.0 da constituição
+  precisa ser aprovada antes da spec. Correções sugeridas ao
   gerador, ao LEIA-ME e ao `validar.py` do fornecedor em
   [BASE_FICTICIA.md](BASE_FICTICIA.md).
 - **Conferência com dossiê real (T074):** DOF e cada DTC v3 ainda não
@@ -530,9 +571,9 @@ emenda; na Produção, o ajuste só vale depois da troca (T065).
 | Etapa | Trabalho | Condição para avançar |
 | --- | --- | --- |
 | 0 | Concluir a spec `000-baseline`: troca na Produção (T065) e registro da aprovação dos modelos v3, amostra real da carga (T072), conferência com dossiê real (T074) e fase 9; pendências operacionais: backup periódico, baseline visual; acompanhar respostas sobre IPAM/SOMA DEDUÇÕES | Troca feita e verificada; rotina de backup definida e ensaiada |
-| 1 | Spec `001-registro-divergencias`; decisões Q1 a Q17 da base de 18 tabelas (estrutura de A, B, C, E e I já definida em 04/12/2026); inventário de campos/regras de D | Respostas do responsável registradas; exportação real com código fixo por registro pedida |
-| 2 | Spec da importação da base de 18 tabelas (E, fatia 13); proposta de modelo A/B (e I, se entrar) e matriz campo–fonte–regra D (specs por documento); protocolo C quando houver material | Revisão do responsável, sem definir tabelas por suposição |
-| 3 | Adaptador e carga em lotes da base de 18 tabelas, testados com a base fictícia (limpa e suja); contratos/modelos de importação por tipo conhecido | Recall de 100% na base suja e zero marcações na base limpa nas regras G e K e nas N testadas (DIV-1 a DIV-7 da base fictícia são esperadas); cada regra testada contra amostra real antes de ativar |
+| 1 | Spec `001-registro-divergencias`; emenda 2.0.0 da constituição (decisões de 04/12/2026 já tomadas); pendências P1 a P16 da base de 18 tabelas, a começar por P1, P2 e P5; inventário de campos/regras de D | Emenda aprovada; confirmação da matrícula e tabelas de correspondência da área; exportação real com código fixo por registro pedida |
+| 2 | Spec da importação única da base de 18 tabelas (E, fatia 13), com o de-para para o núcleo ampliado e o cruzamento interno; proposta de modelo A/B/I e matriz campo–fonte–regra D (specs por documento); protocolo C quando houver material | Revisão do responsável, sem definir tabelas por suposição |
+| 3 | De-para, cruzamento interno e carga em lotes, em segundo plano, testados com a base fictícia (limpa e suja); tela Dados › Importar e entrada da API pelo mesmo caminho | Base limpa sem rejeição e só com os avisos DIV conhecidos; base suja com 100% dos erros injetados pela regra certa e cascatas na causa raiz; reenvio sem mudanças; cada regra testada contra amostra real antes de ativar |
 | 4 | Implementação em fatias completas: persistência, contratos, API, importação, tela e testes | Autorização específica e aceite da fatia anterior |
 | 5 | Integração dos campos/cálculos D e homologação funcional por tipo documental | Regras, fontes e casos esperados confirmados |
 | 6 | Revisão de ponta a ponta e publicação das entregas aprovadas | Testes, aceite, backup verificado e autorização |
@@ -543,8 +584,9 @@ em lotes pequenos. Não há prazo estimado antes da apuração.
 
 **Próxima ação:** combinar com o responsável o dia e a janela de manutenção
 da troca (T065) e pedir a amostra anonimizada da nova exportação (T072);
-levar ao responsável as decisões Q1 a Q17 da base de 18 tabelas; em
-seguida, confirmar a frente prioritária e iniciar a etapa 1, pedindo apenas estrutura/dicionário e exemplos sintéticos ou
+aprovar a emenda 2.0.0 da constituição e criar a spec da importação única
+da base de 18 tabelas, com a confirmação da matrícula (P1) pedida ao SIARH;
+em seguida, confirmar a frente prioritária e iniciar a etapa 1, pedindo apenas estrutura/dicionário e exemplos sintéticos ou
 anonimizados por canal institucional protegido — nunca credenciais ou dados
 pessoais no chat. Registrar antes de implementar: fontes/tabelas e quem valida
 seu significado; exercícios e vínculos a cobrir; como distinguir lançamentos

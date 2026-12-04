@@ -97,17 +97,18 @@ vão pelo procedimento normal de atualização, sem mudança no banco (SC-010).
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Fonte: `.specify/memory/constitution.md` (v1.0.1). Marque cada gate como ✅ (cumpre),
+Fonte: `.specify/memory/constitution.md` (v1.0.1; o check desta feature foi feito nessa versão,
+e a emenda 2.0.0 está só proposta). Marque cada gate como ✅ (cumpre),
 ❌ (viola: justificar em *Complexity Tracking*) ou N/A (com motivo).
 
 | # | Princípio | Pergunta de verificação | Status |
 | --- | --- | --- | --- |
-| I | Fonte única: o banco local | A feature lê só o banco local, sem presumir sistema legado de origem? Integração externa é só leitura/link e tem spec própria? | ✅ Só telas e leitura do banco local. A área Dados reorganiza a importação que já existe; o assistente da base de 18 tabelas depende de spec própria (fatia 13). O campo de origem dos atos e os dossiês que a base traz ficam como pendência do responsável (Q1, Q6 em `docs/DADOS_SISDOC.md`) |
+| I | Fonte única: o banco local | A feature lê só o banco local, sem presumir sistema legado de origem? Integração externa é só leitura/link e tem spec própria? | ✅ Só telas e leitura do banco local. A área Dados reorganiza a importação que já existe; o assistente da base de 18 tabelas depende de spec própria (fatia 13). O campo de origem dos atos e as referências de dossiê que a base traz entram pela importação única (decisão DI-7 de 04/12/2026; emenda 2.0.0 proposta dos princípios I e VI), tratados na spec própria |
 | II | O sistema não corrige o dado | Nenhuma correção, complementação ou inferência automática? Divergências viram pendência (`001-registro-divergencias`) com referência ao registro? | ✅ Nenhum dia, data ou cargo é preenchido sem ação do operador (FR-012). Vazio só vira zero com a confirmação que já existe. Sugestões automáticas ficam fora (D6). As telas só sinalizam, e a importação só aponta problemas |
 | III | O que é calculado não se armazena | Nada derivado (idade, tempo de serviço, mapa anual, vigente, salário base vigente) é persistido? "Vigente" = `data_fim` vazia? Regras de cálculo com exemplos numéricos na spec? | ✅ Situações exibidas, contadores, a indicação da conferência e totais ao vivo são derivados na leitura. A indicação da conferência ("pelo autor", "por coordenador" ou "sem conferência") não é gravada em lugar nenhum: sai de `documento.criado_por/conferido_por/conferido_em` e `emissao.emitido_por/emitido_em` ([data-model.md](data-model.md) §2.4; a revisão do plano tirou o campo `conferencia.houve` que iria para o snapshot). Nenhum somatório financeiro novo (FR-009). O motor de cálculo não muda |
 | IV | Matrícula + vínculo é a chave | Todo histórico funcional/financeiro é tratado por `matricula` + `numero_vinculo`? Soma de vínculos, se houver, é declarada no documento? | ✅ A ficha e os documentos continuam por vínculo; a rota da ficha leva o `vinculoId`; nenhuma soma de vínculos |
 | V | O documento reflete o banco e declara seus limites | Saída determinística? Campos vazios seguem a regra do dicionário? Documento avisa histórico possivelmente incompleto? Modelo de documento tem spec com campos, fonte e cálculo? | ✅ O PDF, os templates (`packages/templates`) e o snapshot da emissão não mudam: mesmos dados, mesmo documento. Toda emissão, inclusive a direta, continua presa a uma aprovação formal (`emissao_aprovacao`). Os avisos de limite continuam, uma vez por tela (FR-022). O aviso de modelo sem aprovação aparece antes da revisão. Gate "documento alterado conferido contra dossiê real": N/A, nenhum modelo muda |
-| VI | Dossiê físico fora das três tabelas | Dossiês digitalizados ficam fora da importação e das tabelas, no máximo com link? | N/A Nada de dossiê nesta feature |
+| VI | Dossiê físico fora das três tabelas | Dossiês digitalizados ficam fora da importação e das tabelas, no máximo com link? | N/A Nada de dossiê nesta feature. As referências de dossiê da importação única (DI-7; emenda 2.0.0 proposta do princípio VI) ficam na spec própria |
 | VII | Dados pessoais com acesso mínimo | Dados pessoais (CPF, RG, título, PIS/PASEP, bancários, endereço, dependentes) só onde necessários? Emissão registrada (quem, quando, matrícula, vínculo)? | ✅ A busca exige termo também na API (R10). CPF mascarado nos resultados (D8). Nada pessoal em URL, título ou armazenamento. O motivo da devolução é lido só por participantes, com auditoria. A auditoria e os contadores não devolvem `detalhes`, `ip` nem nome em claro. **Emissão registrada**: quem emitiu (`emissao.emitido_por`, `assinaturas.emitente`), quando (`emissao.emitido_em`) e para qual matrícula e vínculo (`emissao.documento_id` → `documento.pessoa_id/vinculo_id`; `matricula` no snapshot), sem mudança, também na emissão direta. A conferência literal (pelo autor, por coordenador ou sem conferência, com quem e quando) é lida de `documento.criado_por/conferido_por/conferido_em`, `emissao.emitido_por/emitido_em` e `assinaturas.conferente`, que já existem. Ninguém é gravado como emitente no lugar de outro: por isso a emissão pelo analista espera B1 |
 
 **Restrições de modelagem**: ✅ nenhuma coluna, tipo, tamanho ou obrigatoriedade muda, e
@@ -260,7 +261,7 @@ mudar a tela.
 | 10 | Assistente da DOF em 3 etapas, com gravação única | US2, FR-010 a FR-014, SC-001 | 2, 4, 6 |
 | 11 | Revisão e fila de emissão | US3 (cenas 1 a 5), FR-015 a FR-019, SC-002 | 2, 10 (3 para o analista) |
 | 12 | DTC em tela única | US4 (cena 2), FR-020, FR-022 | 5, 10, 11 (3 para encaminhar) |
-| 13 | Dados: importação em 3 passos | US7, FR-027 | 6 + **spec da importação da base de 18 tabelas (CSV)** (a criar; depende das decisões Q1 a Q17 do responsável; base fictícia de 04/12/2026 disponível para os testes) |
+| 13 | Dados: importação em 3 passos | US7, FR-027 | 6 + **spec da importação única da base de 18 tabelas** (a criar a partir de `docs/DADOS_E_IMPORTACAO.md`; decisões do responsável tomadas em 04/12/2026; emenda 2.0.0 da constituição; base fictícia de 04/12/2026 disponível para os testes) |
 
 ### Cobertura transversal e casos-limite
 
@@ -593,20 +594,27 @@ mudar a tela.
   "Desfazer"; Atualização automática em frases.
 - Pode ser adiantado nas fatias 4 e 6: textos, estados, a área Dados no menu e os cenários
   visuais da atualização automática configurada, atrasada e suspensa.
-- O que depende do adaptador espera a **spec da importação da base de 18 tabelas (CSV)**.
+- O que depende do de-para e do cruzamento interno espera a **spec da importação única da
+  base de 18 tabelas**, a criar com `/speckit-specify` a partir de
+  [docs/DADOS_E_IMPORTACAO.md](../../docs/DADOS_E_IMPORTACAO.md) (seção "Importação única da
+  base de 18 tabelas").
   A estrutura (18 tabelas em 5 módulos, um CSV por tabela, financeiro um arquivo por ano)
-  está em [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md), seção 5, e o formato e a
-  validação recomendada em [docs/DADOS_E_IMPORTACAO.md](../../docs/DADOS_E_IMPORTACAO.md).
+  está em [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md), seção 5, e o formato, o de-para
+  e o cruzamento interno em [docs/DADOS_E_IMPORTACAO.md](../../docs/DADOS_E_IMPORTACAO.md).
 - A [base fictícia de 04/12/2026](../../docs/BASE_FICTICIA.md) (limpa com 100 mil
   servidores e suja com 10 mil e 47.335 erros injetados) serve para os testes de formato,
   chaves, volume e recall da spec própria. Ela mostrou que a carga atual não recebe a base:
   arquivos recusados por coluna fora do layout, 30% dos vínculos acima do tamanho de
   `nivel`, `referencia` ou `situacao`, três históricos sem `id` e volume acima do limite
   por tabela. O assistente precisa de cartões por grupo de tabelas, não por planilha.
-- Antes da spec, o responsável decide as pendências Q1 a Q17 de
-  [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md), entre elas os conflitos com decisões
-  registradas ou com a constituição (campo de origem, matrícula por vínculo, dossiês,
-  valores calculados e normalização de formato na carga, Q17).
+- O responsável decidiu em 04/12/2026 (DI-1 a DI-11 em
+  [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md), seção 6): importação única das 18
+  tabelas, por ZIP na tela Dados › Importar e pela futura API do SIARH, em segundo plano e
+  em lotes; de-para para o núcleo ampliado; cruzamento interno; a linha com erro e a
+  cascata não entram, com a causa raiz, e formato óbvio é normalizado com aviso. As
+  decisões pedem a emenda 2.0.0 da constituição (princípios I, II, III e VI), aprovada antes
+  da spec. Ficam abertas as pendências P1 a P16 (entre elas, confirmar que o `NÚMERO` da
+  matrícula é o `numfunc`).
 - A base é fictícia e não substitui a amostra real: pela constituição, toda regra de
   validação é testada contra amostra real antes de ser ativada (T178). Durante a
   transição, o formato antigo (pacote de 6 tabelas) continua na API e na CLI.

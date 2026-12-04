@@ -118,7 +118,9 @@ o dicionário que vale como contrato é
 `specs/000-baseline/data-model.md`. A hierarquia é pessoa (CPF) → matrícula
 → vínculo (matrícula + `numero_vinculo`) → históricos do vínculo. Nenhuma
 tabela tem campo de origem: o rastreio de cada registro é o `carga_id` da
-carga que o gravou por último.
+carga que o gravou por último. A importação única da base de 18 tabelas
+(decidida em 04/12/2026, ainda sem spec) amplia o núcleo e traz a origem dos
+atos ([DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#importação-única-da-base-de-18-tabelas)).
 
 | Schema | Conteúdo principal |
 |---|---|

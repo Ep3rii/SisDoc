@@ -1,21 +1,39 @@
 <!--
 Sync Impact Report
-- Versão: 1.0.0 → 1.0.1 (PATCH: só o relatório de pendências muda; nenhum princípio ou seção
-  foi alterado)
-- Alteração: resolvida a parte de TODO(SPECS_REFERENCIADAS) referente a 000-baseline.
-  specs/000-baseline/data-model.md agora existe e é o dicionário de dados citado em
-  "Restrições de modelagem". specs/001-registro-divergencias continua inexistente, e a
-  pendência fica restrita a ele.
-- Princípios alterados: nenhum
-- Seções acrescentadas ou removidas: nenhuma
-- Templates:
-  ✅ .specify/templates/plan-template.md: sem mudança (o gate II continua citando
-     001-registro-divergencias, que segue pendente)
+- Versão: 1.0.1 → 2.0.0 (MAJOR: redefine os princípios I, II, III e VI)
+- Situação: PROPOSTA de emenda, para o PR que altera este arquivo. Vale quando o PR for aprovado.
+- Justificativa: decisões do responsável de 04/12/2026 sobre a importação única da base de 18
+  tabelas (DI-1 a DI-11 em docs/DADOS_SISDOC.md, seção 6). A base foi construída a partir da
+  documentação extraída do SIARH e traz campo de origem nos atos, referências a dossiês
+  digitalizados e valores calculados prontos; a decisão também manda normalizar formatos óbvios.
+- Princípios alterados:
+  I. Fonte única: o banco local → admite o campo de origem que a própria fonte traz como dado
+     do registro (ex.: ato_funcional.origem), gravado como veio (DI-7). O uso dele (exibir,
+     filtrar, cálculo) fica para a spec da importação.
+     Revê a decisão de 25/11/2026 ("sem campo de origem").
+  II. O sistema não corrige o dado → admite normalização de FORMATO determinística, com aviso e
+     valor original registrado; continua proibido corrigir, completar ou inferir conteúdo (DI-4).
+  III. O que é calculado não se armazena → distingue valor calculado recebido da origem
+     (armazenado como dado de origem e conferido por recálculo) de valor derivado pelo SisDoc
+     (continua não armazenado) (DI-5).
+  VI. Dossiê físico fora das três tabelas → "Dossiê físico: só referências". As imagens
+     continuam fora; a importação pode trazer referências às páginas e a origem dos atos (DI-7).
+     O texto do OCR não é tratado na emenda: depende da pendência P4.
+- Seções acrescentadas ou removidas: nenhuma.
+- Templates e documentos:
+  ✅ .specify/templates/plan-template.md: perguntas dos gates I, II, III e VI e versão citada
   ✅ .specify/templates/spec-template.md e .specify/templates/tasks-template.md: sem mudança
-  ✅ README.md e docs/: sem mudança nesta emenda
-- Histórico: 1.0.0 (2026-11-24) foi a ratificação inicial, com os princípios I a VII, as
-  seções Restrições de modelagem, Fluxo de desenvolvimento (SDD) e Governança, e os
-  templates do spec-kit alinhados.
+     (a frase "o sistema não corrige nem infere dado" continua valendo para o conteúdo)
+  ✅ docs/DADOS_E_IMPORTACAO.md, docs/DADOS_SISDOC.md, docs/BASE_FICTICIA.md, docs/ROADMAP.md:
+     decisões e regras da importação única
+  ✅ specs/002-telas-operador/spec.md, plan.md e tasks.md: fatia 13 e Constitution Check
+  ✅ docs/ia/INVARIANTES.md (IMP-03), docs/ia/CONTEXTO.md, docs/ARQUITETURA.md e
+     docs/decisoes/dados-importacao-e-sincronizacao.md: nota de que o sistema atual segue sem
+     campo de origem até a spec da importação
+  ⚠ specs/000-baseline/data-model.md: muda só junto com a implementação, pela spec da
+     importação da base de 18 tabelas (restrição de modelagem)
+- Histórico: 1.0.0 (2026-11-24) ratificação inicial; 1.0.1 (2026-11-26) PATCH do relatório de
+  pendências (specs/000-baseline/data-model.md passou a existir).
 - Pendências:
   TODO(RATIFICACAO_SEMAD): ratificação formal pela SEMAD; a data abaixo é a de adoção no
   repositório.
@@ -23,6 +41,12 @@ Sync Impact Report
   documento de dados original; confirmar com a SEMAD.
   TODO(SPECS_REFERENCIADAS): specs/001-registro-divergencias ainda não existe no
   repositório (specs/000-baseline/data-model.md já existe desde a spec 000-baseline).
+  TODO(SPEC_IMPORTACAO_18): a lista fechada de normalizações (II) e de valores recebidos
+  conferidos por recálculo (III) fica na spec da importação da base de 18 tabelas, ainda não
+  criada. Também ficam para ela o uso do campo de origem (I; proposta: fora de cálculo) e
+  qual valor o documento usa, o recebido ou o recalculado (III).
+  TODO(TEXTO_OCR): importar ou não documento_digitalizado.texto_ocr e o uso do conteúdo do
+  OCR (pendência P4 em docs/DADOS_SISDOC.md, seção 6; recomendação: não importar).
 -->
 
 # Constituição do SisDOC
@@ -35,9 +59,12 @@ entre uma spec e esta constituição, vale a constituição até que ela seja em
 
 ### I. Fonte única: o banco local
 
-- O SisDOC lê exclusivamente o banco local, alimentado pela importação dos sistemas anteriores.
-- O banco é um só: não há separação por período nem campo de origem. Nenhuma feature pode
-  presumir que sabe de qual sistema legado veio um registro.
+- O SisDOC lê exclusivamente o banco local, alimentado pela importação.
+- O banco é um só: não há separação por período. Nenhuma feature pode presumir que sabe de qual
+  sistema legado veio um registro.
+- Um campo de origem só existe quando a própria fonte o traz como dado do registro (por
+  exemplo, `ato_funcional.origem`: SIARH, DOSSIÊ FÍSICO ou CADASTRO MANUAL). Ele é gravado como
+  veio.
 - Qualquer integração com outro sistema (por exemplo, o de dossiês digitalizados) é somente
   leitura ou link, e precisa de spec própria antes de ser implementada.
 
@@ -46,24 +73,35 @@ torna o documento reproduzível e auditável.
 
 ### II. O sistema não corrige o dado
 
-- É proibida qualquer correção, complementação ou inferência automática de dado funcional
-  ou financeiro.
-- Regras de validação apenas sinalizam. Toda divergência detectada vira pendência
+- É proibida qualquer correção, complementação ou inferência automática do conteúdo de dado
+  funcional ou financeiro.
+- Exceção: a importação pode normalizar o **formato** de um valor quando a conversão é
+  determinística e não muda o conteúdo (por exemplo, data `dd/mm/aaaa`, vírgula decimal,
+  espaços nas pontas, máscara ou zeros à esquerda do CPF, codificação recuperável sem resíduo).
+  Toda normalização gera ocorrência com o valor original. A lista fechada fica na spec da
+  importação; o que não se converte com segurança é rejeitado.
+- Regras de validação apenas sinalizam ou rejeitam. Toda divergência detectada vira pendência
   (spec `001-registro-divergencias`), com referência ao registro que a originou.
 - A correção acontece na origem, por processo formal, e chega ao banco pelo fluxo de carga.
 
 **Por quê:** um valor "consertado" pelo sistema é indistinguível de um valor real. Errar
-para o lado de sinalizar é recuperável; errar para o lado de corrigir não é.
+para o lado de sinalizar é recuperável; errar para o lado de corrigir não é. Normalizar o
+formato com registro não esconde nada: o valor original continua consultável.
 
 ### III. O que é calculado não se armazena
 
-- Não são armazenados: idade, tempo de serviço (bruto, descontos e líquido), mapa anual,
-  indicador de vigente e salário base vigente.
+- O SisDOC não armazena o que ele mesmo deriva: idade, tempo de serviço (bruto, descontos e
+  líquido), mapa anual, indicador de vigente e salário base vigente.
+- Valor calculado que a origem envia pronto (por exemplo, nota final, média de avaliações, fim
+  previsto do estágio) é dado da origem: é gravado como recebido, identificado como tal, e
+  conferido por recálculo na importação. Diferença vira ocorrência; o SisDOC não substitui o
+  valor recebido pelo recalculado.
 - "Vigente" significa `data_fim` vazia. Não existe coluna de vigência.
-- Toda regra de cálculo fica escrita na spec do documento que a usa, com exemplos numéricos
-  que servem de teste de aceitação.
+- Toda regra de cálculo fica escrita na spec que a usa, com exemplos numéricos que servem de
+  teste de aceitação.
 
-**Por quê:** valor derivado armazenado envelhece e diverge da base que o gerou.
+**Por quê:** valor derivado armazenado envelhece e diverge da base que o gerou. O valor
+recebido é fato da origem, e o recálculo mostra quando ele diverge.
 
 ### IV. Matrícula + vínculo é a chave
 
@@ -83,12 +121,14 @@ para o lado de sinalizar é recuperável; errar para o lado de corrigir não é.
   comissionado, INSS) vai para produção sem spec com a lista exata de campos, a fonte de cada
   campo e as regras de cálculo.
 
-### VI. Dossiê físico fica fora das três tabelas
+### VI. Dossiê físico: só referências
 
 - Os dossiês físicos anteriores à informatização são digitalizados e mantidos em sistema
   separado, como imagens.
-- Eles não entram na importação nem nas tabelas de dados funcionais, histórico funcional e
-  histórico financeiro. O SisDOC pode, no máximo, apontar para eles.
+- As imagens não entram na importação nem nas tabelas. A importação pode trazer referências às
+  páginas digitalizadas (caminho, página, tipo, situação e conferência do OCR) e o campo de
+  origem dos atos (princípio I).
+- O SisDOC pode, no máximo, apontar para o dossiê.
 
 ### VII. Dados pessoais com acesso mínimo *(acrescentado nesta constituição)*
 
@@ -131,4 +171,4 @@ para o lado de sinalizar é recuperável; errar para o lado de corrigir não é.
   ou seção; PATCH ajusta redação.
 - Toda revisão de PR verifica a conformidade com esta constituição.
 
-**Versão**: 1.0.1 | **Ratificada**: 2026-11-24 | **Última emenda**: 2026-11-26
+**Versão**: 2.0.0 | **Ratificada**: 2026-11-24 | **Última emenda**: 2026-12-04

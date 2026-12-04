@@ -185,7 +185,7 @@ tipo e no campo certo (16.118 de 16.118 nos tipos que exigem campo). O
 | **Total** | **47.335** | **100%** |
 
 **Tipos frágeis.** Chegam a 100% só com a regra bem fixada (as fórmulas
-estão em [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#validação-recomendada-para-a-base-de-18-tabelas)):
+estão em [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#cruzamento-interno)):
 
 - **divergência de 20%**: só \|auto − chefia\| / chefia > 0,20 dá zero falso
   positivo na base limpa; outras fórmulas dão de 4 a 17.030;
@@ -195,8 +195,11 @@ estão em [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#validação-recomendada-
 - **`PESSOA_INEXISTENTE`** (`'0'` + `cod_pessoa`): só aparece comparando como
   texto;
 - **CPF sem zeros, com máscara, espaços e vírgula decimal**: se o importador
-  normalizar em silêncio, o erro some do relatório. A severidade proposta é
-  "normaliza e avisa", pendente de decisão (Q17);
+  normalizar em silêncio, o erro some do relatório. Decidido em 04/12/2026
+  (DI-4): normaliza e avisa, com o valor original na ocorrência;
+- **codificação quebrada**: os 2.401 casos voltam ao valor original exato
+  com a releitura latin1 → UTF-8, sem resíduo (G11a). Mojibake que não se
+  desfaz assim é rejeitado (G11b);
 - **campos opcionais**: de 6% a 12% dos erros de data, codificação e espaço
   caíram em campos opcionais. A regra de formato vale para todo campo
   preenchido.
@@ -217,12 +220,13 @@ em `evento` e `fator_avaliacao`.
 
 ### 4.4 Leitor de pacote atual do SisDoc
 
-Ver [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#formato-da-base-de-18-tabelas):
-os arquivos como vêm são recusados inteiros, 30% dos vínculos são rejeitados
-por tamanho de campo com um mapeamento provisório, e as três tabelas sem `id`
-são rejeitadas por inteiro. Dos 214 campos, 89 têm destino no esquema atual
-e 125 não têm (em `progressao` e `promocao`, o valor anterior e o novo contam
-como dois campos, ambos em `historico_funcional.descricao`).
+Com a carga atual (pacote de 6 tabelas), os arquivos como vêm são recusados
+inteiros, 30% dos vínculos (968 de 3.232 numa amostra de 3.000 pessoas; 29.975
+de 108.000 na base inteira) são rejeitados por tamanho de `nivel`,
+`referencia` ou `situacao` com um mapeamento provisório, e as tabelas sem `id`
+são rejeitadas por inteiro. Com as decisões de 04/12/2026, dos 214 campos, 77
+vão para colunas que já existem, 125 para o núcleo ampliado e 12 só para o
+cruzamento ([DADOS_SISDOC.md](DADOS_SISDOC.md#11-base-de-alimentação-18-tabelas-em-5-módulos)).
 
 ## 5. Divergências na própria base
 
@@ -240,10 +244,10 @@ aceitas na spec:
 | DIV-1 | IPAM da **Segunda Parcela 13** é 14% do evento 116, que está com `base_ipam = NÃO` | 259.350 grupos | A regra escrita ("eventos com `base_ipam = SIM` menos o 681") não descreve o 13º |
 | DIV-2 | IPAM da **Suplementar** sem relação com o evento 301 | 30.997 de 31.095 grupos | Defeito do gerador |
 | DIV-3 | `pessoa.rg_data_emissao` depois do corte (até 2046) | 5.924 | Defeito do gerador |
-| DIV-4 | Férias com início depois do corte (2026 e 2027), 3.137 delas FECHADAS | 36.280 | Só as ABERTAS (programadas) são legítimas |
+| DIV-4 | Férias com início depois do corte (2026 e 2027), 3.212 delas fora de ABERTA (3.137 FECHADA e 75 RETIFICADA) | 36.280 | Só as ABERTAS (programadas) são legítimas |
 | DIV-5 | `avaliacao.data_ciencia` em 2026 | 12.230 | Exceção a registrar no LEIA-ME |
 | DIV-6 | Cursos concluídos em 2026 | 201 | Defeito do gerador |
-| DIV-7 | Efeitos de progressão e promoção em 01/01/2026 (no histórico e nos atos) | 1.084 | Exceção a registrar no LEIA-ME |
+| DIV-7 | Efeitos de progressão e promoção em 01/01/2026 (no histórico e nos atos; em 383 desses atos, também a data do ato ou da publicação passa do corte) | 1.084 | Exceção a registrar no LEIA-ME |
 | DIV-8 | Média da progressão e da promoção não se reproduz pelas avaliações gravadas | 72.381 e 5.916 | Inverteria 272 e 24 resultados se recalculada |
 | DIV-9 | A média usa avaliação anual com ciência depois do processamento | 213.288 e 17.748 | Viola a ordem temporal |
 | DIV-10 | Progressões e promoções sem nenhuma avaliação anual | 15.748 e 1.332 | Média sem lastro (1ª progressão do servidor) |
@@ -252,10 +256,25 @@ aceitas na spec:
 | DIV-13 | Férias gozadas depois do desligamento | 4.508 | Deveriam ser indenizadas |
 | DIV-14 | Afastamentos sobrepostos da mesma matrícula | 3.801 | Precisa de regra de tratamento na importação |
 | DIV-15 | Avaliações com ciência depois do desligamento | 877 | — |
-| DIV-16 | Progressões com efeito depois do desligamento | 652 | — |
+| DIV-16 | Progressões e promoções com efeito depois do desligamento | 652 e 42 | Aparecem na C5; a C9 só olha o efeito até o desligamento |
 | DIV-17 | NEGADA com média exatamente 70,0 (arredondada de 69,995 a 69,999) | 10 e 1 | A regra "média ≥ 70" precisa dizer se vale sobre o valor arredondado |
-| DIV-18 | `historico_vinculo` e `afastamento_licenca` sem chave única; `capacitacao_titulacao` sem chave declarada nem natural | 8.244, 18 e 1 | Ver seção 4.1 |
+| DIV-18 | `historico_vinculo` e `afastamento_licenca` sem chave única na chave declarada; `capacitacao_titulacao` sem chave declarada | 8.244, 18 e 1 | Resolvido pela chave natural composta ([DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#de-para-para-o-núcleo-di-2)) |
 | DIV-19 | `historico_cargo.observacao` e `capacitacao_titulacao.id_documento` sempre vazios | — | A importação de teste não exercita esses campos |
+| DIV-20 | Afastamentos com a mesma matrícula, tipo e início (7 pares) e atos repetidos na mesma matrícula, data de efeito e assunto (5): ligação ambígua entre ato e afastamento | 14 afastamentos | Defeito do gerador |
+| DIV-21 | Efetivos e estabilizados desligados com nomeação em comissão sem exoneração | 202 | O período em comissão fica sem fim (pendência P14) |
+| DIV-22 | `documento_digitalizado.data_conferencia` em 2026 | 65.501 | Previsto no LEIA-ME; em dado real, conferência depois do corte não deveria existir |
+| DIV-23 | Promoções de efetivos sem estágio APROVADO na data do processamento: estágio EM ANDAMENTO (6: 5 CONCEDIDA, 1 NEGADA) ou `data_estabilidade` depois da `data_processamento` (87: 77 CONCEDIDA, 8 AGUARDANDO VAGA/ORÇAMENTO, 2 NEGADA) | 93 | Defeito do gerador ou regra a confirmar com a área. Nas progressões, 0 |
+| DIV-24 | Atos com `data_ato` ou `data_publicacao_dom` depois do corte e efeito até o corte (13 DESLIGAMENTO, 1 EXONERAÇÃO, 1 READAPTAÇÃO) | 15 | Defeito do gerador |
+
+Na importação, estas divergências aparecem como **avisos esperados** (critério
+de aceite em
+[DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#critério-de-aceite-com-a-base-fictícia)):
+DIV-3 a DIV-7, DIV-22 e DIV-24 pela C17, DIV-8 a DIV-10 pelas R6 e R7,
+DIV-12 pela R4, DIV-13 pela C11, DIV-14 pela C12, DIV-15 pela C14, DIV-16
+pela C5, DIV-20 pela C7, DIV-21 pela C6 e DIV-23 pela C10. DIV-1 e DIV-2 ficam fora, porque a N37 só
+roda com a marcação da área (DI-11). DIV-11 e DIV-17 dependem das pendências
+P12 e P7 e não geram ocorrência até lá. DIV-18 deixa de existir com a chave
+natural, e DIV-19 não gera ocorrência.
 
 Também a registrar: a base preenche, em 100% dos casos aplicáveis, campos
 que na origem estão vazios (`data_nomeacao` em todos os efetivos,
@@ -298,12 +317,17 @@ das chaves declaradas e IPAM fora da folha Pagamento.
 
 ## 7. Próximos passos
 
-- Responsável: decidir as pendências Q1 a Q17 de
-  [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências) e levar ao fornecedor as
-  correções da seção 5 (gerador e LEIA-ME) e da seção 6 (`validar.py`). As
-  correções do gerador podem ser propostas sobre o `gerar.py` recebido.
-- Spec da importação da base de 18 tabelas (fatia 13): partir do formato e
-  das regras de
-  [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#validação-recomendada-para-a-base-de-18-tabelas),
-  usar esta base como teste de estrutura, volume e recall, e testar cada
-  regra contra amostra real antes de ativá-la (constituição).
+- O responsável decidiu em 04/12/2026 as DI-1 a DI-11, que resolvem Q1,
+  Q2, Q5, Q6, Q10, Q11, Q12, Q16 e Q17. Q3, Q7, Q8 (tamanho), Q9, Q13, Q14
+  e Q15 seguem padrões adotados, a confirmar. Q4 continua aberta (P9).
+  Tudo em [DADOS_SISDOC.md](DADOS_SISDOC.md#6-pendências). Ficam abertas as
+  pendências P1 a P16 da mesma seção.
+- Responsável: levar ao fornecedor as correções da seção 5 (gerador e
+  LEIA-ME) e da seção 6 (`validar.py`). As correções do gerador podem ser
+  propostas sobre o `gerar.py` recebido.
+- Spec da importação única da base de 18 tabelas (fatia 13): criar com
+  `/speckit-specify` a partir de
+  [DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#importação-única-da-base-de-18-tabelas),
+  usar esta base como teste de estrutura, volume, recall e cruzamento (com o
+  critério de aceite de lá) e testar cada regra contra amostra real antes de
+  ativá-la (constituição).

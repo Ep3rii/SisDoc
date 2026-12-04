@@ -40,17 +40,17 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Fonte: `.specify/memory/constitution.md` (v1.0.0). Marque cada gate como ✅ (cumpre),
+Fonte: `.specify/memory/constitution.md` (v2.0.0). Marque cada gate como ✅ (cumpre),
 ❌ (viola: justificar em *Complexity Tracking*) ou N/A (com motivo).
 
 | # | Princípio | Pergunta de verificação | Status |
 |---|-----------|-------------------------|--------|
-| I | Fonte única: o banco local | A feature lê só o banco local, sem presumir sistema legado de origem? Integração externa é só leitura/link e tem spec própria? | |
-| II | O sistema não corrige o dado | Nenhuma correção, complementação ou inferência automática? Divergências viram pendência (`001-registro-divergencias`) com referência ao registro? | |
-| III | O que é calculado não se armazena | Nada derivado (idade, tempo de serviço, mapa anual, vigente, salário base vigente) é persistido? "Vigente" = `data_fim` vazia? Regras de cálculo com exemplos numéricos na spec? | |
+| I | Fonte única: o banco local | A feature lê só o banco local, sem presumir sistema legado de origem? Campo de origem só quando a própria fonte o traz, gravado como veio? Integração externa é só leitura/link e tem spec própria? | |
+| II | O sistema não corrige o dado | Nenhuma correção, complementação ou inferência automática de conteúdo? Normalização só de formato, determinística, com aviso e valor original registrado? Divergências viram pendência (`001-registro-divergencias`) com referência ao registro? | |
+| III | O que é calculado não se armazena | Nada derivado pelo SisDoc (idade, tempo de serviço, mapa anual, vigente, salário base vigente) é persistido? Valor calculado recebido da origem é gravado como tal e conferido por recálculo? "Vigente" = `data_fim` vazia? Regras de cálculo com exemplos numéricos na spec? | |
 | IV | Matrícula + vínculo é a chave | Todo histórico funcional/financeiro é tratado por `matricula` + `numero_vinculo`? Soma de vínculos, se houver, é declarada no documento? | |
 | V | O documento reflete o banco e declara seus limites | Saída determinística? Campos vazios seguem a regra do dicionário? Documento avisa histórico possivelmente incompleto? Modelo de documento tem spec com campos, fonte e cálculo? | |
-| VI | Dossiê físico fora das três tabelas | Dossiês digitalizados ficam fora da importação e das tabelas, no máximo com link? | |
+| VI | Dossiê físico: só referências | As imagens dos dossiês ficam fora da importação e das tabelas, só com referência ou link? | |
 | VII | Dados pessoais com acesso mínimo | Dados pessoais (CPF, RG, título, PIS/PASEP, bancários, endereço, dependentes) só onde necessários? Emissão registrada (quem, quando, matrícula, vínculo)? | |
 
 **Restrições de modelagem**: mudanças de coluna/tipo/tamanho/obrigatoriedade atualizam

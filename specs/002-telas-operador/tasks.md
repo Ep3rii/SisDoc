@@ -1573,24 +1573,27 @@ conferência com uma gravação e uma confirmação; corrigir uma devolvida com 
 **Goal**: área Dados com Importar planilhas (Arquivo, Conferir, Gravar), Importações
 realizadas e Atualização automática (US7, FR-027).
 
-**⛔ Dependência**: o assistente depende da **spec da importação da base de 18 tabelas
-(CSV)**, que ainda não foi criada. A estrutura está definida (18 tabelas em 5 módulos, um CSV
+**⛔ Dependência**: o assistente depende da **spec da importação única da base de 18
+tabelas**, que ainda não foi criada (sai de `docs/DADOS_E_IMPORTACAO.md`, seção "Importação
+única da base de 18 tabelas"). A estrutura está definida (18 tabelas em 5 módulos, um CSV
 por tabela, financeiro um arquivo por ano; [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md),
 seção 5, e [docs/DADOS_E_IMPORTACAO.md](../../docs/DADOS_E_IMPORTACAO.md)) e a
 [base fictícia de 04/12/2026](../../docs/BASE_FICTICIA.md) está disponível para os testes.
-Antes da spec, o responsável decide as pendências Q1 a Q17 de `docs/DADOS_SISDOC.md`. Esta
-fase não detalha o que depende do adaptador; essas tarefas saem da spec própria. Durante a
+O responsável decidiu em 04/12/2026 (DI-1 a DI-11 em `docs/DADOS_SISDOC.md`, seção 6): um só
+pacote (ZIP) com as 18 tabelas, pela tela e pela futura API, em segundo plano e em lotes,
+com cruzamento interno. As decisões pedem a emenda 2.0.0 da constituição. Esta fase não
+detalha o que depende do de-para e do cruzamento; essas tarefas saem da spec própria. Durante a
 transição, o formato antigo (pacote de 6 tabelas) continua na API e na CLI.
 
 **Independent Test**: (depois da spec própria) importar a base fictícia (um CSV por tabela),
 conferir sem gravar, gravar e ver os problemas em Importações realizadas; com a base suja, os
 problemas apontam a tabela e a linha certas.
 
-- [ ] T178 [US7] Gate: confirmar que a spec da importação da base de 18 tabelas existe, foi aprovada pelo responsável (com as decisões Q1 a Q17 de `docs/DADOS_SISDOC.md` registradas) e que cada regra de validação foi testada contra amostra real antes de ser ativada (constituição: "Toda regra de validação de dados é testada contra uma amostra real antes de ser ativada"). A base fictícia de 04/12/2026 serve para os testes de formato, chaves, volume e recall, mas não substitui a amostra real. Sem isso, nenhuma tarefa abaixo que dependa do adaptador começa
+- [ ] T178 [US7] Gate: confirmar que a emenda 2.0.0 da constituição foi aprovada, que a spec da importação única da base de 18 tabelas existe e foi aprovada pelo responsável (com as decisões DI-1 a DI-11 de `docs/DADOS_SISDOC.md` e as pendências P1 a P16 que ela exigir resolvidas) e que cada regra de validação foi testada contra amostra real antes de ser ativada (constituição: "Toda regra de validação de dados é testada contra uma amostra real antes de ser ativada"). A base fictícia de 04/12/2026 serve para os testes de formato, chaves, volume, recall e cruzamento (critério de aceite em `docs/DADOS_E_IMPORTACAO.md`), mas não substitui a amostra real. Sem isso, nenhuma tarefa abaixo que dependa do de-para ou do cruzamento começa
 - [ ] T179 [P] [US7] *(adiantável sem a spec, plan.md fatia 13)* Em `tests/interface-cargas.test.ts` e `tests/visual/cenarios.ts`, escrever primeiro (devem falhar) os testes da área Dados com o que não depende do adaptador: rotas `#/dados/importar`, `#/dados/importacoes` e `#/dados/atualizacao`; Atualização automática em frases nos estados configurada, atrasada e suspensa; não configurada mostra frase explicativa, link "Importar planilhas" e a instrução técnica recolhida em "Para a equipe de TI" (US7 cena 3; FR-027 parte)
 - [ ] T180 [US7] *(adiantável)* Mover `apps/web/src/transferencia/` para `apps/web/src/dados/` *(NOVO)* (`importar.tsx`, `importacoes.tsx`, `atualizacao.tsx`), com os textos do glossário e os estados de T179, sem mudar a importação atual (FR-027 parte); faz passar T179
-- [ ] T181 [US7] Depois de T178: gerar as tarefas do assistente Arquivo/Conferir/Gravar (cartões por grupo de tabelas, reconhecimento de cada arquivo pelo nome da tabela, problemas com tabela, linha real, "O que fazer" e causa raiz, CSV, diálogo com totais), de Importações realizadas (problemas na linha, "Desfazer" com motivo) e dos cenários visuais restantes (fechando SC-006 com a área Dados) no `tasks.md` da spec própria, testes antes da implementação, e executá-las por ela (FR-027 resto; US7 cenas 1 e 2)
-- [ ] T182 [US7] Implantação: cada entrega desta fase em PR próprio, pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8), salvo o que a spec própria decidir
+- [ ] T181 [US7] Depois de T178: gerar as tarefas do assistente Arquivo/Conferir/Gravar (envio de um ZIP com as 18 tabelas, cartões por grupo de tabelas, reconhecimento de cada arquivo pelo nome da tabela, conferência e gravação em segundo plano com progresso, problemas com tabela, linha real, regra, "O que fazer" e causa raiz, CSV, diálogo com totais), de Importações realizadas (problemas na linha, "Desfazer" com motivo) e dos cenários visuais restantes (fechando SC-006 com a área Dados) no `tasks.md` da spec própria, testes antes da implementação, e executá-las por ela (FR-027 resto; US7 cenas 1 e 2)
+- [ ] T182 [US7] Implantação: cada entrega desta fase em PR próprio, pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8), salvo o que a spec própria decidir. A ampliação do núcleo (decisão DI-2) muda o banco e o `data-model.md`: o caminho dessa mudança na Produção sai da spec própria
 
 **Checkpoint**: área Dados no menu com textos e estados; assistente da base de 18 tabelas
 pela spec própria.
@@ -1643,8 +1646,9 @@ consistência e tarefas exigidas pela constituição.
 - **Fase 11 (fatia 11)**: depende da 2 e da 10 (e da 3 para o analista na fila).
 - **Fase 12 (fatia 12)**: depende da 5, 10 e 11 (e da 3 para "Enviar para conferência").
 - **Fase 13 (fatia 13)**: depende da 6 **e da spec da importação da base de 18 tabelas**
-  (a criar; depende das decisões Q1 a Q17 do responsável; base fictícia disponível para os
-  testes; regras testadas contra amostra real antes de ativar). T179 e T180 podem ser
+  (a criar a partir de `docs/DADOS_E_IMPORTACAO.md`; decisões do responsável tomadas em
+  04/12/2026; emenda 2.0.0 da constituição; base fictícia disponível para os testes; regras
+  testadas contra amostra real antes de ativar). T179 e T180 podem ser
   adiantadas depois das fatias 4 e 6.
 - **Polish (14)**: depois das fatias desejadas; T183 fecha o SC-006 só com a fatia 13.
 

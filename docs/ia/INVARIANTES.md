@@ -174,7 +174,12 @@ Cobertura representativa:
 - **IMP-03 — Sem campo de origem.** Nenhuma tabela registra de qual sistema
   legado veio um registro, e nenhuma feature presume isso. O rastreio é feito
   pela carga (`carga_id`, `importacao.carga`). A planilha legada não é
-  convertida pelo sistema; dossiês físicos não entram na importação.
+  convertida pelo sistema; dossiês físicos não entram na importação. A
+  emenda 2.0.0 da constituição (proposta em 04/12/2026, decisão DI-7) admite
+  o campo de origem que a própria fonte traz (`ato_funcional.origem`),
+  gravado como veio (o uso fica para a spec), e referências a dossiês sem a
+  imagem. Isso só muda o sistema
+  com a spec da importação única da base de 18 tabelas.
 
 Referências: [Dados do SisDoc](../DADOS_SISDOC.md),
 [Dados e importação](../DADOS_E_IMPORTACAO.md) e os contratos
