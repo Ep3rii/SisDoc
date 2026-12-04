@@ -1055,7 +1055,10 @@ describe('interface de rascunhos com API sintética', () => {
     expect(copias).toBe(1);
     expect(new URL(pagina.url()).hash).toBe(`#/dtcs/${documentoDtcId}`);
     await pagina.getByText('Cópia de DTC-IPAM/2026/4: rascunho novo criado a partir da emissão. A emissão original não foi alterada.', { exact: true }).waitFor();
-    expect(await pagina.getByRole('button', { name: 'Editar rascunho', exact: true }).isVisible()).toBe(true);
+    // Fatia 12: a cópia abre no assistente da DTC, na etapa Dados, pronta para editar.
+    expect(await pagina.getByRole('tablist', { name: 'Etapas da DTC', exact: true }).getByRole('tab', { name: '1. Dados', exact: true })
+      .getAttribute('aria-selected')).toBe('true');
+    expect(await pagina.getByRole('button', { name: 'Salvar alterações', exact: true }).isVisible()).toBe(true);
     expect(await titulo.evaluate((elemento) => document.activeElement === elemento)).toBe(true);
   });
 

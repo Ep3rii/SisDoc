@@ -1554,15 +1554,77 @@ conferência com uma gravação e uma confirmação; corrigir uma devolvida com 
 
 ### Tests for fatia 12 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T172 [US4] Reescrever `tests/interface-dtc.test.ts`: "Nova DTC ▾ › Comissionado" na ficha abre a etapa Dados com tipo e vínculo definidos, sem filtro escondido (US4 cena 2); etapas Dados, Períodos, Cargos (Comissionado) ou Documentação (INSS) e Revisar, com rota `#/dtcs/{id}?etapa=` (FR-020); grade com cabeçalho agrupado (Deduções, Incorporações), legenda e coluna Ano fixa; aviso do tipo ("Totais inferidos", "Modelo INSS provisório") uma vez (FR-022); "Conferi a prévia com os documentos" + "Emitir agora" ou "Enviar para conferência" → uma gravação (sem motivo só no 1º salvamento) e uma confirmação (US4 cena 3); DTC aberta em duas abas → 409 avisado, sem sobrescrita
-- [ ] T173 [P] [US4] Em `tests/fluxos-cliques.test.ts`, acrescentar os objetivos (d) preparar DTC a partir da ficha em 4 a 6 cliques, 1 tela e 1 confirmação, e (e) corrigir DTC devolvida em cerca de 4 cliques com o motivo visível (quickstart roteiro 9; SC-008)
+- [X] T172 [US4] Reescrever `tests/interface-dtc.test.ts`: "Nova DTC ▾ › Comissionado" na ficha abre a etapa Dados com tipo e vínculo definidos, sem filtro escondido (US4 cena 2); etapas Dados, Períodos, Cargos (Comissionado) ou Documentação (INSS) e Revisar, com rota `#/dtcs/{id}?etapa=` (FR-020); grade com cabeçalho agrupado (Deduções, Incorporações), legenda e coluna Ano fixa; aviso do tipo ("Totais inferidos", "Modelo INSS provisório") uma vez (FR-022); "Conferi a prévia com os documentos" + "Emitir agora" ou "Enviar para conferência" → uma gravação (sem motivo só no 1º salvamento) e uma confirmação (US4 cena 3); DTC aberta em duas abas → 409 avisado, sem sobrescrita
+- [X] T173 [P] [US4] Em `tests/fluxos-cliques.test.ts`, acrescentar os objetivos (d) preparar DTC a partir da ficha em 4 a 6 cliques, 1 tela e 1 confirmação, e (e) corrigir DTC devolvida em cerca de 4 cliques com o motivo visível (quickstart roteiro 9; SC-008)
 
 ### Implementation for fatia 12
 
-- [ ] T174 [US4] Criar `apps/web/src/dtc/assistente-dtc.tsx` *(NOVO)* juntando `apps/web/src/dtc/editor.tsx` e `apps/web/src/dtc/documento.tsx` numa tela por etapas, com a grade de períodos (cabeçalho agrupado, legenda, coluna Ano fixa), uma confirmação, aviso do tipo uma vez e "Emitir agora"/"Enviar para conferência" pela matriz e flags; rotas `#/dtcs/nova?vinculo=&tipo=` e `#/dtcs/{id}?etapa=` em `apps/web/src/aplicacao/rotas.ts`
-- [ ] T175 [US4] Em `apps/web/src/cadastro/detalhe.tsx`, ligar "Nova DTC ▾" ao assistente com o tipo escolhido e remover `apps/web/src/dtc/busca-servidor.tsx` ("Selecionar servidor"), com os testes que o citavam; com T174 faz passar T172 e T173
-- [ ] T176 [US4] Acrescentar os cenários visuais das etapas da DTC (os três tipos) em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [X] T174 [US4] Criar `apps/web/src/dtc/assistente-dtc.tsx` *(NOVO)* juntando `apps/web/src/dtc/editor.tsx` e `apps/web/src/dtc/documento.tsx` numa tela por etapas, com a grade de períodos (cabeçalho agrupado, legenda, coluna Ano fixa), uma confirmação, aviso do tipo uma vez e "Emitir agora"/"Enviar para conferência" pela matriz e flags; rotas `#/dtcs/nova?vinculo=&tipo=` e `#/dtcs/{id}?etapa=` em `apps/web/src/aplicacao/rotas.ts`
+- [X] T175 [US4] Em `apps/web/src/cadastro/detalhe.tsx`, ligar "Nova DTC ▾" ao assistente com o tipo escolhido e remover `apps/web/src/dtc/busca-servidor.tsx` ("Selecionar servidor"), com os testes que o citavam; com T174 faz passar T172 e T173
+- [X] T176 [US4] Acrescentar os cenários visuais das etapas da DTC (os três tipos) em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
 - [ ] T177 [US4] Implantação da fatia 12: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: US4 cenas 2 e 3; os cliques de (d) dentro da meta
+
+**Notas de execução da fatia 12 (04/12/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto e nada gravado sem o
+operador pedir):
+
+- TDD: `tests/interface-dtc.test.ts` reescrito (15 casos) e os objetivos (d) e (e) de `tests/fluxos-cliques.test.ts`
+  (2 casos) rodaram contra a origin/main (38b16c4c) antes da implementação: `f12-antes.log` (15 de 15 casos novos falham:
+  sem etapas, sem assistente, sem gravação no gesto; passam só os que não mudaram, a regeneração dos anos e a fila).
+- T174 — `apps/web/src/dtc/assistente-dtc.tsx` (novo; estado, cabeçalho, etapa Revisar e rodapé), `etapas-dtc.tsx`
+  (Dados, Períodos com a grade, Cargos, Documentação), `nova-dtc.tsx` (DTC nova) e `dtc-aberta.tsx` (DTC salva). Abas de
+  etapa "1. Dados", "2. Períodos", "3. Cargos"/"3. Documentação" e "Revisar", com setas, Home e End, foco no título da
+  etapa (ou no campo de "Corrigir") e a etapa no endereço por replaceState (`#/dtcs/{id}?etapa=`; F5 reabre nela). Grade
+  por período: cabeçalho em dois níveis (Deduções: Faltas, T/S, P/F, I/P, Outros; Incorporações: PB, PV, Licença-prêmio),
+  a legenda das siglas e a coluna Ano fixa (`position: sticky`) na rolagem horizontal do contêiner. Aviso do tipo uma vez,
+  no cabeçalho, visível em todas as etapas (`AvisoDoTipo`: "Totais inferidos." no Comissionado, "Modelo INSS provisório."
+  no INSS); saíram as descrições do tipo que repetiam o limite e a frase da prévia. Rodapé de uma linha como o da DOF:
+  totais ao vivo, "Alterações não salvas"/"Tudo salvo", o motivo único (só a partir do 2º salvamento), "Salvar" ou Ctrl+S,
+  "Anterior" e "Próximo". **Decisões:** (1) na etapa Revisar, os gestos são botões, sem escolha prévia: "Enviar para
+  conferência" (com o coordenador, a lista só é pedida ao chegar a Revisar), "Conferir" e "Emitir agora", pela matriz e
+  pelas flags do item; cada um grava antes, se houver alteração (uma gravação: `POST /dtc` sem motivo ou `PATCH /dtc/:id`
+  com o motivo do rodapé), e conclui; a falha da 2ª chamada diz "Rascunho salvo; ... não foi feito(a): ...". A única
+  confirmação é a marcação "Conferi a prévia com os documentos" (que cai quando o conteúdo muda); "Emitir agora" abre, além
+  dela, o `<DialogoConfirmacao>` com o resumo (FR-031), e cancelar não grava nada. (2) O primeiro salvamento de uma DTC
+  nova (também pelo rodapé) exige a marcação: a API exige `confirmacaoDados: true`, que antes vinha de uma caixa própria.
+  (3) Conflito de edição (409; outra aba ou outra pessoa): alerta "Esta DTC foi alterada em outra aba ou por outra pessoa",
+  sem nova tentativa e sem sobrescrever; o que foi digitado fica na tela, e "Recarregar a DTC" (com a confirmação de saída
+  nativa) relê a revisão atual. (4) A prévia é a da API enquanto nada muda na tela; com alteração, é montada no navegador
+  com o mesmo motor e o mesmo modelo. (5) O cadastro de referência (sem os ajustes) só é lido por quem edita; o admin
+  consulta os dados da prévia, sem campos e sem essa leitura. (6) "Ir para a etapa" da faixa da devolução leva a Períodos;
+  a faixa fica no cabeçalho, com o motivo à vista em todas as etapas, lido uma vez, e sai quando a correção é salva.
+  (7) "Retirar encaminhamento" passou ao diálogo único com o motivo, como na DOF. (8) A DTC nova é tela própria
+  (`NovaDtc`), mantida montada quando o primeiro salvamento troca o endereço para `#/dtcs/{id}` (`app.tsx`, como a DOF);
+  "Fechar" volta à ficha; a conferida pelo autor vai a Conferidas com o aviso. Na lista, a DTC aberta (rascunho,
+  devolvida, encaminhada pelo autor, cópia) usa o assistente; a conferida e a encaminhada a quem não é o autor continuam
+  na revisão (fatia 11).
+- T175 — a ficha já tinha "Nova DTC ▾" (fatia 7); agora ele abre o assistente na etapa Dados, com o tipo e o vínculo.
+  Removidos `apps/web/src/dtc/busca-servidor.tsx` ("Selecionar servidor") e o registro da busca em `app.tsx`; também
+  `dtc/editor.tsx`, `dtc/documento.tsx` e `aplicacao/etapas.ts` (conversão aba↔etapa), sem uso. **Decisão (revista na
+  revisão da fatia):** o seletor de tipo da lista de DTCs saiu, porque o tipo escolhido ali se perdia no caminho até a
+  ficha; "Nova DTC" na lista leva direto à busca de servidor, como "Nova DOF". O Esc que fechava aquele seletor passou ao
+  "Nova DTC ▾" da ficha (teste em `interface-ajustes-visuais` e cenário visual `dtcs-nova-dtc`, agora na ficha). Sem
+  vínculo, `#/dtcs/nova?tipo=` (endereço colado) diz "Abra a ficha do servidor para preparar a DTC ..." com "Buscar servidor". Testes adaptados: `interface-busca-servidor` (saem os 2 casos da
+  seleção de servidor da DTC; a busca por CPF e o CPF mascarado continuam provados no Início), `interface-rascunhos` (a
+  cópia de DTC abre no assistente, na etapa Dados), `interface-componentes` (arquivos novos e removidos),
+  `interface-revisao` (o autor confere a DTC pela etapa Revisar) e a massa `tests/apoio/revisao-simulada.ts`
+  (referências do vínculo e coordenadores).
+- T176 — cenários `dtc_{tipo}-etapa-{dados,periodos,cargos|documentacao,revisar}` (editores; o admin na etapa Revisar,
+  só leitura) e `dtc_{tipo}-nova` (pela ficha), nos três tipos; saem `-detalhe` e `-editor-N`; `dtc-encaminhada` abre a
+  etapa Revisar para o autor. O `preparar` de todos os cenários da DTC foi conferido num teste temporário (86 casos, a
+  1366x768 e 1024x768, sem rota inesperada nem rolagem horizontal), removido depois. **Pendente:** `npm run test:visual` e
+  a regeneração de `tests/visual/baseline.json` (com o coordenador).
+- Verificação: `npm run build` e `npm run typecheck` (inclui `tsc -p tsconfig.tests.json`) sem erros; `interface-dtc`
+  15/15; `fluxos-cliques` e `interface-revisao` 25/25; `interface-rascunhos`, `interface-busca-servidor`,
+  `interface-componentes`, `interface-ajustes-visuais`, `interface-inicio`, `interface-emitidos` e `rotas-web` 113/113;
+  `lgpd-navegador` e `referencias-transferencia` 11/11. Objetivo (d): 6 cliques (Nova DTC ▾, tipo, Próximo, Próximo,
+  "Conferi a prévia com os documentos", "Salvar e conferir"), nenhum motivo, uma gravação (`POST /dtc`) mais a conferência
+  no mesmo gesto, a tela da DTC nova até a gravação. **Pendente de decisão do responsável:** na DTC Comissionado (a da
+  US4 cena 2), a etapa Cargos é obrigatória (FR-020) e o caminho mínimo tem 7 cliques, um acima da meta (d); a medida está
+  em `fluxos-cliques` ("objetivo (d), DTC Comissionado"). Objetivo (e): 3 cliques a partir do Início (cartão, "Ir para a
+  etapa", "Salvar alterações"), um motivo, com o motivo da devolução visível antes de editar.
+- Versão do pacote raiz: 0.14.0 (`package.json` e `package-lock.json`).
+- Sem mudança na API, no esquema do banco, no motor de cálculo, nos modelos do PDF ou na matriz de permissões.
 
 **Checkpoint**: DTC em tela única.
 

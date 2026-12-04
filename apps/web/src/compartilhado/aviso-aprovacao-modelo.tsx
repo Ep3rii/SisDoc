@@ -14,6 +14,23 @@ const TRECHOS_TIPO: Partial<Record<TipoDocumento, string>> = {
 };
 export const avisoDoTipo = (tipo: TipoDocumento): string | null => TRECHOS_TIPO[tipo] ?? null;
 
+/** Nome curto do limite de cada tipo (US4; FR-022), à frente do trecho, no assistente da DTC (fatia 12). */
+const TITULOS_TIPO: Partial<Record<TipoDocumento, string>> = {
+  DTC_COMISSIONADO: 'Totais inferidos',
+  DTC_INSS: 'Modelo INSS provisório',
+};
+
+/**
+ * Aviso do limite do tipo, uma vez por tela (FR-022; princípio V): no assistente da DTC fica no cabeçalho, visível em
+ * todas as etapas, sem repetição nas etapas nem na prévia. Estático (nada mudou quando a tela abre): sem região viva.
+ */
+export function AvisoDoTipo({ tipo }: { tipo: TipoDocumento }) {
+  const titulo = TITULOS_TIPO[tipo];
+  const trecho = TRECHOS_TIPO[tipo];
+  if (!titulo || !trecho) return null;
+  return <p className="aviso-situacao aviso-tipo"><strong>{titulo}.</strong> {trecho}</p>;
+}
+
 /**
  * Aviso unificado por situação (glossário, "Avisos"): um selo por situação ("Conferida — aguardando emissão")
  * e, quando o modelo do tipo ainda não tem aprovação formal, o estado de emissão indisponível, mostrado antes

@@ -73,6 +73,7 @@ export function Detalhe({ pessoaId, vinculoInicial, aba, csrf, podeSalvar, onFec
   const [lidoEm, setLidoEm] = useState<Date | null>(null);
   const [versao, setVersao] = useState(0);
   const [escolhendoTipo, setEscolhendoTipo] = useState(false);
+  const botaoNovaDtc = useRef<HTMLButtonElement>(null);
   const [copiando, setCopiando] = useState(false);
   const [avisoCopia, setAvisoCopia] = useState('');
   const [cadastroAberto, setCadastroAberto] = useState(false);
@@ -86,6 +87,20 @@ export function Detalhe({ pessoaId, vinculoInicial, aba, csrf, podeSalvar, onFec
   const ativa = useRef(true);
   const confirmar = useConfirmacao();
   useEffect(() => { ativa.current = true; return () => { ativa.current = false; }; }, []);
+  // Esc fecha o seletor do tipo da nova DTC e devolve o foco ao botão que o abriu (o padrão que a lista usava até a fatia 12).
+  useEffect(() => {
+    if (!escolhendoTipo) return undefined;
+    function tecla(evento: KeyboardEvent) {
+      if (evento.key !== 'Escape') return;
+      // Só com o foco no grupo ou no próprio botão: Esc em outro campo (o seletor de vínculo) mantém o comportamento nativo.
+      const ativo = document.activeElement;
+      if (!(ativo instanceof Element) || !(ativo === botaoNovaDtc.current || ativo.closest('#tipos-nova-dtc-ficha'))) return;
+      setEscolhendoTipo(false);
+      botaoNovaDtc.current?.focus();
+    }
+    document.addEventListener('keydown', tecla);
+    return () => document.removeEventListener('keydown', tecla);
+  }, [escolhendoTipo]);
   const trocarContexto = (acao: () => void) => {
     if (confirmarSaida()) { onPendente(false); acao(); }
   };
@@ -192,7 +207,7 @@ export function Detalhe({ pessoaId, vinculoInicial, aba, csrf, podeSalvar, onFec
         {podeSalvar ? <>
           <button type="button" disabled={!ativo} aria-describedby={motivo ? 'motivo-faixa-ficha' : undefined}
             onClick={() => { if (ativo) trocarContexto(() => { onLimpar(); onCalcularDof(ativo.id); }); }}>Nova DOF</button>
-          <button type="button" className="secundario" disabled={!ativo} aria-expanded={escolhendoTipo} aria-controls="tipos-nova-dtc-ficha"
+          <button type="button" ref={botaoNovaDtc} className="secundario" disabled={!ativo} aria-expanded={escolhendoTipo} aria-controls="tipos-nova-dtc-ficha"
             aria-describedby={motivo ? 'motivo-faixa-ficha' : undefined} onClick={() => setEscolhendoTipo((atual) => !atual)}>
             Nova DTC <span aria-hidden="true">▾</span></button>
           <button type="button" className="secundario" disabled={!ativo || copiando} aria-describedby={motivo ? 'motivo-faixa-ficha' : undefined}

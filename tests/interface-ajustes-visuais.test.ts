@@ -3,7 +3,7 @@ import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
-import { simular } from './visual/fixtures';
+import { pessoaId as pessoaIdVisual, simular, vinculoId as vinculoIdVisual } from './visual/fixtures';
 
 /** Sem termo o Início não lista pessoas (FR-005): busca um nome fictício antes de abrir a ficha. */
 async function buscarNoInicio(pagina: Page) {
@@ -335,18 +335,19 @@ it('mostra o motivo do bloqueio ao lado dos botões desabilitados por regra de n
   } finally { await pagina.close({ runBeforeUnload: false }); mock.liberar(); }
 });
 
-it('fecha o seletor de tipo da nova DTC com Esc e devolve o foco ao botão', async () => {
+// Fatia 12: o tipo da nova DTC é escolhido na ficha ("Nova DTC ▾"); a lista de DTCs leva direto à busca de servidor.
+it('fecha o seletor de tipo da nova DTC da ficha com Esc e devolve o foco ao botão', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
   const mock = await simular(pagina, { perfil: 'analista', estado: 'dados',
     viewport: { width: 1366, height: 768 }, zoom: 100 });
   try {
-    await pagina.goto(`${endereco}#/dtcs/rascunhos`);
-    const nova = pagina.getByRole('button', { name: 'Nova DTC', exact: true });
+    await pagina.goto(`${endereco}#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}`);
+    const nova = pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true });
     await nova.click();
     const tipos = pagina.getByRole('group', { name: 'Tipo da nova DTC' });
     await tipos.waitFor();
     // Esc com o foco dentro do grupo.
-    await tipos.getByRole('button', { name: 'DTC INSS', exact: true }).focus();
+    await tipos.getByRole('button', { name: 'Nova DTC INSS', exact: true }).focus();
     await pagina.keyboard.press('Escape');
     await tipos.waitFor({ state: 'detached' });
     expect(await nova.getAttribute('aria-expanded')).toBe('false');
