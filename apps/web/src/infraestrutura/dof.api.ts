@@ -8,6 +8,7 @@ import {
   resultadoConferenciaDofSchema,
   resultadoDevolucaoConferidoDofSchema,
   resultadoDevolucaoDofSchema,
+  resultadoSalvarRascunhoDofSchema,
   situacaoEmissaoSchema,
   ultimaDevolucaoDofSchema,
   type AtualizarBlocosDof,
@@ -30,6 +31,8 @@ import {
   type ResultadoConferenciaDof,
   type ResultadoDevolucaoConferidoDof,
   type ResultadoDevolucaoDof,
+  type ResultadoSalvarRascunhoDof,
+  type SalvarRascunhoDof,
   type SituacaoEmissao,
   type SolicitarCalculoDof,
   type UltimaDevolucaoDof
@@ -60,6 +63,10 @@ export const dofApi = {
   /** Salva conteúdo e revisão do rascunho com controle otimista. */
   async atualizarRascunhoDof(csrf: string, id: string, dados: AtualizarRascunhoDof): Promise<RascunhoDof> {
     return validar(rascunhoDofSchema, await requisitar(`documentos/${id}`, 'PATCH', dados, csrf));
+  },
+  /** Gravação única do assistente (fatia 10): só as seções alteradas, um motivo, uma revisão. */
+  async salvarRascunhoDof(csrf: string, id: string, dados: SalvarRascunhoDof): Promise<ResultadoSalvarRascunhoDof> {
+    return validar(resultadoSalvarRascunhoDofSchema, await requisitar(`documentos/${id}/completo`, 'PATCH', dados, csrf));
   },
   /** Salva blocos textuais sem sobrescrever o restante do cálculo. */
   async atualizarBlocosDof(csrf: string, id: string, dados: AtualizarBlocosDof): Promise<RascunhoDof> {

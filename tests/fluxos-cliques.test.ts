@@ -5,17 +5,22 @@
 // histórico funcional em até 2 telas de rolagem a 1366x768.
 // Fatia 9 (T141a): objetivo (i) — localizar e baixar uma emissão antiga (entre mais de 200 fictícias) por número e por
 // matrícula em até 3 cliques, sem o teto de 5 ou 50 emissões (SC-004).
+// Fatia 10 (T155): objetivo (b) — preparar e encaminhar uma DOF a partir da ficha em até 8 cliques, no máximo 1 motivo,
+// 1 gravação (mais o encaminhamento, no mesmo gesto) e nenhuma troca de aba (SC-001).
 import path from 'node:path';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
-import { mascararCpf } from '@sisdoc/contratos';
+import { calcularPreviaDof } from '@sisdoc/calculo';
+import { criarRascunhoDofSchema, mascararCpf } from '@sisdoc/contratos';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { consultaReferenciaValida } from './apoio/consulta-referencia';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 import { respostaDoInicio, rotaDoInicio } from './apoio/inicio-simulado';
 
 const csrf = 'a'.repeat(43);
+const documentoNovo = '77777777-7777-4777-8777-777777777777';
+const coordenador = '88888888-8888-4888-8888-888888888888';
 const pessoas = ['11111111-1111-4111-8111-111111111111', '99999999-9999-4999-8999-999999999999'];
 const vinculos = ['22222222-2222-4222-8222-222222222222', '33333333-3333-4333-8333-333333333333'];
 const cpf = cpfSintetico(930000011);
@@ -64,6 +69,7 @@ describe('cliques por objetivo com API fictícia', () => {
   let acoes: number;
   let motivos: number;
   let trocasDeAba: number;
+  let criado: Record<string, unknown> | null;
 
   beforeAll(async () => {
     servidor = await preview({
@@ -82,7 +88,7 @@ describe('cliques por objetivo com API fictícia', () => {
   });
   beforeEach(async () => {
     pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-    erros = []; gravacoes = []; acoes = 0; motivos = 0; trocasDeAba = 0;
+    erros = []; gravacoes = []; acoes = 0; motivos = 0; trocasDeAba = 0; criado = null;
     pagina.on('pageerror', (erro) => erros.push(erro.message));
     await pagina.route('**/api/v1/**', async (rota) => {
       const req = rota.request();
@@ -132,6 +138,25 @@ describe('cliques por objetivo com API fictícia', () => {
       } else if (/^emissoes\/[^/]+\/pdf$/.test(caminho)) {
         return rota.fulfill({ status: 200, contentType: 'application/pdf', body: Buffer.from('%PDF-1.4 ficticio'),
           headers: { 'Content-Disposition': 'attachment; filename="DOF_Servidora_emitida_1.pdf"' } });
+      } else if (caminho === 'documentos' && req.method() === 'POST') {
+        const dados = criarRascunhoDofSchema.parse(req.postDataJSON());
+        if ('motivo' in dados) motivos += 1;
+        const calculado = calcularPreviaDof(dados.calculo, '2005-03-01', '2026-01-01');
+        if (!calculado.resultado) throw new Error('Cálculo fictício inválido.');
+        const agora = new Date().toISOString();
+        criado = { id: documentoNovo, pessoaId: pessoas[0], vinculoId: vinculos[0], nome: 'Servidora fictícia 1', matricula: '15-1', revisao: 1,
+          atualizadoEm: agora, criadoEm: agora, status: 'rascunho', admissao: '2005-03-01', entrada: dados.calculo, resultado: calculado.resultado,
+          inicioAjustadoConfirmado: false, blocos: dados.blocos ?? [], processo: dados.processo ?? null, mascarasProcesso: ['####/####'],
+          encaminhamento: null };
+        return rota.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(criado) });
+      } else if (caminho === 'documentos/coordenadores') {
+        resposta = { itens: [{ id: coordenador, nome: 'Coordenadora fictícia', matricula: 'COORD-1' }], proximoCursor: null };
+      } else if (caminho === `documentos/${documentoNovo}/ultima-devolucao`) {
+        resposta = { documentoId: documentoNovo, revisao: 1, devolucao: null };
+      } else if (caminho === `documentos/${documentoNovo}/encaminhar` && criado) {
+        criado = { ...criado, revisao: 2, encaminhamento: { destinatarioId: coordenador, destinatarioNome: 'Coordenadora fictícia',
+          destinatarioDisponivel: true, encaminhadoEm: new Date().toISOString() } };
+        return rota.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify(criado) });
       } else if (caminho === 'documentos/lista') {
         resposta = { itens: [], total: 0, totalPaginas: 0, pagina: 1, contagens: { rascunhos: 0, encaminhadas: 0, devolvidas: 0, conferidas: 0 } };
       } else {
@@ -204,6 +229,32 @@ describe('cliques por objetivo com API fictícia', () => {
     expect((await download).suggestedFilename()).toBe('DOF_Servidora_emitida_1.pdf');
     expect({ acoes, motivos, gravacoes, trocasDeAba }).toEqual({ acoes: 3, motivos: 0, gravacoes: [], trocasDeAba: 0 });
     expect(pagina.url()).not.toContain('MT1');
+  });
+
+  it('objetivo (b): prepara e encaminha uma DOF a partir da ficha em até 8 cliques, sem motivo e com uma gravação (SC-001)', async () => {
+    await pagina.goto(`${endereco}#/servidor/${pessoas[0]}?vinculo=${vinculos[0]}`);
+    await pagina.getByRole('heading', { name: 'Servidora fictícia 1', exact: true }).waitFor();
+    await clicar(pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DOF', exact: true }));
+    // Lançamentos: o Início já vem da admissão; o operador digita o fim e os dias (digitar não é clique).
+    expect(await pagina.getByLabel('Início do período').inputValue()).toBe('2005-03-01');
+    await pagina.getByLabel('Fim do período').fill('2005-12-31');
+    await pagina.getByLabel('Faltas em 2005').fill('2');
+    await clicar(pagina.getByRole('checkbox', { name: 'Tratar estes 7 campos vazios como zero' }));
+    await clicar(pagina.getByRole('button', { name: 'Próximo: Texto e processo', exact: true }));
+    await pagina.getByLabel('Número do processo').fill('1234/2026');
+    await clicar(pagina.getByRole('button', { name: 'Próximo: Concluir', exact: true }));
+    // Concluir: "Enviar para conferência" já vem escolhido; o coordenador é escolhido uma vez.
+    const coordenadores = pagina.getByLabel('Coordenador destinatário');
+    await coordenadores.waitFor();
+    acoes += 1; await coordenadores.selectOption(coordenador);
+    await clicar(pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }));
+    await clicar(pagina.getByRole('button', { name: 'Salvar e encaminhar', exact: true }));
+    await pagina.getByText('DOF encaminhada a Coordenadora fictícia para conferência.', { exact: false }).waitFor();
+    expect(acoes).toBeLessThanOrEqual(8);
+    expect({ acoes, motivos, gravacoes, trocasDeAba }).toEqual({
+      acoes: 7, motivos: 0, gravacoes: ['POST documentos', `POST documentos/${documentoNovo}/encaminhar`], trocasDeAba: 0 });
+    expect(criado).toMatchObject({ processo: '1234/2026', revisao: 2 });
+    expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoNovo}?etapa=concluir`);
   });
 
   it('objetivo (a) por CPF de uma só pessoa: a ficha abre direto e os históricos ficam a 3 cliques', async () => {

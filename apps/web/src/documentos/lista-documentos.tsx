@@ -3,7 +3,7 @@ import { renderizarPreviaDof, renderizarPreviaDtc } from '@sisdoc/templates';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import type { Consulta } from '../cadastro/contexto';
 import { dataTabela } from '../compartilhado/datas-tabela';
-import { CalculoDof } from '../dof/calculo-dof';
+import { AssistenteDof } from '../dof/assistente-dof';
 import { ConferidosDof } from '../dof/conferidos-dof';
 import { BuscaServidor } from '../dtc/busca-servidor';
 import { conteudoInicial, type Papel, type Servidor } from '../dtc/contexto';
@@ -17,7 +17,7 @@ import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { DOCUMENTO_NAO_ACHADO, NOME_DOF, SELOS_INELEGIBILIDADE, SELOS_SITUACAO } from '../compartilhado/glossario';
 import { FiltrosLista, useFiltroLista } from '../compartilhado/filtros-lista';
 import { Paginacao } from '../compartilhado/paginacao';
-import { abaDaEtapaDof, abaDaEtapaDtc, etapaDaAbaDof, etapaDaAbaDtc } from '../aplicacao/etapas';
+import { abaDaEtapaDtc, etapaDaAbaDtc } from '../aplicacao/etapas';
 import type { EtapaDof, EtapaDtc, Rota } from '../aplicacao/rotas';
 
 export const abasDocumentos: ReadonlyArray<readonly [AbaDocumentos, string]> = [
@@ -327,12 +327,12 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, documento, 
     onEtapa={(abaEditor) => onRota(rotaDaEtapa(aberto.id, abaEditor ? etapaDaAbaDtc(abaEditor, aberto.tipo as TipoDtc) : null), 'replace')}
     csrf={csrf} papel={papel} onVoltar={voltar} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />;
   // Rascunho criado por "Copiar como rascunho": é do próprio usuário (a cópia exige criar_rascunho).
-  if (aberto) return rascunho ? <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId} focarTitulo
+  if (aberto) return rascunho ? <AssistenteDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId} focarTitulo
     nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
     csrf={csrf} podeSalvar={perfilPermiteAcao(papel, 'editar_rascunho')} podeConferir={perfilPermiteAcao(papel, 'conferir')}
     podeEmitir={perfilPermiteAcao(papel, 'emitir')} onFechar={voltar}
-    abaInicial={abaDaEtapaDof(etapaDe(aberto.id) as EtapaDof | undefined)}
-    onAba={(abaEditor) => onRota(rotaDaEtapa(aberto.id, etapaDaAbaDof(abaEditor)), 'replace')}
+    {...(etapaDe(aberto.id) ? { etapaInicial: etapaDe(aberto.id) as EtapaDof } : {})}
+    onEtapa={(etapa) => onRota(rotaDaEtapa(aberto.id, etapa), 'replace')}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />
     : <p role="status">Abrindo rascunho...</p>;
   if (selecionado?.tipo !== 'DOF' && selecionado) return <Documento id={selecionado.id} tipo={selecionado.tipo} focarTitulo={focarItem}
@@ -344,12 +344,12 @@ export function ListaDocumentosTela({ grupo, aba, tipo, csrf, papel, documento, 
     onVoltarLista={voltar} csrf={csrf} podeDevolver={selecionado.acoes.devolver} podeEmitir={selecionado.acoes.emitir}
     modeloSemAprovacaoInicial={selecionado.emissao?.motivo === 'modelo_sem_aprovacao'}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
-  if (selecionado && rascunho) return <CalculoDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId} focarTitulo={focarItem}
+  if (selecionado && rascunho) return <AssistenteDof pessoaId={rascunho.pessoaId} vinculoId={rascunho.vinculoId} focarTitulo={focarItem}
     nome={rascunho.nome} matricula={rascunho.matricula} admissao={rascunho.admissao} rascunhoInicial={rascunho}
     csrf={csrf} podeSalvar={!selecionado.somenteLeitura} somenteLeitura={selecionado.somenteLeitura}
     podeConferir={selecionado.acoes.conferir} podeEmitir={selecionado.acoes.emitir} podeDevolver={selecionado.acoes.devolver} onFechar={voltar}
-    abaInicial={abaDaEtapaDof(etapaDe(selecionado.id) as EtapaDof | undefined)}
-    onAba={(abaEditor) => onRota(rotaDaEtapa(selecionado.id, etapaDaAbaDof(abaEditor)), 'replace')}
+    {...(etapaDe(selecionado.id) ? { etapaInicial: etapaDe(selecionado.id) as EtapaDof } : {})}
+    onEtapa={(etapa) => onRota(rotaDaEtapa(selecionado.id, etapa), 'replace')}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
 
   const colunas: ReadonlyArray<readonly [ConsultaListaDocumentos['ordem'], string]> = [

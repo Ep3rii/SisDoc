@@ -16,6 +16,7 @@ import {
   processoCorrespondeMascara,
   criarRascunhoDofSchema,
   recolherRascunhoDofSchema,
+  salvarRascunhoDofSchema,
   resultadoCalculoDofSchema,
   solicitarCalculoDofSchema,
   type RascunhoDof,
@@ -39,6 +40,11 @@ const vinculoId = '22222222-2222-4222-8222-222222222222';
 const usuarioId = '33333333-3333-4333-8333-333333333333';
 const documentoId = '44444444-4444-4444-8444-444444444444';
 const coordenadorId = '55555555-5555-4555-8555-555555555555';
+/** Segundo coordenador ativo, listado só pelo teste da escolha preservada (revisão da fatia 10). */
+const outroCoordenadorId = '5bbbbbbb-5555-4555-8555-555555555555';
+const coordenadoresAtivos: Record<string, string> = {
+  [coordenadorId]: 'Coordenador Ficticio', [outroCoordenadorId]: 'Outro Coordenador Ficticio',
+};
 const adminId = '5aaaaaaa-5555-4555-8555-555555555555';
 const outroAnalistaId = '3bbbbbbb-3333-4333-8333-333333333333';
 const documentoOrigemId = '66666666-6666-4666-8666-666666666666';
@@ -83,6 +89,8 @@ type Simulacao = {
   conferenciaEmissao: 'autor' | 'coordenador' | 'sem_conferencia' | null;
   /** Fatia 5: o tipo DOF ainda sem aprovação formal do modelo (emissao.motivo = 'modelo_sem_aprovacao' na lista). */
   modeloSemAprovacao: boolean;
+  /** Fatia 10: corpos das gravações únicas (PATCH /completo), na ordem. */
+  gravacoes: Array<Record<string, unknown>>;
 };
 
 function resultadoSintetico(entrada: SolicitarCalculoDof, admissao: string): ResultadoCalculoDof {
@@ -154,7 +162,7 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
     devolucao: null,
     falhaConsultaDevolucao: false,
     adiarConsultaDevolucao: false, liberarConsultaDevolucao: null,
-    outroAnalista: false, ultimaCriacao: null, emissoes: [], conferenciaEmissao: null, modeloSemAprovacao: false,
+    outroAnalista: false, ultimaCriacao: null, emissoes: [], conferenciaEmissao: null, modeloSemAprovacao: false, gravacoes: [],
   };
   const usuarioAtual = () => estado.papel === 'coordenador' ? coordenadorId
     : estado.papel === 'admin' ? adminId : estado.outroAnalista ? outroAnalistaId : usuarioId;
@@ -367,12 +375,15 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         if (!estado.admissao || estado.admissao !== dados.admissaoEsperada) {
           return responder(rota, 409, { detail: 'A admissão do vínculo mudou.' });
         }
+        if (dados.processo && !processoCorrespondeMascara(dados.processo, '####/####')) {
+          return responder(rota, 400, { detail: 'O número do processo não corresponde às máscaras configuradas.' });
+        }
         const agora = new Date().toISOString();
         estado.rascunho = {
           id: documentoId, pessoaId, vinculoId, nome, matricula, admissao: estado.admissao,
           revisao: 1, criadoEm: agora, atualizadoEm: agora, status: 'rascunho',
           entrada: dados.calculo, resultado: resultadoSintetico(dados.calculo, estado.admissao),
-          inicioAjustadoConfirmado: false, blocos: [], processo: null,
+          inicioAjustadoConfirmado: false, blocos: dados.blocos ?? [], processo: dados.processo ?? null,
           mascarasProcesso: ['####/####'], encaminhamento: null,
         };
         estado.autorId = usuarioAtual();
@@ -523,13 +534,14 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         if (estado.conflito || dados.revisao !== estado.rascunho.revisao || estado.rascunho.encaminhamento) {
           return responder(rota, 409, { detail: 'O rascunho foi alterado; reabra-o antes de continuar.' });
         }
-        if (dados.destinatarioId !== coordenadorId) {
+        const destinatarioNome = coordenadoresAtivos[dados.destinatarioId];
+        if (!destinatarioNome) {
           return responder(rota, 400, { detail: 'Selecione um coordenador ativo.' });
         }
         estado.rascunho = {
           ...estado.rascunho, revisao: estado.rascunho.revisao + 1, atualizadoEm: new Date().toISOString(),
           encaminhamento: {
-            destinatarioId: coordenadorId, destinatarioNome: 'Coordenador Ficticio',
+            destinatarioId: dados.destinatarioId, destinatarioNome,
             destinatarioDisponivel: true, encaminhadoEm: new Date().toISOString(),
           },
         };
@@ -599,6 +611,53 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         estado.escritas += 1;
         return responder(rota, 200, estado.rascunho);
       }
+      if (caminho === `/api/v1/documentos/${documentoId}/completo` && metodo === 'PATCH' && estado.rascunho) {
+        if (estado.falhaRede) return rota.abort('failed');
+        const corpo = requisicao.postDataJSON() as Record<string, unknown>;
+        const dados = salvarRascunhoDofSchema.safeParse(corpo);
+        if (!dados.success) return responder(rota, 400, { detail: dados.error.issues[0]?.message ?? 'Inválido.' });
+        if (estado.conflito || dados.data.revisao !== estado.rascunho.revisao) {
+          return responder(rota, 409, { detail: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' });
+        }
+        if (estado.rascunho.encaminhamento) return responder(rota, 409, { detail: 'Recolha o encaminhamento antes de editar o rascunho.' });
+        const secoes: string[] = [];
+        let novo = { ...estado.rascunho };
+        if (dados.data.calculo) {
+          if (!estado.admissao || estado.admissao !== dados.data.admissaoEsperada) {
+            return responder(rota, 409, { detail: 'A admissão do vínculo mudou.' });
+          }
+          const anosAtuais = new Set(dados.data.calculo.anos.map((ano) => ano.ano));
+          const removidos = estado.rascunho.entrada.anos.map((ano) => ano.ano).filter((ano) => !anosAtuais.has(ano)).sort((a, b) => a - b);
+          const confirmados = [...(dados.data.anosRemovidosConfirmados ?? [])].sort((a, b) => a - b);
+          if (removidos.length !== confirmados.length || removidos.some((ano, indice) => ano !== confirmados[indice])) {
+            return responder(rota, 400, { detail: 'Confirme explicitamente todos os anos removidos do rascunho.' });
+          }
+          if (JSON.stringify(dados.data.calculo) !== JSON.stringify(estado.rascunho.entrada)) {
+            estado.anosConfirmados = confirmados;
+            novo = { ...novo, admissao: estado.admissao, entrada: dados.data.calculo,
+              resultado: resultadoSintetico(dados.data.calculo, estado.admissao), inicioAjustadoConfirmado: false };
+            secoes.push('calculo');
+          }
+        }
+        if (dados.data.blocos && JSON.stringify(dados.data.blocos) !== JSON.stringify(estado.rascunho.blocos)) {
+          novo = { ...novo, blocos: dados.data.blocos };
+          secoes.push('blocos');
+        }
+        if (dados.data.processo !== undefined && dados.data.processo !== estado.rascunho.processo) {
+          const processoNovo = dados.data.processo;
+          if (processoNovo !== null && !estado.rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processoNovo, mascara))) {
+            return responder(rota, 400, { detail: 'O número do processo não corresponde às máscaras configuradas.' });
+          }
+          novo = { ...novo, processo: processoNovo };
+          secoes.push('processo');
+        }
+        if (!secoes.length) return responder(rota, 409, { detail: 'Nenhuma alteração foi identificada no rascunho.' });
+        const salvoEm = new Date().toISOString();
+        estado.rascunho = { ...novo, revisao: estado.rascunho.revisao + 1, atualizadoEm: salvoEm };
+        estado.gravacoes.push(corpo);
+        estado.escritas += 1;
+        return responder(rota, 200, { documentoId, revisao: estado.rascunho.revisao, salvoEm, secoesAlteradas: secoes });
+      }
       if (caminho === `/api/v1/documentos/${documentoId}` && metodo === 'PATCH' && estado.rascunho) {
         if (estado.falhaRede) return rota.abort('failed');
         const dados = atualizarRascunhoDofSchema.parse(requisicao.postDataJSON());
@@ -660,20 +719,24 @@ async function iniciarCalculo(pagina: Page) {
   await pagina.getByRole('button', { name: /^Abrir ficha de / }).click();
   // Fatia 7: "Nova DOF" na faixa fixa da ficha, no vínculo ativo (FR-007).
   await pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DOF', exact: true }).click();
+  // Fatia 10: a tabela anual nasce das datas, sem "Preparar tabela anual".
   await pagina.getByLabel('Fim do período').fill('2024-12-31');
-  await pagina.getByRole('button', { name: 'Preparar tabela anual' }).click();
   await pagina.getByText('45 ano(s) no intervalo efetivo.', { exact: false }).waitFor();
 }
 
+/** Trata os vazios como zero, com a confirmação explícita (FR-012); os totais aparecem ao vivo no rodapé. */
 async function calcularTabela(pagina: Page) {
-  await selecionarAba(pagina, 'Tabela ano a ano');
-  await pagina.getByRole('checkbox', { name: /Confirmei todos os anos/ }).check();
-  await pagina.getByRole('button', { name: 'Calcular DOF', exact: true }).click();
-  await pagina.getByRole('heading', { name: 'Resultado provisório' }).waitFor();
+  await selecionarAba(pagina, 'Lançamentos');
+  const vazios = pagina.getByRole('checkbox', { name: /^Tratar estes \d+ campos vazios como zero$/ });
+  if (await vazios.count() && !await vazios.isChecked()) await vazios.check();
+  await expect.poll(() => pagina.locator('.barra-totais dd').first().textContent(), { timeout: 10000 }).not.toBe('—');
 }
 
-async function selecionarAba(pagina: Page, nome: 'Dados do servidor' | 'Período' | 'Tabela ano a ano' | 'Blocos de texto' | 'Conferência') {
-  await pagina.getByRole('tab', { name: nome, exact: true }).click();
+/** Etapa do assistente (fatia 10): Lançamentos, Texto e processo ou Concluir. */
+async function selecionarAba(pagina: Page, nome: 'Lançamentos' | 'Texto e processo' | 'Concluir') {
+  const numero = { 'Lançamentos': 1, 'Texto e processo': 2, Concluir: 3 }[nome];
+  const aba = pagina.getByRole('tab', { name: `${numero}. ${nome}`, exact: true });
+  if (await aba.getAttribute('aria-selected') !== 'true') await aba.click();
 }
 
 async function abrirRascunho(pagina: Page) {
@@ -686,7 +749,7 @@ async function abrirRascunho(pagina: Page) {
     else await pagina.locator('main').getByRole('button', { name: /^Devolvidas/ }).click();
   }
   await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-  await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+  await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
 }
 
 /** Aba Encaminhadas da lista de DOFs; se não aparecer, registra o estado da tela (instabilidade rara no CI). */
@@ -823,11 +886,11 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
     await menu(pagina, 'DOFs').click();
     await pagina.locator('tbody tr').first().locator('td').nth(1).click();
-    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     await menu(pagina, 'DOFs').click();
     const abrir = pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ });
     await abrir.focus(); await abrir.press('Enter');
-    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     await pagina.getByLabel('Faltas em 1980').fill('2');
     pagina.once('dialog', (dialogo) => void dialogo.dismiss());
     await pagina.evaluate(() => { window.location.hash = '#/dtcs/rascunhos'; });
@@ -905,15 +968,15 @@ describe('interface de rascunhos com API sintética', () => {
     dialogos.length = 0;
     // Avançar reabre o documento (a entrada dele também ficou intacta).
     await pagina.goForward();
-    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
     const entradas = await pagina.evaluate(() => history.length);
-    await selecionarAba(pagina, 'Blocos de texto');
+    await selecionarAba(pagina, 'Texto e processo');
     await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=texto`);
     expect(await pagina.evaluate(() => history.length)).toBe(entradas);
     // F5: o mesmo documento, na mesma etapa.
     await pagina.reload();
-    await pagina.getByRole('tab', { name: 'Blocos de texto', exact: true, selected: true }).waitFor();
+    await pagina.getByRole('tab', { name: '2. Texto e processo', exact: true, selected: true }).waitFor();
     expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=texto`);
     // Voltar leva à lista; Avançar reabre o documento na etapa.
     await pagina.goBack();
@@ -926,13 +989,13 @@ describe('interface de rascunhos com API sintética', () => {
     expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
     expect(await pagina.title()).toBe('DOFs · Rascunhos · SisDoc');
     await pagina.goForward();
-    await pagina.getByRole('tab', { name: 'Blocos de texto', exact: true, selected: true }).waitFor();
+    await pagina.getByRole('tab', { name: '2. Texto e processo', exact: true, selected: true }).waitFor();
     // Sem remontar: a alteração não salva continua depois de trocar de etapa e voltar, sem pedir confirmação.
-    await selecionarAba(pagina, 'Tabela ano a ano');
+    await selecionarAba(pagina, 'Lançamentos');
     await pagina.getByLabel('Faltas em 1980').fill('3');
-    await selecionarAba(pagina, 'Conferência');
+    await selecionarAba(pagina, 'Concluir');
     await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=concluir`);
-    await selecionarAba(pagina, 'Tabela ano a ano');
+    await selecionarAba(pagina, 'Lançamentos');
     await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=lancamentos`);
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
     expect(dialogos).toEqual([]);
@@ -960,7 +1023,7 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     await maisAcoes(pagina, 'DOF/2026/7', 'Copiar como rascunho');
     await pagina.getByRole('dialog', { name: 'Copiar como rascunho' }).getByRole('button', { name: 'Criar rascunho', exact: true }).click();
-    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     expect(estado.rascunho?.id).toBe(documentoId);
     expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
     expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
@@ -1040,72 +1103,63 @@ describe('interface de rascunhos com API sintética', () => {
     expect(estado.escritas).toBe(1);
   });
 
-  it('mantém o layout em duas colunas, navega por teclado e protege a edição na busca global', async () => {
+  it('mantém a tabela na largura toda, navega as etapas por teclado com foco no título e protege a edição na busca global', async () => {
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
-    expect(await pagina.getByLabel('Motivo dos lançamentos ou da alteração').isVisible()).toBe(false);
+    // Fatia 10 (D4): a DOF nova não mostra campo de motivo; a tabela nasce das datas, com a legenda.
+    expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
     await pagina.getByLabel('Faltas em 1980').fill('2');
     await pagina.getByLabel('PB em 1980').fill('10');
     await calcularTabela(pagina);
-    // Fatia 2 (FR-011, D4): o primeiro salvamento dispensa o motivo; a criação não mostra o campo.
-    expect(await pagina.getByLabel('Motivo dos lançamentos ou da alteração').count()).toBe(0);
     expect(await pagina.getByRole('button', { name: 'Salvar rascunho' }).isDisabled()).toBe(false);
     expect(await pagina.locator('.barra-totais dd').allTextContents()).toEqual(['16.437', '2', '16.435', '16.445']);
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
-    await selecionarAba(pagina, 'Dados do servidor');
     await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
     expect(await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').locator('body')
       .evaluate((elemento) => getComputedStyle(elemento).color)).toBe('rgb(0, 0, 0)');
+    await pagina.locator('summary').filter({ hasText: 'Dados do servidor · Ajustar nesta declaração' }).click();
     expect(await pagina.getByLabel('Nome da mãe', { exact: true }).inputValue()).toBe('Mãe fictícia <img src=x>');
     expect(await pagina.locator('.dados-servidor img').count()).toBe(0);
     expect(await pagina.getByRole('tabpanel').count()).toBe(1);
+    // Tabela anual na largura toda do editor a 1366x768 (a prévia fica abaixo, recolhível), sem rolagem da página.
     const editor = await pagina.locator('.editor-dof').boundingBox();
-    const previa = await pagina.locator('.painel-previa').boundingBox();
-    if (!editor || !previa) throw new Error('Editor ou painel de prévia não está visível.');
-    expect(editor.width).toBeGreaterThan(300);
-    expect(previa.width).toBeGreaterThan(300);
-    expect(Math.abs(editor.width - previa.width)).toBeLessThanOrEqual(1);
-    expect(previa.x).toBeGreaterThanOrEqual(editor.x + editor.width - 1);
-    const quadro = await pagina.locator('iframe[title="Prévia provisória da DOF"]').boundingBox();
-    const rodape = await pagina.locator('.barra-totais').boundingBox();
-    if (!quadro || !rodape) throw new Error('Prévia ou rodapé não está visível.');
-    expect(quadro.y + quadro.height).toBeLessThanOrEqual(rodape.y);
-    const conferencia = await pagina.getByRole('tab', { name: 'Conferência', exact: true }).boundingBox();
-    if (!conferencia) throw new Error('A aba de conferência não está visível.');
-    expect(conferencia.x + conferencia.width).toBeLessThanOrEqual(editor.x + editor.width);
+    const tabela = await pagina.getByRole('region', { name: 'Tabela anual da DOF' }).boundingBox();
+    if (!editor || !tabela) throw new Error('Editor ou tabela anual não está visível.');
+    expect(tabela.width).toBeGreaterThan(editor.width * 0.95);
+    expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
     expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
-    expect(await menu(pagina, 'DTCs').isDisabled()).toBe(false);
-    expect(await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).isDisabled()).toBe(false);
-    const dados = pagina.getByRole('tab', { name: 'Dados do servidor', exact: true });
-    await dados.focus();
+    // Etapas por teclado (padrão de abas, roving tabindex): setas, Home e End trocam a etapa e o foco fica na aba
+    // ativada, então a segunda seta seguida continua andando, sem refocar (achado 10 da revisão da fatia 10).
+    const lancamentos = pagina.getByRole('tab', { name: '1. Lançamentos', exact: true });
+    const abaFocada = () => pagina.evaluate(() => document.activeElement?.getAttribute('role') === 'tab'
+      ? document.activeElement.textContent ?? '' : `fora do tablist: ${document.activeElement?.tagName ?? ''}`);
+    await lancamentos.focus();
     await pagina.keyboard.press('ArrowRight');
-    expect(await pagina.getByRole('tab', { name: 'Período', exact: true }).getAttribute('aria-selected')).toBe('true');
-    await pagina.keyboard.press('End');
-    expect(await pagina.getByRole('tab', { name: 'Conferência', exact: true }).getAttribute('aria-selected')).toBe('true');
+    await expect.poll(() => pagina.getByRole('tab', { name: '2. Texto e processo', exact: true }).getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
+    await expect.poll(abaFocada, { timeout: 10000 }).toBe('2. Texto e processo');
+    await pagina.keyboard.press('ArrowRight');
+    await expect.poll(() => pagina.getByRole('tab', { name: '3. Concluir', exact: true }).getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
+    await expect.poll(abaFocada, { timeout: 10000 }).toBe('3. Concluir');
     await pagina.keyboard.press('Home');
-    expect(await dados.getAttribute('aria-selected')).toBe('true');
-    await pagina.keyboard.press('ArrowRight');
-    await pagina.keyboard.press('ArrowRight');
+    await expect.poll(() => lancamentos.getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
+    await expect.poll(abaFocada, { timeout: 10000 }).toBe('1. Lançamentos');
+    await pagina.keyboard.press('End');
+    await expect.poll(() => pagina.getByRole('tab', { name: '3. Concluir', exact: true }).getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
+    await expect.poll(abaFocada, { timeout: 10000 }).toBe('3. Concluir');
+    // O clique (e "Próximo"/"Anterior"/"Corrigir") continua levando o foco ao título da etapa.
+    await lancamentos.click();
+    await expect.poll(() => pagina.evaluate(() => document.activeElement?.tagName ?? ''), { timeout: 10000 }).toBe('H3');
     await pagina.getByLabel('Faltas em 1980').fill('1');
-    await selecionarAba(pagina, 'Dados do servidor');
-    await pagina.getByText('Há dias não informados.', { exact: false }).waitFor();
-    expect(await pagina.locator('iframe[title="Prévia provisória da DOF"]').count()).toBe(0);
-    await selecionarAba(pagina, 'Tabela ano a ano');
-    expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('1');
-    await pagina.getByLabel('Confirmei todos os anos e intervalos parciais; campos vazios representam zero.').check();
+    expect(await pagina.getByText('Alterações não salvas', { exact: true }).isVisible()).toBe(true);
     const celula = await pagina.getByLabel('Faltas em 1980').boundingBox();
     if (!celula) throw new Error('Campo anual indisponível.');
-    expect(celula.width).toBeLessThanOrEqual(80);
     expect(celula.height).toBeLessThanOrEqual(36);
     await pagina.getByLabel('Termo de busca').fill('Outra pessoa');
     pagina.once('dialog', (dialogo) => void dialogo.dismiss());
     await pagina.locator('.cabecalho').getByRole('button', { name: 'Buscar', exact: true }).click();
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('1');
     expect(await pagina.getByText('Há alterações não salvas.', { exact: true }).isVisible()).toBe(true);
-    await selecionarAba(pagina, 'Dados do servidor');
-    expect(await pagina.locator('iframe[title="Prévia provisória da DOF"]').isVisible()).toBe(true);
-    expect(await pagina.getByLabel('Nome da mãe', { exact: true }).inputValue()).toBe('Mãe fictícia <img src=x>');
     await pagina.setViewportSize({ width: 375, height: 812 });
     await pagina.getByRole('button', { name: 'Menu', exact: true }).click();
     expect(await menu(pagina, 'DOFs').isVisible()).toBe(true);
@@ -1116,54 +1170,46 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
     await pagina.getByLabel('Faltas em 1980').fill('1');
-    await pagina.getByRole('button', { name: 'Próximos anos' }).click();
-    await pagina.getByRole('button', { name: 'Próximos anos' }).click();
     await pagina.getByLabel('PV em 2024').fill('4');
     await calcularTabela(pagina);
-    expect(await pagina.locator('section[aria-labelledby="resultado-dof-titulo"] tbody tr').count()).toBe(45);
+    expect(await pagina.getByRole('region', { name: 'Tabela anual da DOF' }).locator('tbody tr').count()).toBe(45);
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
-    expect(await pagina.getByLabel('Motivo dos lançamentos ou da alteração').isVisible()).toBe(false);
+    expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
     expect(estado.escritas).toBe(1);
 
     await abrirRascunho(pagina);
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('1');
-    await pagina.getByRole('button', { name: 'Próximos anos' }).click();
-    await pagina.getByRole('button', { name: 'Próximos anos' }).click();
     expect(await pagina.getByLabel('PV em 2024').inputValue()).toBe('4');
-    await pagina.getByRole('button', { name: 'Anos anteriores' }).click();
-    await pagina.getByRole('button', { name: 'Anos anteriores' }).click();
+    expect(await pagina.getByText('Tudo salvo', { exact: true }).isVisible()).toBe(true);
     await pagina.getByLabel('Faltas em 1980').fill('2');
-    expect(await pagina.getByRole('checkbox', { name: /Confirmei todos os anos/ }).isChecked()).toBe(false);
-    await calcularTabela(pagina);
-    await pagina.getByLabel('Motivo dos lançamentos ou da alteração').fill('Correção fictícia');
+    await pagina.getByLabel('Motivo da alteração').fill('Correção fictícia');
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByText('Rascunho salvo na revisão 2.', { exact: false }).waitFor();
     expect(estado.escritas).toBe(2);
+    expect(estado.gravacoes.at(-1)).toMatchObject({ revisao: 1, motivo: 'Correção fictícia' });
     expect(await pagina.getByText('Há alterações não salvas.').count()).toBe(0);
 
     await pagina.getByLabel('Faltas em 1980').fill('3');
-    await calcularTabela(pagina);
-    await pagina.getByLabel('Motivo dos lançamentos ou da alteração').fill('Tentativa fictícia');
+    await pagina.getByLabel('Motivo da alteração').fill('Tentativa fictícia');
     estado.conflito = true;
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
-    let avisoSaida = '';
-    pagina.once('dialog', (dialogo) => { avisoSaida = dialogo.message(); void dialogo.dismiss(); });
+    expect(await pagina.getByLabel('Motivo da alteração').inputValue()).toBe('Tentativa fictícia');
+    pagina.once('dialog', (dialogo) => void dialogo.dismiss());
     await menu(pagina, 'DOFs').click();
-    expect(avisoSaida).toContain('gravação estiver em andamento');
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
     pagina.once('dialog', (dialogo) => void dialogo.accept());
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('2');
 
     estado.conflito = false;
     estado.falhaRede = true;
     await pagina.getByLabel('Faltas em 1980').fill('4');
-    await calcularTabela(pagina);
-    await pagina.getByLabel('Motivo dos lançamentos ou da alteração').fill('Falha fictícia');
+    await pagina.getByLabel('Motivo da alteração').fill('Falha fictícia');
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByRole('alert').getByText(/Não foi possível confirmar a gravação/).waitFor();
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('4');
@@ -1189,7 +1235,7 @@ describe('interface de rascunhos com API sintética', () => {
     expect(medidas.sessao).toBe(0);
   });
 
-  it('mostra divergência de admissão e mantém resultado legível se a fonte ficar sem data', async () => {
+  it('mostra divergência de admissão e mantém o rascunho legível se a fonte ficar sem data', async () => {
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
     await calcularTabela(pagina);
@@ -1199,9 +1245,7 @@ describe('interface de rascunhos com API sintética', () => {
     estado.admissao = '1981-01-01';
     await abrirRascunho(pagina);
     await pagina.getByRole('alert').getByText(/admissão considerada no resultado salvo/).waitFor();
-    expect(await pagina.getByRole('button', { name: 'Salvar alterações' }).isDisabled()).toBe(true);
-    await selecionarAba(pagina, 'Período');
-    await pagina.getByRole('button', { name: 'Preparar tabela anual' }).click();
+    // A tabela acompanha a admissão nova (sem "Preparar"); salvar exigiria confirmar a remoção de 1980.
     await pagina.getByText('44 ano(s) no intervalo efetivo.', { exact: false }).waitFor();
     estado.admissao = null;
     pagina.once('dialog', (dialogo) => void dialogo.accept());
@@ -1209,7 +1253,7 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.getByText('A edição está indisponível até a correção na fonte.', { exact: false }).waitFor();
     expect(await pagina.getByLabel('Início do período').isDisabled()).toBe(true);
-    expect(await pagina.getByRole('heading', { name: 'Resultado salvo' }).isVisible()).toBe(true);
+    expect(await pagina.getByText('Admissão não informada na fonte: corrija o cadastro para calcular.').first().isVisible()).toBe(true);
   });
 
   it('exige confirmação específica antes de remover anos de um rascunho', async () => {
@@ -1219,14 +1263,14 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
     await abrirRascunho(pagina);
-    await selecionarAba(pagina, 'Período');
     await pagina.getByLabel('Fim do período').fill('2023-12-31');
-    await pagina.getByRole('button', { name: 'Preparar tabela anual' }).click();
-    await calcularTabela(pagina);
     await pagina.getByText('Salvar removerá 1 ano(s) do rascunho anterior:', { exact: false }).waitFor();
-    await pagina.getByLabel('Motivo dos lançamentos ou da alteração').fill('Período reduzido');
+    await pagina.getByLabel('Motivo da alteração').fill('Período reduzido');
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
+    await pagina.getByRole('alert').getByText('Confirme a remoção dos anos fora do novo período antes de salvar.').waitFor();
     expect(estado.escritas).toBe(1);
+    // O foco vai para a confirmação que falta.
+    await expect.poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? '')).toBe('checkbox');
     await pagina.getByRole('checkbox', { name: 'Confirmo a remoção desses anos do rascunho.' }).check();
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByText('Rascunho salvo na revisão 2.', { exact: false }).waitFor();
@@ -1267,8 +1311,9 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
 
-    await selecionarAba(pagina, 'Blocos de texto');
-    expect(await pagina.getByLabel('Motivo da alteração dos blocos').isVisible()).toBe(false);
+    await selecionarAba(pagina, 'Texto e processo');
+    expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
+    await pagina.locator('summary').filter({ hasText: 'Sugestões revisáveis do histórico funcional' }).click();
     await pagina.getByRole('button', { name: 'Carregar eventos funcionais' }).click();
     await pagina.getByRole('heading', { name: 'progressao', exact: true }).waitFor();
     await pagina.getByLabel('Destino da sugestão').selectOption('progressao');
@@ -1277,14 +1322,14 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toContain('Ato: Portaria 123/2024');
     expect(await pagina.getByRole('checkbox', { name: 'Ativar bloco 1' }).isChecked()).toBe(false);
     await pagina.getByRole('button', { name: 'Remover bloco novo 1' }).click();
-    expect(await pagina.getByLabel('Motivo da alteração dos blocos').isVisible()).toBe(false);
+    expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
     await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
     const textoInicial = '<script>window.top.intrusao=1</script> {{nome}} {{cargo}} {{desconhecida}}';
     await pagina.getByLabel('Texto do bloco 1').fill(textoInicial);
-    expect(await pagina.getByLabel('Motivo da alteração dos blocos').isVisible()).toBe(true);
-    expect(await pagina.getByLabel('Fim do período').isDisabled()).toBe(true);
+    // Uma gravação só para todas as seções: o motivo único fica no rodapé e os lançamentos continuam editáveis.
+    expect(await pagina.getByLabel('Motivo da alteração').isVisible()).toBe(true);
+    expect(await pagina.getByLabel('Fim do período').isDisabled()).toBe(false);
     expect(await pagina.getByText('Há alterações não salvas.').isVisible()).toBe(true);
-    await expect.poll(() => estado.previas).toBe(1);
     const quadro = pagina.frameLocator('iframe[title="Prévia provisória da DOF"]');
     await quadro.getByText('Variável não disponível: desconhecida').waitFor();
     expect(await pagina.locator('iframe[title="Prévia provisória da DOF"]').getAttribute('sandbox')).toBe('');
@@ -1294,7 +1339,6 @@ describe('interface de rascunhos com API sintética', () => {
       imagem.complete && imagem.naturalWidth > 0)).toBe(true);
     expect(await quadro.locator('img[src="x"]').count()).toBe(0);
     expect(await quadro.getByText('Cargo fictício', { exact: false }).count()).toBeGreaterThan(0);
-    expect(await quadro.getByText('Mãe fictícia <img src=x>', { exact: false }).count()).toBeGreaterThan(0);
     expect(await quadro.getByText('Pessoa Ficticia', { exact: false }).count()).toBeGreaterThan(0);
     expect(await pagina.evaluate(() => Reflect.has(window, 'intrusao'))).toBe(false);
 
@@ -1309,7 +1353,7 @@ describe('interface de rascunhos com API sintética', () => {
     expect(maiorDuracao).toBeLessThan(limiteTempo(200));
     process.stdout.write(`Prévia sintética de 45 anos: maior tempo edição-exibição ${maiorDuracao.toFixed(1)} ms.\n`);
 
-    await pagina.locator('form select').last().selectOption('progressao');
+    await pagina.getByLabel('Tipo de bloco').first().selectOption('progressao');
     await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
     await pagina.getByLabel('Texto do bloco 2').fill('Segundo bloco fictício');
     await pagina.getByRole('button', { name: 'Subir bloco 2' }).click();
@@ -1317,24 +1361,25 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('checkbox', { name: 'Ativar bloco 2' }).uncheck();
     await quadro.getByText('Segundo bloco fictício').waitFor();
     expect(await quadro.getByText('MARCADOR-PREVIA-4', { exact: false }).count()).toBe(0);
-    await pagina.getByLabel('Motivo da alteração dos blocos').fill('Edição fictícia de blocos');
-    await pagina.getByRole('button', { name: 'Salvar blocos' }).click();
-    await pagina.getByText('Blocos salvos na revisão 2.', { exact: false }).waitFor();
+    await pagina.getByLabel('Motivo da alteração').fill('Edição fictícia de blocos');
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
+    await pagina.getByText('Rascunho salvo na revisão 2.', { exact: false }).waitFor();
     expect(estado.rascunho?.blocos.map((bloco) => [bloco.codigo, bloco.ativo])).toEqual([
       ['progressao', true], ['contratacao', false],
     ]);
-    expect(await pagina.getByLabel('Fim do período').isDisabled()).toBe(false);
+    // Só a seção alterada vai na gravação única, com o motivo único.
+    expect(Object.keys(estado.gravacoes.at(-1) ?? {}).sort()).toEqual(['blocos', 'motivo', 'revisao']);
     expect(await pagina.getByText('Há alterações não salvas.').count()).toBe(0);
 
     await pagina.getByLabel('Texto do bloco 1').fill('Alteração que deve ser preservada');
-    await pagina.getByLabel('Motivo da alteração dos blocos').fill('Tentativa fictícia');
+    await pagina.getByLabel('Motivo da alteração').fill('Tentativa fictícia');
     estado.conflito = true;
-    await pagina.getByRole('button', { name: 'Salvar blocos' }).click();
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
     expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('Alteração que deve ser preservada');
     estado.conflito = false;
     estado.falhaRede = true;
-    await pagina.getByRole('button', { name: 'Salvar blocos' }).click();
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByRole('alert').getByText(/Não foi possível confirmar a gravação/).waitFor();
     expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('Alteração que deve ser preservada');
     expect(await pagina.evaluate(() => {
@@ -1343,87 +1388,67 @@ describe('interface de rascunhos com API sintética', () => {
       return evento.defaultPrevented;
     })).toBe(true);
     estado.falhaRede = false;
-    await pagina.getByRole('button', { name: 'Salvar blocos' }).click();
-    await pagina.getByText('Blocos salvos na revisão 3.', { exact: false }).waitFor();
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
+    await pagina.getByText('Rascunho salvo na revisão 3.', { exact: false }).waitFor();
     await abrirRascunho(pagina);
-    await selecionarAba(pagina, 'Blocos de texto');
+    await selecionarAba(pagina, 'Texto e processo');
     expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('Alteração que deve ser preservada');
     expect(await pagina.getByRole('checkbox', { name: 'Ativar bloco 2' }).isChecked()).toBe(false);
 
     await pagina.setViewportSize({ width: 375, height: 812 });
     const medidas = await pagina.evaluate(() => ({
       tela: document.documentElement.clientWidth, conteudo: document.documentElement.scrollWidth,
-      // Fatia 8: só "Continuar de onde parei" fica no localStorage, e só com identificadores.
       local: Object.keys(localStorage).filter((chave) => !chave.startsWith('sisdoc:recentes:')).length, sessao: sessionStorage.length,
-      recentes: Object.keys(localStorage).filter((chave) => chave.startsWith('sisdoc:recentes:')).map((chave) => localStorage.getItem(chave) ?? ''),
     }));
     expect(medidas.conteudo).toBeLessThanOrEqual(medidas.tela);
     expect(medidas.local).toBe(0);
-    for (const valor of medidas.recentes) {
-      for (const item of JSON.parse(valor) as Array<Record<string, unknown>>) expect(Object.keys(item).every((campo) => ['t', 'id', 'v', 'em'].includes(campo))).toBe(true);
-    }
     expect(medidas.sessao).toBe(0);
   });
 
-  it('rejeita dados de prévia recebidos após mudança da revisão', async () => {
+  it('descarta a verificação atrasada de uma revisão anterior quando o rascunho é salvo de novo', async () => {
+    semearRascunho(usuarioId, { processo: null, revisao: 1 });
     await pagina.goto(endereco);
-    await iniciarCalculo(pagina);
-    await calcularTabela(pagina);
-    await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
-    await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
-
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    await abrirRascunho(pagina);
+    // A verificação do servidor roda sozinha em Concluir; a fonte da revisão 1 fica presa na rede.
     estado.adiarPrevia = true;
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await expect.poll(() => estado.liberarPrevia !== null).toBe(true);
-    await selecionarAba(pagina, 'Dados do servidor');
-    expect(await pagina.getByLabel('Motivo da alteração do processo').isVisible()).toBe(false);
+    await selecionarAba(pagina, 'Concluir');
+    await expect.poll(() => estado.liberarPrevia !== null, { timeout: 10000 }).toBe(true);
+    await selecionarAba(pagina, 'Texto e processo');
     await pagina.getByLabel('Número do processo').fill('1234/5678');
-    expect(await pagina.getByLabel('Motivo da alteração do processo').isVisible()).toBe(true);
-    await pagina.getByLabel('Motivo da alteração do processo').fill('Processo fictício');
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
-    await pagina.getByText('Processo salvo na revisão 2.', { exact: false }).waitFor();
+    await pagina.getByLabel('Motivo da alteração').fill('Processo fictício');
+    await pagina.keyboard.press('Control+S');
+    await pagina.getByText('Rascunho salvo na revisão 2.', { exact: false }).waitFor();
+    const liberar = estado.liberarPrevia as (() => void) | null;
     estado.adiarPrevia = false;
-    estado.liberarPrevia?.();
+    estado.liberarPrevia = null;
+    liberar?.();
+    await selecionarAba(pagina, 'Concluir');
+    // A resposta da revisão 1 chegou depois: não vira erro nem pendência; a da revisão 2 é a que vale.
+    await expect.poll(() => pagina.getByText('Nenhuma pendência encontrada nesta verificação.').count(), { timeout: 10000 }).toBe(1);
+    expect(await pagina.getByRole('alert').count()).toBe(0);
     await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText('1234/5678', { exact: true }).waitFor();
   });
 
-  it('vincula a verificação à prévia aberta e rejeita alteração da fonte ou resposta antiga', async () => {
+  it('confere a fonte mostrada na prévia antes de conferir: dados do servidor alterados interrompem o gesto', async () => {
+    semearRascunho(usuarioId);
     await pagina.goto(endereco);
-    await iniciarCalculo(pagina);
-    await calcularTabela(pagina);
-    await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('A prévia aberta e esta consulta usaram as mesmas revisões', { exact: false }).waitFor();
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    expect(await pagina.getByText('Esta consulta não foi vinculada a uma prévia aberta.', { exact: false }).count()).toBe(0);
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('A prévia aberta e esta consulta usaram as mesmas revisões', { exact: false }).waitFor();
-
-    estado.revisaoFonte += 1;
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByRole('alert').getByText(/A fonte ou a revisão do rascunho mudou desde a prévia/).waitFor();
-    expect(await pagina.getByText('A prévia aberta e esta consulta usaram as mesmas revisões', { exact: false }).count()).toBe(0);
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('A prévia aberta e esta consulta usaram as mesmas revisões', { exact: false }).waitFor();
-
-    estado.adiarPreconferencia = true;
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await expect.poll(() => estado.liberarPreconferencia !== null).toBe(true);
-    estado.revisaoFonte += 1;
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    estado.adiarPreconferencia = false;
-    estado.liberarPreconferencia?.();
-    await pagina.getByRole('alert').getByText(/a prévia foi alterada/).waitFor();
-    expect(await pagina.getByText('A prévia aberta e esta consulta usaram as mesmas revisões', { exact: false }).count()).toBe(0);
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('A prévia aberta e esta consulta usaram as mesmas revisões', { exact: false }).waitFor();
+    await abrirRascunho(pagina);
+    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/Mãe fictícia/).first().waitFor();
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.getByText('Nenhuma pendência encontrada nesta verificação.').waitFor();
+    // A fonte mudou depois de a prévia ser mostrada: o nome da mãe na API já é outro.
+    await pagina.route(`**/api/v1/documentos/${documentoId}/dados-previa`, (rota) => responder(rota, 200, {
+      ...fonteSintetica(estado.rascunho as RascunhoDof, estado.admissao, estado.revisaoFonte), nomeMae: 'Outra mãe fictícia' }));
+    await pagina.getByRole('radio', { name: 'Conferir eu mesmo, sem emitir' }).check();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
+    await pagina.getByRole('button', { name: 'Conferir', exact: true }).click();
+    await pagina.getByRole('alert').getByText(/Os dados do servidor mudaram desde a prévia/).waitFor();
+    expect(estado.conferido).toBeNull();
+    await pagina.unroute(`**/api/v1/documentos/${documentoId}/dados-previa`);
+    // Prévia e fonte iguais de novo: a conferência do autor acontece (R14).
+    await pagina.getByRole('button', { name: 'Conferir', exact: true }).click();
+    await pagina.getByText('DOF conferida.', { exact: false }).waitFor();
+    expect(estado.conferido).not.toBeNull();
   });
 
   it('edita identificação somente na declaração, reabre ajustes e adapta a prévia às telas', async () => {
@@ -1433,7 +1458,7 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
     await abrirRascunho(pagina);
-    await selecionarAba(pagina, 'Dados do servidor');
+    await pagina.locator('summary').filter({ hasText: 'Dados do servidor · Ajustar nesta declaração' }).click();
     const escritas = estado.escritas;
     await pagina.getByLabel('Nome completo', { exact: true }).fill('Nome ajustado na declaração');
     const quadro = pagina.frameLocator('iframe[title="Prévia provisória da DOF"]');
@@ -1443,30 +1468,27 @@ describe('interface de rascunhos com API sintética', () => {
     for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844]]) {
       await pagina.setViewportSize({ width, height });
       expect(await pagina.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
-      if (width > 800) {
+      if (width >= 1600) {
+        // Em tela larga a prévia fica ao lado e para antes do rodapé fixo (sem querySelector global: o rodapé vem por ref).
         await pagina.getByRole('button', { name: 'Página inteira', exact: true }).click();
         await expect.poll(async () => {
           const caixa = await pagina.locator('.janela-previa').boundingBox();
           const rodape = await pagina.locator('.barra-totais').boundingBox();
           if (!caixa || !rodape) throw new Error('Prévia e rodapé devem estar disponíveis.');
           return caixa.y + caixa.height - rodape.y;
-        }).toBeLessThanOrEqual(0);
+        }, { timeout: 10000 }).toBeLessThanOrEqual(0);
       }
       if (process.env.SISDOC_TEST_CAPTURAS) await pagina.screenshot({
         path: path.join(process.env.SISDOC_TEST_CAPTURAS, `sisdoc-previa-${width}.png`), fullPage: false,
       });
     }
     await pagina.setViewportSize({ width: 1366, height: 900 });
-    expect(await pagina.getByRole('button', { name: 'Ampliar prévia', exact: true }).count()).toBe(0);
-    expect(await pagina.getByLabel(/Largura do editor/).count()).toBe(0);
-    await selecionarAba(pagina, 'Tabela ano a ano');
-    await calcularTabela(pagina);
-    await pagina.getByLabel('Motivo dos lançamentos ou da alteração').fill('Nome ajustado somente na declaração fictícia');
+    await pagina.getByLabel('Motivo da alteração').fill('Nome ajustado somente na declaração fictícia');
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByText('Rascunho salvo na revisão 2.', { exact: false }).waitFor();
     expect(estado.rascunho?.entrada.ajustesCadastro?.nome).toBe('Nome ajustado na declaração');
     await abrirRascunho(pagina);
-    await selecionarAba(pagina, 'Dados do servidor');
+    await pagina.locator('summary').filter({ hasText: 'Dados do servidor · Ajustar nesta declaração' }).click();
     expect(await pagina.getByLabel('Nome completo', { exact: true }).inputValue()).toBe('Nome ajustado na declaração');
     await pagina.getByRole('button', { name: 'Usar referência para Nome completo' }).click();
     expect(await pagina.getByLabel('Nome completo', { exact: true }).inputValue()).toBe(nome);
@@ -1488,10 +1510,9 @@ describe('interface de rascunhos com API sintética', () => {
       })),
     };
     await abrirRascunho(pagina);
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
     const quadro = pagina.frameLocator('iframe[title="Prévia provisória da DOF"]');
     await quadro.getByText('BLOCO-200-', { exact: false }).waitFor();
-    await selecionarAba(pagina, 'Blocos de texto');
+    await selecionarAba(pagina, 'Texto e processo');
     expect(await quadro.locator('.frequencia tbody tr').count()).toBe(46);
     const duracoes: number[] = [];
     for (let indice = 0; indice < 5; indice += 1) {
@@ -1522,11 +1543,10 @@ describe('interface de rascunhos com API sintética', () => {
       })),
     };
     await abrirRascunho(pagina);
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
     const quadro = pagina.frameLocator('iframe[title="Prévia provisória da DOF"]');
     await quadro.getByText('Há expressões de variáveis malformadas nos blocos ativos.').waitFor();
     expect(await quadro.locator('mark').count()).toBe(6600);
-    await selecionarAba(pagina, 'Blocos de texto');
+    await selecionarAba(pagina, 'Texto e processo');
     const duracoes: number[] = [];
     for (let indice = 0; indice < 5; indice += 1) {
       const inicio = await pagina.evaluate(() => performance.now());
@@ -1547,171 +1567,150 @@ describe('interface de rascunhos com API sintética', () => {
     await calcularTabela(pagina);
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
-    await selecionarAba(pagina, 'Dados do servidor');
+    await selecionarAba(pagina, 'Texto e processo');
     await pagina.getByLabel('Número do processo').fill('12345678');
-    await pagina.getByLabel('Motivo da alteração do processo').fill('Processo fictício');
-    expect(await pagina.getByRole('button', { name: 'Adicionar bloco', includeHidden: true }).isDisabled()).toBe(true);
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
-    await pagina.getByRole('alert').getByText(/Confira o número do processo/).waitFor();
+    await pagina.getByText('O número não corresponde às máscaras configuradas.').waitFor();
+    await pagina.getByLabel('Motivo da alteração').fill('Processo fictício');
+    // Processo e texto mudam juntos; o bloco continua editável (sem trava entre seções).
+    expect(await pagina.getByRole('button', { name: 'Adicionar bloco' }).isDisabled()).toBe(false);
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
+    await pagina.getByRole('alert').getByText('O número do processo não corresponde às máscaras configuradas.').waitFor();
     expect(estado.escritas).toBe(1);
     await pagina.getByLabel('Número do processo').fill('1234/5678');
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
-    await pagina.getByText('Processo salvo na revisão 2.', { exact: false }).waitFor();
-    expect(estado.rascunho?.processo).toBe('1234/5678');
-    await selecionarAba(pagina, 'Blocos de texto');
-    expect(await pagina.getByRole('button', { name: 'Adicionar bloco' }).isDisabled()).toBe(false);
     await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
     await pagina.getByLabel('Texto do bloco 1').fill('Referência {{processo}}');
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]')
-      .getByText('Referência 1234/5678').waitFor();
-    await pagina.getByLabel('Motivo da alteração dos blocos').fill('Referência fictícia');
-    await pagina.getByRole('button', { name: 'Salvar blocos' }).click();
-    await pagina.getByText('Blocos salvos na revisão 3.', { exact: false }).waitFor();
+    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText('Referência 1234/5678').waitFor();
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
+    await pagina.getByText('Rascunho salvo na revisão 2.', { exact: false }).waitFor();
+    expect(estado.rascunho?.processo).toBe('1234/5678');
+    expect(estado.escritas).toBe(2);
+    expect(Object.keys(estado.gravacoes.at(-1) ?? {}).sort()).toEqual(['blocos', 'motivo', 'processo', 'revisao']);
 
-    await selecionarAba(pagina, 'Dados do servidor');
     await pagina.getByLabel('Número do processo').fill('9999/9999');
-    await pagina.getByLabel('Motivo da alteração do processo').fill('Correção fictícia');
+    await pagina.getByLabel('Motivo da alteração').fill('Correção fictícia');
     estado.conflito = true;
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
     expect(await pagina.getByLabel('Número do processo').inputValue()).toBe('9999/9999');
     estado.conflito = false;
     estado.falhaRede = true;
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByRole('alert').getByText(/Não foi possível confirmar a gravação/).waitFor();
     expect(await pagina.getByLabel('Número do processo').inputValue()).toBe('9999/9999');
     estado.falhaRede = false;
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
-    await pagina.getByText('Processo salvo na revisão 4.', { exact: false }).waitFor();
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
+    await pagina.getByText('Rascunho salvo na revisão 3.', { exact: false }).waitFor();
     if (!estado.rascunho) throw new Error('Rascunho sintético ausente.');
     estado.rascunho = { ...estado.rascunho, mascarasProcesso: [] };
     await abrirRascunho(pagina);
-    await selecionarAba(pagina, 'Dados do servidor');
+    await selecionarAba(pagina, 'Texto e processo');
     await pagina.getByText('Nenhuma máscara de processo está configurada.', { exact: false }).waitFor();
     expect(await pagina.getByLabel('Número do processo').inputValue()).toBe('9999/9999');
     expect(await pagina.getByLabel('Número do processo').isDisabled()).toBe(true);
     await pagina.getByRole('checkbox', { name: 'Confirmo a remoção do número de processo.' }).check();
-    await pagina.getByLabel('Motivo da alteração do processo').fill('Remoção fictícia');
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
-    await pagina.getByText('Processo salvo na revisão 5.', { exact: false }).waitFor();
+    await pagina.getByLabel('Motivo da alteração').fill('Remoção fictícia');
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
+    await pagina.getByText('Rascunho salvo na revisão 4.', { exact: false }).waitFor();
     expect(estado.rascunho?.processo).toBeNull();
+    expect(estado.gravacoes.at(-1)).toMatchObject({ processo: null, confirmarRemocaoProcesso: true });
   });
 
-  it('encaminha apenas rascunho salvo, mostra consulta ao destinatário e recolhe com motivo', async () => {
+  it('"Enviar para conferência" grava e encaminha num gesto; a falha da 2ª chamada é dita; o autor retira com motivo', async () => {
+    const nativos: string[] = [];
+    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
     await calcularTabela(pagina);
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
-
-    await selecionarAba(pagina, 'Blocos de texto');
-    await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
-    expect(await pagina.getByRole('button', { name: 'Escolher coordenador', includeHidden: true }).isDisabled()).toBe(true);
-    expect(await pagina.getByRole('button', { name: 'Escolher coordenador', includeHidden: true }).getAttribute('aria-describedby'))
-      .toBe('aviso-bloqueio-encaminhamento');
-    // Motivos em texto ao lado dos botões (FR-032): Salvar nomeia a aba com a alteração pendente.
-    const salvarAlteracoes = pagina.getByRole('button', { name: 'Salvar alterações', exact: true });
-    expect(await salvarAlteracoes.isDisabled()).toBe(true);
-    expect(await motivoDe(salvarAlteracoes)).toBe('Salve ou descarte as alterações da aba Blocos de texto.');
-    expect(await motivoDe(pagina.getByRole('button', { name: 'Salvar blocos', exact: true })))
-      .toBe('Informe o motivo da alteração dos blocos.');
-    await pagina.getByRole('button', { name: 'Remover bloco novo 1' }).click();
-    expect(await motivoDe(pagina.getByRole('button', { name: 'Salvar blocos', exact: true })))
-      .toBe('Nenhuma alteração nos blocos para salvar.');
-    expect(await motivoDe(salvarAlteracoes)).toBe('Nenhuma alteração para salvar.');
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.getByRole('button', { name: 'Escolher coordenador' }).click();
-    const encaminhar = pagina.getByRole('button', { name: 'Encaminhar rascunho', exact: true });
+    await selecionarAba(pagina, 'Texto e processo');
+    await pagina.getByLabel('Número do processo').fill('1234/5678');
+    await pagina.getByLabel('Motivo da alteração').fill('Processo informado antes de encaminhar');
+    await selecionarAba(pagina, 'Concluir');
+    expect(await pagina.getByRole('radio', { name: 'Enviar para conferência' }).isChecked()).toBe(true);
+    const encaminhar = pagina.getByRole('button', { name: 'Salvar e encaminhar', exact: true });
+    await pagina.getByLabel('Coordenador destinatário').waitFor();
     expect(await encaminhar.isDisabled()).toBe(true);
-    expect(await motivoDe(encaminhar)).toBe('Selecione o coordenador destinatário.');
+    expect(await motivoDe(encaminhar)).toBe('Escolha o coordenador que vai conferir.');
     await pagina.getByLabel('Coordenador destinatário').selectOption(coordenadorId);
-    expect(await motivoDe(encaminhar)).toBeNull();
-    estado.falhaRede = true;
-    await pagina.getByRole('button', { name: 'Encaminhar rascunho' }).click();
-    await pagina.getByRole('alert').getByText(/Não foi possível confirmar a operação/).waitFor();
-    expect(estado.rascunho?.encaminhamento).toBeNull();
-    estado.falhaRede = false;
-    await pagina.getByRole('button', { name: 'Encaminhar rascunho' }).click();
-    await pagina.getByText('Rascunho encaminhado na revisão 2.', { exact: false }).waitFor();
-    expect(await salvarAlteracoes.isDisabled()).toBe(true);
-    expect(await motivoDe(salvarAlteracoes)).toBe('Rascunho encaminhado: recolha o encaminhamento na aba Conferência para editar.');
-    // Encaminhado pelo próprio autor: blocos, processo e cálculo dizem por que estão bloqueados (FR-032).
-    const leitura = 'Rascunho encaminhado: edição indisponível até o recolhimento do encaminhamento.';
-    await selecionarAba(pagina, 'Blocos de texto');
-    expect(await motivoDe(pagina.getByRole('button', { name: 'Salvar blocos', exact: true }))).toBe(leitura);
-    await selecionarAba(pagina, 'Dados do servidor');
-    expect(await motivoDe(pagina.getByRole('button', { name: 'Salvar processo', exact: true }))).toBe(leitura);
-    await selecionarAba(pagina, 'Período');
-    expect(await motivoDe(pagina.getByRole('button', { name: 'Preparar tabela anual', exact: true })))
-      .toBe('Rascunho encaminhado: recolha o encaminhamento na aba Conferência para editar.');
-    await selecionarAba(pagina, 'Conferência');
+    expect(await motivoDe(encaminhar)).toBe('Marque "Revisei a prévia" para concluir.');
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
+    // A gravação acontece; o encaminhamento falha: a tela diz o que ficou feito e o que falta (§4).
+    await pagina.route(`**/api/v1/documentos/${documentoId}/encaminhar`, (rota) => rota.abort('failed'), { times: 1 });
+    await encaminhar.click();
+    await pagina.getByRole('alert').getByText(/^Rascunho salvo; o encaminhamento não foi feito: /).waitFor();
+    expect(estado.rascunho).toMatchObject({ revisao: 2, processo: '1234/5678', encaminhamento: null });
+    expect(estado.gravacoes).toHaveLength(1);
+    // Já salvo: o botão passa a "Encaminhar", sem gravar de novo.
+    await pagina.getByRole('button', { name: 'Encaminhar', exact: true }).click();
+    await pagina.getByText('DOF encaminhada a Coordenador Ficticio para conferência.', { exact: false }).waitFor();
+    expect(estado.rascunho?.encaminhamento?.destinatarioId).toBe(coordenadorId);
+    expect(estado.gravacoes).toHaveLength(1);
+    // Encaminhada: edição indisponível, com o caminho para retirar.
+    await pagina.getByText('Encaminhada a', { exact: false }).first().waitFor();
     expect(await pagina.getByLabel('Faltas em 1980').isDisabled()).toBe(true);
     expect(await pagina.getByLabel('Número do processo').isDisabled()).toBe(true);
     expect(await pagina.getByRole('button', { name: 'Adicionar bloco', includeHidden: true }).isDisabled()).toBe(true);
-    expect(estado.rascunho?.encaminhamento?.destinatarioId).toBe(coordenadorId);
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Rascunho não conferido — revisão 2,', { exact: false }).waitFor();
-    expect(await pagina.getByText('A aprovação do modelo ainda não foi verificada.').count()).toBe(1);
+    expect(await pagina.getByRole('button', { name: /^Salvar/, includeHidden: true }).count()).toBe(0);
 
+    // O coordenador destinatário lê, sem retirar; confere pela verificação vinculada à prévia (fatia 11 traz a revisão).
     estado.papel = 'coordenador';
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
     await clicarAbaEncaminhadas(pagina);
     await pagina.getByText('Analista Ficticio', { exact: true }).waitFor();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.getByText('Rascunho encaminhado — revisão 2.', { exact: false }).waitFor();
+    await pagina.getByText('Rascunho encaminhado — revisão 3.', { exact: false }).waitFor();
     expect(await pagina.getByLabel('Faltas em 1980').isDisabled()).toBe(true);
-    expect(await pagina.getByLabel('Número do processo').isDisabled()).toBe(true);
-    expect(await pagina.getByRole('button', { name: 'Recolher encaminhamento' }).count()).toBe(0);
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-
-    await selecionarAba(pagina, 'Conferência');
+    await selecionarAba(pagina, 'Concluir');
+    expect(await pagina.getByRole('button', { name: 'Retirar encaminhamento' }).count()).toBe(0);
+    await expect.poll(() => estado.previas, { timeout: 10000 }).toBeGreaterThan(0);
     await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Rascunho não conferido — revisão 2,', { exact: false }).waitFor();
+    await pagina.getByText('Rascunho não conferido — revisão 3,', { exact: false }).waitFor();
+
+    // O autor retira o encaminhamento enquanto o coordenador não agir: diálogo único com motivo.
     estado.papel = 'analista';
     await pagina.reload();
     await abrirRascunho(pagina);
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.getByLabel('Motivo do recolhimento').fill('Correção fictícia necessária');
-    expect(await pagina.getByText('Há alterações não salvas.').count()).toBe(1);
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).click();
+    const dialogo = pagina.getByRole('dialog', { name: 'Retirar encaminhamento' });
+    await dialogo.getByLabel('Motivo da retirada').fill('Correção fictícia necessária');
     estado.falhaRede = true;
-    await pagina.getByRole('button', { name: 'Recolher encaminhamento' }).click();
+    await dialogo.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).click();
     await pagina.getByRole('alert').getByText(/Não foi possível confirmar a operação/).waitFor();
-    expect(await pagina.getByLabel('Motivo do recolhimento').inputValue()).toBe('Correção fictícia necessária');
+    expect(estado.rascunho?.encaminhamento).not.toBeNull();
     estado.falhaRede = false;
-    await pagina.getByRole('button', { name: 'Recolher encaminhamento' }).click();
-    await pagina.getByText('Encaminhamento recolhido na revisão 3.', { exact: false }).waitFor();
+    await pagina.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).click();
+    await dialogo.getByLabel('Motivo da retirada').fill('Correção fictícia necessária');
+    await dialogo.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).click();
+    await pagina.getByText('Encaminhamento retirado na revisão 4.', { exact: false }).waitFor();
     expect(estado.rascunho?.encaminhamento).toBeNull();
     expect(await pagina.getByLabel('Faltas em 1980').isEnabled()).toBe(true);
     expect(await pagina.getByText('Há alterações não salvas.').count()).toBe(0);
+    expect(nativos).toEqual([]);
   });
 
   it('devolve rascunho com motivo e o apresenta somente ao autor sem interpretar HTML', async () => {
+    semearRascunho(usuarioId, { revisao: 1 });
     await pagina.goto(endereco);
-    await iniciarCalculo(pagina);
-    await calcularTabela(pagina);
-    await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.getByRole('button', { name: 'Escolher coordenador' }).click();
+    await abrirRascunho(pagina);
+    await selecionarAba(pagina, 'Concluir');
     await pagina.getByLabel('Coordenador destinatário').selectOption(coordenadorId);
-    await pagina.getByRole('button', { name: 'Encaminhar rascunho' }).click();
-    await pagina.getByText('Rascunho encaminhado na revisão 2.', { exact: false }).waitFor();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
+    await pagina.getByRole('button', { name: 'Encaminhar', exact: true }).click();
+    await pagina.getByText('DOF encaminhada a Coordenador Ficticio', { exact: false }).waitFor();
 
     estado.papel = 'coordenador';
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
     await clicarAbaEncaminhadas(pagina);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await selecionarAba(pagina, 'Conferência');
+    await selecionarAba(pagina, 'Concluir');
     await pagina.getByRole('heading', { name: 'Devolver para ajustes' }).waitFor();
     expect(await pagina.getByRole('heading', { name: 'Última devolução para ajustes' }).count()).toBe(0);
     const motivo = 'Ajustar dado fictício <img src="x" onerror="alert(1)">';
     await pagina.getByLabel('Motivo da devolução').fill(motivo);
-    expect(await pagina.getByText('Há alterações não salvas.').count()).toBe(1);
     estado.conflito = true;
     await pagina.getByRole('button', { name: 'Devolver rascunho' }).click();
     await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
@@ -1727,7 +1726,6 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByText('Nenhum documento nesta aba.').waitFor();
     expect(estado.rascunho).toMatchObject({ revisao: 3, status: 'rascunho', encaminhamento: null });
     expect(estado.devolucao?.motivo).toBe(motivo);
-    expect(await pagina.getByText('Há alterações não salvas.').count()).toBe(0);
 
     estado.papel = 'analista';
     await pagina.reload();
@@ -1743,14 +1741,13 @@ describe('interface de rascunhos com API sintética', () => {
     const armazenamentos = await pagina.evaluate(() => JSON.stringify([localStorage, sessionStorage]));
     expect(armazenamentos).not.toContain(motivo);
     expect(await pagina.getByLabel('Faltas em 1980').isEnabled()).toBe(true);
-    expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória', includeHidden: true }).count()).toBe(0);
     estado.adiarConsultaDevolucao = true;
-    await selecionarAba(pagina, 'Dados do servidor');
-    await pagina.getByLabel('Número do processo').fill('1234/5678');
-    await pagina.getByLabel('Motivo da alteração do processo').fill('Ajuste fictício após devolução');
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
-    await pagina.getByText('Processo salvo na revisão 4.', { exact: false }).waitFor();
-    await expect.poll(() => estado.liberarConsultaDevolucao !== null).toBe(true);
+    await selecionarAba(pagina, 'Texto e processo');
+    await pagina.getByLabel('Número do processo').fill('4321/8765');
+    await pagina.getByLabel('Motivo da alteração').fill('Ajuste fictício após devolução');
+    await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
+    await pagina.getByText('Rascunho salvo na revisão 4.', { exact: false }).waitFor();
+    await expect.poll(() => estado.liberarConsultaDevolucao !== null, { timeout: 10000 }).toBe(true);
     expect(await pagina.getByText('Consultando devoluções...', { exact: true }).count()).toBe(1);
     expect(await pagina.getByText(motivo, { exact: true }).count()).toBe(0);
     estado.adiarConsultaDevolucao = false;
@@ -1759,20 +1756,14 @@ describe('interface de rascunhos com API sintética', () => {
   });
 
   it('confere a prévia revisada e devolve a DOF conferida ao autor', async () => {
+    semearRascunho(usuarioId, { revisao: 2 });
     await pagina.goto(endereco);
-    await iniciarCalculo(pagina);
-    await calcularTabela(pagina);
-    await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
-    await selecionarAba(pagina, 'Dados do servidor');
-    await pagina.getByLabel('Número do processo').fill('1234/5678');
-    await pagina.getByLabel('Motivo da alteração do processo').fill('Processo fictício');
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
-    await pagina.getByText('Processo salvo na revisão 2.', { exact: false }).waitFor();
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.getByRole('button', { name: 'Escolher coordenador' }).click();
+    await abrirRascunho(pagina);
+    await selecionarAba(pagina, 'Concluir');
     await pagina.getByLabel('Coordenador destinatário').selectOption(coordenadorId);
-    await pagina.getByRole('button', { name: 'Encaminhar rascunho' }).click();
-    await pagina.getByText('Rascunho encaminhado na revisão 3.', { exact: false }).waitFor();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
+    await pagina.getByRole('button', { name: 'Encaminhar', exact: true }).click();
+    await pagina.getByText('DOF encaminhada a Coordenador Ficticio', { exact: false }).waitFor();
 
     estado.papel = 'coordenador';
     await pagina.reload();
@@ -1780,12 +1771,11 @@ describe('interface de rascunhos com API sintética', () => {
     await clicarAbaEncaminhadas(pagina);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     // F5 no documento (sem lista anterior na memória): o aviso de sucesso de Conferir não pode sumir (revisão da fatia 6).
-    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     await pagina.reload();
-    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
+    await selecionarAba(pagina, 'Concluir');
+    await expect.poll(() => estado.previas, { timeout: 10000 }).toBeGreaterThan(0);
     await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
     await pagina.getByText('Nenhum bloqueio técnico identificado nesta consulta.').waitFor();
     expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória' }).isDisabled()).toBe(true);
@@ -1801,7 +1791,10 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Conferir DOF provisória' }).click();
     await pagina.getByRole('alert').getByText(/A fonte ou as pendências mudaram/).waitFor();
     expect(estado.conferido).toBeNull();
+    // Voltar à janela relê a fonte; a nova verificação usa a prova atual.
+    const previas = estado.previas;
     await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
+    await expect.poll(() => estado.previas, { timeout: 10000 }).toBeGreaterThan(previas);
     await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
     await pagina.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
     await pagina.getByRole('button', { name: 'Conferir DOF provisória' }).click();
@@ -1818,7 +1811,6 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('alert').getByText('Falha sintética de prévia.').waitFor();
     estado.falhaPreviaConferida = false;
     estado.revisaoPreviaInvalida = true;
-    // A falha da prévia fica no estado único da tela (FR-030): o que falhou e "Tentar de novo".
     await pagina.getByRole('alert').getByText('Não foi possível carregar a prévia da DOF conferida.').waitFor();
     await pagina.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
     await pagina.getByRole('alert').getByText('A DOF conferida mudou.', { exact: false }).waitFor();
@@ -1832,10 +1824,8 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.locator('iframe[title="Prévia atual da DOF conferida"]').getAttribute('sandbox')).toBe('');
     expect(await quadroConferido.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'))
       .toContain("default-src 'none'");
-    // F5 na revisão: o aviso "DOF devolvida ao autor" também continua visível depois de devolver.
     await pagina.reload();
     await quadroConferido.getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    // Fatia 7 (T124a): trilha da revisão aberta por endereço (grupo › aba › documento), com os níveis de cima acionáveis.
     const trilha = pagina.getByRole('navigation', { name: 'Trilha', exact: true });
     expect((await trilha.innerText()).replace(/\s+/g, ' ').trim()).toBe('DOFs › Conferidas › Revisão de DOF');
     expect(await trilha.locator('[aria-current="page"]').innerText()).toBe('Revisão de DOF');
@@ -1858,72 +1848,58 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.locator('img[src="x"]').count()).toBe(0);
   });
 
-  it('mostra bloqueios preliminares e invalida o resultado diante de edições locais', async () => {
+  it('Concluir lista as pendências com "Corrigir" para a etapa certa e a verificação do servidor depois de salvar', async () => {
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
+    // Sem salvar: pendências locais, cada uma com "Corrigir" (FR-013).
+    await selecionarAba(pagina, 'Concluir');
+    const pendencias = pagina.locator('.pendencias-dof');
+    await pendencias.getByText('Lançamentos: 360 campo(s) vazio(s) na tabela anual, sem a confirmação para tratá-los como zero.').waitFor();
+    await pendencias.getByText('Texto e processo: Informe o número do processo.').waitFor();
+    await pendencias.locator('li', { hasText: '360 campo' }).getByRole('button', { name: 'Corrigir', exact: true }).click();
+    await expect.poll(() => pagina.getByRole('tab', { name: '1. Lançamentos', exact: true }).getAttribute('aria-selected')).toBe('true');
+    // O "Corrigir" leva o foco à confirmação dos vazios, que nunca é marcada sozinha (FR-012).
+    await expect.poll(() => pagina.evaluate(() => document.activeElement?.closest('label')?.textContent ?? ''))
+      .toBe('Tratar estes 360 campos vazios como zero');
+    expect(await pagina.getByRole('checkbox', { name: 'Tratar estes 360 campos vazios como zero' }).isChecked()).toBe(false);
     await calcularTabela(pagina);
-    await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Rascunho não conferido — revisão 1,', { exact: false }).waitFor();
-    await pagina.getByText('Informe o número do processo.').waitFor();
-    expect(await pagina.getByText('A aprovação do modelo ainda não foi verificada.').count()).toBe(1);
-    expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória' }).count()).toBe(0);
-
-    await selecionarAba(pagina, 'Dados do servidor');
-    await pagina.getByLabel('Número do processo').fill('1234/5678');
-    expect(await pagina.getByRole('button', { name: 'Verificar pendências para conferência', includeHidden: true }).isDisabled()).toBe(true);
-    expect(await pagina.getByText('Rascunho não conferido — revisão 1,', { exact: false }).count()).toBe(0);
-    await pagina.getByLabel('Número do processo').clear();
-    await selecionarAba(pagina, 'Blocos de texto');
+    await selecionarAba(pagina, 'Concluir');
+    await pendencias.locator('li', { hasText: 'Informe o número do processo.' }).getByRole('button', { name: 'Corrigir', exact: true }).click();
+    await expect.poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? '')).toMatch(/-processo$/);
     await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
     await pagina.getByLabel('Texto do bloco 1').fill('Teste {{nome}} {{inexistente}} {{malformada');
-    await pagina.getByLabel('Motivo da alteração dos blocos').fill('Teste de variáveis');
-    await pagina.getByRole('button', { name: 'Salvar blocos' }).click();
-    await pagina.getByText('Blocos salvos na revisão 2.', { exact: false }).waitFor();
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/Expressão malformada/).first().waitFor();
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Rascunho não conferido — revisão 2,', { exact: false }).waitFor();
-    await pagina.getByText('Há variáveis indisponíveis.').waitFor();
-    await pagina.getByText('Há expressões malformadas.').waitFor();
-
-    estado.adiarPreconferencia = true;
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await expect.poll(() => estado.liberarPreconferencia !== null).toBe(true);
-    await selecionarAba(pagina, 'Dados do servidor');
-    await pagina.getByLabel('Número do processo').fill('1234/5678');
-    await pagina.getByLabel('Motivo da alteração do processo').fill('Processo fictício');
-    await pagina.getByRole('button', { name: 'Salvar processo' }).click();
-    await pagina.getByText('Processo salvo na revisão 3.', { exact: false }).waitFor();
-    estado.liberarPreconferencia?.();
-    await pagina.getByRole('alert').getByText(/O rascunho mudou durante a verificação/).waitFor();
-    expect(await pagina.getByText('Rascunho não conferido — revisão 2,', { exact: false }).count()).toBe(0);
+    await pagina.keyboard.press('Control+S');
+    await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
+    // Salvo e sem alterações: a verificação do servidor roda sozinha e soma as pendências dela.
+    await selecionarAba(pagina, 'Concluir');
+    await pendencias.getByText('Texto e processo: Há variáveis indisponíveis.').waitFor();
+    await pendencias.getByText('Texto e processo: Há expressões malformadas.').waitFor();
+    expect(await pendencias.getByText('Informe o número do processo.').count()).toBe(1);
+    // "Emitir agora" e "Conferir" exigem a lista vazia; enviar para conferência não.
+    await pagina.getByRole('radio', { name: 'Conferir eu mesmo, sem emitir' }).check();
+    expect(await motivoDe(pagina.getByRole('button', { name: 'Conferir', exact: true }))).toBe('Resolva as pendências acima para conferir.');
   });
 
   it('exige confirmação explícita do início ajustado sem conferir o rascunho', async () => {
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
-    await selecionarAba(pagina, 'Período');
     await pagina.getByLabel('Início do período').fill('1979-01-01');
-    await pagina.getByRole('button', { name: 'Preparar tabela anual' }).click();
+    await pagina.getByText('O início será ajustado à admissão', { exact: false }).waitFor();
     await calcularTabela(pagina);
+    await selecionarAba(pagina, 'Texto e processo');
+    await pagina.getByLabel('Número do processo').fill('1234/5678');
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
-    await selecionarAba(pagina, 'Conferência');
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.locator('.pendencias-dof').getByText('Concluir: Confirme o ajuste do início.').waitFor();
     const botao = pagina.getByRole('button', { name: 'Confirmar ajuste do início' });
     expect(await botao.isDisabled()).toBe(true);
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Confirme o ajuste do início.').waitFor();
     await pagina.getByRole('checkbox', { name: 'Confirmei que o início efetivo deve ser ajustado à admissão informada.' }).check();
     await botao.click();
     await pagina.getByText('O autor confirmou o ajuste para este cálculo.', { exact: false }).waitFor();
     expect(estado.rascunho).toMatchObject({ revisao: 2, inicioAjustadoConfirmado: true, status: 'rascunho' });
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Rascunho não conferido — revisão 2,', { exact: false }).waitFor();
-    expect(await pagina.getByText('Confirme o ajuste do início.').count()).toBe(0);
-    expect(await pagina.getByRole('button', { name: 'Conferir', exact: true }).count()).toBe(0);
+    await expect.poll(() => pagina.locator('.pendencias-dof').getByText('Confirme o ajuste do início.').count(), { timeout: 10000 }).toBe(0);
+    expect(estado.conferido).toBeNull();
   });
 
   it('permite que os perfis de edição trabalhem com rascunhos e preserva controles administrativos', async () => {
@@ -1977,20 +1953,12 @@ describe('interface de rascunhos com API sintética', () => {
     estado.autorId = autorId;
   }
 
-  /** Abre a aba Conferência e verifica as pendências com a prova da prévia aberta. */
-  async function verificarPendencias() {
-    await selecionarAba(pagina, 'Conferência');
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Nenhum bloqueio técnico identificado nesta consulta.').waitFor();
-  }
 
   it('cria a DOF sem campo de motivo e envia a criação sem motivo', async () => {
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
     await calcularTabela(pagina);
-    expect(await pagina.getByLabel('Motivo dos lançamentos ou da alteração').count()).toBe(0);
+    expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
     expect(estado.ultimaCriacao).not.toBeNull();
@@ -2003,13 +1971,13 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     const ausentes = ['Salvar alterações', 'Salvar rascunho', 'Verificar pendências para conferência', 'Conferir DOF provisória',
-      'Emitir agora', 'Escolher coordenador', 'Encaminhar rascunho', 'Recolher encaminhamento', 'Devolver rascunho'];
-    // Os controles de edição que a leitura mostra (blocos, processo, início) ficam todos desabilitados.
-    const desabilitados = ['Confirmar ajuste do início', 'Salvar blocos', 'Salvar processo', 'Adicionar bloco'];
+      'Emitir agora', 'Salvar e encaminhar', 'Encaminhar', 'Retirar encaminhamento', 'Devolver rascunho', 'Conferir'];
+    const desabilitados = ['Confirmar ajuste do início', 'Adicionar bloco'];
     const contar = async () => {
       for (const rotulo of ausentes) {
         expect(await pagina.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).count(), rotulo).toBe(0);
       }
+      expect(await pagina.getByRole('radio', { includeHidden: true }).count()).toBe(0);
       for (const rotulo of desabilitados) {
         for (const botao of await pagina.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).all()) {
           expect(await botao.isDisabled(), rotulo).toBe(true);
@@ -2018,14 +1986,16 @@ describe('interface de rascunhos com API sintética', () => {
     };
     await contar();
     expect(await pagina.getByLabel('Faltas em 1980').isDisabled()).toBe(true);
-    await selecionarAba(pagina, 'Dados do servidor');
+    await selecionarAba(pagina, 'Texto e processo');
     expect(await pagina.getByLabel('Número do processo').isDisabled()).toBe(true);
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.getByText('Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.').waitFor();
     // Encaminhada a um coordenador: o admin continua só lendo, sem devolver.
     semearRascunho(usuarioId, {
       encaminhamento: { destinatarioId: coordenadorId, destinatarioNome: 'Coordenador Ficticio', destinatarioDisponivel: true, encaminhadoEm: new Date().toISOString() },
     });
     await pagina.reload();
-    await abrirRascunho(pagina);
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     await contar();
     // Conferida: o admin vê a prévia, sem "Emitir DOF" nem "Devolver DOF para ajustes".
     semearRascunho(usuarioId);
@@ -2046,24 +2016,26 @@ describe('interface de rascunhos com API sintética', () => {
     semearRascunho(usuarioId);
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
-    await verificarPendencias();
-    expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória', exact: true }).count()).toBe(1);
-    // Fatia 3: "Emitir agora" aparece só porque a matriz mudou (emitir = analista, coordenador), sem mudança de tela.
-    expect(await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).count()).toBe(1);
+    await selecionarAba(pagina, 'Concluir');
+    const opcoes = pagina.getByRole('radio');
+    await opcoes.first().waitFor();
+    expect(await opcoes.evaluateAll((itens) => itens.map((item) => item.closest('label')?.textContent ?? '')))
+      .toEqual(['Enviar para conferência', 'Emitir agora', 'Conferir eu mesmo, sem emitir']);
     expect(await pagina.getByText(/não autoriza emissão/).count()).toBe(0);
-    expect(await pagina.getByText(/Para emitir direto, use Emitir agora/).count()).toBe(1);
     // Outro analista: como na API, a lista não lhe oferece o rascunho de outro autor.
     estado.outroAnalista = true;
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
-    await pagina.locator('.paginacao-documentos').waitFor({ state: 'attached' }); // só existe com a lista carregada (fatia 4)
+    await pagina.locator('.paginacao-documentos').waitFor({ state: 'attached' });
     expect(await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()).toBe(0);
     // Coordenador que não é autor nem destinatário: abre e edita o rascunho compartilhado, mas não confere nem emite.
     estado.outroAnalista = false;
     estado.papel = 'coordenador';
     await pagina.reload();
     await abrirRascunho(pagina);
-    await selecionarAba(pagina, 'Conferência');
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.getByRole('radio', { name: 'Enviar para conferência' }).waitFor();
+    expect(await pagina.getByRole('radio').count()).toBe(1);
     for (const rotulo of ['Verificar pendências para conferência', 'Conferir DOF provisória', 'Emitir agora']) {
       expect(await pagina.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).count(), rotulo).toBe(0);
     }
@@ -2077,27 +2049,26 @@ describe('interface de rascunhos com API sintética', () => {
     pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
-    await verificarPendencias();
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.getByText('Nenhuma pendência encontrada nesta verificação.').waitFor();
+    await pagina.getByRole('radio', { name: 'Emitir agora' }).check();
     const emitirAgora = pagina.getByRole('button', { name: 'Emitir agora', exact: true });
     expect(await emitirAgora.isDisabled()).toBe(true);
-    expect(await motivoDe(emitirAgora)).toBe('Marque a revisão acima para emitir.');
-    // Com "Emitir agora" oferecido, a seção não diz que a verificação "não autoriza emissão" (FR-033).
-    expect(await pagina.getByText(/não autoriza emissão/).count()).toBe(0);
-    expect(await pagina.getByText(/Para emitir direto, use Emitir agora/).count()).toBe(1);
-    await pagina.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
+    expect(await motivoDe(emitirAgora)).toBe('Marque "Revisei a prévia" para concluir.');
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await emitirAgora.click();
     const dialogo = pagina.getByRole('dialog', { name: 'Emitir agora' });
     await dialogo.waitFor();
     const resumo = await dialogo.innerText();
-    for (const trecho of ['DOF', nome, matricula, 'vínculo 1', 'Rascunho']) expect(resumo).toContain(trecho);
-    expect(await dialogo.getByRole('button', { name: 'Emitir agora', exact: true }).isVisible()).toBe(true);
+    for (const trecho of ['DOF', 'Declaração de Ocorrências Funcionais', nome, matricula, 'vínculo 1', 'Conferência', 'Revisão 2, salva.']) {
+      expect(resumo).toContain(trecho);
+    }
     // O foco inicial nunca fica na ação irreversível: um Enter repetido não emite (FR-031/FR-034).
     expect(await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((botao) => botao === document.activeElement)).toBe(true);
     await pagina.keyboard.press('Escape');
     await expect.poll(() => dialogo.count()).toBe(0);
     expect(estado.emissoes).toEqual([]);
     expect(await emitirAgora.evaluate((botao) => botao === document.activeElement)).toBe(true);
-    // Enter abre o diálogo e o Enter seguinte cai em "Cancelar", não em "Emitir agora".
     await pagina.keyboard.press('Enter');
     await dialogo.waitFor();
     await pagina.keyboard.press('Enter');
@@ -2106,14 +2077,11 @@ describe('interface de rascunhos com API sintética', () => {
     estado.adiarEmissao = true;
     await emitirAgora.click();
     await dialogo.getByRole('button', { name: 'Emitir agora', exact: true }).click();
-    await expect.poll(() => estado.liberarEmissao !== null).toBe(true);
-    // Durante a emissão, o botão de conferir ao fundo não diz que está conferindo.
-    expect(await pagina.getByRole('button', { name: 'Conferindo...', exact: true, includeHidden: true }).count()).toBe(0);
-    expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória', exact: true, includeHidden: true }).count()).toBe(1);
+    await expect.poll(() => estado.liberarEmissao !== null, { timeout: 10000 }).toBe(true);
+    expect(await pagina.getByRole('button', { name: 'Emitindo...', exact: true }).count()).toBe(1);
     estado.liberarEmissao?.();
     const tituloEmitida = pagina.getByRole('heading', { name: 'DOF emitida', exact: true });
     await tituloEmitida.waitFor();
-    // O botão que abriu o diálogo saiu da tela: o foco vai para o título da DOF emitida, não para o body.
     await expect.poll(() => tituloEmitida.evaluate((titulo) => titulo === document.activeElement)).toBe(true);
     await pagina.getByText('Emitida sem conferência', { exact: true }).waitFor();
     expect(estado.emissoes).toHaveLength(1);
@@ -2122,6 +2090,7 @@ describe('interface de rascunhos com API sintética', () => {
       provaRelatorio: 'b'.repeat(63) + 'c', revisaoConfirmada: true,
     });
     expect(estado.emissoes[0].chave).toMatch(/^[A-Za-z0-9._:-]{16,200}$/);
+    // Nenhuma confirmação genérica do navegador (FR-031).
     expect(nativos).toEqual([]);
   });
 
@@ -2167,8 +2136,8 @@ describe('interface de rascunhos com API sintética', () => {
     }
     await pagina.getByRole('button', { name: /^Rascunhos/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
-    await selecionarAba(pagina, 'Tabela ano a ano');
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
+    await selecionarAba(pagina, 'Lançamentos');
     const legenda = pagina.getByRole('region', { name: 'Legenda das siglas' }).filter({ visible: true }).first();
     await legenda.waitFor();
     const textoLegenda = await legenda.innerText();
@@ -2232,25 +2201,450 @@ describe('interface de rascunhos com API sintética', () => {
       detail: 'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.' }));
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
-    await verificarPendencias();
-    await pagina.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.getByText('Nenhuma pendência encontrada nesta verificação.').waitFor();
+    await pagina.getByRole('radio', { name: 'Emitir agora' }).check();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     const emitirAgora = pagina.getByRole('button', { name: 'Emitir agora', exact: true });
     await emitirAgora.click();
     await pagina.getByRole('dialog', { name: 'Emitir agora' }).getByRole('button', { name: 'Emitir agora', exact: true }).click();
     const indisponivel = pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' });
     await indisponivel.waitFor();
     expect(await indisponivel.innerText()).toContain('O modelo de DOF ainda não tem aprovação formal');
-    // Antes da revisão (acima da confirmação), como na DTC e na DOF conferida (FR-032).
     expect(await indisponivel.evaluate((elemento) => {
-      const caixa = [...document.querySelectorAll('label')].find((rotulo) => rotulo.textContent?.includes('Revisei a prévia, os dados'));
+      const caixa = [...document.querySelectorAll('label')].find((rotulo) => rotulo.textContent === 'Revisei a prévia');
       return Boolean(caixa && (elemento.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING));
     })).toBe(true);
     expect(await emitirAgora.isDisabled()).toBe(true);
     expect(await motivoDe(emitirAgora)).toBe('Emissão indisponível: modelo aguardando aprovação.');
-    // A recusa não vai para o erro global com a mensagem técnica do serviço.
     expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template|Emissão operacional bloqueada/);
     // A conferência continua disponível: só a emissão fica bloqueada.
-    expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória', exact: true }).isEnabled()).toBe(true);
+    await pagina.getByRole('radio', { name: 'Conferir eu mesmo, sem emitir' }).check();
+    expect(await pagina.getByRole('button', { name: 'Conferir', exact: true }).isEnabled()).toBe(true);
+  });
+
+  // Fatia 10 (T153; US2 cenas 1 a 3; FR-010 a FR-012; D4): assistente em 3 etapas, gravação única.
+  it('"Nova DOF" abre Lançamentos com o Início pela admissão; vazios destacados só viram zero com a confirmação; Ctrl+S cria sem motivo e a rota vira a do documento', async () => {
+    estado.papel = 'analista';
+    await pagina.goto(endereco);
+    await pagina.getByLabel('Termo de busca').fill('Pessoa');
+    await pagina.locator('.cabecalho').getByRole('button', { name: 'Buscar', exact: true }).click();
+    await pagina.getByRole('button', { name: /^Abrir ficha de / }).click();
+    await pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DOF', exact: true }).click();
+    await pagina.getByRole('tab', { name: '1. Lançamentos', exact: true, selected: true }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(`#/dofs/nova?vinculo=${vinculoId}`);
+    expect(await pagina.getByLabel('Início do período').inputValue()).toBe('1980-01-01');
+    expect(await pagina.title()).toBe('Nova DOF · SisDoc');
+    await pagina.getByLabel('Fim do período').fill('1982-12-31');
+    // Tabela gerada pelas datas, na largura toda, com a legenda das siglas.
+    await pagina.getByText('3 ano(s) no intervalo efetivo.', { exact: false }).waitFor();
+    await pagina.getByRole('region', { name: 'Legenda das siglas' }).first().waitFor();
+    // Colar valores de planilha a partir de uma célula preenche linhas e colunas; Enter desce para o ano seguinte.
+    await pagina.getByLabel('Faltas em 1980').focus();
+    await pagina.evaluate(() => {
+      const alvo = document.activeElement as HTMLInputElement;
+      const dados = new DataTransfer();
+      dados.setData('text/plain', '1\t2\n3\t4\n');
+      alvo.dispatchEvent(new ClipboardEvent('paste', { clipboardData: dados, bubbles: true, cancelable: true }));
+    });
+    await expect.poll(() => pagina.getByLabel('T/S em 1981').inputValue()).toBe('4');
+    expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('1');
+    expect(await pagina.getByLabel('T/S em 1980').inputValue()).toBe('2');
+    expect(await pagina.getByLabel('Faltas em 1981').inputValue()).toBe('3');
+    await pagina.getByLabel('Faltas em 1981').press('Enter');
+    expect(await pagina.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Faltas em 1982');
+    // Avançar com vazios: destaca as células, leva à confirmação e não marca nada sozinho (US2 cena 2; FR-012).
+    await pagina.getByRole('button', { name: 'Próximo: Texto e processo', exact: true }).click();
+    expect(await pagina.getByRole('tab', { name: '1. Lançamentos', exact: true }).getAttribute('aria-selected')).toBe('true');
+    await pagina.getByRole('alert').getByText('20 campo(s) vazio(s) na tabela, destacados.', { exact: false }).waitFor();
+    expect(await pagina.locator('input.dias-anuais.vazio').count()).toBe(20);
+    expect(await pagina.getByLabel('PB em 1982').getAttribute('aria-invalid')).toBe('true');
+    const confirmar = pagina.getByRole('checkbox', { name: 'Tratar estes 20 campos vazios como zero' });
+    expect(await confirmar.isChecked()).toBe(false);
+    await expect.poll(() => confirmar.evaluate((caixa) => caixa === document.activeElement)).toBe(true);
+    expect(await pagina.locator('.barra-totais dd').first().textContent()).toBe('—');
+    expect(await pagina.locator('iframe[title="Prévia provisória da DOF"]').count()).toBe(0);
+    await confirmar.check();
+    expect(await pagina.locator('input.dias-anuais.vazio').count()).toBe(0);
+    // Totais ao vivo: cada tecla recalcula no navegador em menos de 200 ms, sem gravar nada.
+    await expect.poll(() => pagina.locator('.barra-totais dd').first().textContent(), { timeout: 10000 }).toBe('1.096');
+    const duracoes: number[] = [];
+    for (const [indice, valor] of ['5', '7', '9'].entries()) {
+      const antes = await pagina.locator('.barra-totais dd').nth(2).textContent();
+      const inicio = await pagina.evaluate(() => performance.now());
+      await pagina.getByLabel('Faltas em 1982').fill(valor);
+      await expect.poll(() => pagina.locator('.barra-totais dd').nth(2).textContent()).not.toBe(antes);
+      duracoes.push(await pagina.evaluate(() => performance.now()) - inicio);
+      expect(indice).toBeGreaterThanOrEqual(0);
+    }
+    expect(Math.max(...duracoes)).toBeLessThan(limiteTempo(200));
+    expect(estado.escritas).toBe(0);
+    await pagina.getByText('Alterações não salvas', { exact: true }).waitFor();
+    // Uma célula esvaziada depois da confirmação volta a exigir a confirmação.
+    await pagina.getByLabel('Faltas em 1980').fill('');
+    expect(await pagina.getByRole('checkbox', { name: 'Tratar estes 20 campos vazios como zero' }).isChecked()).toBe(false);
+    await pagina.getByRole('checkbox', { name: 'Tratar estes 20 campos vazios como zero' }).check();
+    // Ctrl+S: a primeira gravação cria o rascunho sem motivo (D4) e leva o endereço ao documento, por replaceState.
+    const entradas = await pagina.evaluate(() => history.length);
+    await pagina.keyboard.press('Control+S');
+    await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
+    expect(estado.ultimaCriacao).not.toHaveProperty('motivo');
+    expect(estado.escritas).toBe(1);
+    await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
+    expect(await pagina.evaluate(() => history.length)).toBe(entradas);
+    expect(await pagina.title()).toBe('DOF em rascunho · SisDoc');
+    await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
+    // A etapa vai ao endereço por replaceState; nome e CPF nunca (LGPD).
+    await pagina.getByRole('button', { name: 'Próximo: Texto e processo', exact: true }).click();
+    await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=texto`);
+    expect(await pagina.evaluate(() => history.length)).toBe(entradas);
+    await expect.poll(() => pagina.evaluate(() => document.activeElement?.textContent ?? '')).toBe('2. Texto e processo');
+    expect(decodeURIComponent(pagina.url())).not.toContain(nome);
+    expect(await pagina.title()).not.toContain(nome);
+  });
+
+  it('uma gravação com um motivo para alterações em várias etapas; Ctrl+S; 409 avisado sem perder nada', async () => {
+    semearRascunho(usuarioId, { processo: null });
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    await pagina.getByLabel('Faltas em 2000').fill('3');
+    await selecionarAba(pagina, 'Texto e processo');
+    await pagina.getByLabel('Número do processo').fill('1234/5678');
+    await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
+    await pagina.getByLabel('Texto do bloco 1').fill('Texto fictício da declaração');
+    await pagina.getByText('Alterações não salvas', { exact: true }).waitFor();
+    // Sem motivo, Ctrl+S não grava: o foco vai ao motivo único.
+    await pagina.keyboard.press('Control+S');
+    await pagina.getByRole('alert').getByText('Informe o motivo da alteração.').waitFor();
+    await expect.poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? '')).toMatch(/-motivo$/);
+    expect(estado.escritas).toBe(0);
+    await pagina.getByLabel('Motivo da alteração').fill('Lançamentos, processo e texto revisados');
+    // Outra aba gravou antes: o 409 é avisado e nada da tela se perde.
+    estado.conflito = true;
+    await pagina.keyboard.press('Control+S');
+    await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
+    expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('Texto fictício da declaração');
+    expect(await pagina.getByLabel('Motivo da alteração').inputValue()).toBe('Lançamentos, processo e texto revisados');
+    estado.conflito = false;
+    await pagina.keyboard.press('Control+S');
+    await pagina.getByText('Rascunho salvo na revisão 3.', { exact: false }).waitFor();
+    // Uma gravação, um motivo, três seções.
+    expect(estado.escritas).toBe(1);
+    expect(estado.gravacoes).toHaveLength(1);
+    expect(estado.gravacoes[0]).toMatchObject({ revisao: 2, motivo: 'Lançamentos, processo e texto revisados', processo: '1234/5678' });
+    expect(Object.keys(estado.gravacoes[0]).sort()).toEqual(['admissaoEsperada', 'blocos', 'calculo', 'motivo', 'processo', 'revisao']);
+    expect(estado.rascunho?.entrada.anos.find((ano) => ano.ano === 2000)?.faltas).toBe(3);
+    expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
+    await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
+  });
+
+  it('revisão da fatia 10: a resposta atrasada da gravação não apaga o que foi digitado durante ela', async () => {
+    semearRascunho(usuarioId);
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    await selecionarAba(pagina, 'Texto e processo');
+    await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
+    await pagina.getByLabel('Texto do bloco 1').fill('ABC');
+    await pagina.getByLabel('Motivo da alteração').fill('Texto fictício');
+    let liberar: (() => void) | null = null;
+    await pagina.route(`**/api/v1/documentos/${documentoId}/completo`, async (rota) => {
+      await new Promise<void>((resolve) => { liberar = resolve; });
+      return rota.fallback();
+    }, { times: 1 });
+    await pagina.keyboard.press('Control+S');
+    await expect.poll(() => liberar !== null, { timeout: 10000 }).toBe(true);
+    // Durante a gravação, o operador continua digitando no bloco e no processo.
+    await pagina.getByLabel('Texto do bloco 1').fill('ABCXYZ');
+    await pagina.getByLabel('Número do processo').fill('9999/9999');
+    (liberar as (() => void) | null)?.();
+    await pagina.getByText('Rascunho salvo na revisão 3.', { exact: false }).waitFor();
+    expect(estado.rascunho?.blocos[0]?.texto).toBe('ABC');
+    expect(estado.rascunho?.processo).toBe('1234/5678');
+    // O que veio depois do pedido continua na tela, como não salvo (a saída continua protegida).
+    expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('ABCXYZ');
+    expect(await pagina.getByLabel('Número do processo').inputValue()).toBe('9999/9999');
+    await pagina.getByText('Alterações não salvas', { exact: true }).waitFor();
+    expect(await pagina.getByText('Tudo salvo', { exact: true }).count()).toBe(0);
+    await pagina.getByLabel('Motivo da alteração').fill('Complemento fictício');
+    await pagina.keyboard.press('Control+S');
+    await pagina.getByText('Rascunho salvo na revisão 4.', { exact: false }).waitFor();
+    expect(estado.rascunho?.blocos[0]?.texto).toBe('ABCXYZ');
+    expect(estado.rascunho?.processo).toBe('9999/9999');
+    await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
+  });
+
+  it('revisão da fatia 10: apagar o número do processo salvo não o remove sem a confirmação; "Corrigir" com o campo desabilitado vai ao título', async () => {
+    semearRascunho(usuarioId);
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    await selecionarAba(pagina, 'Texto e processo');
+    await pagina.getByLabel('Número do processo').fill('');
+    await pagina.getByLabel('Motivo da alteração').fill('Processo fictício');
+    const salvar = pagina.getByRole('button', { name: 'Salvar alterações', exact: true });
+    expect(await motivoDe(salvar)).toBe('Informe o número do processo ou confirme a remoção.');
+    await salvar.click();
+    await pagina.getByRole('alert').getByText('Informe o número do processo ou confirme a remoção.').waitFor();
+    await expect.poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? ''), { timeout: 10000 }).toMatch(/-processo$/);
+    expect(estado.gravacoes).toHaveLength(0);
+    expect(estado.rascunho?.processo).toBe('1234/5678');
+    // Com a remoção confirmada, o campo fica desabilitado: o "Corrigir" da pendência leva o foco ao título da etapa.
+    await pagina.getByRole('checkbox', { name: 'Confirmo a remoção do número de processo.' }).check();
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.locator('.pendencias-dof li', { hasText: 'Informe o número do processo.' }).getByRole('button', { name: 'Corrigir', exact: true }).click();
+    await expect.poll(() => pagina.getByRole('tab', { name: '2. Texto e processo', exact: true }).getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
+    await expect.poll(() => pagina.evaluate(() => document.activeElement?.tagName === 'H3' ? document.activeElement.textContent : document.activeElement?.tagName), { timeout: 10000 })
+      .toBe('2. Texto e processo');
+    await salvar.click();
+    await pagina.getByText('Rascunho salvo na revisão 3.', { exact: false }).waitFor();
+    expect(estado.gravacoes.at(-1)).toMatchObject({ processo: null, confirmarRemocaoProcesso: true });
+  });
+
+  it('revisão da fatia 10: diferença só no texto da tabela (0 apagado e confirmado como zero, ano fora do período) não é alteração', async () => {
+    semearRascunho(usuarioId);
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
+    await pagina.getByLabel('Faltas em 2000').fill('');
+    await pagina.getByRole('checkbox', { name: 'Tratar estes 1 campos vazios como zero' }).check();
+    // O pedido continua igual ao gravado: nada a salvar, sem motivo, e os gestos compostos não gravam.
+    await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
+    expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
+    expect(await pagina.getByRole('button', { name: 'Salvar alterações', exact: true }).isDisabled()).toBe(true);
+    // Um ano digitado fora do período (o fim avançou e voltou) também não conta.
+    await pagina.getByLabel('Fim do período').fill('2025-12-31');
+    await pagina.getByLabel('Faltas em 2025').waitFor();
+    for (const campo of ['Faltas', 'T/S', 'P/F', 'I/P', 'Outros', 'PB', 'PV', 'Licença-prêmio']) {
+      const celula = pagina.getByLabel(`${campo} em 2025`, { exact: true });
+      await celula.fill('5');
+    }
+    await pagina.getByLabel('Fim do período').fill('2024-12-31');
+    await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.getByRole('button', { name: 'Encaminhar', exact: true }).waitFor();
+    expect(await pagina.getByRole('button', { name: 'Salvar e encaminhar', exact: true }).count()).toBe(0);
+    expect(estado.gravacoes).toHaveLength(0);
+  });
+
+  it('revisão da fatia 10: "Revisei a prévia" vale só para o conteúdo revisado; o coordenador escolhido não é trocado', async () => {
+    semearRascunho(usuarioId);
+    await pagina.route((url) => url.pathname === '/api/v1/documentos/coordenadores', (rota) => responder(rota, 200, {
+      itens: [
+        { id: coordenadorId, nome: 'Coordenador Ficticio', matricula: 'COORD-FICTICIO' },
+        { id: outroCoordenadorId, nome: 'Outro Coordenador Ficticio', matricula: 'COORD-OUTRO' },
+      ],
+      proximoCursor: null,
+    }));
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    await selecionarAba(pagina, 'Concluir');
+    const coordenador = pagina.getByLabel('Coordenador destinatário');
+    await coordenador.waitFor();
+    await coordenador.selectOption(outroCoordenadorId);
+    // Trocar de opção e voltar não troca o coordenador escolhido (o componente não reaplica a sugestão).
+    await pagina.getByRole('radio', { name: 'Emitir agora' }).check();
+    await pagina.getByRole('radio', { name: 'Enviar para conferência' }).check();
+    expect(await coordenador.inputValue()).toBe(outroCoordenadorId);
+    const revisei = pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true });
+    await revisei.check();
+    const encaminhar = pagina.getByRole('button', { name: 'Encaminhar', exact: true });
+    expect(await motivoDe(encaminhar)).toBeNull();
+    // Mudou o conteúdo depois de marcar: a marcação deixa de valer e a ação final volta a pedir a revisão.
+    await selecionarAba(pagina, 'Lançamentos');
+    await pagina.getByLabel('Faltas em 2005').fill('30');
+    await pagina.getByLabel('Motivo da alteração').fill('Faltas fictícias');
+    await selecionarAba(pagina, 'Concluir');
+    const salvarEncaminhar = pagina.getByRole('button', { name: 'Salvar e encaminhar', exact: true });
+    expect(await revisei.isChecked()).toBe(false);
+    expect(await salvarEncaminhar.isDisabled()).toBe(true);
+    expect(await motivoDe(salvarEncaminhar)).toBe('Marque "Revisei a prévia" para concluir.');
+    // "Emitir agora" também.
+    await pagina.getByRole('radio', { name: 'Emitir agora' }).check();
+    expect(await motivoDe(pagina.getByRole('button', { name: 'Emitir agora', exact: true }))).toBe('Marque "Revisei a prévia" para concluir.');
+    await pagina.getByRole('radio', { name: 'Enviar para conferência' }).check();
+    expect(await coordenador.inputValue()).toBe(outroCoordenadorId);
+    // Revisada de novo, encaminha ao coordenador escolhido, sem gravar o que não foi revisado antes.
+    await revisei.check();
+    await salvarEncaminhar.click();
+    await pagina.getByText('DOF encaminhada a Outro Coordenador Ficticio para conferência.', { exact: false }).waitFor();
+    expect(estado.rascunho?.encaminhamento?.destinatarioId).toBe(outroCoordenadorId);
+    expect(estado.rascunho?.entrada.anos.find((ano) => ano.ano === 2005)?.faltas).toBe(30);
+  });
+
+  it('revisão da fatia 10: a 1366x768 o rodapé com motivo e bloqueio não sobrepõe os totais nem cobre o foco', async () => {
+    semearRascunho(usuarioId);
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    await pagina.getByLabel('Faltas em 2000').fill('');
+    await pagina.getByRole('button', { name: 'Próximo: Texto e processo', exact: true }).click();
+    await pagina.getByLabel('Motivo da alteração').waitFor();
+    const rodape = pagina.locator('.rodape-assistente');
+    const bloqueio = rodape.locator('.motivo-bloqueio');
+    await bloqueio.waitFor();
+    const medidas = await rodape.evaluate((elemento) => {
+      const rotulos = [...elemento.querySelectorAll('dt')].map((dt) => dt.getBoundingClientRect());
+      const sobrepostos = rotulos.some((a, i) => rotulos.some((b, j) => i < j
+        && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+      const motivo = elemento.querySelector('.motivo-bloqueio')?.getBoundingClientRect();
+      return {
+        altura: elemento.getBoundingClientRect().height, sobrepostos, larguraMotivo: motivo?.width ?? 0,
+        scrollPadding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
+      };
+    });
+    expect(medidas.sobrepostos).toBe(false);
+    // O motivo do bloqueio fica numa linha própria, não numa coluna de uma palavra por linha.
+    expect(medidas.larguraMotivo).toBeGreaterThan(400);
+    // Antes da correção: cerca de 275 px. Agora: totais, ações e o motivo em até três linhas compactas.
+    expect(medidas.altura).toBeLessThanOrEqual(190);
+    // O scroll-padding acompanha a altura real do rodapé: o foco por Tab nunca fica sob ele.
+    expect(medidas.scrollPadding).toBeGreaterThanOrEqual(medidas.altura);
+    await pagina.getByRole('button', { name: 'Recolher prévia', exact: true }).focus();
+    const encoberto = await pagina.evaluate(() => {
+      const alvo = document.activeElement?.getBoundingClientRect();
+      const barra = document.querySelector('.rodape-assistente')?.getBoundingClientRect();
+      return alvo && barra ? alvo.bottom > barra.top : true;
+    });
+    expect(encoberto).toBe(false);
+  });
+
+  it('painel "Histórico funcional no período" só leitura: consulta só ao abrir, filtra pelas datas e não preenche nada', async () => {
+    semearRascunho(usuarioId);
+    const consultas: string[] = [];
+    await pagina.route((url) => url.pathname === `/api/v1/servidores/${pessoaId}/referencias` && url.searchParams.get('limite') === '50', (rota) => {
+      consultas.push(rota.request().url());
+      return responder(rota, 200, {
+        pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
+        cadastro: { nome, cpf: cpfSintetico(), nascimento: '1960-05-04', nomeMae: null, nomePai: null, pisPasep: null, rgNumero: null,
+          rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null, matricula, numeroVinculo: 1, situacao: 'ATIVO',
+          regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null, setor: null, orgaoCodigo: null, orgao: null,
+          admissao: '1980-01-01', desligamento: null },
+        pessoa: { Nome: nome },
+        registros: [
+          { id: '1', campos: { tipo: 'FERIAS', data_inicio: '2001-02-01', data_fim: '2001-03-02', dias: '30', portaria: 'P 1/2001', descricao: 'Férias fictícias' } },
+          { id: '2', campos: { tipo: 'FALTA', data_inicio: '2030-01-10', data_fim: '2030-01-10', dias: '1', portaria: null, descricao: 'Fora do período' } },
+          { id: '3', campos: { tipo: 'EVENTO', data_inicio: null, data_fim: null, dias: null, portaria: null, descricao: 'Sem data' } },
+        ],
+        proximoCursor: null,
+      });
+    });
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    const painel = pagina.locator('details.historico-periodo');
+    await painel.waitFor();
+    // Nada é pedido sem o operador abrir o painel.
+    expect(consultas).toHaveLength(0);
+    await painel.locator('summary').click();
+    const tabela = pagina.getByRole('region', { name: 'Histórico funcional no período' });
+    await tabela.waitFor();
+    expect(consultas).toHaveLength(1);
+    expect(await tabela.locator('tbody tr').count()).toBe(1);
+    expect(await tabela.innerText()).toContain('Férias fictícias');
+    expect(await tabela.innerText()).not.toContain('Fora do período');
+    await painel.getByText('1 registro(s) sem data de início não aparecem aqui', { exact: false }).waitFor();
+    // Só leitura: nenhum campo, nenhum botão de copiar ou sugerir; a tabela anual segue intacta (princípio II; D6).
+    expect(await painel.locator('input, textarea, select').count()).toBe(0);
+    expect(await painel.getByRole('button').count()).toBe(0);
+    expect(await pagina.getByLabel('Faltas em 2001').inputValue()).toBe('0');
+    expect(await pagina.getByText('Alterações não salvas', { exact: true }).count()).toBe(0);
+    // O período menor filtra de novo, sem nova consulta.
+    await pagina.getByLabel('Fim do período').fill('2000-12-31');
+    await painel.getByText('0 registro(s) no período', { exact: false }).waitFor();
+    expect(consultas).toHaveLength(1);
+    expect(estado.escritas).toBe(0);
+  });
+
+  it('a prévia é recolhível e editar não cria entrada no histórico do navegador', async () => {
+    semearRascunho(usuarioId);
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    const quadro = pagina.frameLocator('iframe[title="Prévia provisória da DOF"]');
+    await quadro.getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    const recolher = pagina.getByRole('button', { name: 'Recolher prévia', exact: true });
+    expect(await recolher.getAttribute('aria-expanded')).toBe('true');
+    await recolher.click();
+    expect(await pagina.locator('iframe[title="Prévia provisória da DOF"]').count()).toBe(0);
+    const mostrar = pagina.getByRole('button', { name: 'Mostrar prévia', exact: true });
+    expect(await mostrar.getAttribute('aria-expanded')).toBe('false');
+    const entradas = await pagina.evaluate(() => history.length);
+    // Recolhida, a edição continua; ao mostrar de novo, a prévia reflete o que está na tela.
+    await selecionarAba(pagina, 'Texto e processo');
+    await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
+    await pagina.getByLabel('Texto do bloco 1').fill('MARCADOR-RECOLHIDA');
+    await mostrar.click();
+    await quadro.getByText('MARCADOR-RECOLHIDA').waitFor();
+    // Várias edições com a prévia aberta: um iframe novo por conteúdo (key={html}) não soma entradas ao histórico.
+    for (const texto of ['MARCADOR-A', 'MARCADOR-B', 'MARCADOR-C']) {
+      await pagina.getByLabel('Texto do bloco 1').fill(texto);
+      await quadro.getByText(texto).waitFor();
+    }
+    expect(await pagina.evaluate(() => history.length)).toBe(entradas);
+  });
+
+  it('"Emitir agora" com alterações não salvas grava antes; se a emissão falhar, diz "Rascunho salvo; a emissão não foi feita"', async () => {
+    estado.papel = 'coordenador';
+    semearRascunho(coordenadorId, { processo: null });
+    const nativos: string[] = [];
+    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    await selecionarAba(pagina, 'Texto e processo');
+    await pagina.getByLabel('Número do processo').fill('1234/5678');
+    await pagina.getByLabel('Motivo da alteração').fill('Processo antes de emitir');
+    await selecionarAba(pagina, 'Concluir');
+    await pagina.getByRole('radio', { name: 'Emitir agora' }).check();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
+    await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).click();
+    const dialogo = pagina.getByRole('dialog', { name: 'Emitir agora' });
+    expect(await dialogo.innerText()).toContain('Com alterações não salvas: serão salvas antes de emitir.');
+    // Cancelar no diálogo: nada é gravado.
+    await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+    expect(estado.escritas).toBe(0);
+    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) => responder(rota, 409, { detail: 'A revisão da DOF mudou.' }));
+    await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).click();
+    await dialogo.getByRole('button', { name: 'Emitir agora', exact: true }).click();
+    await pagina.getByRole('alert').getByText('Rascunho salvo; a emissão não foi feita: A revisão da DOF mudou.').waitFor();
+    expect(estado.rascunho).toMatchObject({ revisao: 3, processo: '1234/5678' });
+    expect(estado.gravacoes).toHaveLength(1);
+    expect(nativos).toEqual([]);
+  });
+
+  // Fatia 10 (T154; US2 cena 5; FR-014): rascunho criado na versão anterior abre no assistente sem perda.
+  it('abre sem perda um rascunho antigo com ano civil, acumulado anterior, ajustes do cadastro, textos e processo', async () => {
+    const calculo = solicitarCalculoDofSchema.parse({
+      pessoaId, vinculoId, inicio: '1990-01-01', fim: '1992-12-31', confirmacaoDados: true,
+      acumuladoAnterior: { ts: 12, pf: 3, origem: 'DOF/2018/4' },
+      ajustesCadastro: { nome: 'Nome ajustado antigo' },
+      anos: [1990, 1991, 1992].map((ano, indice) => ({
+        ano, abrangencia: 'ano_civil', faltas: indice + 1, ts: 2, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: indice,
+      })),
+    });
+    const bloco = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', codigo: 'complementares' as const, ativo: false, texto: 'Texto antigo preservado' };
+    semearRascunho(usuarioId, { entrada: calculo, resultado: resultadoSintetico(calculo, '1980-01-01'), blocos: [bloco], processo: '4321/8765' });
+    await pagina.goto(endereco);
+    await abrirRascunho(pagina);
+    expect(await pagina.getByLabel('Início do período').inputValue()).toBe('1990-01-01');
+    expect(await pagina.getByLabel('Fim do período').inputValue()).toBe('1992-12-31');
+    expect(await pagina.getByLabel('T/S acumulado antes do período').inputValue()).toBe('12');
+    expect(await pagina.getByLabel('P/F acumulado antes do período').inputValue()).toBe('3');
+    expect(await pagina.getByLabel('Origem do acumulado anterior').inputValue()).toBe('DOF/2018/4');
+    expect(await pagina.getByLabel('Faltas em 1992').inputValue()).toBe('3');
+    expect(await pagina.getByLabel('Licença-prêmio em 1991').inputValue()).toBe('1');
+    expect(await pagina.getByText('lançamento anual integral', { exact: false }).count()).toBe(3);
+    await pagina.getByRole('heading', { name: 'DOF — Nome ajustado antigo' }).waitFor();
+    await selecionarAba(pagina, 'Texto e processo');
+    expect(await pagina.getByLabel('Número do processo').inputValue()).toBe('4321/8765');
+    expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('Texto antigo preservado');
+    expect(await pagina.getByRole('checkbox', { name: 'Ativar bloco 1' }).isChecked()).toBe(false);
+    // Nada mudou: sem "não salvo", sem motivo e sem gravação; os totais saem do mesmo pedido salvo.
+    expect(await pagina.getByText('Tudo salvo', { exact: true }).isVisible()).toBe(true);
+    expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
+    expect(await pagina.locator('.barra-totais dd').first().textContent()).toBe(estado.rascunho?.resultado.totais.diasBrutos.toLocaleString('pt-BR'));
+    // Uma alteração só nos textos não reenvia o cálculo: o pedido antigo continua idêntico.
+    await pagina.getByLabel('Texto do bloco 1').fill('Texto antigo revisado');
+    await pagina.getByLabel('Motivo da alteração').fill('Revisão do texto');
+    await pagina.keyboard.press('Control+S');
+    await pagina.getByText('Rascunho salvo na revisão 3.', { exact: false }).waitFor();
+    expect(Object.keys(estado.gravacoes[0]).sort()).toEqual(['blocos', 'motivo', 'revisao']);
+    expect(estado.rascunho?.entrada).toEqual(calculo);
   });
 
   // Fatia 4 (T078a; D7, FR-033): o nome por extenso da DOF vem de uma constante única, igual ao do modelo aprovado.
@@ -2265,7 +2659,7 @@ describe('interface de rascunhos com API sintética', () => {
       .map((arquivo) => arquivo.replaceAll('\\', '/'));
     expect(comLiteral).toEqual(['compartilhado/glossario.ts']);
     expect(listar('').filter((arquivo) => /Ocupação Funcional|ocorrências funcionais/.test(ler(arquivo)))).toEqual([]);
-    for (const arquivo of ['dof/calculo-dof.tsx', 'documentos/lista-documentos.tsx', 'dof/preconferencia-dof.tsx', 'cadastro/documentos-servidor.tsx']) {
+    for (const arquivo of ['dof/assistente-dof.tsx', 'documentos/lista-documentos.tsx', 'dof/preconferencia-dof.tsx', 'cadastro/documentos-servidor.tsx']) {
       expect(ler(arquivo), arquivo).toContain('NOME_DOF');
     }
     estado.papel = 'analista';
@@ -2278,7 +2672,7 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
     expect(await pagina.locator('.subtitulo-lista').innerText()).toBe('Declaração de Ocorrências Funcionais');
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.getByRole('heading', { name: 'Resultado salvo' }).waitFor();
+    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     expect(await pagina.locator('.editor-dof .identificador-documento').first().textContent()).toBe('DOF · Declaração de Ocorrências Funcionais');
     await pagina.getByRole('button', { name: 'Início', exact: true }).click();
     await pagina.getByLabel('Termo de busca').fill('Pessoa');

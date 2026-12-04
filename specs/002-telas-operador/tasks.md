@@ -1094,7 +1094,7 @@ auditoria por usuário e documento e exportar CSV.
 - [X] T147 [US6] Criar `apps/web/src/documentos/emitidos.tsx` *(NOVO)*, substituindo `apps/web/src/documentos/historico.tsx` na rota `#/emitidos` (alias `#/historico`): busca, filtros, `<Paginacao>`, "Baixar PDF", "Mais ações" pelas flags, diálogos de cancelar (admin, resumo e motivo) e excluir (número digitado, `apps/web/src/documentos/exclusao-documento.tsx`), "Exclusão em andamento", cópia abrindo o rascunho com a faixa "Cópia de"; chamadas em `apps/web/src/infraestrutura/documentos.api.ts` (P2: número no formato real `N° nP/aaaa`) (FR-025, FR-026); faz passar T141 e T141a
 - [X] T148 [US8] Em `apps/web/src/administracao/auditoria.tsx` e `apps/web/src/infraestrutura/administracao.api.ts`, filtros aplicados no servidor (período sempre enviado), frase, nome e matrícula, alvo legível e botão de exportar CSV; filtros por matrícula e usuário só em memória; faz passar T142
 - [X] T149 [US6] Acrescentar os cenários visuais de Documentos emitidos e Auditoria (com filtros e "Exclusão em andamento") em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
-- [ ] T150 [US6] Implantação da fatia 9: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: qualquer emissão é achada por número ou matrícula em até 3 cliques (SC-004) e a auditoria responde "quem fez isto" em até 3 cliques
+- [X] T150 [US6] Implantação da fatia 9: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: qualquer emissão é achada por número ou matrícula em até 3 cliques (SC-004) e a auditoria responde "quem fez isto" em até 3 cliques
 
 **Notas de execução da fatia 9 (03/12/2026)** — divergências entre o texto das tarefas e o código ou a
 decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto):
@@ -1223,22 +1223,172 @@ no máximo 1 motivo e 1 gravação; reabrir um rascunho antigo sem perda.
 
 ### Tests for fatia 10 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T151 [US2] Criar `tests/gravacao-dof.test.ts` *(NOVO)* provando `PATCH /documentos/:id/completo` ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §2; R13): uma transação; um único `revisao + 1`; um `ajuste_campo` por campo alterado, todos com o mesmo motivo; só as seções que mudaram em `secoesAlteradas`; a confirmação do início só zera se o cálculo mudar; 409 "Nenhuma alteração foi identificada no rascunho." sem mudança; 409 de revisão divergente (nunca sobrescreve em silêncio); 409 de documento encaminhado; 404 fora do escopo; admin 403; 400 sem motivo e nas três regras `refine`; auditoria `rascunho_salvo` com `detalhes.secoes` (FR-010, FR-011; US2 cena 3)
-- [ ] T152 [P] [US2] Em `tests/contratos.test.ts`, provar `salvarRascunhoDofSchema` (ao menos uma seção; `calculo` e `admissaoEsperada` juntos; `processo === null` ⇔ `confirmarRemocaoProcesso === true`) e o schema da resposta (`documentoId`, `revisao`, `salvoEm`, `secoesAlteradas`)
-- [ ] T153 [US2] Em `tests/interface-rascunhos.test.ts`, provar o assistente: "Nova DOF" na ficha abre a etapa Lançamentos com o Início pela admissão (US2 cena 1) e a rota passa de `#/dofs/nova` a `#/dofs/{id}` depois da 1ª gravação; células vazias destacadas e tratadas como zero só com a confirmação explícita (US2 cena 2; FR-012); Ctrl+S e botão fazem uma gravação com um motivo (nenhum na 1ª gravação, que cria o rascunho; D4); indicador "não salvo"; totais ao vivo em menos de 200 ms; tabela anual na largura toda com legenda; painel "Histórico funcional no período" só leitura; colar valores; prévia recolhível; etapa Concluir com pendências e "Corrigir" para a etapa certa (FR-013); "Enviar para conferência" com o último coordenador sugerido, "Revisei a prévia" e "Salvar e encaminhar", e depois "Retirar" enquanto o coordenador não agir (US2 cena 4); "Emitir agora" pela matriz, confirmado no `<DialogoConfirmacao>` com o resumo do documento (tipo, servidor, matrícula e vínculo, conferência) e nunca por `window.confirm` (FR-031); se a 2ª chamada falhar, "Rascunho salvo; o encaminhamento não foi feito: …" ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §4); conflito 409 avisado
-- [ ] T154 [US2] No mesmo `tests/interface-rascunhos.test.ts`, provar que rascunhos criados na versão anterior (com `ano_civil`, acumulado anterior e `ajustesCadastro`) abrem no assistente com todos os lançamentos, textos e processo (US2 cena 5; FR-014)
-- [ ] T155 [P] [US2] Em `tests/fluxos-cliques.test.ts`, acrescentar o objetivo (b): preparar e encaminhar DOF a partir da ficha em até 8 cliques, no máximo 1 motivo, 1 gravação e nenhuma troca de aba (SC-001)
+- [X] T151 [US2] Criar `tests/gravacao-dof.test.ts` *(NOVO)* provando `PATCH /documentos/:id/completo` ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §2; R13): uma transação; um único `revisao + 1`; um `ajuste_campo` por campo alterado, todos com o mesmo motivo; só as seções que mudaram em `secoesAlteradas`; a confirmação do início só zera se o cálculo mudar; 409 "Nenhuma alteração foi identificada no rascunho." sem mudança; 409 de revisão divergente (nunca sobrescreve em silêncio); 409 de documento encaminhado; 404 fora do escopo; admin 403; 400 sem motivo e nas três regras `refine`; auditoria `rascunho_salvo` com `detalhes.secoes` (FR-010, FR-011; US2 cena 3)
+- [X] T152 [P] [US2] Em `tests/contratos.test.ts`, provar `salvarRascunhoDofSchema` (ao menos uma seção; `calculo` e `admissaoEsperada` juntos; `processo === null` ⇔ `confirmarRemocaoProcesso === true`) e o schema da resposta (`documentoId`, `revisao`, `salvoEm`, `secoesAlteradas`)
+- [X] T153 [US2] Em `tests/interface-rascunhos.test.ts`, provar o assistente: "Nova DOF" na ficha abre a etapa Lançamentos com o Início pela admissão (US2 cena 1) e a rota passa de `#/dofs/nova` a `#/dofs/{id}` depois da 1ª gravação; células vazias destacadas e tratadas como zero só com a confirmação explícita (US2 cena 2; FR-012); Ctrl+S e botão fazem uma gravação com um motivo (nenhum na 1ª gravação, que cria o rascunho; D4); indicador "não salvo"; totais ao vivo em menos de 200 ms; tabela anual na largura toda com legenda; painel "Histórico funcional no período" só leitura; colar valores; prévia recolhível; etapa Concluir com pendências e "Corrigir" para a etapa certa (FR-013); "Enviar para conferência" com o último coordenador sugerido, "Revisei a prévia" e "Salvar e encaminhar", e depois "Retirar" enquanto o coordenador não agir (US2 cena 4); "Emitir agora" pela matriz, confirmado no `<DialogoConfirmacao>` com o resumo do documento (tipo, servidor, matrícula e vínculo, conferência) e nunca por `window.confirm` (FR-031); se a 2ª chamada falhar, "Rascunho salvo; o encaminhamento não foi feito: …" ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §4); conflito 409 avisado
+- [X] T154 [US2] No mesmo `tests/interface-rascunhos.test.ts`, provar que rascunhos criados na versão anterior (com `ano_civil`, acumulado anterior e `ajustesCadastro`) abrem no assistente com todos os lançamentos, textos e processo (US2 cena 5; FR-014)
+- [X] T155 [P] [US2] Em `tests/fluxos-cliques.test.ts`, acrescentar o objetivo (b): preparar e encaminhar DOF a partir da ficha em até 8 cliques, no máximo 1 motivo, 1 gravação e nenhuma troca de aba (SC-001)
 
 ### Implementation for fatia 10
 
-- [ ] T156 [P] [US2] Em `packages/contratos/src/rascunho-dof.ts`, criar `salvarRascunhoDofSchema` e o schema da resposta ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §2); faz passar T152
-- [ ] T157 [US2] Em `apps/api/src/documentos/rascunhos.ts` e `apps/api/src/documentos/escrita-dof.ts`, transformar `atualizar`, `atualizarBlocos` e `atualizarProcesso` (`:534-740`) em passos internos que recebem o cliente e criar o método de gravação única (trava, confere a revisão, pula seções sem alteração, um `revisao + 1`, `registrarAjustes` por campo com o mesmo motivo, confirmação do início zerada só com cálculo alterado); expor `PATCH /documentos/:id/completo` em `apps/api/src/documentos/rascunhos.controller.ts`; as rotas atuais continuam (R13); faz passar T151; `tests/blocos-dof.test.ts`, `tests/processo.test.ts` e `tests/confirmacao-inicio-dof.test.ts` continuam verdes
-- [ ] T158 [US2] Em `apps/web/src/dof/use-editor-dof.ts` e `apps/web/src/dof/contexto-editor-dof.ts`, estado único do assistente (3 etapas, alterações não salvas, Ctrl+S, gestos compostos "Salvar", "Salvar e encaminhar" e "Emitir agora" de [contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §4) e chamadas em `apps/web/src/infraestrutura/dof.api.ts`
-- [ ] T159 [US2] Criar `apps/web/src/dof/assistente-dof.tsx` *(NOVO)* com as etapas Lançamentos (`apps/web/src/dof/calculo-dof.tsx`: tabela anual na largura toda, legenda, totais ao vivo com `@sisdoc/calculo`, colar valores, destaque de vazios), Texto e processo (`apps/web/src/dof/blocos-dof.tsx`, `apps/web/src/dof/processo-dof.tsx`) e rodapé de uma linha; rota `#/dofs/nova` → `#/dofs/{id}` com `etapa` por `replaceState`
-- [ ] T160 [P] [US2] Criar `apps/web/src/dof/historico-periodo.tsx` *(NOVO)*, painel "Histórico funcional no período" só leitura, sem sugestão automática (D6; princípio II)
-- [ ] T161 [US2] Criar `apps/web/src/dof/concluir-dof.tsx` *(NOVO)*: pendências com "Corrigir", "Revisei a prévia", "Enviar para conferência" com o último coordenador sugerido e busca de outro (`apps/web/src/dof/encaminhamento-dof.tsx`) e "Emitir agora" pela matriz e flags, confirmado no `<DialogoConfirmacao>` com o resumo do documento (FR-031); tornar `apps/web/src/compartilhado/previa-documento.tsx` recolhível, sem o `querySelector('.barra-totais')` global (`:13`, `:27`); com T158–T160 faz passar T153, T154 e T155
-- [ ] T162 [US2] Acrescentar os cenários visuais das 3 etapas do assistente em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [X] T156 [P] [US2] Em `packages/contratos/src/rascunho-dof.ts`, criar `salvarRascunhoDofSchema` e o schema da resposta ([contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §2); faz passar T152
+- [X] T157 [US2] Em `apps/api/src/documentos/rascunhos.ts` e `apps/api/src/documentos/escrita-dof.ts`, transformar `atualizar`, `atualizarBlocos` e `atualizarProcesso` (`:534-740`) em passos internos que recebem o cliente e criar o método de gravação única (trava, confere a revisão, pula seções sem alteração, um `revisao + 1`, `registrarAjustes` por campo com o mesmo motivo, confirmação do início zerada só com cálculo alterado); expor `PATCH /documentos/:id/completo` em `apps/api/src/documentos/rascunhos.controller.ts`; as rotas atuais continuam (R13); faz passar T151; `tests/blocos-dof.test.ts`, `tests/processo.test.ts` e `tests/confirmacao-inicio-dof.test.ts` continuam verdes
+- [X] T158 [US2] Em `apps/web/src/dof/use-editor-dof.ts` e `apps/web/src/dof/contexto-editor-dof.ts`, estado único do assistente (3 etapas, alterações não salvas, Ctrl+S, gestos compostos "Salvar", "Salvar e encaminhar" e "Emitir agora" de [contracts/rascunho-dof-gravacao.md](contracts/rascunho-dof-gravacao.md) §4) e chamadas em `apps/web/src/infraestrutura/dof.api.ts`
+- [X] T159 [US2] Criar `apps/web/src/dof/assistente-dof.tsx` *(NOVO)* com as etapas Lançamentos (`apps/web/src/dof/calculo-dof.tsx`: tabela anual na largura toda, legenda, totais ao vivo com `@sisdoc/calculo`, colar valores, destaque de vazios), Texto e processo (`apps/web/src/dof/blocos-dof.tsx`, `apps/web/src/dof/processo-dof.tsx`) e rodapé de uma linha; rota `#/dofs/nova` → `#/dofs/{id}` com `etapa` por `replaceState`
+- [X] T160 [P] [US2] Criar `apps/web/src/dof/historico-periodo.tsx` *(NOVO)*, painel "Histórico funcional no período" só leitura, sem sugestão automática (D6; princípio II)
+- [X] T161 [US2] Criar `apps/web/src/dof/concluir-dof.tsx` *(NOVO)*: pendências com "Corrigir", "Revisei a prévia", "Enviar para conferência" com o último coordenador sugerido e busca de outro (`apps/web/src/dof/encaminhamento-dof.tsx`) e "Emitir agora" pela matriz e flags, confirmado no `<DialogoConfirmacao>` com o resumo do documento (FR-031); tornar `apps/web/src/compartilhado/previa-documento.tsx` recolhível, sem o `querySelector('.barra-totais')` global (`:13`, `:27`); com T158–T160 faz passar T153, T154 e T155
+- [X] T162 [US2] Acrescentar os cenários visuais das 3 etapas do assistente em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
 - [ ] T163 [US2] Implantação da fatia 10: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: SC-001 e US2 cenas 1 a 5
+
+**Notas de execução da fatia 10 (03/12/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto e nada gravado sem o
+operador pedir):
+
+- TDD: `tests/gravacao-dof.test.ts` (novo), os casos novos de `contratos`, `interface-rascunhos` (T153, T154) e
+  `fluxos-cliques` (objetivo b) rodaram contra o código da origin/main antes da implementação: `f10-antes-api.log`
+  (9 de 9 casos novos falham: esquemas ausentes e `PATCH /documentos/:id/completo` inexistente; o caso "as rotas antigas
+  continuam" passa, como deve), `f10-antes-interface.log` (8 de 8: sem assistente, sem etapas, sem gravação única) e
+  `f10-antes-fluxos.log` (1 de 1). Para a prova da interface, só `apps/web/src` foi guardado (git stash) e a web antiga
+  foi compilada; depois tudo foi restaurado e conferido arquivo a arquivo.
+- T156 — `packages/contratos/src/rascunho-dof.ts`: `salvarRascunhoDofSchema` (com as três regras `refine`),
+  `resultadoSalvarRascunhoDofSchema`, `secaoRascunhoDofSchema` e `MENSAGENS_GRAVACAO_DOF`. **Decisão:** as mensagens
+  do 400 são as da validação ("Informe o motivo dos lançamentos.", "Informe ao menos uma seção para salvar.", "O cálculo
+  e a admissão esperada vão juntos.", "A remoção do processo exige confirmação explícita."); o controlador devolve a
+  primeira. `secoesAlteradas` exige ao menos uma seção, sem repetição. `frases-auditoria.ts` ganhou `rascunho_salvo`
+  ("Salvou as alterações da DOF").
+- T157 — `apps/api/src/documentos/rascunhos.ts`: `atualizar`, `atualizarBlocos` e `atualizarProcesso` passaram a usar
+  passos internos que recebem o cliente (`abrirParaAlteracao`, `prepararCalculo`/`calcularPasso`/`aplicarCalculo`,
+  `prepararBlocos`/`aplicarBlocos`, `prepararProcesso`/`aplicarProcesso`, `avancarRevisao`), com as mesmas mensagens e
+  códigos de auditoria de antes. `salvarCompleto` (`PATCH /documentos/:id/completo`): uma transação, trava o documento,
+  confere a revisão e o encaminhamento, **prepara todas as seções antes de gravar qualquer uma** (uma seção inválida
+  não deixa nada gravado; provado com processo fora da máscara), pula as que não mudaram, faz um `revisao + 1`, grava um
+  `ajuste_campo` por campo com o mesmo motivo e audita `rascunho_salvo` com `detalhes.secoes` (só os nomes das seções).
+  A fonte só é bloqueada (`tentarBloqueioFonte`) e a regra só é exigida quando o cálculo mudou: salvar só texto ou
+  processo de um rascunho com regra antiga continua possível. A confirmação do início é zerada só com cálculo
+  alterado. `auditarConsultaFuncional` aceita `detalhes.secoes`. `escrita-dof.ts` não precisou mudar. As rotas antigas
+  continuam (R13).
+- T158 — `use-editor-dof.ts` reescrito como estado único do assistente: etapa, cálculo, blocos e processo locais;
+  "não salvo" pela comparação com o retrato do que está gravado; `gravar()` (botão "Salvar rascunho"/"Salvar
+  alterações" ou Ctrl+S/Cmd+S, fora de diálogo aberto) faz `POST /documentos` na criação, sem motivo (D4), ou
+  `PATCH .../completo` com só as seções alteradas e o motivo único do rodapé; depois relê o rascunho
+  (`GET /documentos/:id`), porque a resposta da gravação única não traz o documento. Gestos compostos (§4): "Salvar e
+  encaminhar", "Emitir agora" e "Salvar e conferir"; se a 2ª chamada falhar, "Rascunho salvo; o encaminhamento (a emissão,
+  a conferência) não foi feito: …". `dof.api.ts` ganhou `salvarRascunhoDof`. **Decisões:** (1) sem "Preparar tabela" e
+  sem "Calcular DOF": a tabela nasce das datas e os totais vêm do mesmo motor (`calcularPreviaDof`, `@sisdoc/calculo`) no
+  navegador; a API recalcula ao salvar (motor e resultados inalterados). (2) `confirmacaoDados` vai `true` quando não há
+  vazio ou quando o operador marcou "Tratar estes N campos vazios como zero"; a confirmação vale só para as células
+  vazias daquele momento: uma célula esvaziada depois volta a exigir a marcação. (3) o pedido só leva `ajustesCadastro`
+  quando há ajuste ou quando o rascunho já o tinha, para que um rascunho antigo sem o campo não pareça alterado.
+- T159 — `assistente-dof.tsx` (novo) substitui o `CalculoDof`: abas de etapa ("1. Lançamentos", "2. Texto e processo",
+  "3. Concluir") com setas, Home e End, foco no título da etapa (ou no campo apontado por "Corrigir"); rodapé de uma
+  linha com os totais ao vivo, "Alterações não salvas"/"Tudo salvo", o motivo único (só quando o rascunho existe e há
+  alteração), Salvar, "Anterior" e "Próximo". `calculo-dof.tsx` virou a etapa Lançamentos (`EtapaLancamentos`): datas,
+  acumulado anterior, tabela anual com legenda numa região rolável, Enter desce de ano, colar bloco de planilha (só
+  inteiros; outro conteúdo é recusado com aviso), vazios destacados (`.vazio`, `aria-invalid`) quando o operador tenta
+  avançar, e "Próximo" não sai de Lançamentos enquanto houver vazio sem confirmação (leva o foco à confirmação). "Ajustar
+  nesta declaração" ficou num `<details>`. Blocos e processo (`blocos-dof.tsx`, `processo-dof.tsx`) ficaram sem botão nem
+  motivo próprios. Prévia: `previa-documento.tsx` ganhou `recolhivel`/`recolhida`/`onRecolher` e o rodapé por `ref`
+  (`rodape`), sem o `querySelector('.barra-totais')` global; continua com `key={html}` (editar não soma entradas no
+  histórico, provado). A prévia é montada no navegador com o que está na tela, inclusive na DOF nova. **Decisão de
+  layout:** a tabela ocupa a largura toda do editor; a prévia fica ao lado só a partir de 1600 px e abaixo nas demais
+  larguras, sempre recolhível. Rotas: `#/dofs/nova?vinculo=` → `#/dofs/{id}` (com a etapa aberta) no primeiro
+  salvamento, por replaceState; a etapa por replaceState (`etapas.ts` deixou de converter abas da DOF). O admin abre só
+  para leitura; na DOF nova ele só vê os totais, sem gravar (como antes).
+- T160 — `historico-periodo.tsx` (novo): `<details>` "Histórico funcional no período", **consultado só quando o
+  operador o abre** (decisão conservadora: nenhuma leitura de dado pessoal sem pedido), filtrado pelas datas da DOF
+  (registros que tocam o período; os sem data de início são só contados), páginas de 50 com "Carregar mais registros".
+  Só leitura: sem campos nem botões de copiar (D6; princípio II). As "Sugestões revisáveis" que já existiam continuam
+  na etapa Texto e processo, manuais, num `<details>`.
+- T161 — `concluir-dof.tsx` (novo): pendências locais (vazios, período, acumulado, anos removidos, processo e máscara)
+  e, com o rascunho salvo e sem alteração, a verificação do servidor (dados-previa + preconferência) roda sozinha e soma
+  os bloqueios; cada pendência tem "Corrigir" (descrito pela própria pendência) para a etapa certa; voltar à janela relê a
+  fonte. Escolha "Enviar para conferência" (padrão) / "Emitir agora" (flag da lista ou matriz na DOF nova) / "Conferir
+  eu mesmo, sem emitir" (flag); "Revisei a prévia" obrigatório. `encaminhamento-dof.tsx` virou `EscolhaCoordenadorDof`:
+  coordenadores ativos, busca na página e paginação. **Decisão:** o "último coordenador sugerido" é o último escolhido
+  nesta aba (só o UUID, em `memoria-filtros.ts`, apagado em "Sair"/sessão expirada/login), porque não há registro desse
+  dado na API e guardá-lo no navegador exporia mais. "Emitir agora" abre o `<DialogoConfirmacao>` com tipo, servidor,
+  matrícula e vínculo, conferência e a situação do rascunho; nada é gravado se o operador cancelar. Antes de conferir ou
+  emitir, a fonte atual (dados-previa) é comparada com a que a prévia mostrou (nome, matrícula, CPF, nascimento, mãe,
+  regime, cargo, referência, órgão, admissão, vínculo, situação); diferente, o gesto para com "Os dados do servidor
+  mudaram desde a prévia". Encaminhada pelo autor: "Encaminhada a X, desde dd/mm/aaaa" e "Retirar encaminhamento"
+  (diálogo único com motivo). Para o coordenador destinatário (encaminhada, só leitura), a etapa Concluir mantém a
+  verificação, a conferência e a devolução atuais, até a revisão da fatia 11. A confirmação de saída com alteração não
+  salva continua nativa.
+- T162 — cenários `dof-lancamentos` (com zoom), `dof-texto`, `dof-concluir` e `dof-lancamentos-vazios`; saem
+  `editor-dof`, `dof-periodo`, `dof-tabela`, `dof-blocos` e `dof-conferencia`; `dof-admin-leitura` e `dof-emitir-agora`
+  passaram às etapas. Baseline regerada (ver Verificação).
+- Testes adaptados: `interface-rascunhos` (simulação de `PATCH /completo`; os casos do editor de 5 abas foram reescritos
+  para o assistente; "rejeita dados de prévia recebidos após mudança da revisão" virou "descarta a verificação atrasada de
+  uma revisão anterior" e "vincula a verificação à prévia aberta" virou "confere a fonte mostrada na prévia antes de
+  conferir", porque a prévia passou a ser local e a prova da fonte é lida no gesto), `interface-componentes`
+  ("Emitir agora" da DOF pela etapa Concluir), `interface-ajustes-visuais` (motivo do Salvar da DOF nova) e as cenas
+  visuais.
+- Revisão visual (capturas a 1366x768 e 1024x768): os botões de opção de Concluir herdavam a largura dos campos e
+  quebravam o texto (corrigido); o rodapé foi mantido numa linha a 1366 (o motivo "Nenhuma alteração para salvar." saiu
+  ao lado do "Tudo salvo", que passou a descrever o botão); e abaixo de 1280 px o rodapé fixo começava a 237 px e cobria
+  parte do conteúdo (defeito anterior, também na DTC), corrigido com `left: 0` nessa faixa. Baseline regerada depois das
+  correções (`f10-visual-baseline3.log`, 66/66 cenários).
+- Verificação: `npm run typecheck` (inclui `tsc -p tsconfig.tests.json`) sem erros (`f10-final-typecheck.log`); `fundacao`
+  28/28 (`f10-final-fundacao.log`); `contratos`, `gravacao-dof`, `blocos-dof`, `processo`, `confirmacao-inicio-dof`,
+  `encaminhamento-dof`, `emissao`, `auditoria-filtros`, `modulos-api`, `permissoes` e `pendencias` 95/95
+  (`f10-final-api.log`); `interface-rascunhos`, `fluxos-cliques`, `interface-componentes`, `interface-ajustes-visuais`,
+  `interface-dtc`, `lgpd-navegador`, `rotas-web`, `interface-inicio`, `interface-busca-servidor`, `referencias-transferencia`,
+  `interface-emitidos`, `interface-usuarios`, `interface-cargas` e `calculo-navegador` 157/157 (`f10-final-ui.log`). Objetivo
+  (b): 7 cliques, 0 motivo, 1 gravação (`POST /documentos`) mais o encaminhamento no mesmo gesto. Logs `f10-*`.
+- Versão do pacote raiz: 0.12.0 (`package.json` e `package-lock.json`). T150 marcada: a fatia 9 foi implantada na
+  Produção em 03/12/2026 (v0.11.0).
+- Sem mudança no esquema do banco, no motor de cálculo, nos modelos do PDF emitido ou na matriz de permissões (a frase
+  da prévia provisória mudou; ver a revisão abaixo).
+- **Correções da revisão da fatia 10 (03/12/2026)** — achados confirmados, cada um com teste quando é comportamento
+  (`interface-rascunhos`, casos "revisão da fatia 10: …"):
+  - [0] `use-editor-dof.ts`: com rascunho e pedido válido, "cálculo alterado" passou a comparar o pedido normalizado
+    com `rascunho.entrada` (período, acumulado anterior, ajustes e anos, chaves em ordem; mais a admissão considerada),
+    os mesmos campos que a API compara em `mudancas`. Um "0" apagado e confirmado como zero, ou um ano digitado fora do
+    período, não é mais alteração: sem PATCH que a API recusaria com "Nenhuma alteração foi identificada no
+    rascunho." e sem travar os gestos compostos. Enquanto o pedido estiver incompleto, vale o retrato da tela.
+  - [1] `aplicarSalvo` não reaplica mais os blocos nem o processo da resposta por cima do que o operador digitou
+    durante a gravação: a base passa a ser o retrato do que foi enviado (valores da renderização em que o gesto começou)
+    e o que veio depois continua como "Alterações não salvas" (a saída continua protegida). Teste segura o
+    `PATCH /completo` com `page.route` e digita no bloco e no processo durante a gravação.
+  - [2] `confirmarRemocaoProcesso` só vai quando a caixa "Confirmo a remoção do número de processo." está marcada.
+    Campo apagado com processo salvo e a caixa desmarcada: "Salvar" e os gestos mostram "Informe o número do processo
+    ou confirme a remoção." e o foco vai ao campo; nada é gravado.
+  - [3]/[8] "Revisei a prévia" passou a valer só para o conteúdo revisado: guarda o retrato do conteúdo da prévia
+    (totais, textos, processo e dados do servidor com os ajustes) no momento da marcação e fica desmarcada quando esse
+    conteúdo muda. **Decisão:** o número da revisão e o horário da consulta ficam fora do retrato, para que salvar
+    exatamente o que foi revisado (ou o "Rascunho salvo; o encaminhamento não foi feito") não exija marcar de novo;
+    qualquer mudança de lançamentos, textos, processo ou ajustes exige. A prévia (`html`) passou a ser montada no
+    hook (`use-editor-dof.ts`), não no `assistente-dof.tsx`.
+  - [4]/[9] `EscolhaCoordenadorDof` fica montado (oculto) quando a opção não é "Enviar para conferência" e só aplica a
+    sugestão (último escolhido nesta aba) quando ainda não há coordenador escolhido; trocar de opção ou de página não
+    troca a escolha. Escolhido numa página que não está aberta, ele continua no select como "(escolhido em outra
+    página)". A simulação dos testes aceita um segundo coordenador ativo, listado só pelo caso novo.
+  - [5] Na DOF nova, "Fonte consultada em" usa o instante em que a referência cadastral foi lida, não o da renderização
+    (o iframe deixou de ser recriado a cada segundo). A frase da prévia provisória ("use Atualizar prévia", botão que
+    não existe) virou "Mudanças posteriores na fonte são conferidas de novo ao conferir e ao emitir."
+    (`packages/templates/src/modelo-dof.ts`, só na prévia; o documento emitido não muda).
+  - [6]/[7] Rodapé do assistente acima de 1200 px: os totais têm colunas de no mínimo 7,5rem (rótulo longo quebra em
+    duas linhas, sem sobreposição); quando totais e ações não cabem numa linha, as ações descem para a segunda; o motivo
+    do bloqueio ocupa uma linha própria abaixo dos botões. O assistente mede a altura real do rodapé (ResizeObserver,
+    `--altura-rodape`) e o `scroll-padding-bottom` e o espaço inferior do `.estudio-dof` usam essa altura, então o
+    foco por Tab não fica sob o rodapé mesmo quando ele quebra. Teste a 1366x768 com o motivo e o bloqueio visíveis:
+    rótulos sem sobreposição, motivo com mais de 400 px de largura, rodapé com até 190 px (antes, cerca de 275 px) e
+    "Recolher prévia" focado acima do rodapé. Depois das correções, a baseline visual foi regerada
+    (`f10-rev-visual-baseline.log`) e conferida na fase de comparação (`f10-rev-visual.log`): 66/66 cenários, sem
+    `teclado:foco-encoberto`.
+  - [10] Abas de etapa: setas, Home e End trocam a etapa e mantêm o foco na aba ativada (roving tabindex); o clique,
+    "Próximo"/"Anterior" e "Corrigir" continuam levando o foco ao título. O teste aperta ArrowRight duas vezes seguidas,
+    sem refocar.
+  - [11] "Corrigir" só foca o alvo se ele puder receber foco (não desabilitado, não oculto); senão, o título da etapa.
+    Os botões "Corrigir" não aparecem para quem abre só para leitura (`edicaoIndisponivel`).
+  - Verificação das correções: `npm run build` e `npm run typecheck` sem erros (`f10-fix2-build.log`,
+    `f10-fix2-typecheck.log`); `interface-rascunhos` 48/48 (`f10-fix2-rascunhos3.log`); `interface-componentes`,
+    `interface-ajustes-visuais` e `fluxos-cliques` 21/21 (`f10-fix2-outros.log`); `blocos-dof`, `modelos-oficiais` e
+    `pdf-provisorio-dof` 24/24 (`f10-fix2-templates.log`). Depois: auditoria visual 66/66 nas duas fases, typecheck sem
+    erros e suíte completa com 52 arquivos e 591 testes (`f10-rev-suite.log`).
+- **Pendências:** (1) a revisão do coordenador continua no assistente em modo leitura até a fatia 11; (2) o último
+  coordenador sugerido vale só na aba aberta (não há dado na API para lembrar entre sessões); (3) T163 (PR, CI, merge e
+  Produção) fica com o responsável.
 
 **Checkpoint**: DOF em 3 etapas, uma gravação, no máximo um motivo.
 

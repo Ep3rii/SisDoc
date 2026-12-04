@@ -9,7 +9,8 @@
 [hidden] { display: none !important; }
 body { margin: 0; }
 small { font-size: max(.8125rem, .83em); }
-html:has(.barra-totais) { scroll-padding-top: 5rem; scroll-padding-bottom: 14rem; }
+/* --altura-rodape: altura real do rodapé do assistente da DOF (medida no navegador); sem ela, o padrão de 13rem. */
+html:has(.barra-totais) { scroll-padding-top: 5rem; scroll-padding-bottom: calc(var(--altura-rodape, 13rem) + 1rem); }
 button, input, select, textarea { font: inherit; }
 fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
 button { cursor: pointer; }
@@ -213,7 +214,7 @@ th { background: #e7eef2; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .bloco { margin-top: 1rem; padding: 1rem; border: 1px solid #b8cbd5; }
 .bloco h5 { margin: 0 0 .75rem; }
-.estudio-dof { padding-bottom: 14rem; }
+.estudio-dof { padding-bottom: calc(var(--altura-rodape, 13rem) + 1rem); }
 .estudio-dof :is(button, input, select, textarea, summary, [tabindex]) { scroll-margin-top: 5rem; scroll-margin-bottom: 14rem; }
 .editor-dof > h2 { margin: .2rem 0; font-family: Georgia, serif; font-size: 1.4rem; }
 .editor-dof > p { margin: .45rem 0; font-size: .8125rem; }
@@ -481,3 +482,55 @@ html:has(.faixa-ficha) { scroll-padding-top: 13rem; }
 .filtros-emitidos > .acoes, .filtros-auditoria > .acoes { flex-basis: 100%; margin: .25rem 0 0; }
 .tabela-auditoria td { vertical-align: top; }
 .filtros-emitidos > label, .filtros-auditoria > label, .filtros-lista .campo-filtro { max-width: 22rem; }
+
+/* Assistente da DOF em 3 etapas (fatia 10): tabela anual na largura toda; prévia ao lado só em telas largas, abaixo
+   nas demais, e recolhível; rodapé de uma linha com totais ao vivo, indicador de não salvo, motivo e gravação. */
+.assistente-dof .area-dof { grid-template-columns: minmax(0, 1fr); }
+.assistente-dof .painel-previa { position: static; min-height: 0; border-left: 0; border-top: 1px solid #ccd4dc; }
+@media (min-width: 1600px) {
+  .assistente-dof .area-dof { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+  .assistente-dof .painel-previa { position: sticky; border-top: 0; border-left: 1px solid #ccd4dc; min-height: 30rem; }
+  .assistente-dof.previa-recolhida .area-dof { grid-template-columns: minmax(0, 1fr) auto; }
+}
+.assistente-dof.previa-recolhida .painel-previa { min-height: 0; }
+.cabecalho-assistente { display: flex; flex-wrap: wrap; gap: .75rem; align-items: flex-start; justify-content: space-between; }
+.cabecalho-assistente h2 { margin: .2rem 0; font-family: Georgia, serif; font-size: 1.4rem; }
+.assistente-dof [role="tabpanel"] > h3, .assistente-dof [role="tabpanel"] h3:first-child { margin: 1rem 0 .5rem; font-size: 1.1rem; }
+.tabela-dof { max-height: 60vh; overflow: auto; }
+.tabela-dof thead th { position: sticky; top: 0; z-index: 1; }
+.tabela-dof td.nowrap { white-space: nowrap; overflow-wrap: normal; }
+.tabela-dof .dias-anuais { width: 100%; min-width: 3rem; }
+.dias-anuais.vazio { border: 2px solid #b42318; background: #fff4f2; }
+.indicador-salvo { font-size: .8125rem; color: #14532d; white-space: nowrap; }
+.indicador-salvo.nao-salvo { color: #8a4b00; font-weight: 700; }
+.indicador-salvo.nao-salvo::before { content: "● "; }
+.barra-totais .motivo-rodape { display: flex; gap: .4rem; align-items: center; margin: 0; font-size: .8125rem; font-weight: 600; }
+.barra-totais .motivo-rodape input { min-width: 12rem; padding: .35rem .5rem; }
+.rodape-assistente .acoes { flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: .5rem; }
+.rodape-assistente .motivo-bloqueio { max-width: 22rem; }
+.pendencias-dof { padding-left: 1.1rem; }
+.pendencias-dof li { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; margin: .35rem 0; }
+.escolha-conclusao { display: flex; flex-wrap: wrap; gap: .25rem 1.25rem; border: 0; padding: 0; margin: .5rem 0; }
+.historico-periodo { margin: 1rem 0; padding: .75rem 1rem; border: 1px solid #c7d4dc; border-radius: .4rem; background: #fff; }
+.historico-periodo summary { color: #0d4b6a; font-weight: 700; cursor: pointer; }
+.avisos-calculo { font-size: .8125rem; }
+.escolha-conclusao .marcador { margin: 0; font-weight: 600; white-space: nowrap; }
+.editor-dof .escolha-conclusao input[type="radio"] { flex: none; width: 1.1rem; height: 1.1rem; min-height: 0; margin: 0; padding: 0; }
+.rodape-assistente { gap: .75rem; }
+.rodape-assistente dl { gap: 1rem; }
+/* Acima de 1200 px (achado 6 da revisão da fatia 10): os totais nunca encolhem a ponto de os rótulos se sobreporem
+   (colunas de no mínimo 7,5rem; o rótulo longo quebra em duas linhas) e, quando totais e ações não cabem numa linha, as
+   ações descem inteiras para a segunda. O motivo do bloqueio ocupa uma linha própria, abaixo dos botões, em vez de uma
+   coluna estreita entre eles. */
+@media (min-width: 1201px) {
+  .rodape-assistente { flex-wrap: wrap; row-gap: .4rem; }
+  .rodape-assistente dl { flex: 1 1 33rem; grid-template-columns: repeat(4, minmax(7.5rem, max-content)); }
+  .rodape-assistente .acoes { flex: 0 1 auto; margin-left: auto; }
+  .rodape-assistente .acoes button { white-space: nowrap; }
+  .rodape-assistente .acoes .motivo-bloqueio { order: 1; flex: 1 1 100%; max-width: none; text-align: right; }
+}
+/* Abaixo de 1280 px a lateral vira faixa no topo (fatia 6): o rodapé fixo ocupa a largura toda (achado na revisão
+   visual da fatia 10, a 1024x768, onde ele começava a 237 px e cobria parte do conteúdo). */
+@media (max-width: 1279px) {
+  .barra-totais { left: 0; }
+}

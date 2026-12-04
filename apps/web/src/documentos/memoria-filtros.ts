@@ -16,12 +16,16 @@ const vaziaAuditoria = (): MemoriaAuditoria => ({ usuario: '', matricula: '' });
 
 let emitidos = vaziaEmitidos();
 let auditoria = vaziaAuditoria();
+/** Último coordenador escolhido no encaminhamento da DOF (fatia 10): só o UUID do usuário, só nesta aba. */
+let coordenador: string | null = null;
 
 export const memoriaFiltros = {
   emitidos: (): MemoriaEmitidos => ({ ...emitidos }),
   guardarEmitidos: (valor: MemoriaEmitidos) => { emitidos = { ...valor }; },
   auditoria: (): MemoriaAuditoria => ({ ...auditoria }),
   guardarAuditoria: (valor: MemoriaAuditoria) => { auditoria = { ...valor }; },
+  ultimoCoordenador: (): string | null => coordenador,
+  guardarCoordenador: (id: string) => { coordenador = id; },
   /** Apaga tudo ("Sair", sessão expirada, login de outro usuário). */
-  limpar: () => { emitidos = vaziaEmitidos(); auditoria = vaziaAuditoria(); },
+  limpar: () => { emitidos = vaziaEmitidos(); auditoria = vaziaAuditoria(); coordenador = null; },
 };

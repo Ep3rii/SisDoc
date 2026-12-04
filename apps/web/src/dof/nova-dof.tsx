@@ -1,10 +1,9 @@
 import { perfilPermiteAcao, type FichaServidor, type Papel } from '@sisdoc/contratos';
 import { useEffect, useRef, useState } from 'react';
-import { etapaDaAbaDof } from '../aplicacao/etapas';
-import type { Rota } from '../aplicacao/rotas';
+import type { EtapaDof, Rota } from '../aplicacao/rotas';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { api } from '../infraestrutura/api';
-import { CalculoDof } from './calculo-dof';
+import { AssistenteDof } from './assistente-dof';
 
 /**
  * DOF nova (`#/dofs/nova?vinculo={id}`, fatia 6). A API só cria o rascunho com o cálculo, então não há id antes do
@@ -21,6 +20,8 @@ export function NovaDof({ pessoaId, vinculoId, csrf, papel, onRota, onErro, onLi
   const [versao, setVersao] = useState(0);
   /** Id do rascunho depois do primeiro salvamento: a etapa passa a ir para o endereço do documento. */
   const salvo = useRef<string | null>(null);
+  /** Etapa aberta antes do primeiro salvamento: o endereço do documento já nasce com ela. */
+  const etapa = useRef<EtapaDof | null>(null);
   useEffect(() => {
     if (!pessoaId) return;
     let ativa = true;
@@ -41,16 +42,18 @@ export function NovaDof({ pessoaId, vinculoId, csrf, papel, onRota, onErro, onLi
   const vinculo = matricula?.vinculos.find((item) => item.id === vinculoId);
   if (!matricula || !vinculo) return reabrir;
   const podeSalvar = perfilPermiteAcao(papel, 'criar_rascunho');
-  return <CalculoDof key={vinculoId} pessoaId={pessoaId} vinculoId={vinculoId} nome={ficha.pessoa.nome} matricula={matricula.matricula}
-    admissao={vinculo.admissao} csrf={csrf} podeSalvar={podeSalvar} podeConferir={podeSalvar}
+  return <AssistenteDof key={vinculoId} pessoaId={pessoaId} vinculoId={vinculoId} nome={ficha.pessoa.nome} matricula={matricula.matricula}
+    admissao={vinculo.admissao} csrf={csrf} podeSalvar={podeSalvar} podeConferir={podeSalvar && perfilPermiteAcao(papel, 'conferir')}
+    podeEmitir={podeSalvar && perfilPermiteAcao(papel, 'emitir')}
     onFechar={() => onRota({ tela: 'servidor', pessoaId, vinculo: vinculoId }, 'push')}
     onSalvo={(rascunho) => {
       if (salvo.current === rascunho.id) return;
       salvo.current = rascunho.id;
-      onRota({ tela: 'documento', grupo: 'DOF', id: rascunho.id }, 'replace');
+      onRota({ tela: 'documento', grupo: 'DOF', id: rascunho.id, ...(etapa.current && etapa.current !== 'lancamentos' ? { etapa: etapa.current } : {}) }, 'replace');
     }}
-    onAba={(aba) => {
-      if (salvo.current) onRota({ tela: 'documento', grupo: 'DOF', id: salvo.current, etapa: etapaDaAbaDof(aba) }, 'replace');
+    onEtapa={(destino) => {
+      etapa.current = destino;
+      if (salvo.current) onRota({ tela: 'documento', grupo: 'DOF', id: salvo.current, etapa: destino }, 'replace');
     }}
     onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
 }

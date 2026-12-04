@@ -606,3 +606,58 @@ describe('contratos da busca de emissões e da auditoria filtrada (fatia 9)', ()
     }
   });
 });
+
+describe('contratos da gravação única da DOF (fatia 10)', () => {
+  const calculo = {
+    pessoaId: randomUUID(), vinculoId: randomUUID(), inicio: '2024-01-01', fim: '2024-12-31',
+    anos: [{ ano: 2024, abrangencia: 'intervalo_declarado', faltas: 0, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0 }],
+    confirmacaoDados: true,
+  };
+  const admissaoEsperada = '2024-01-01';
+  const blocos = [{ id: randomUUID(), codigo: 'complementares', ativo: true, texto: 'Bloco fictício' }];
+  const base = { revisao: 2, motivo: 'Motivo único da gravação' };
+
+  it('exige revisão, motivo e ao menos uma seção; cálculo e admissão juntos; remoção do processo confirmada', () => {
+    const esquema = contratos.salvarRascunhoDofSchema;
+    for (const valido of [
+      { ...base, calculo, admissaoEsperada },
+      { ...base, blocos },
+      { ...base, processo: '1234/5678' },
+      { ...base, processo: null, confirmarRemocaoProcesso: true },
+      { ...base, calculo, admissaoEsperada, anosRemovidosConfirmados: [2023], blocos, processo: '1234/5678' },
+    ]) expect(esquema.safeParse(valido).success, JSON.stringify(Object.keys(valido))).toBe(true);
+    for (const invalido of [
+      base,
+      { revisao: 2, blocos },
+      { ...base, motivo: '   ', blocos },
+      { ...base, revisao: 0, blocos },
+      { ...base, calculo },
+      { ...base, admissaoEsperada },
+      { ...base, processo: null },
+      { ...base, processo: '1234/5678', confirmarRemocaoProcesso: true },
+      { ...base, confirmarRemocaoProcesso: true },
+      { ...base, blocos, status: 'emitido' },
+      { ...base, calculo, admissaoEsperada, anosRemovidosConfirmados: [2023, 2023] },
+    ]) expect(esquema.safeParse(invalido).success, JSON.stringify(invalido)).toBe(false);
+    // Mensagens legíveis para o 400 (contracts/rascunho-dof-gravacao.md §2).
+    const mensagens = (dados: unknown) => {
+      const resultado = esquema.safeParse(dados);
+      return resultado.success ? [] : resultado.error.issues.map((issue) => issue.message);
+    };
+    expect(mensagens(base)).toContain('Informe ao menos uma seção para salvar.');
+    expect(mensagens({ ...base, calculo })).toContain('O cálculo e a admissão esperada vão juntos.');
+    expect(mensagens({ ...base, processo: null })).toContain('A remoção do processo exige confirmação explícita.');
+    expect(mensagens({ revisao: 2, blocos })).toContain('Informe o motivo dos lançamentos.');
+  });
+
+  it('a resposta traz só documento, revisão, data e as seções alteradas', () => {
+    const esquema = contratos.resultadoSalvarRascunhoDofSchema;
+    const resposta = { documentoId: randomUUID(), revisao: 3, salvoEm: '2026-12-03T12:00:00.000Z', secoesAlteradas: ['calculo', 'blocos'] };
+    expect(esquema.safeParse(resposta).success).toBe(true);
+    expect(esquema.safeParse({ ...resposta, secoesAlteradas: [] }).success).toBe(false);
+    expect(esquema.safeParse({ ...resposta, secoesAlteradas: ['motivo'] }).success).toBe(false);
+    expect(esquema.safeParse({ ...resposta, secoesAlteradas: ['blocos', 'blocos'] }).success).toBe(false);
+    expect(esquema.safeParse({ ...resposta, motivo: 'indevido' }).success).toBe(false);
+    expect(esquema.safeParse({ ...resposta, revisao: 0 }).success).toBe(false);
+  });
+});

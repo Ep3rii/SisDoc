@@ -5,6 +5,7 @@ import {
   resultadoConferenciaDofSchema,
   resultadoDevolucaoConferidoDofSchema,
   resultadoDevolucaoDofSchema,
+  resultadoSalvarRascunhoDofSchema,
   ultimaDevolucaoDofSchema,
   type AtualizarBlocosDof,
   type AtualizarProcessoDof,
@@ -29,6 +30,11 @@ import {
   type ResultadoCopiaEmitido,
   type ResultadoDevolucaoConferidoDof,
   type ResultadoDevolucaoDof,
+  type ResultadoCalculoDof,
+  type ResultadoSalvarRascunhoDof,
+  type SalvarRascunhoDof,
+  type SecaoRascunhoDof,
+  type SolicitarCalculoDof,
   type SituacaoEmissao,
   type UltimaDevolucaoDof
 } from '@sisdoc/contratos';
@@ -48,7 +54,7 @@ import { confirmacaoInicioProtegidaSchema, entradaOrdenada, mudancas, tentarBloq
 import { EmissaoDofService } from './emissao-dof';
 import { EscritaDof } from './escrita-dof';
 import { verificarPreconferenciaDof } from './preconferencia';
-import { concluir, type Tentativa } from './resultado-transacao';
+import { concluir, type Falha, type Tentativa } from './resultado-transacao';
 import { MENSAGEM_SO_PARTICIPANTES, participaDoDocumento } from './participantes';
 
 /** Texto fixo do registro da criação da DOF sem motivo (D4; o mesmo padrão da DTC). */
@@ -578,6 +584,240 @@ export class RascunhosService {
     return concluir(tentativa);
   }
 
+  /**
+   * Abre o rascunho para alteração na transação: trava o documento, confere a revisão e o encaminhamento. Comum às rotas
+   * antigas (cálculo, blocos e processo) e à gravação única (fatia 10; R13).
+   */
+  private async abrirParaAlteracao(
+    cliente: PoolClient, sessao: SessaoAutenticada, ip: string, id: string, revisao: number, mensagemEncaminhado: string,
+  ): Promise<{ falha: Falha } | { linha: LinhaRascunho; anterior: RascunhoDof }> {
+    const linha = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', false, 'rascunho', true);
+    if (!linha) {
+      await auditarConsultaFuncional(cliente, sessao, 'rascunho_nao_encontrado', 'documento', id, null, ip);
+      return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho não encontrado.' } };
+    }
+    if (linha.revisao !== revisao || linha.revisao === 2147483647) {
+      await auditarConsultaFuncional(cliente, sessao, 'rascunho_conflito', 'documento', id, linha.pessoa_id, ip);
+      return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
+    }
+    const anterior = await this.consulta.apresentar(cliente, linha);
+    if (anterior.encaminhamento) return { falha: { tipo: 'conflito', mensagem: mensagemEncaminhado } };
+    return { linha, anterior };
+  }
+
+  /** Passo do cálculo, sem gravar: identidade fixa, anos removidos confirmados e as mudanças por campo. */
+  private prepararCalculo(
+    linha: LinhaRascunho, anterior: RascunhoDof,
+    dados: { calculo: SolicitarCalculoDof; admissaoEsperada: string; anosRemovidosConfirmados?: number[] },
+  ): { falha: Falha } | { entrada: SolicitarCalculoDof; alteracoes: Mudanca[] } {
+    const entrada = entradaOrdenada(dados.calculo);
+    if (entrada.pessoaId !== linha.pessoa_id || entrada.vinculoId !== linha.vinculo_id) {
+      return { falha: { tipo: 'invalido', mensagem: 'Pessoa e vínculo do rascunho não podem ser alterados.' } };
+    }
+    const anosAtuais = new Set(entrada.anos.map((ano) => ano.ano));
+    const anosRemovidos = anterior.entrada.anos.map((ano) => ano.ano)
+      .filter((ano) => !anosAtuais.has(ano)).sort((a, b) => a - b);
+    const anosConfirmados = [...(dados.anosRemovidosConfirmados ?? [])].sort((a, b) => a - b);
+    if (anosRemovidos.length !== anosConfirmados.length
+        || anosRemovidos.some((ano, indice) => ano !== anosConfirmados[indice])) {
+      return { falha: { tipo: 'invalido', mensagem: 'Confirme explicitamente todos os anos removidos do rascunho.' } };
+    }
+    const alteracoes = mudancas(anterior.entrada, entrada);
+    if (anterior.resultado.admissaoConsiderada !== dados.admissaoEsperada) {
+      alteracoes.push({
+        campo: 'admissao_considerada',
+        anterior: anterior.resultado.admissaoConsiderada,
+        novo: dados.admissaoEsperada,
+      });
+    }
+    return { entrada, alteracoes };
+  }
+
+  /** Recalcula pela fonte bloqueada (regra atual exigida); não grava o documento. */
+  private async calcularPasso(
+    cliente: PoolClient, sessao: SessaoAutenticada, ip: string, id: string, linha: LinhaRascunho,
+    entrada: SolicitarCalculoDof, admissaoEsperada: string,
+  ): Promise<{ falha: Falha } | { resultado: ResultadoCalculoDof }> {
+    if (!linha.regra_atual) {
+      await auditarConsultaFuncional(cliente, sessao, 'rascunho_regra_incompativel', 'documento', id, linha.pessoa_id, ip);
+      return { falha: { tipo: 'conflito', mensagem: 'A versão de regra deste rascunho não é a versão disponível para cálculo. Contate o administrador.' } };
+    }
+    const calculo = await calcularDofNaTransacao(cliente, sessao, ip, entrada, admissaoEsperada);
+    if ('erro' in calculo) return { falha: { tipo: 'invalido', mensagem: calculo.erro } };
+    if ('conflito' in calculo) {
+      await auditarConsultaFuncional(cliente, sessao, 'rascunho_admissao_alterada', 'documento', id, entrada.pessoaId, ip);
+      return { falha: { tipo: 'conflito', mensagem: calculo.conflito } };
+    }
+    return { resultado: calculo.resultado };
+  }
+
+  /** Grava entrada e resultado; a confirmação do início só é zerada aqui, quando o cálculo muda. Sem `revisao + 1`. */
+  private async aplicarCalculo(
+    cliente: PoolClient, id: string, entrada: SolicitarCalculoDof, resultado: ResultadoCalculoDof,
+  ): Promise<void> {
+    await cliente.query(`
+      UPDATE documentos.documento SET entrada_cifrada = $1, resultado_calculo_cifrado = $2, confirmacao_inicio_cifrada = NULL
+      WHERE id = $3
+    `, [
+      this.escrita.cifrar('documento', id, 'entrada_cifrada', entrada),
+      this.escrita.cifrar('documento', id, 'resultado_calculo_cifrado', resultado), id,
+    ]);
+    await cliente.query('UPDATE documentos.documento_periodo SET inicio = $1, fim = $2 WHERE documento_id = $3 AND ordem = 1',
+      [entrada.inicio, entrada.fim, id]);
+  }
+
+  /** Passo dos blocos, sem gravar: preserva os existentes e lista as mudanças por bloco. */
+  private prepararBlocos(
+    anterior: RascunhoDof, blocos: AtualizarBlocosDof['blocos'],
+  ): { falha: Falha } | { alteracoes: Mudanca[]; plano: Array<{ bloco: AtualizarBlocosDof['blocos'][number]; ordem: number; novo: boolean }> } {
+    const antigos = new Map(anterior.blocos.map((bloco, indice) => [bloco.id, { ...bloco, ordem: indice + 1 }]));
+    const novos = new Map(blocos.map((bloco) => [bloco.id, bloco]));
+    if ([...antigos.keys()].some((blocoId) => !novos.has(blocoId))) {
+      return { falha: { tipo: 'invalido', mensagem: 'Blocos existentes não podem ser apagados; desative-os para preservá-los.' } };
+    }
+    if (blocos.some((bloco) => antigos.has(bloco.id) && antigos.get(bloco.id)?.codigo !== bloco.codigo)) {
+      return { falha: { tipo: 'invalido', mensagem: 'O tipo de um bloco existente não pode ser alterado.' } };
+    }
+    const alteracoes: Mudanca[] = [];
+    const plano: Array<{ bloco: AtualizarBlocosDof['blocos'][number]; ordem: number; novo: boolean }> = [];
+    for (const [indice, bloco] of blocos.entries()) {
+      const antigo = antigos.get(bloco.id) ?? null;
+      const novo = { ...bloco, ordem: indice + 1 };
+      if (JSON.stringify(antigo) !== JSON.stringify(novo)) {
+        alteracoes.push({ campo: `blocos.${bloco.id}`, anterior: antigo, novo });
+        plano.push({ bloco, ordem: indice + 1, novo: antigo === null });
+      }
+    }
+    return { alteracoes, plano };
+  }
+
+  /** Grava os blocos alterados (texto cifrado) e insere os novos. Sem `revisao + 1`. */
+  private async aplicarBlocos(
+    cliente: PoolClient, id: string,
+    plano: Array<{ bloco: AtualizarBlocosDof['blocos'][number]; ordem: number; novo: boolean }>,
+  ): Promise<void> {
+    for (const { bloco, ordem, novo } of plano) {
+      if (novo) continue;
+      const texto = this.escrita.cifrar('documento_bloco', bloco.id, 'texto_final_cifrado', bloco.texto);
+      await cliente.query(`
+        UPDATE documentos.documento_bloco SET ordem = $1, ativo = $2, texto_final_cifrado = $3
+        WHERE id = $4 AND documento_id = $5
+      `, [ordem, bloco.ativo, texto, bloco.id, id]);
+    }
+    await this.inserirBlocos(cliente, id, plano.filter((item) => item.novo));
+  }
+
+  /** Passo do processo, sem gravar: confere as máscaras configuradas. */
+  private prepararProcesso(anterior: RascunhoDof, processo: string | null): { falha: Falha } | { alteracoes: Mudanca[] } {
+    if (processo !== null && this.mascarasProcesso.length === 0) {
+      throw new ServiceUnavailableException('Nenhuma máscara de processo foi configurada. Solicite a configuração ao administrador.');
+    }
+    if (processo !== null && !this.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processo, mascara))) {
+      return { falha: { tipo: 'invalido', mensagem: 'O número do processo não corresponde às máscaras configuradas.' } };
+    }
+    return { alteracoes: anterior.processo === processo ? [] : [{ campo: 'processo', anterior: anterior.processo, novo: processo }] };
+  }
+
+  /** Grava o processo cifrado (ou a remoção). Sem `revisao + 1`. */
+  private async aplicarProcesso(cliente: PoolClient, id: string, processo: string | null): Promise<void> {
+    await cliente.query('UPDATE documentos.documento SET processo_cifrado = $1 WHERE id = $2', [
+      processo === null ? null : this.escrita.cifrar('documento', id, 'processo_cifrado', processo), id,
+    ]);
+  }
+
+  /** O único `revisao + 1` de cada gravação, com autor e data. */
+  private async avancarRevisao(cliente: PoolClient, id: string, usuarioId: string): Promise<{ revisao: number; atualizadoEm: Date }> {
+    const atualizado = await cliente.query<{ revisao: number; atualizado_em: Date }>(`
+      UPDATE documentos.documento SET atualizado_por = $1, atualizado_em = now(), revisao = revisao + 1 WHERE id = $2
+      RETURNING revisao, atualizado_em
+    `, [usuarioId, id]);
+    if (!atualizado.rows[0]) throw new Error('A revisão do rascunho não pôde ser avançada.');
+    return { revisao: atualizado.rows[0].revisao, atualizadoEm: atualizado.rows[0].atualizado_em };
+  }
+
+  /** Relê o rascunho gravado para a resposta das rotas antigas. */
+  private async reler(cliente: PoolClient, sessao: SessaoAutenticada, id: string, erro: string): Promise<RascunhoDof> {
+    const atualizado = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', false, 'rascunho', true);
+    if (!atualizado) throw new Error(erro);
+    return this.consulta.apresentar(cliente, atualizado);
+  }
+
+  /**
+   * Gravação única do assistente (fatia 10; contracts/rascunho-dof-gravacao.md §2): uma transação que trava o documento,
+   * confere a revisão, prepara todas as seções antes de gravar qualquer uma (uma seção inválida não deixa nada gravado),
+   * pula as que não mudaram, faz um único `revisao + 1` e registra um ajuste por campo, todos com o mesmo motivo.
+   */
+  async salvarCompleto(
+    sessao: SessaoAutenticada, ip: string, id: string, dados: SalvarRascunhoDof,
+  ): Promise<ResultadoSalvarRascunhoDof> {
+    const tentativa = await transacao<Tentativa<ResultadoSalvarRascunhoDof>>(this.banco, async (cliente) => {
+      await confirmarSessao(cliente, sessao, papeisPermitidos('editar_rascunho'));
+      const aberto = await this.abrirParaAlteracao(cliente, sessao, ip, id, dados.revisao,
+        'Recolha o encaminhamento antes de editar o rascunho.');
+      if ('falha' in aberto) return aberto;
+      let { linha } = aberto;
+      const { anterior } = aberto;
+      const secoes: SecaoRascunhoDof[] = [];
+      const alteracoes: Mudanca[] = [];
+      let calculo: { entrada: SolicitarCalculoDof; resultado: ResultadoCalculoDof } | null = null;
+      if (dados.calculo !== undefined && dados.admissaoEsperada !== undefined) {
+        const preparo = this.prepararCalculo(linha, anterior, {
+          calculo: dados.calculo, admissaoEsperada: dados.admissaoEsperada,
+          ...(dados.anosRemovidosConfirmados ? { anosRemovidosConfirmados: dados.anosRemovidosConfirmados } : {}),
+        });
+        if ('falha' in preparo) return preparo;
+        if (preparo.alteracoes.length > 0) {
+          if (!await tentarBloqueioFonte(cliente)) {
+            await auditarConsultaFuncional(cliente, sessao, 'rascunho_fonte_ocupada', 'documento', id, linha.pessoa_id, ip);
+            return { falha: { tipo: 'conflito', mensagem: 'A fonte está sendo atualizada. Aguarde e tente salvar novamente.' } };
+          }
+          const atual = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', false, 'rascunho', true);
+          if (!atual) throw new Error('Rascunho não pôde ser recuperado ao proteger a leitura da fonte.');
+          linha = atual;
+          const calculado = await this.calcularPasso(cliente, sessao, ip, id, linha, preparo.entrada, dados.admissaoEsperada);
+          if ('falha' in calculado) return calculado;
+          calculo = { entrada: preparo.entrada, resultado: calculado.resultado };
+          secoes.push('calculo');
+          alteracoes.push(...preparo.alteracoes);
+        }
+      }
+      let blocos: Extract<ReturnType<RascunhosService['prepararBlocos']>, { plano: unknown }>['plano'] | null = null;
+      if (dados.blocos !== undefined) {
+        const preparo = this.prepararBlocos(anterior, dados.blocos);
+        if ('falha' in preparo) return preparo;
+        if (preparo.alteracoes.length > 0) {
+          blocos = preparo.plano;
+          secoes.push('blocos');
+          alteracoes.push(...preparo.alteracoes);
+        }
+      }
+      let processo: { valor: string | null } | null = null;
+      if (dados.processo !== undefined) {
+        const preparo = this.prepararProcesso(anterior, dados.processo);
+        if ('falha' in preparo) return preparo;
+        if (preparo.alteracoes.length > 0) {
+          processo = { valor: dados.processo };
+          secoes.push('processo');
+          alteracoes.push(...preparo.alteracoes);
+        }
+      }
+      if (secoes.length === 0) return { falha: { tipo: 'conflito', mensagem: 'Nenhuma alteração foi identificada no rascunho.' } };
+      // Tudo validado: só agora grava, na mesma transação.
+      if (calculo) await this.aplicarCalculo(cliente, id, calculo.entrada, calculo.resultado);
+      if (blocos) await this.aplicarBlocos(cliente, id, blocos);
+      if (processo) await this.aplicarProcesso(cliente, id, processo.valor);
+      const revisao = await this.avancarRevisao(cliente, id, sessao.usuario.id);
+      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, dados.motivo, alteracoes);
+      await auditarConsultaFuncional(cliente, sessao, 'rascunho_salvo', 'documento', id, linha.pessoa_id, ip, { secoes });
+      return {
+        valor: resultadoSalvarRascunhoDofSchema.parse({
+          documentoId: id, revisao: revisao.revisao, salvoEm: revisao.atualizadoEm.toISOString(), secoesAlteradas: secoes,
+        }),
+      };
+    });
+    return concluir(tentativa);
+  }
+
   /** Recalcula revisão editável, exige confirmação dos anos removidos e invalida confirmação do início anterior. */
   async atualizar(sessao: SessaoAutenticada, ip: string, id: string, dados: AtualizarRascunhoDof): Promise<RascunhoDof> {
     const tentativa = await transacao<Tentativa<RascunhoDof>>(this.banco, async (cliente) => {
@@ -606,47 +846,16 @@ export class RascunhosService {
       if (anterior.encaminhamento) {
         return { falha: { tipo: 'conflito', mensagem: 'Recolha o encaminhamento antes de editar o rascunho.' } };
       }
-      const entrada = entradaOrdenada(dados.calculo);
-      if (entrada.pessoaId !== linha.pessoa_id || entrada.vinculoId !== linha.vinculo_id) {
-        return { falha: { tipo: 'invalido', mensagem: 'Pessoa e vínculo do rascunho não podem ser alterados.' } };
-      }
-      const anosAtuais = new Set(entrada.anos.map((ano) => ano.ano));
-      const anosRemovidos = anterior.entrada.anos.map((ano) => ano.ano)
-        .filter((ano) => !anosAtuais.has(ano)).sort((a, b) => a - b);
-      const anosConfirmados = [...(dados.anosRemovidosConfirmados ?? [])].sort((a, b) => a - b);
-      if (anosRemovidos.length !== anosConfirmados.length
-          || anosRemovidos.some((ano, indice) => ano !== anosConfirmados[indice])) {
-        return { falha: { tipo: 'invalido', mensagem: 'Confirme explicitamente todos os anos removidos do rascunho.' } };
-      }
-      const alteracoes = mudancas(anterior.entrada, entrada);
-      if (anterior.resultado.admissaoConsiderada !== dados.admissaoEsperada) {
-        alteracoes.push({
-          campo: 'admissao_considerada',
-          anterior: anterior.resultado.admissaoConsiderada,
-          novo: dados.admissaoEsperada,
-        });
-      }
-      if (alteracoes.length === 0) return { falha: { tipo: 'conflito', mensagem: 'Nenhuma alteração foi identificada no rascunho.' } };
-      const calculo = await calcularDofNaTransacao(cliente, sessao, ip, entrada, dados.admissaoEsperada);
-      if ('erro' in calculo) return { falha: { tipo: 'invalido', mensagem: calculo.erro } };
-      if ('conflito' in calculo) {
-        await auditarConsultaFuncional(cliente, sessao, 'rascunho_admissao_alterada', 'documento', id, entrada.pessoaId, ip);
-        return { falha: { tipo: 'conflito', mensagem: calculo.conflito } };
-      }
-      await cliente.query(`
-        UPDATE documentos.documento SET entrada_cifrada = $1, resultado_calculo_cifrado = $2, confirmacao_inicio_cifrada = NULL,
-          atualizado_por = $3, atualizado_em = now(), revisao = revisao + 1 WHERE id = $4
-      `, [
-        this.escrita.cifrar('documento', id, 'entrada_cifrada', entrada),
-        this.escrita.cifrar('documento', id, 'resultado_calculo_cifrado', calculo.resultado), sessao.usuario.id, id,
-      ]);
-      await cliente.query('UPDATE documentos.documento_periodo SET inicio = $1, fim = $2 WHERE documento_id = $3 AND ordem = 1',
-        [entrada.inicio, entrada.fim, id]);
-      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, dados.motivo, alteracoes);
-      await auditarConsultaFuncional(cliente, sessao, 'rascunho_editado', 'documento', id, entrada.pessoaId, ip);
-      const atualizado = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', false, 'rascunho', true);
-      if (!atualizado) throw new Error('Rascunho atualizado não pôde ser recuperado.');
-      return { valor: await this.consulta.apresentar(cliente, atualizado) };
+      const preparo = this.prepararCalculo(linha, anterior, dados);
+      if ('falha' in preparo) return preparo;
+      if (preparo.alteracoes.length === 0) return { falha: { tipo: 'conflito', mensagem: 'Nenhuma alteração foi identificada no rascunho.' } };
+      const calculado = await this.calcularPasso(cliente, sessao, ip, id, linha, preparo.entrada, dados.admissaoEsperada);
+      if ('falha' in calculado) return calculado;
+      await this.aplicarCalculo(cliente, id, preparo.entrada, calculado.resultado);
+      await this.avancarRevisao(cliente, id, sessao.usuario.id);
+      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, dados.motivo, preparo.alteracoes);
+      await auditarConsultaFuncional(cliente, sessao, 'rascunho_editado', 'documento', id, preparo.entrada.pessoaId, ip);
+      return { valor: await this.reler(cliente, sessao, id, 'Rascunho atualizado não pôde ser recuperado.') };
     });
     return concluir(tentativa);
   }
@@ -660,59 +869,17 @@ export class RascunhosService {
   ): Promise<RascunhoDof> {
     const tentativa = await transacao<Tentativa<RascunhoDof>>(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('editar_rascunho'));
-      const linha = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', false, 'rascunho', true);
-      if (!linha) {
-        await auditarConsultaFuncional(cliente, sessao, 'rascunho_nao_encontrado', 'documento', id, null, ip);
-        return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho não encontrado.' } };
-      }
-      if (linha.revisao !== dados.revisao || linha.revisao === 2147483647) {
-        await auditarConsultaFuncional(cliente, sessao, 'rascunho_conflito', 'documento', id, linha.pessoa_id, ip);
-        return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
-      }
-      const anterior = await this.consulta.apresentar(cliente, linha);
-      if (anterior.encaminhamento) {
-        return { falha: { tipo: 'conflito', mensagem: 'Recolha o encaminhamento antes de editar os blocos.' } };
-      }
-      const antigos = new Map(anterior.blocos.map((bloco, indice) => [bloco.id, { ...bloco, ordem: indice + 1 }]));
-      const novos = new Map(dados.blocos.map((bloco) => [bloco.id, bloco]));
-      if ([...antigos.keys()].some((blocoId) => !novos.has(blocoId))) {
-        return { falha: { tipo: 'invalido', mensagem: 'Blocos existentes não podem ser apagados; desative-os para preservá-los.' } };
-      }
-      if (dados.blocos.some((bloco) => antigos.has(bloco.id) && antigos.get(bloco.id)?.codigo !== bloco.codigo)) {
-        return { falha: { tipo: 'invalido', mensagem: 'O tipo de um bloco existente não pode ser alterado.' } };
-      }
-      const alteracoes: Mudanca[] = [];
-      for (const [indice, bloco] of dados.blocos.entries()) {
-        const antigo = antigos.get(bloco.id) ?? null;
-        const novo = { ...bloco, ordem: indice + 1 };
-        if (JSON.stringify(antigo) !== JSON.stringify(novo)) {
-          alteracoes.push({ campo: `blocos.${bloco.id}`, anterior: antigo, novo });
-        }
-      }
-      if (alteracoes.length === 0) return { falha: { tipo: 'conflito', mensagem: 'Nenhuma alteração foi identificada nos blocos.' } };
-      const alterados = new Set(alteracoes.map((alteracao) => alteracao.campo));
-      const blocosNovos: Array<{ bloco: AtualizarBlocosDof['blocos'][number]; ordem: number }> = [];
-      for (const [indice, bloco] of dados.blocos.entries()) {
-        if (!alterados.has(`blocos.${bloco.id}`)) continue;
-        if (antigos.has(bloco.id)) {
-          const texto = this.escrita.cifrar('documento_bloco', bloco.id, 'texto_final_cifrado', bloco.texto);
-          await cliente.query(`
-            UPDATE documentos.documento_bloco SET ordem = $1, ativo = $2, texto_final_cifrado = $3
-            WHERE id = $4 AND documento_id = $5
-          `, [indice + 1, bloco.ativo, texto, bloco.id, id]);
-        } else {
-          blocosNovos.push({ bloco, ordem: indice + 1 });
-        }
-      }
-      await this.inserirBlocos(cliente, id, blocosNovos);
-      await cliente.query(`
-        UPDATE documentos.documento SET atualizado_por = $1, atualizado_em = now(), revisao = revisao + 1 WHERE id = $2
-      `, [sessao.usuario.id, id]);
-      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, dados.motivo, alteracoes);
-      await auditarConsultaFuncional(cliente, sessao, 'rascunho_blocos_editados', 'documento', id, linha.pessoa_id, ip);
-      const atualizado = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', false, 'rascunho', true);
-      if (!atualizado) throw new Error('Rascunho com blocos atualizados não pôde ser recuperado.');
-      return { valor: await this.consulta.apresentar(cliente, atualizado) };
+      const aberto = await this.abrirParaAlteracao(cliente, sessao, ip, id, dados.revisao,
+        'Recolha o encaminhamento antes de editar os blocos.');
+      if ('falha' in aberto) return aberto;
+      const preparo = this.prepararBlocos(aberto.anterior, dados.blocos);
+      if ('falha' in preparo) return preparo;
+      if (preparo.alteracoes.length === 0) return { falha: { tipo: 'conflito', mensagem: 'Nenhuma alteração foi identificada nos blocos.' } };
+      await this.aplicarBlocos(cliente, id, preparo.plano);
+      await this.avancarRevisao(cliente, id, sessao.usuario.id);
+      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, dados.motivo, preparo.alteracoes);
+      await auditarConsultaFuncional(cliente, sessao, 'rascunho_blocos_editados', 'documento', id, aberto.linha.pessoa_id, ip);
+      return { valor: await this.reler(cliente, sessao, id, 'Rascunho com blocos atualizados não pôde ser recuperado.') };
     });
     return concluir(tentativa);
   }
@@ -726,42 +893,19 @@ export class RascunhosService {
   ): Promise<RascunhoDof> {
     const tentativa = await transacao<Tentativa<RascunhoDof>>(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('editar_rascunho'));
-      const linha = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', false, 'rascunho', true);
-      if (!linha) {
-        await auditarConsultaFuncional(cliente, sessao, 'rascunho_nao_encontrado', 'documento', id, null, ip);
-        return { falha: { tipo: 'nao_encontrado', mensagem: 'Rascunho não encontrado.' } };
-      }
-      if (linha.revisao !== dados.revisao || linha.revisao === 2147483647) {
-        await auditarConsultaFuncional(cliente, sessao, 'rascunho_conflito', 'documento', id, linha.pessoa_id, ip);
-        return { falha: { tipo: 'conflito', mensagem: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' } };
-      }
-      const anterior = await this.consulta.apresentar(cliente, linha);
-      if (anterior.encaminhamento) {
-        return { falha: { tipo: 'conflito', mensagem: 'Recolha o encaminhamento antes de editar o processo.' } };
-      }
-      const processoNovo = dados.processo;
-      if (processoNovo !== null && this.mascarasProcesso.length === 0) {
-        throw new ServiceUnavailableException('Nenhuma máscara de processo foi configurada. Solicite a configuração ao administrador.');
-      }
-      if (processoNovo !== null
-          && !this.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processoNovo, mascara))) {
-        return { falha: { tipo: 'invalido', mensagem: 'O número do processo não corresponde às máscaras configuradas.' } };
-      }
-      if (anterior.processo === dados.processo) {
+      const aberto = await this.abrirParaAlteracao(cliente, sessao, ip, id, dados.revisao,
+        'Recolha o encaminhamento antes de editar o processo.');
+      if ('falha' in aberto) return aberto;
+      const preparo = this.prepararProcesso(aberto.anterior, dados.processo);
+      if ('falha' in preparo) return preparo;
+      if (preparo.alteracoes.length === 0) {
         return { falha: { tipo: 'conflito', mensagem: 'O número de processo não foi alterado.' } };
       }
-      await cliente.query(`
-        UPDATE documentos.documento SET processo_cifrado = $1, atualizado_por = $2,
-          atualizado_em = now(), revisao = revisao + 1 WHERE id = $3
-      `, [dados.processo === null ? null : this.escrita.cifrar('documento', id, 'processo_cifrado', dados.processo),
-        sessao.usuario.id, id]);
-      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, dados.motivo, [
-        { campo: 'processo', anterior: anterior.processo, novo: dados.processo },
-      ]);
-      await auditarConsultaFuncional(cliente, sessao, 'rascunho_processo_editado', 'documento', id, linha.pessoa_id, ip);
-      const atualizado = await this.consulta.linha(cliente, id, sessao.usuario.id, 'alteracao', false, 'rascunho', true);
-      if (!atualizado) throw new Error('Rascunho com processo atualizado não pôde ser recuperado.');
-      return { valor: await this.consulta.apresentar(cliente, atualizado) };
+      await this.aplicarProcesso(cliente, id, dados.processo);
+      await this.avancarRevisao(cliente, id, sessao.usuario.id);
+      await this.escrita.registrarAjustes(cliente, id, sessao.usuario.id, dados.motivo, preparo.alteracoes);
+      await auditarConsultaFuncional(cliente, sessao, 'rascunho_processo_editado', 'documento', id, aberto.linha.pessoa_id, ip);
+      return { valor: await this.reler(cliente, sessao, id, 'Rascunho com processo atualizado não pôde ser recuperado.') };
     });
     return concluir(tentativa);
   }
