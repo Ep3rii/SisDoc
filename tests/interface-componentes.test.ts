@@ -45,7 +45,7 @@ describe('código-fonte da web sem confirmação nativa em ação irreversível 
   it('o "Emitir agora" da DOF e da DTC usa o diálogo único; o diálogo local da fatia 2 deixou de existir', () => {
     expect(fontes.some((item) => item.arquivo === 'compartilhado/dialogo-emitir-agora.tsx')).toBe(false);
     expect(fontes.some((item) => item.texto.includes('dialogo-emitir-agora'))).toBe(false);
-    for (const arquivo of ['dof/preconferencia-dof.tsx', 'dtc/documento.tsx', 'documentos/emitidos.tsx',
+    for (const arquivo of ['dof/preconferencia-dof.tsx', 'dof/concluir-dof.tsx', 'dtc/documento.tsx', 'documentos/emitidos.tsx',
       'documentos/emissao-em-lote.tsx', 'dtc/editor.tsx', 'transferencia/importacao.tsx', 'transferencia/sincronizacao.tsx']) {
       expect(fontes.find((item) => item.arquivo === arquivo)!.texto, arquivo).toContain('useConfirmacao');
     }
@@ -177,17 +177,18 @@ describe('<DialogoConfirmacao> no navegador', () => {
     try {
       await pagina.locator('.linha-documento').first().click();
       await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
-      await pagina.getByRole('tab', { name: 'Conferência', exact: true }).click();
+      // Fatia 10: "Emitir agora" é uma escolha da etapa Concluir do assistente.
+      await pagina.getByRole('tab', { name: '3. Concluir', exact: true }).click();
       await pagina.locator('.painel-previa iframe').first().waitFor();
-      await pagina.getByRole('button', { name: 'Verificar pendências para conferência', exact: true }).click();
-      await pagina.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
+      await pagina.getByRole('radio', { name: 'Emitir agora' }).check();
+      await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
       const emitir = pagina.getByRole('button', { name: 'Emitir agora', exact: true });
       await emitir.click();
       const dialogo = pagina.getByRole('dialog', { name: 'Emitir agora', exact: true });
       await dialogo.waitFor();
       expect(await dialogo.getAttribute('data-dialogo')).toBe('confirmacao');
       const texto = await dialogo.innerText();
-      for (const trecho of ['Declaração de Ocorrências Funcionais', 'Matrícula e vínculo', 'Rascunho']) expect(texto).toContain(trecho);
+      for (const trecho of ['Declaração de Ocorrências Funcionais', 'Matrícula e vínculo', 'Conferência', 'Rascunho']) expect(texto).toContain(trecho);
       expect(await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((botao) => botao === document.activeElement)).toBe(true);
       await pagina.keyboard.press('Escape');
       await expect.poll(() => dialogo.count()).toBe(0);

@@ -132,6 +132,46 @@ export const criarRascunhoDofSchema = z.strictObject({
   processo: numeroProcessoSchema.nullable().optional(),
 });
 
+/** Mensagens do 400 da gravação única (contracts/rascunho-dof-gravacao.md §2). */
+export const MENSAGENS_GRAVACAO_DOF = {
+  motivo: 'Informe o motivo dos lançamentos.',
+  secao: 'Informe ao menos uma seção para salvar.',
+  calculo: 'O cálculo e a admissão esperada vão juntos.',
+  remocaoProcesso: 'A remoção do processo exige confirmação explícita.',
+} as const;
+
+export const secaoRascunhoDofSchema = z.enum(['calculo', 'blocos', 'processo']);
+export type SecaoRascunhoDof = z.infer<typeof secaoRascunhoDofSchema>;
+
+/**
+ * Gravação única do rascunho de DOF (fatia 10; R13): cálculo, blocos e processo numa transação, um `revisao + 1` e
+ * um motivo para todas as seções alteradas. Não é o primeiro salvamento (esse é o `POST /documentos`), então o motivo
+ * é obrigatório (D4).
+ */
+export const salvarRascunhoDofSchema = z.strictObject({
+  revisao: revisaoSchema,
+  motivo: z.string({ error: MENSAGENS_GRAVACAO_DOF.motivo }).trim().min(1, MENSAGENS_GRAVACAO_DOF.motivo)
+    .max(2000, 'O motivo tem no máximo 2.000 caracteres.'),
+  calculo: solicitarCalculoDofSchema.optional(),
+  admissaoEsperada: dataFuncionalSchema.optional(),
+  anosRemovidosConfirmados: z.array(z.number().int().min(1).max(9999)).max(9999)
+    .refine((anos) => new Set(anos).size === anos.length, 'Os anos removidos não podem se repetir.').optional(),
+  blocos: blocosDofSchema.optional(),
+  processo: numeroProcessoSchema.nullable().optional(),
+  confirmarRemocaoProcesso: z.boolean().optional(),
+}).refine((dados) => dados.calculo !== undefined || dados.blocos !== undefined || dados.processo !== undefined,
+  MENSAGENS_GRAVACAO_DOF.secao)
+  .refine((dados) => (dados.calculo === undefined) === (dados.admissaoEsperada === undefined), MENSAGENS_GRAVACAO_DOF.calculo)
+  .refine((dados) => (dados.processo === null) === (dados.confirmarRemocaoProcesso === true), MENSAGENS_GRAVACAO_DOF.remocaoProcesso);
+
+export const resultadoSalvarRascunhoDofSchema = z.strictObject({
+  documentoId: z.uuid(),
+  revisao: revisaoSchema,
+  salvoEm: z.iso.datetime(),
+  secoesAlteradas: z.array(secaoRascunhoDofSchema).min(1).max(3)
+    .refine((secoes) => new Set(secoes).size === secoes.length),
+});
+
 /** Alteração do cálculo: o motivo é obrigatório e declarado aqui, não herdado da criação. */
 export const atualizarRascunhoDofSchema = z.strictObject({
   calculo: solicitarCalculoDofSchema,
@@ -339,6 +379,8 @@ export type BlocoRascunhoDof = z.infer<typeof blocoRascunhoDofSchema>;
 export type AtualizarBlocosDof = z.infer<typeof atualizarBlocosDofSchema>;
 export type CriarRascunhoDof = z.infer<typeof criarRascunhoDofSchema>;
 export type AtualizarRascunhoDof = z.infer<typeof atualizarRascunhoDofSchema>;
+export type SalvarRascunhoDof = z.infer<typeof salvarRascunhoDofSchema>;
+export type ResultadoSalvarRascunhoDof = z.infer<typeof resultadoSalvarRascunhoDofSchema>;
 export type EncaminharDocumento = z.infer<typeof encaminharDocumentoSchema>;
 export type RecolherDocumento = z.infer<typeof recolherDocumentoSchema>;
 export type EncaminhamentoDocumento = z.infer<typeof encaminhamentoDocumentoSchema>;

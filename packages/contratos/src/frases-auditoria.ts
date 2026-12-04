@@ -48,6 +48,7 @@ export const FRASES_AUDITORIA: Readonly<Record<string, string>> = Object.freeze(
   rascunho_editado: 'Alterou os lançamentos da {alvo|DOF}',
   rascunho_blocos_editados: 'Alterou os textos da {alvo|DOF}',
   rascunho_processo_editado: 'Alterou o processo da {alvo|DOF}',
+  rascunho_salvo: 'Salvou as alterações da {alvo|DOF}',
   rascunho_admissao_alterada: 'Recusado: a admissão do servidor mudou ({alvo|DOF})',
   rascunho_regra_incompativel: 'Recusado: regra de cálculo incompatível ({alvo|DOF})',
   rascunho_fonte_ocupada: 'Recusado: dados do servidor em atualização ({alvo|DOF})',

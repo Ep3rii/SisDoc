@@ -107,7 +107,8 @@ it('mostra salvar rascunho desde a abertura do cálculo sem conceder criação a
         expect(descricao).toBeTruthy();
         const motivo = pagina.locator(`[id="${descricao}"]`);
         expect(await motivo.isVisible()).toBe(true);
-        expect(await motivo.innerText()).toContain('Calcule');
+        // Fatia 10: sem "Calcular"; o motivo diz o que falta na DOF nova (o fim do período).
+        expect(await motivo.innerText()).toContain('Informe o início e o fim do período');
         expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
       } else expect(await salvar.count()).toBe(0);
       expect(mock.inesperadas).toEqual([]);
@@ -136,7 +137,9 @@ it('posiciona o aviso de sessão encerrada abaixo do cabeçalho após sair', asy
   } finally { await pagina.close(); mock.liberar(); }
 });
 
-it('mantém editor e prévia em metades iguais no desktop sem controles manuais retirados', async () => {
+// Fatia 10: a tabela anual da DOF ocupa a largura toda; a prévia fica ao lado só a partir de 1600 px (3/5 e 2/5) e
+// abaixo nas demais larguras, sempre recolhível.
+it('mantém a prévia ao lado só em tela larga e abaixo do editor nas demais, sem controles manuais retirados', async () => {
   const pagina = await navegador.newPage();
   const mock = await simular(pagina, { perfil: 'analista', estado: 'dados',
     viewport: { width: 1366, height: 768 }, zoom: 100 });
@@ -150,8 +153,8 @@ it('mantém editor e prévia em metades iguais no desktop sem controles manuais 
       const editor = await pagina.locator('.editor-dof').boundingBox();
       const previa = await pagina.locator('.painel-previa').boundingBox();
       if (!editor || !previa) throw new Error('Editor ou prévia indisponível');
-      if (largura > 900) {
-        expect(Math.abs(editor.width - previa.width)).toBeLessThanOrEqual(1);
+      if (largura >= 1600) {
+        expect(editor.width).toBeGreaterThan(previa.width);
         expect(previa.x).toBeGreaterThan(editor.x);
       } else expect(previa.y).toBeGreaterThanOrEqual(editor.y + editor.height);
       expect(await pagina.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);

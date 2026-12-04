@@ -92,7 +92,7 @@ ${previa ? `<p class="aviso-modelo">PRÉVIA PROVISÓRIA — SEM VALIDADE OFICIAL
 </thead><tbody>${linhas}<tr><th>TOTAL</th>${totais.map((valor) => `<td><strong>${escapar(valor)}</strong></td>`).join('')}</tr></tbody></table>
 <div class="nota">NOTA &nbsp; T / S - TRATAMENTO DE SAÚDE<br>P / F - DOENÇA EM PESSOA DE FAMÍLIA<br>I / P - INTERESSE PARTICULAR</div>
 ${avisos.map((aviso) => `<p class="aviso-modelo">${escapar(aviso)}</p>`).join('')}
-${previa && fonte ? `<p class="prova-modelo">Fonte consultada em ${escapar(new Date(fonte.consultadoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}. Para consultar mudanças posteriores, use Atualizar prévia.</p>` : ''}
+${previa && fonte ? `<p class="prova-modelo">Fonte consultada em ${escapar(new Date(fonte.consultadoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' }))}. Mudanças posteriores na fonte são conferidas de novo ao conferir e ao emitir.</p>` : ''}
 </div>
 <div class="pagina-modelo">
 <table><tr><th>DESCRIÇÃO DAS OCORRÊNCIAS FUNCIONAIS<br>(ACESSO, AVERBAÇÕES, CARGOS, CONTRIBUIÇÃO PREVIDENCIÁRIA,<br>DESIGNAÇÕES, FALTAS, INCORPORAÇÕES, LICENÇAS, NOMEAÇÕES, PENALIDADES, PROMOÇÕES, ETC.)</th></tr></table>

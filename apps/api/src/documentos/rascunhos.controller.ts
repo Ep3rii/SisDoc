@@ -4,7 +4,7 @@ import {
   atualizarBlocosDofSchema, atualizarProcessoDofSchema, atualizarRascunhoDofSchema, criarRascunhoDofSchema,
   conferirDofSchema, confirmarInicioDofSchema, devolverConferidoDofSchema, devolverRascunhoDofSchema,
   encaminharRascunhoDofSchema, paginaUuidQuerySchema, previaConferidaDofSchema, provaFonteDofSchema, recolherRascunhoDofSchema,
-  consultaListaDocumentosSchema,
+  consultaListaDocumentosSchema, salvarRascunhoDofSchema,
 } from '@sisdoc/contratos';
 import { renderizarPreviaDof } from '@sisdoc/templates';
 import { z } from 'zod';
@@ -160,6 +160,17 @@ export class RascunhosController {
     const dados = atualizarRascunhoDofSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Confira a revisão, os dados do cálculo e o motivo da alteração.');
     return this.rascunhos.atualizar(exigirSessao(req), ipRequisicao(req), idDocumento(id), dados.data);
+  }
+
+  /** Gravação única do assistente (fatia 10; contracts/rascunho-dof-gravacao.md §2): 400 com a mensagem da validação. */
+  @ExigirAcao('editar_rascunho')
+  @Patch(':id/completo')
+  salvarCompleto(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+    const dados = salvarRascunhoDofSchema.safeParse(corpo);
+    if (!dados.success) {
+      throw new BadRequestException(dados.error.issues[0]?.message ?? 'Confira a revisão, as seções e o motivo da alteração.');
+    }
+    return this.rascunhos.salvarCompleto(exigirSessao(req), ipRequisicao(req), idDocumento(id), dados.data);
   }
 
   @ExigirAcao('editar_rascunho')

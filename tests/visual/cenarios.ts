@@ -127,16 +127,28 @@ export const cenarios: Cenario[] = [
         throw new Error('A primeira opção do tipo da nova DTC não recebeu foco visível pelo teclado.');
       }
     } },
-  ...(['Dados do servidor', 'Período', 'Tabela ano a ano', 'Blocos de texto', 'Conferência'] as const).map((aba, i): Cenario => ({
-    id: ['editor-dof', 'dof-periodo', 'dof-tabela', 'dof-blocos', 'dof-conferencia'][i],
+  // Fatia 10 (T162): assistente da DOF em 3 etapas (Lançamentos, Texto e processo, Concluir), com o rodapé de uma linha.
+  ...(['1. Lançamentos', '2. Texto e processo', '3. Concluir'] as const).map((etapa, i): Cenario => ({
+    id: ['dof-lancamentos', 'dof-texto', 'dof-concluir'][i],
     rota: '#/dofs/rascunhos', perfis: todos, estados: dados, zoom: i === 0,
     preparar: async (page) => {
       await page.locator('.linha-documento').first().click();
       await page.getByRole('heading', { name: /^DOF —/ }).waitFor();
-      await page.getByRole('tab', { name: aba, exact: true }).click();
+      const aba = page.getByRole('tab', { name: etapa, exact: true });
+      if (await aba.getAttribute('aria-selected') !== 'true') await aba.click();
       await page.locator('.painel-previa iframe').first().waitFor();
+      if (i === 2) await page.locator('.pendencias-dof, [id$="-pendencias"]').first().waitFor();
     },
   })),
+  // Lançamentos com vazios destacados depois de "Próximo" e a confirmação explícita para tratá-los como zero (FR-012).
+  { id: 'dof-lancamentos-vazios', rota: '#/dofs/rascunhos', perfis: ['analista'], estados: dados, preparar: async (page) => {
+    await page.locator('.linha-documento').first().click();
+    await page.getByRole('heading', { name: /^DOF —/ }).waitFor();
+    const celula = page.locator('input.dias-anuais').first();
+    await celula.fill('');
+    await page.getByRole('button', { name: 'Próximo: Texto e processo', exact: true }).click();
+    await page.locator('input.dias-anuais.vazio').first().waitFor();
+  } },
   { id: 'dof-conferida', rota: '#/dofs/conferidas', perfis: todos, estados: dados, preparar: async (page) => {
     await page.locator('.linha-documento').first().click();
     await page.locator('iframe').first().waitFor();
@@ -150,10 +162,10 @@ export const cenarios: Cenario[] = [
   { id: 'dof-admin-leitura', rota: '#/dofs/rascunhos', perfis: ['admin'], estados: dados, preparar: async (page) => {
     await page.locator('.linha-documento').first().click();
     await page.getByRole('heading', { name: /^DOF —/ }).waitFor();
-    await page.getByRole('tab', { name: 'Conferência', exact: true }).click();
+    await page.getByRole('tab', { name: '3. Concluir', exact: true }).click();
     await page.locator('.painel-previa iframe').first().waitFor();
-    for (const rotulo of ['Verificar pendências para conferência', 'Conferir DOF provisória', 'Emitir agora', 'Escolher coordenador',
-      'Devolver rascunho', 'Salvar alterações']) {
+    for (const rotulo of ['Verificar pendências para conferência', 'Conferir DOF provisória', 'Emitir agora', 'Salvar e encaminhar',
+      'Devolver rascunho', 'Salvar alterações', 'Retirar encaminhamento']) {
       if (await page.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).count()) {
         throw new Error(`O admin vê "${rotulo}" na DOF, que deveria ser só leitura.`);
       }
@@ -163,10 +175,10 @@ export const cenarios: Cenario[] = [
   { id: 'dof-emitir-agora', rota: '#/dofs/rascunhos', perfis: ['coordenador'], estados: dados, preparar: async (page) => {
     await page.locator('.linha-documento').first().click();
     await page.getByRole('heading', { name: /^DOF —/ }).waitFor();
-    await page.getByRole('tab', { name: 'Conferência', exact: true }).click();
+    await page.getByRole('tab', { name: '3. Concluir', exact: true }).click();
     await page.locator('.painel-previa iframe').first().waitFor();
-    await page.getByRole('button', { name: 'Verificar pendências para conferência', exact: true }).click();
-    await page.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
+    await page.getByRole('radio', { name: 'Emitir agora' }).check();
+    await page.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await page.getByRole('button', { name: 'Emitir agora', exact: true }).click();
     await page.getByRole('dialog', { name: 'Emitir agora' }).waitFor();
   } },
