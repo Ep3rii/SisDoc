@@ -28,6 +28,7 @@ const Servidores = lazy(() => import('../cadastro/servidores').then((m) => ({ de
 const Emitidos = lazy(() => import('../documentos/emitidos').then((m) => ({ default: m.Emitidos })));
 const ListaDocumentosTela = lazy(() => import('../documentos/lista-documentos').then((m) => ({ default: m.ListaDocumentosTela })));
 const NovaDof = lazy(() => import('../dof/nova-dof').then((m) => ({ default: m.NovaDof })));
+const NovaDtc = lazy(() => import('../dtc/nova-dtc').then((m) => ({ default: m.NovaDtc })));
 const ImportacaoAdmin = lazy(() => import('../transferencia/importacao').then((m) => ({ default: m.ImportacaoAdmin })));
 const nomesPerfis = { admin: 'Administrador', analista: 'Analista', coordenador: 'Coordenador' };
 
@@ -195,10 +196,6 @@ export function App() {
   const [versaoPendencias, setVersaoPendencias] = useState(0);
   const [alteracoesPendentes, setAlteracoesPendentes] = useState(false);
   const pendencias = useRef(false);
-  const buscaSelecionarServidor = useRef<((consulta: Consulta) => void) | null>(null);
-  const registrarBusca = useCallback((buscar: ((consulta: Consulta) => void) | null) => {
-    buscaSelecionarServidor.current = buscar;
-  }, []);
   const registrarPendencia = useCallback((valor: boolean) => {
     pendencias.current = valor;
     setAlteracoesPendentes(valor);
@@ -287,8 +284,9 @@ export function App() {
     if (grupo) {
       if (destino.tela === 'lista') return `${grupo}|${destino.aba}|${destino.tipo ?? ''}`;
       if (destino.tela === 'lote') return `${grupo}|lote`;
-      // A DOF nova é tela própria (fora da lista); continua montada quando o primeiro salvamento troca o endereço.
-      if (destino.tela === 'nova' && grupo === 'DOF') return 'DOF|nova';
+      // A DOF e a DTC novas são telas próprias (fora da lista); continuam montadas quando o primeiro salvamento troca o
+      // endereço (fatia 12 para a DTC).
+      if (destino.tela === 'nova') return `${grupo}|nova`;
       // Sem lista anterior (F5, login, endereço colado): a mesma chave da lista a que o Voltar do documento leva
       // (Rascunhos, como `baseLista`), para o aviso de sucesso do Voltar não sumir com a tela remontada.
       const base = ultimaLista.current[grupo] ?? { aba: 'rascunhos' };
@@ -553,11 +551,6 @@ export function App() {
   };
   /** Busca pedida no cabeçalho ou no Início: termo só na memória da aba; resultados em `#/servidores`. */
   const buscarServidor = (busca: Consulta) => {
-    if (buscaSelecionarServidor.current) {
-      limparMensagens();
-      buscaSelecionarServidor.current(busca);
-      return;
-    }
     if (!confirmarSaida()) return;
     registrarPendencia(false);
     memoriaBusca.iniciar(busca);
@@ -640,8 +633,8 @@ export function App() {
     ...(secoesAdministracao.length ? [{ id: 'administracao', titulo: 'Administração', subtitulo: 'Usuários e auditoria',
       destino: rotaDaSecao(secoesAdministracao[0][0]), ativo: (atual: Rota) => telaDeAdministracao(atual.tela) }] : []),
   ];
-  /** A DOF nova continua montada depois do primeiro salvamento, quando o endereço vira o do documento. */
-  const exibida: Rota = rotaMontada.tela === 'nova' && rotaMontada.grupo === 'DOF' && rota.tela === 'documento' && rota.grupo === 'DOF'
+  /** A DOF e a DTC novas continuam montadas depois do primeiro salvamento, quando o endereço vira o do documento. */
+  const exibida: Rota = rotaMontada.tela === 'nova' && rota.tela === 'documento' && rota.grupo === rotaMontada.grupo
     && chave === chaveDe(rotaMontada) ? rotaMontada : rota;
   const grupoExibido = grupoDaRota(exibida);
   // "Continuar de onde parei" (fatia 8; FR-024): o servidor ou o documento aberto vai ao navegador só por identificadores.
@@ -740,7 +733,14 @@ export function App() {
         if (exibida.grupo === 'DOF') return <NovaDof pessoaId={pessoaNovaDof ?? uuidDoHistorico('pessoaNova') ?? null}
           vinculoId={exibida.vinculo ?? null} csrf={csrf} papel={papel} onRota={aoRota}
           onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />;
-        return lista(papel, csrf);
+        // Fatia 12 (US4 cena 2): a DTC nova abre pela ficha, com o tipo e o vínculo, direto no assistente por etapas.
+        return <NovaDtc pessoaId={servidorDtc?.pessoaId ?? uuidDoHistorico('pessoaNova') ?? null} servidor={servidorDtc ?? null}
+          vinculoId={exibida.vinculo ?? null} tipo={exibida.tipo ?? null} csrf={csrf} papel={papel} onRota={aoRota}
+          onConcluida={(aviso) => {
+            registrarPendencia(false);
+            if (ir({ tela: 'lista', grupo: 'DTC', aba: 'conferidas' })) informar(aviso);
+          }}
+          onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />;
       case 'lista': case 'documento': case 'revisao': case 'lote':
         return lista(papel, csrf);
       case 'emitidos':
@@ -774,16 +774,11 @@ export function App() {
     const grupo = grupoExibido ?? 'DOF';
     const documento = exibida.tela === 'documento' ? { id: exibida.id, ...(exibida.etapa ? { etapa: exibida.etapa } : {}) }
       : exibida.tela === 'revisao' ? { id: exibida.id, revisao: true } : undefined;
-    const nova = exibida.tela === 'nova' && exibida.grupo === 'DTC' ? {
-      ...(exibida.vinculo ? { vinculo: exibida.vinculo } : {}), ...(exibida.tipo ? { tipo: exibida.tipo } : {}),
-      ...(uuidDoHistorico('pessoaNova') ? { pessoaId: uuidDoHistorico('pessoaNova') } : {}),
-      ...(servidorDtc ? { servidor: servidorDtc } : {}),
-    } : undefined;
     return <ListaDocumentosTela grupo={grupo} aba={baseLista.aba} {...(grupo === 'DTC' && baseLista.tipo ? { tipo: baseLista.tipo } : {})}
-      csrf={csrf} papel={papel} {...(documento ? { documento } : {})} {...(nova ? { nova } : {})}
+      csrf={csrf} papel={papel} {...(documento ? { documento } : {})}
       {...(exibida.tela === 'lote' ? { fila: filaDoHistorico() } : {})}
       {...(dicaDocumento ? { dica: dicaDocumento } : {})} {...(documentoInicial ? { documentoInicial } : {})}
-      onRota={aoRota} onBuscarServidor={() => navegar({ tela: 'inicio' })} onRegistrarBusca={registrarBusca}
+      onRota={aoRota} onBuscarServidor={() => navegar({ tela: 'inicio' })}
       onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />;
   }
 

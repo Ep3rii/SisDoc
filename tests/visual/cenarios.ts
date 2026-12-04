@@ -113,16 +113,20 @@ export const cenarios: Cenario[] = [
     alvo: /^documentos\/lista$/,
     preparar: async (page, config) => { await aguardar(page, config, '#lista-documentos-titulo'); },
   }))),
-  // Seletor do tipo da nova DTC aberto pelo teclado, com o foco visível na primeira opção:
-  // contraste, foco e quebra a 1024px e com zoom.
-  { id: 'dtcs-nova-dtc', rota: '#/dtcs/rascunhos', perfis: ['analista', 'coordenador'], estados: dados, zoom: true,
+  // Seletor do tipo da nova DTC ("Nova DTC ▾" na ficha; desde a fatia 12 a lista leva à busca) aberto pelo teclado, com o
+  // foco visível na primeira opção: contraste, foco e quebra a 1024px e com zoom.
+  { id: 'dtcs-nova-dtc', rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}`, perfis: ['analista', 'coordenador'],
+    estados: dados, zoom: true,
     preparar: async (page) => {
-      await page.locator('#lista-documentos-titulo').waitFor();
-      await page.getByRole('button', { name: 'Nova DTC', exact: true }).focus();
+      await page.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+      await page.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }).focus();
       await page.keyboard.press('Enter');
       const primeira = page.getByRole('group', { name: 'Tipo da nova DTC' }).getByRole('button').first();
       await primeira.waitFor();
-      await page.keyboard.press('Tab');
+      // Depois de "Nova DTC ▾" vem "Nova DOF a partir da última emitida" e, então, o grupo dos tipos.
+      for (let tecla = 0; tecla < 3 && !await primeira.evaluate((botao) => botao === document.activeElement); tecla += 1) {
+        await page.keyboard.press('Tab');
+      }
       if (!await primeira.evaluate((botao) => botao === document.activeElement && botao.matches(':focus-visible'))) {
         throw new Error('A primeira opção do tipo da nova DTC não recebeu foco visível pelo teclado.');
       }
@@ -213,9 +217,11 @@ export const cenarios: Cenario[] = [
     tipo: 'DTC_IPAM', encaminhada: true, preparar: async (page, config) => {
       await page.locator('.linha-documento').first().click();
       await page.locator('.painel-previa iframe').first().waitFor();
+      // Fatia 12: o autor vê a DTC encaminhada no assistente; a retirada fica na etapa Revisar.
+      if (config.perfil === 'analista') await page.getByRole('tab', { name: '3. Revisar', exact: true }).click();
       const esperado = config.perfil === 'analista' ? 'Retirar encaminhamento' : 'Devolver ao autor';
       await page.getByRole('button', { name: esperado, exact: true }).scrollIntoViewIfNeeded();
-      const proibidos = config.perfil === 'analista' ? ['Editar rascunho', 'Conferir', 'Emitir agora'] : ['Retirar encaminhamento', 'Editar rascunho'];
+      const proibidos = config.perfil === 'analista' ? ['Salvar alterações', 'Conferir', 'Emitir agora'] : ['Retirar encaminhamento', 'Salvar alterações'];
       for (const rotulo of proibidos) {
         if (await page.getByRole('button', { name: rotulo, exact: true }).count()) {
           throw new Error(`"${rotulo}" visível na DTC encaminhada para o perfil ${config.perfil}.`);
@@ -251,28 +257,48 @@ export const cenarios: Cenario[] = [
     await page.getByRole('button', { name: 'Revisei e autorizo: emitir', exact: true }).click();
     await page.getByRole('region', { name: 'Resumo da fila', exact: true }).getByText('PDF falhou', { exact: false }).waitFor();
   } },
+  // Fatia 12 (T176; US4; FR-020, FR-022): DTC em tela única por etapas (Dados, Períodos, Cargos ou Documentação, Revisar),
+  // nos três tipos. Os editores capturam cada etapa; o admin, a consulta somente leitura na etapa Revisar. O aviso do tipo
+  // ("Totais inferidos", "Modelo INSS provisório") aparece uma vez, no cabeçalho.
   ...(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const).flatMap((tipo) => [
-    { id: `${tipo.toLowerCase()}-detalhe`, rota: `#/dtcs/rascunhos?tipo=${tipo}`, perfis: todos, estados: dados, tipo,
+    ...([['dados', '1. Dados'], ['periodos', '2. Períodos'],
+      ...(tipo === 'DTC_IPAM' ? [] : [tipo === 'DTC_INSS' ? ['documentacao', '3. Documentação'] : ['cargos', '3. Cargos']]),
+      ['revisar', tipo === 'DTC_IPAM' ? '3. Revisar' : '4. Revisar']] as Array<[string, string]>).map(([codigo, aba]): Cenario => ({
+      id: `${tipo.toLowerCase()}-etapa-${codigo}`, rota: `#/dtcs/rascunhos?tipo=${tipo}`, perfis: codigo === 'revisar' ? todos : editores,
+      estados: dados, tipo, zoom: codigo === 'periodos' && tipo === 'DTC_COMISSIONADO',
       preparar: async (page: Page, config: ConfiguracaoVisual) => {
         await page.locator('.linha-documento').first().click();
-        // O admin consulta a DTC sem "Editar rascunho" (fatia 2); os perfis de edição o veem.
+        const etapa = page.getByRole('tablist', { name: 'Etapas da DTC', exact: true }).getByRole('tab', { name: aba, exact: true });
+        await etapa.waitFor();
+        if (await etapa.getAttribute('aria-selected') !== 'true') await etapa.click();
+        await page.locator('.painel-previa iframe').first().waitFor();
+        // Quem edita: a etapa Dados troca a leitura da prévia pelos campos quando o cadastro de referência chega; a
+        // captura espera os campos (em qualquer etapa, o painel de Dados já fica montado, oculto).
+        if (config.perfil !== 'admin') await page.getByLabel('Nome completo', { exact: true }).waitFor({ state: 'attached' });
+        if (codigo === 'periodos') await page.getByRole('region', { name: 'Grade do 1º período', exact: true }).waitFor();
+        const aviso = tipo === 'DTC_COMISSIONADO' ? 'Totais inferidos' : tipo === 'DTC_INSS' ? 'Modelo INSS provisório' : null;
+        if (aviso && (await page.locator('main').innerText()).split(aviso).length - 1 !== 1) {
+          throw new Error(`O aviso "${aviso}" não aparece uma única vez na ${tipo}.`);
+        }
+        if (codigo !== 'revisar') return;
+        // Revisar: o admin só consulta (sem gravar nem concluir); os editores veem a marcação e os gestos.
         if (config.perfil === 'admin') {
-          await page.locator('.editor-dof h2').first().waitFor();
-          if (await page.getByRole('button', { name: 'Editar rascunho', exact: true }).count()) {
-            throw new Error('O admin vê "Editar rascunho" na DTC, que deveria ser só leitura.');
+          await page.getByText('Consulta somente leitura', { exact: false }).waitFor();
+          for (const rotulo of [/^Salvar/, /^Conferir/, /^Emitir agora/, /^Enviar para conferência/]) {
+            if (await page.getByRole('button', { name: rotulo }).count()) throw new Error(`O admin vê "${rotulo.source}" na DTC.`);
           }
-        } else await page.getByRole('button', { name: 'Editar rascunho', exact: true }).waitFor();
-        await page.locator('.painel-previa iframe').first().waitFor();
-      } },
-    ...(['Identificação', 'Períodos', ...(tipo === 'DTC_IPAM' ? [] : [tipo === 'DTC_INSS' ? 'Documentação' : 'Cargos']), 'Conferência']).map((aba, i) => ({
-      id: `${tipo.toLowerCase()}-editor-${i + 1}`, rota: `#/dtcs/rascunhos?tipo=${tipo}`, perfis: editores, estados: dados, tipo,
-      preparar: async (page: Page) => {
-        await page.locator('.linha-documento').first().click();
-        await page.getByRole('button', { name: 'Editar rascunho', exact: true }).click();
-        await page.getByRole('tab', { name: aba, exact: true }).click();
-        await page.locator('.painel-previa iframe').first().waitFor();
+        } else await page.getByRole('checkbox', { name: 'Conferi a prévia com os documentos', exact: true }).waitFor();
       },
     })),
+    // DTC nova aberta pela ficha com o tipo escolhido em "Nova DTC ▾", na etapa Dados (US4 cena 2).
+    { id: `${tipo.toLowerCase()}-nova`, rota: `#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}`, perfis: editores, estados: dados, tipo,
+      preparar: async (page: Page) => {
+        await page.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
+        await page.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }).click();
+        await page.getByRole('button', { name: `Nova ${tipo === 'DTC_IPAM' ? 'DTC IPAM' : tipo === 'DTC_INSS' ? 'DTC INSS' : 'DTC Comissionado'}`, exact: true }).click();
+        await page.getByRole('tab', { name: '1. Dados', exact: true }).waitFor();
+        await page.getByLabel('Nome completo', { exact: true }).waitFor();
+      } },
     { id: `${tipo.toLowerCase()}-conferida`, rota: `#/dtcs/conferidas?tipo=${tipo}`, perfis: todos, estados: dados, tipo, conferida: true,
       preparar: async (page: Page) => {
         await page.locator('.linha-documento').first().click();

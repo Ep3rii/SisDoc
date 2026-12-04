@@ -159,20 +159,6 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
     expect(buscas.length).toBe(antes);
   });
 
-  it('busca por CPF também na seleção de servidor da DTC', async () => {
-    await pagina.getByRole('button', { name: 'DTCs', exact: true }).click();
-    await pagina.getByRole('button', { name: 'Nova DTC', exact: true }).click();
-    await pagina.getByRole('button', { name: 'DTC IPAM', exact: true }).click();
-    await pagina.getByRole('heading', { name: 'Selecionar servidor', exact: true }).waitFor();
-    expect(await pagina.getByText(/busca do topo por nome, CPF ou matrícula/).count()).toBe(1);
-    const topo = pagina.getByRole('textbox', { name: 'Termo de busca', exact: true });
-    const parametros = await buscar(topo, cpfPontuado);
-    expect(parametros.get('tipo')).toBe('cpf');
-    expect(parametros.get('q')).toBe(cpf);
-    await pagina.getByRole('button', { name: /^Selecionar Pessoa fictícia 1/ }).waitFor();
-    expect(await pagina.getByRole('heading', { name: 'Selecionar servidor', exact: true }).count()).toBe(1);
-  });
-
   it('abre o Início sem pedir pessoas à API e orienta a buscar (US1 cena 2; FR-005)', async () => {
     await pagina.waitForLoadState('networkidle');
     await pagina.getByText('Busque por nome, CPF ou matrícula', { exact: false }).first().waitFor();
@@ -199,15 +185,6 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
     expect(await pagina.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(2);
     expect(await pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).inputValue()).toBe('Pessoa fictícia');
     expect(buscas.length).toBe(antes);
-  });
-
-  it('mostra o CPF mascarado também na seleção de servidor da DTC', async () => {
-    await pagina.getByRole('button', { name: 'DTCs', exact: true }).click();
-    await pagina.getByRole('button', { name: 'Nova DTC', exact: true }).click();
-    await pagina.getByRole('button', { name: 'DTC IPAM', exact: true }).click();
-    await pagina.getByRole('heading', { name: 'Selecionar servidor', exact: true }).waitFor();
-    await buscar(pagina.getByRole('textbox', { name: 'Termo de busca', exact: true }), 'Pessoa fictícia');
-    for (const mascara of mascaras) await pagina.getByRole('cell', { name: mascara, exact: true }).waitFor();
   });
 
   // Fatia 4 (T076; FR-030; R12): estado único no lugar dos resultados e paginação única pela pilha de cursores.
