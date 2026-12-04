@@ -742,7 +742,11 @@ async function selecionarAba(pagina: Page, nome: 'Lançamentos' | 'Texto e proce
 async function abrirRascunho(pagina: Page) {
   await menu(pagina, 'DOFs').click();
   await pagina.locator('.paginacao-documentos').waitFor({ state: 'attached' }); // só existe com a lista carregada (fatia 4)
-  if (!await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()) {
+  // A paginação pode aparecer antes das linhas da busca nova (CI no Ubuntu): espera a linha antes de concluir que ela
+  // está em outra aba, senão o teste troca de aba à toa e a linha nunca aparece.
+  const linha = pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ });
+  const naAbaAtual = await linha.first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+  if (!naAbaAtual) {
     // Só as abas da lista (main): o menu tem o contador "Devolvidas a mim" desde a fatia 8.
     const encaminhadas = pagina.locator('main').getByRole('button', { name: /^Encaminhadas/ });
     if ((await encaminhadas.textContent())?.includes('1')) await encaminhadas.click();
