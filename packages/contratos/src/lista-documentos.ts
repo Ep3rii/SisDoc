@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { paginaConferidosDofSchema } from './rascunho-dof';
 
 export const abaDocumentosSchema = z.enum(['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas']);
 export const ordemDocumentosSchema = z.enum(['nome', 'matricula', 'autor', 'situacao', 'atualizadoEm']);
@@ -72,8 +71,6 @@ export const listaDocumentosSchema = z.strictObject({
     revisao: z.number().int().positive(),
     atualizadoEm: z.iso.datetime(),
     somenteLeitura: z.boolean(),
-    /** Mantido por compatibilidade até a fatia 11; os campos abaixo o substituem. */
-    conferenciaDof: paginaConferidosDofSchema.shape.itens.element.nullable(),
     acoes: acoesDocumentoSchema,
     ...camposFilaDocumentoSchema.shape,
   })),

@@ -146,7 +146,7 @@ export function AssistenteDof(props: Props) {
           </div>
           <div role="tabpanel" id={`${e.id}-painel-concluir`} aria-labelledby={`${e.id}-aba-concluir`} hidden={e.etapa !== 'concluir'}>
             <EtapaConcluir e={e} titulo={titulos.concluir} ativa={e.etapa === 'concluir'}
-              podeConferir={props.podeConferir ?? false} podeEmitir={props.podeEmitir ?? false} podeDevolver={props.podeDevolver ?? false}
+              podeConferir={props.podeConferir ?? false} podeEmitir={props.podeEmitir ?? false}
               numeroVinculo={numeroVinculo} onEmitido={(situacao) => { props.onPendente(false); setEmitida(situacao); }}
               onFechar={(mensagem) => { props.onPendente(false); props.onFechar(mensagem); }} />
           </div>

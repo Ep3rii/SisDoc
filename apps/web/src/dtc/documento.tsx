@@ -9,7 +9,7 @@ import {
 } from '@sisdoc/contratos';
 import { renderizarPreviaDtc } from '@sisdoc/templates';
 import { useEffect, useRef, useState } from 'react';
-import { AvisoAprovacaoModelo, AvisoModeloSemAprovacao, AvisoSituacao } from '../compartilhado/aviso-aprovacao-modelo';
+import { AvisoModeloSemAprovacao, AvisoSituacao } from '../compartilhado/aviso-aprovacao-modelo';
 import { useFocoAposRecarga } from '../compartilhado/foco-apos-recarga';
 import { PainelEmissao } from '../documentos/emissao';
 import { api, ErroApi } from '../infraestrutura/api';
@@ -17,7 +17,7 @@ import { dataBr, Papel } from './contexto';
 import { Editor } from './editor';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { useConfirmacao } from '../compartilhado/dialogo-confirmacao';
-import { DESCRICAO_EMITIR_AGORA, EMISSAO_INDISPONIVEL_MODELO, recusaPorModeloSemAprovacao, SELOS_SITUACAO, SITUACOES } from '../compartilhado/glossario';
+import { DESCRICAO_EMITIR_AGORA, EMISSAO_INDISPONIVEL_MODELO, recusaPorModeloSemAprovacao, SELOS_SITUACAO } from '../compartilhado/glossario';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { EncaminhamentoDocumento, type TextosEncaminhamento } from '../compartilhado/encaminhamento-documento';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
@@ -43,9 +43,14 @@ const TEXTOS_ENCAMINHAMENTO_DTC: TextosEncaminhamento = {
   sucessoRecolhimento: (revisao) => `Encaminhamento retirado na revisão ${revisao}. A DTC pode voltar a ser editada.`,
 };
 
-/** Exibe revisão salva e coordena edição, conferência, devolução e emissão autorizadas. */
+/**
+ * Exibe a revisão salva e coordena edição, conferência, encaminhamento e "Emitir agora" do rascunho. Desde a fatia 11, a
+ * DTC conferida e a encaminhada a quem não é o autor abrem na tela de revisão (`revisao/revisao.tsx`).
+ */
 export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emissaoItem = null, focarTitulo = false, etapaInicial, onEtapa, onVoltar, onErro, onLimpar, onPendente }: {
-  id: string; tipo: TipoDtc; csrf: string; papel: Papel; onVoltar: () => void;
+  id: string; tipo: TipoDtc; csrf: string; papel: Papel;
+  /** Volta à lista; com `aviso`, o resultado da ação (ex.: DTC conferida) aparece nela. */
+  onVoltar: (aviso?: string) => void;
   /** Flags do item da lista (matriz + regra de linha da API). Sem elas, o rascunho é do próprio usuário (cópia). */
   acoes?: AcoesDocumento;
   /** Aberta pela aba Devolvidas (fatia 5): mostra a faixa da devolução, lendo o motivo pela rota auditada. */
@@ -73,8 +78,6 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
   const [devolucaoLida, setDevolucaoLida] = useState<DevolucaoLida | null>(null);
   const [ocupado, setOcupado] = useState(false);
   const [confirmado, setConfirmado] = useState(false);
-  const [motivo, setMotivo] = useState('');
-  const [motivoDevolucaoEncaminhamento, setMotivoDevolucaoEncaminhamento] = useState('');
   const [emissao, setEmissao] = useState<SituacaoEmissao | null>(null);
   /** Emissão recusada porque o modelo não tem aprovação formal: estado visível e emissão bloqueada. */
   const [modeloSemAprovacao, setModeloSemAprovacao] = useState(emissaoItem?.motivo === 'modelo_sem_aprovacao');
@@ -134,7 +137,7 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
   if (emissao) return <section className="painel" aria-labelledby={`dtc-emitida-${id}`}>
     <h2 id={`dtc-emitida-${id}`} ref={tituloEmitida} tabIndex={-1}>{ROTULOS_DTC[tipo]} emitida</h2>
     <PainelEmissao situacao={emissao} onErro={onErro} onLimpar={onLimpar} />
-    <button type="button" className="secundario" onClick={onVoltar}>Voltar à lista</button></section>;
+    <button type="button" className="secundario" onClick={() => onVoltar()}>Voltar à lista</button></section>;
   if (falha !== null) return <EstadoConteudo tipo="erro" titulo="Não foi possível abrir a DTC." detalhe={falha} onTentarDeNovo={() => setVersao((atual) => atual + 1)} />;
   if (!previa) return <EstadoConteudo tipo="carregando" texto="Carregando prévia..." />;
   const { documento, fonte } = previa;
@@ -153,9 +156,6 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
   const podeConferir = !conferida && !bloqueadaPeloEncaminhamento && (acoes ? acoes.conferir : pode('conferir'));
   const podeEmitirAgora = !conferida && !bloqueadaPeloEncaminhamento && (acoes ? acoes.emitir : pode('emitir'));
   const podeEncaminhar = !conferida && autorDoRascunho && pode('editar_rascunho');
-  const podeDevolverEncaminhamento = !conferida && Boolean(encaminhamento) && !autorDoRascunho && Boolean(acoes?.devolver);
-  const podeEmitir = conferida && (acoes ? acoes.emitir : pode('emitir'));
-  const podeDevolver = conferida && (acoes ? acoes.devolver : pode('receber_encaminhamento'));
   /** Atualiza o documento na hora (encaminhamento) e relê a prévia, cuja prova da fonte depende da revisão. */
   const atualizarDocumento = (atualizado: typeof documento) => {
     setPrevia((atual) => atual ? { ...atual, documento: atualizado } : atual);
@@ -178,21 +178,6 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
       const resultado = await api.emitirDtc(csrf, id, chave.current.valor, {
         revisao: documento.revisao, provaFonte: fonte.provaFonte, revisaoConfirmada: true,
       });
-      if (resultado.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte Documentos emitidos antes de tentar novamente.');
-      setEmissao(resultado);
-    });
-  };
-  /** Emissão da DTC conferida, confirmada no diálogo único com o resumo (FR-031). */
-  const emitirConferida = async () => {
-    if (!await confirmar({
-      titulo: `Emitir ${ROTULOS_DTC[tipo]}`, rotuloAcao: `Emitir ${ROTULOS_DTC[tipo]}`,
-      descricao: 'A emissão reserva o número oficial, grava o registro imutável e gera o PDF. Depois de emitida, a DTC não pode ser editada; apenas cancelada.',
-      resumo: [['Documento', ROTULOS_DTC[tipo]], ['Servidor', documento.nome], ['Matrícula', <span className="nowrap">{documento.matricula}</span>],
-        ['Situação', documento.conferidoPorNome ? `${SITUACOES.conferida} por ${documento.conferidoPorNome}` : SITUACOES.conferida]],
-    })) return;
-    await executar(async () => {
-      if (chave.current?.revisao !== documento.revisao) chave.current = { revisao: documento.revisao, valor: crypto.randomUUID() };
-      const resultado = await api.emitirDtc(csrf, id, chave.current.valor, { revisao: documento.revisao, provaFonte: fonte.provaFonte });
       if (resultado.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a emissão. Consulte Documentos emitidos antes de tentar novamente.');
       setEmissao(resultado);
     });
@@ -249,10 +234,12 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
           {podeConferir && <div className="acoes"><button type="button" disabled={ocupado || !confirmado || documento.pendencias.length > 0}
             aria-describedby={motivoConferir ? `motivo-conferir-${id}` : undefined}
             onClick={() => void executar(async () => {
-              await api.conferirDtc(csrf, id, { revisao: documento.revisao, provaFonte: fonte.provaFonte, confirmar: true });
+              const resposta = await api.conferirDtc(csrf, id, { revisao: documento.revisao, provaFonte: fonte.provaFonte, confirmar: true });
+              if (resposta.documentoId !== id) throw new ErroApi(0, 'Não foi possível confirmar a conferência. Consulte as listas antes de tentar novamente.');
               setConfirmado(false);
-              setPrevia(null);
-              setVersao((atual) => atual + 1);
+              window.dispatchEvent(new Event('sisdoc:alteracao'));
+              // Como a DOF: a conferida sai do editor e segue em Conferidas, onde abre na revisão (emitir ou devolver).
+              onVoltar(`${ROTULOS_DTC[tipo]} conferida. Ela segue para emissão em Conferidas.`);
             })}>Conferir</button>
             {motivoConferir && <span id={`motivo-conferir-${id}`} className="motivo-bloqueio">{motivoConferir}</span>}</div>}
           {/* Mesma ordem da DOF: "Conferir" antes de "Emitir agora" (FR-015). */}
@@ -265,51 +252,8 @@ export function Documento({ id, tipo, csrf, papel, acoes, devolvida = false, emi
           {podeEncaminhar && <EncaminhamentoDocumento documento={documento} textos={TEXTOS_ENCAMINHAMENTO_DTC} bloqueado={ocupado}
             encaminhar={(dados) => api.encaminharDtc(csrf, id, dados)} recolher={(dados) => api.recolherDtc(csrf, id, dados)}
             onAtualizar={atualizarDocumento} onPendente={onPendente} onOcupado={setOcupado} onErro={onErro} onLimpar={onLimpar} />}
-          {podeDevolverEncaminhamento && <section className="zona-perigo"><h3>Devolução ao autor</h3>
-            <p>Encaminhada a você por {documento.autorNome}. A devolução encerra o encaminhamento; a DTC volta ao autor para ajustes.</p>
-            <label>Motivo da devolução<textarea maxLength={2000} value={motivoDevolucaoEncaminhamento} onChange={(evento) => {
-              setMotivoDevolucaoEncaminhamento(evento.target.value);
-              onPendente(evento.target.value.trim().length > 0);
-            }} /></label>
-            <div className="acoes"><button type="button" className="secundario" disabled={ocupado || !motivoDevolucaoEncaminhamento.trim()}
-              aria-describedby={!ocupado && !motivoDevolucaoEncaminhamento.trim() ? `motivo-devolver-encaminhamento-${id}` : undefined}
-              onClick={() => void executar(async () => {
-                await api.devolverEncaminhamentoDtc(csrf, id, { revisao: documento.revisao, motivo: motivoDevolucaoEncaminhamento });
-                setMotivoDevolucaoEncaminhamento('');
-                onPendente(false);
-                // Devolvida, a DTC sai da fila do destinatário: volta à lista.
-                onVoltar();
-              })}>Devolver ao autor</button>
-              <MotivoBloqueio id={`motivo-devolver-encaminhamento-${id}`}
-                motivo={!ocupado && !motivoDevolucaoEncaminhamento.trim() ? 'Informe o motivo da devolução.' : null} /></div></section>}
         </>}
-        {documento.status === 'conferido' && podeEmitir && <>
-          <div className="acoes">
-            {/* Um aviso por assunto: com a recusa já explicada, o aviso geral sobre a aprovação sai. */}
-            {!modeloSemAprovacao && <AvisoAprovacaoModelo tipos={[tipo]} />}
-            <button type="button" disabled={ocupado || modeloSemAprovacao}
-              aria-describedby={!ocupado && modeloSemAprovacao ? `motivo-emitir-conferida-${id}` : undefined}
-              onClick={() => void emitirConferida()}>Emitir {ROTULOS_DTC[tipo]}</button>
-            <MotivoBloqueio id={`motivo-emitir-conferida-${id}`} motivo={!ocupado && modeloSemAprovacao ? `${EMISSAO_INDISPONIVEL_MODELO}.` : null} /></div>
-        </>}
-        {documento.status === 'conferido' && podeDevolver && <>
-          <section className="zona-perigo"><h3>Devolução para ajustes</h3>
-          <label>Motivo da devolução<textarea maxLength={2000} value={motivo} onChange={(evento) => {
-            setMotivo(evento.target.value);
-            onPendente(evento.target.value.trim().length > 0);
-          }} /></label>
-          <div className="acoes"><button type="button" className="secundario" disabled={ocupado || !motivo.trim()}
-            aria-describedby={!ocupado && !motivo.trim() ? `motivo-devolver-${id}` : undefined}
-            onClick={() => void executar(async () => {
-              await api.devolverDtc(csrf, id, { revisao: documento.revisao, motivo });
-              setMotivo('');
-              onPendente(false);
-              setPrevia(null);
-              setVersao((atual) => atual + 1);
-            })}>Devolver para rascunho</button>
-            {!ocupado && !motivo.trim() && <span id={`motivo-devolver-${id}`} className="motivo-bloqueio">Informe o motivo da devolução.</span>}</div></section>
-        </>}
-        <div className="acoes"><button type="button" className="secundario" onClick={onVoltar}>Voltar à lista</button></div>
+        <div className="acoes"><button type="button" className="secundario" onClick={() => onVoltar()}>Voltar à lista</button></div>
       </div>
       <div className="painel-previa previa-documento">
         <p>Prévia sem validade oficial. {tipo === 'DTC_INSS' ? 'Modelo do INSS provisório.' : ''}</p>

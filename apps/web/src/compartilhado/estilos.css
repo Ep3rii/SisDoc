@@ -85,9 +85,6 @@ button:disabled { cursor: not-allowed; color: #414b53; background: #e5e9ec; bord
 .conteudo > h1 { margin: .5rem 0; font-family: Georgia, serif; font-size: 1.6rem; }
 .conteudo > .etiqueta, .conteudo > p { font-size: .8125rem; }
 .etiqueta { color: #075768; font-weight: 700; }
-.situacao-implantacao { margin-bottom: .75rem; font-size: .8125rem; }
-.situacao-implantacao summary { color: #075768; font-weight: 700; cursor: pointer; }
-.acoes > .situacao-implantacao { flex-basis: 100%; }
 .estado-vazio { display: grid; justify-items: start; gap: .75rem; margin: 1rem 0; padding: 1rem; color: #172b3a; background: #fff; border: 1px solid #b8cbd5; border-radius: .4rem; }
 .estado-vazio p { margin: 0; }
 .grade { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)); gap: 1rem; align-items: start; }
@@ -186,9 +183,6 @@ button.secundario:disabled, button.perigo:disabled,
 .grupo-formulario > summary { cursor: pointer; font-weight: 700; margin-bottom: .5rem; }
 .grupo-formulario legend { font-weight: 700; padding: 0 .25rem; }
 .separado { border-top: 1px solid #b8cbd5; margin-top: 1.5rem; padding-top: 1.5rem; }
-.emissao-lote { margin: 1rem 0; padding: .75rem; border: 1px solid #b8cbd5; border-radius: .35rem; background: #f7f9fc; }
-.emissao-lote > summary { cursor: pointer; font-weight: 700; }
-.resultado-lote { margin: .75rem 0; padding: .75rem; border: 1px solid #b8cbd5; border-radius: .3rem; background: #fff; overflow-wrap: anywhere; }
 .marcador { display: flex !important; align-items: center; gap: .5rem; }
 .marcador input { width: 1.1rem; height: 1.1rem; }
 .aviso { padding: .8rem 1rem; border-left: .3rem solid; }
@@ -281,7 +275,6 @@ th { background: #e7eef2; }
 }
 @media (max-width: 900px) {
   .usuario-local p { font-size: .8125rem; }
-  .situacao-implantacao { font-size: .8125rem; }
   .barra-lateral .identidade { padding: .4rem .5rem; }
   .barra-lateral .identidade span:not(.marca) { display: none; }
   .tabela button, .tabela input:not([type="checkbox"]), .tabela select { min-height: 2.75rem; }
@@ -386,7 +379,6 @@ p.matricula-destaque { font-size: 1rem; }
 .faixa-devolucao .acoes { margin-top: .5rem; }
 .selo-inelegivel { display: block; width: fit-content; margin-top: .25rem; padding: .1rem .45rem; color: #5c3a00; background: #fff6e0;
   border: 1px solid #b7862a; border-radius: .3rem; font-size: .8125rem; }
-.marcador-lote { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .75rem; }
 
 /* Fatia 7 (T124a): trilha derivada da rota, acima da tela; os níveis de cima são botões com aparência de link. */
 .trilha { margin: 0 0 .5rem; font-size: .8125rem; }
@@ -533,4 +525,35 @@ html:has(.faixa-ficha) { scroll-padding-top: 13rem; }
    visual da fatia 10, a 1024x768, onde ele começava a 237 px e cobria parte do conteúdo). */
 @media (max-width: 1279px) {
   .barra-totais { left: 0; }
+}
+/* Fatia 11 (FR-015 a FR-019): tela de revisão e fila de emissão. Prévia legível à esquerda e painel de decisão à direita,
+   fixo na rolagem; abaixo de 900 px, o painel desce para depois da prévia. */
+.revisao > h2, .fila-emissao > h2 { margin: .2rem 0 .75rem; font-family: Georgia, serif; font-size: 1.4rem; }
+.revisao-corpo { display: grid; grid-template-columns: minmax(0, 3fr) minmax(19rem, 2fr); align-items: start; gap: 1rem; }
+.aviso-revisao > .aviso { margin: 0 0 .75rem; }
+.revisao .painel-previa, .fila-emissao .painel-previa { position: static; min-height: 0; border-left: 0; border-radius: .4rem; }
+.painel-decisao { position: sticky; top: 76px; min-width: 0; max-height: calc(100dvh - 92px); overflow-y: auto; padding: 1rem;
+  background: #fff; border: 1px solid #ccd4dc; border-radius: .4rem; }
+.painel-decisao h3 { margin: .25rem 0 .5rem; font-size: 1.05rem; }
+.painel-decisao .dados-servidor { grid-template-columns: 1fr; gap: .35rem; margin: 0 0 .75rem; }
+.painel-decisao .dados-servidor > div { padding: .4rem .6rem; }
+.painel-decisao .motivo-bloqueio { display: block; margin: .25rem 0 .5rem; }
+.painel-decisao .identificador-documento { margin: 0; }
+.painel-decisao .acoes { flex-wrap: wrap; gap: .5rem; }
+.painel-decisao .marcador { margin: .75rem 0 .5rem; }
+.alertas-revisao { margin: 0 0 .75rem; padding-left: 1.25rem; font-size: .875rem; }
+.alertas-revisao .pendencia-revisao { color: #8b1d1d; font-weight: 600; }
+.emissao-anterior { margin: 0 0 1rem; padding: .75rem 1rem; background: #fff; border: 1px solid #ccd4dc; border-radius: .4rem; }
+.emissao-anterior h3 { margin: 0; font-size: 1rem; }
+.fora-da-fila { margin: 0 0 1rem; padding: .75rem 1rem; background: #fff7e0; border: 1px solid #b7791f; border-radius: .4rem; }
+.fora-da-fila h3 { margin: 0; font-size: 1rem; }
+.resumo-fila .tabela td { vertical-align: middle; }
+.resumo-fila .botao-linha { margin-left: .5rem; padding: .25rem .6rem; }
+.barra-selecao { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; margin: .5rem 0 .75rem; }
+.barra-selecao .marcador { margin: 0; }
+.celula-selecao { width: 2.75rem; text-align: center; }
+.celula-selecao input { width: 1.15rem; height: 1.15rem; margin: 0; }
+@media (max-width: 900px) {
+  .revisao-corpo { grid-template-columns: 1fr; }
+  .painel-decisao { position: static; max-height: none; }
 }

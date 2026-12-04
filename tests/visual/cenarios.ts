@@ -149,9 +149,34 @@ export const cenarios: Cenario[] = [
     await page.getByRole('button', { name: 'Próximo: Texto e processo', exact: true }).click();
     await page.locator('input.dias-anuais.vazio').first().waitFor();
   } },
+  // Fatia 11 (T170; US3; FR-015 a FR-019): tela de revisão com prévia e painel de decisão. Conferida (todos os perfis:
+  // quem emite vê "Emitir DOF"; o admin só consulta), encaminhada ao coordenador destinatário (Conferir, Emitir, Devolver),
+  // o próprio rascunho do analista pelo endereço da revisão, e o diálogo de "Emitir DOF" com o resumo do documento.
   { id: 'dof-conferida', rota: '#/dofs/conferidas', perfis: todos, estados: dados, preparar: async (page) => {
     await page.locator('.linha-documento').first().click();
-    await page.locator('iframe').first().waitFor();
+    await page.locator('.painel-decisao').waitFor();
+    await page.locator('.painel-previa iframe').first().waitFor();
+  } },
+  { id: 'revisao-encaminhada', rota: '#/dofs/encaminhadas', perfis: ['coordenador', 'admin'], estados: dados, preparar: async (page, config) => {
+    await page.locator('.linha-documento').first().click();
+    await page.locator('.painel-previa iframe').first().waitFor();
+    const esperado = config.perfil === 'coordenador' ? 'Devolver ao autor' : null;
+    if (esperado) await page.getByRole('button', { name: esperado, exact: true }).waitFor();
+    else await page.getByText('Consulta somente leitura', { exact: false }).waitFor();
+  } },
+  { id: 'revisao-analista', rota: `#/dofs/${documentoIdVisual}/revisao`, perfis: ['analista'], estados: dados, preparar: async (page) => {
+    await page.getByRole('button', { name: 'Conferir', exact: true }).waitFor();
+    await page.locator('.painel-previa iframe').first().waitFor();
+    if (await page.getByRole('button', { name: 'Devolver ao autor', exact: true }).count()) {
+      throw new Error('O analista vê "Devolver ao autor" no próprio documento.');
+    }
+  } },
+  { id: 'revisao-emitir', rota: '#/dofs/conferidas', perfis: ['coordenador'], estados: dados, preparar: async (page) => {
+    await page.locator('.linha-documento').first().click();
+    await page.locator('.painel-previa iframe').first().waitFor();
+    await page.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
+    await page.getByRole('button', { name: 'Emitir DOF', exact: true }).click();
+    await page.getByRole('dialog', { name: 'Emitir DOF' }).waitFor();
   } },
   { id: 'preview-pagina-inteira', rota: '#/dofs/rascunhos', perfis: todos, estados: dados, preparar: async (page) => {
     await page.locator('.linha-documento').first().click();
@@ -211,10 +236,20 @@ export const cenarios: Cenario[] = [
     await page.getByRole('button', { name: 'Excluir', exact: true }).click();
     await page.getByRole('button', { name: 'Cancelar exclusão', exact: true }).waitFor();
   } },
-  // Fatia 2: só quem emite pela matriz (coordenador) vê a emissão em lote; o admin só consulta.
-  { id: 'emissao-lote', rota: '#/dofs/conferidas', perfis: ['coordenador'], estados: dados, preparar: async (page) => {
-    await page.locator('summary').filter({ hasText: 'Emitir em lote' }).click();
-    await page.getByRole('button', { name: /documento\(s\) selecionado\(s\)/ }).waitFor();
+  // Fatia 11 (T170; FR-016, FR-017): fila de emissão aberta pela seleção em Conferidas (o inelegível fica bloqueado, com o
+  // selo), uma prévia por vez com "Revisei e autorizo: emitir"; e o resumo com a situação dos PDFs.
+  { id: 'fila-emissao', rota: '#/dofs/conferidas', perfis: ['coordenador'], estados: dados, preparar: async (page) => {
+    await page.getByRole('checkbox', { name: /^Selecionar todas as elegíveis/ }).check();
+    await page.getByRole('button', { name: /^Revisar e emitir selecionadas/ }).click();
+    await page.getByRole('button', { name: 'Revisei e autorizo: emitir', exact: true }).waitFor();
+    await page.locator('.fila-emissao iframe').first().waitFor();
+  } },
+  { id: 'fila-resumo', rota: '#/dofs/conferidas', perfis: ['coordenador'], estados: dados, preparar: async (page) => {
+    await page.getByRole('checkbox', { name: /^Selecionar todas as elegíveis/ }).check();
+    await page.getByRole('button', { name: /^Revisar e emitir selecionadas/ }).click();
+    await page.locator('.fila-emissao iframe').first().waitFor();
+    await page.getByRole('button', { name: 'Revisei e autorizo: emitir', exact: true }).click();
+    await page.getByRole('region', { name: 'Resumo da fila', exact: true }).getByText('PDF falhou', { exact: false }).waitFor();
   } },
   ...(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const).flatMap((tipo) => [
     { id: `${tipo.toLowerCase()}-detalhe`, rota: `#/dtcs/rascunhos?tipo=${tipo}`, perfis: todos, estados: dados, tipo,

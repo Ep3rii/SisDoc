@@ -97,7 +97,7 @@ function listaSintetica(documentos: ReturnType<typeof documentoSintetico>[], url
     id: item.id, pessoaId: item.pessoaId, vinculoId: item.vinculoId, tipo: item.tipo, nome: item.nome, matricula: item.matricula,
     numeroVinculo: 1, autorNome: item.autorNome, situacao: situacao(item),
     revisao: item.revisao, atualizadoEm: item.atualizadoEm,
-    somenteLeitura: papel === 'admin' || (situacao(item) === 'encaminhadas' && !autor), conferenciaDof: null,
+    somenteLeitura: papel === 'admin' || (situacao(item) === 'encaminhadas' && !autor),
     acoes: acoesDtc(item.status === 'conferido' ? 'conferido' : 'rascunho', papel, autor, Boolean(item.encaminhamento),
       item.encaminhamento?.destinatarioId === usuarioId),
     encaminhamento: item.encaminhamento
@@ -620,7 +620,8 @@ describe('Editor DTC', () => {
     },
   );
 
-  it('emite DTCs em lote somente com fonte validada e revisão individual, preservando a chave no retry', async () => {
+  // Fatia 11 (T165, T169): o bloco "Emitir em lote" virou a fila de emissão (#/dtcs/lote), uma autorização por documento.
+  it('emite DTCs na fila somente com fonte validada e autorização individual, preservando a chave no retry', async () => {
     const pagina = await navegador.newPage();
     const ids = [
       documentoId,
@@ -688,9 +689,7 @@ describe('Editor DTC', () => {
             chave: requisicao.headers()['idempotency-key'] ?? '',
             corpo: requisicao.postDataJSON() as Record<string, unknown>,
           });
-          if (documento.id === ids[1] && numeroTentativa === 1) {
-            return rota.fulfill({ status: 409, contentType: 'application/json', body: '{"detail":"Falha temporária simulada"}' });
-          }
+          if (documento.id === ids[1] && numeroTentativa === 1) return rota.abort('failed');
           // Segunda tentativa: recusa por modelo sem aprovação, com a mensagem técnica do serviço.
           if (documento.id === ids[1] && numeroTentativa === 2) {
             return rota.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail:
@@ -715,53 +714,41 @@ describe('Editor DTC', () => {
       await pagina.goto(endereco);
       await pagina.getByRole('button', { name: 'DTCs', exact: true }).click();
       await pagina.getByRole('button', { name: /^Conferidas/ }).click();
-      await pagina.locator('.emissao-lote > summary').click();
-      await pagina.getByRole('checkbox', { name: /Pessoa DTC fictícia 1/ }).check();
-      await pagina.getByRole('checkbox', { name: /Pessoa DTC fictícia 2/ }).check();
-      await pagina.getByRole('checkbox', { name: /Pessoa DTC fictícia 3/ }).check();
-      await pagina.getByRole('alert').getByText(/não pôde ser validada/).waitFor();
-
-      const grupos = pagina.locator('.emissao-lote .grupo-formulario');
-      await grupos.nth(0).getByText('Revisar prévia individual').click();
-      await grupos.nth(1).getByText('Revisar prévia individual').click();
-      await grupos.nth(0).getByRole('checkbox', { name: /Revisei esta prévia/ }).check();
-      await grupos.nth(1).getByRole('checkbox', { name: /Revisei esta prévia/ }).check();
-      expect(await grupos.nth(2).getByRole('checkbox', { name: /Revisei esta prévia/ }).count()).toBe(0);
-      const emitirTres = pagina.getByRole('button', { name: /Emitir 3 documento/ });
-      expect(await emitirTres.isDisabled()).toBe(true);
-      await pagina.getByRole('checkbox', { name: /Pessoa DTC fictícia 3/ }).uncheck();
-
-      await pagina.getByRole('button', { name: /Emitir 2 documento/ }).click();
-      // O lote confirma no diálogo único, com o resumo do que será emitido (FR-031).
-      const confirmarLote = pagina.getByRole('dialog', { name: 'Emitir em lote' });
-      await confirmarLote.waitFor();
-      expect(await confirmarLote.innerText()).toContain('Pessoa DTC fictícia 1');
-      // O resumo diz o tipo de cada DTC: a lista reúne IPAM, Comissionado e INSS (FR-031).
-      expect(await confirmarLote.innerText()).toContain('DTC IPAM — Pessoa DTC fictícia 1');
-      expect(await confirmarLote.innerText()).toContain('DTC IPAM — Pessoa DTC fictícia 2');
-      await confirmarLote.getByRole('button', { name: 'Emitir 2 documento(s)', exact: true }).click();
-      await pagina.getByRole('alert').getByText('Falha temporária simulada').waitFor();
-      expect(chamadas).toHaveLength(2);
-      expect(chamadas.map((chamada) => chamada.corpo)).toEqual([
-        { revisao: 1, provaFonte: 'b'.repeat(64) },
-        { revisao: 1, provaFonte: 'b'.repeat(64) },
-      ]);
-      expect(chamadas.every((chamada) => /^[A-Za-z0-9._:-]{16,200}$/.test(chamada.chave))).toBe(true);
-
-      // A recusa por modelo sem aprovação aparece no estado unificado, sem a mensagem técnica do serviço.
-      await pagina.getByRole('button', { name: /Emitir 1 documento/ }).click();
-      await pagina.getByRole('dialog', { name: 'Emitir em lote' }).getByRole('button', { name: 'Emitir 1 documento(s)', exact: true }).click();
-      await pagina.getByRole('alert').getByText(/Emissão indisponível: modelo aguardando aprovação/).waitFor();
-      expect(await pagina.locator('.emissao-lote').innerText()).not.toMatch(/npm run|template/);
-      await pagina.getByRole('button', { name: /Emitir 1 documento/ }).click();
-      await pagina.getByRole('dialog', { name: 'Emitir em lote' }).getByRole('button', { name: 'Emitir 1 documento(s)', exact: true }).click();
-      await pagina.getByText('N° 3/2026', { exact: false }).waitFor();
+      await pagina.getByRole('checkbox', { name: 'Selecionar todas as elegíveis (3)', exact: true }).check();
+      await pagina.getByRole('button', { name: 'Revisar e emitir selecionadas (3)', exact: true }).click();
+      await pagina.getByRole('heading', { name: 'Emissão em fila', exact: true }).waitFor();
+      const autorizar = pagina.getByRole('button', { name: 'Revisei e autorizo: emitir', exact: true });
+      // 1ª: emitida, com a sua chave.
+      await pagina.getByRole('heading', { name: 'DTC IPAM — Pessoa DTC fictícia 1', exact: true }).waitFor();
+      await pagina.locator('.fila-emissao iframe').waitFor();
+      await autorizar.click();
+      // 2ª: a conexão cai; a nova tentativa repete a mesma chave; a recusa por modelo sem aprovação aparece no estado
+      // unificado, sem a mensagem técnica do serviço, e a fila segue.
+      await pagina.getByRole('heading', { name: 'DTC IPAM — Pessoa DTC fictícia 2', exact: true }).waitFor();
+      await pagina.locator('.fila-emissao iframe').waitFor();
+      await autorizar.click();
+      await pagina.getByRole('alert').getByText('Não foi possível confirmar a emissão.', { exact: false }).waitFor();
+      await autorizar.click();
+      // 3ª: a fonte não pôde ser validada depois da conferência: autorização bloqueada, com o motivo; só pular ou devolver.
+      await pagina.getByRole('heading', { name: 'DTC IPAM — Pessoa DTC fictícia 3', exact: true }).waitFor();
+      // Enquanto a prévia carrega, o motivo é "Aguarde a prévia...": o poll espera o texto final, não só o atributo.
+      await expect.poll(async () => {
+        const descricao = await autorizar.getAttribute('aria-describedby');
+        return descricao ? pagina.locator(`[id="${descricao}"]`).innerText() : null;
+      }, { timeout: 10000 }).toBe('Dados mudaram: devolver.');
+      expect(await autorizar.isDisabled()).toBe(true);
+      await pagina.getByRole('button', { name: 'Pular', exact: true }).click();
+      const resumo = pagina.getByRole('region', { name: 'Resumo da fila', exact: true });
+      await resumo.getByText('Emitidas: 1 · Puladas: 1 · Devolvidas: 0 · Não emitidas: 1', { exact: true }).waitFor();
+      expect(await resumo.innerText()).toContain('Emissão indisponível: modelo aguardando aprovação');
+      expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template/);
       expect(nativos).toEqual([]);
-      expect(chamadas).toHaveLength(4);
+      expect(chamadas).toHaveLength(3);
+      expect(chamadas.map((chamada) => chamada.corpo)).toEqual(Array.from({ length: 3 }, () => ({ revisao: 1, provaFonte: 'b'.repeat(64) })));
+      expect(chamadas.every((chamada) => /^[A-Za-z0-9._:-]{16,200}$/.test(chamada.chave))).toBe(true);
       expect(chamadas[1].id).toBe(chamadas[2].id);
       expect(chamadas[1].chave).toBe(chamadas[2].chave);
-      expect(chamadas[3].id).toBe(chamadas[1].id);
-      expect(chamadas[3].chave).toBe(chamadas[1].chave);
+      expect(chamadas[0].chave).not.toBe(chamadas[1].chave);
       expect(erros).toEqual([]);
     } finally {
       await pagina.close({ runBeforeUnload: false });
@@ -990,7 +977,7 @@ describe('Editor DTC', () => {
       expect(sessao.mock.inesperadas).toEqual([]);
     } finally { await sessao.pagina.close({ runBeforeUnload: false }); sessao.mock.liberar(); }
 
-    // Emissão da DTC conferida: diálogo único com o resumo, Esc fecha sem emitir.
+    // Emissão da DTC conferida, na tela de revisão (fatia 11): diálogo único com o resumo, Esc fecha sem emitir.
     sessao = await abrir({ ...base, perfil: 'coordenador' }, { tipo: 'DTC_IPAM', conferida: true }, '#/dtcs/conferidas?tipo=DTC_IPAM');
     try {
       await sessao.pagina.locator('.linha-documento').first().click();
@@ -998,13 +985,14 @@ describe('Editor DTC', () => {
       const emitir = sessao.pagina.getByRole('button', { name: 'Emitir DTC IPAM', exact: true });
       await emitir.waitFor();
       expect(await sessao.pagina.getByRole('button', { name: /Emitir PDF/ }).count()).toBe(0);
-      const selo = sessao.pagina.locator('.selo-documento');
-      expect(await selo.innerText()).toBe('Conferida — aguardando emissão');
+      const selo = sessao.pagina.locator('.revisao .identificador-documento');
+      expect(await selo.innerText()).toMatch(/Conferida — aguardando emissão/i);
       // Selo estático: sem região viva ao abrir a tela.
       expect(await selo.getAttribute('role')).toBeNull();
-      // O aviso sobre a emissão oficial só fala do tipo da tela.
-      const sobre = await sessao.pagina.locator('.situacao-implantacao').textContent();
-      expect(sobre).not.toMatch(/Comissionado|INSS/);
+      // Nenhum aviso de outro tipo de DTC na revisão.
+      expect(await sessao.pagina.locator('.revisao').innerText()).not.toMatch(/Comissionado|INSS/);
+      await sessao.pagina.locator('.painel-previa iframe').waitFor();
+      await sessao.pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
       await emitir.click();
       const dialogo = sessao.pagina.locator('dialog[data-dialogo="confirmacao"]');
       await dialogo.waitFor();

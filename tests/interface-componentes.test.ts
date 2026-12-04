@@ -28,7 +28,7 @@ describe('código-fonte da web sem confirmação nativa em ação irreversível 
   }));
 
   it('não sobra window.confirm nas 7 ações irreversíveis; só a confirmação de saída continua nativa', () => {
-    for (const arquivo of ['documentos/emissao-em-lote.tsx', 'documentos/emitidos.tsx', 'dtc/documento.tsx', 'dtc/editor.tsx',
+    for (const arquivo of ['revisao/painel-decisao.tsx', 'revisao/fila-emissao.tsx', 'documentos/emitidos.tsx', 'dtc/documento.tsx', 'dtc/editor.tsx',
       'transferencia/importacao.tsx', 'transferencia/sincronizacao.tsx']) {
       const fonte = fontes.find((item) => item.arquivo === arquivo);
       expect(fonte, arquivo).toBeDefined();
@@ -37,6 +37,10 @@ describe('código-fonte da web sem confirmação nativa em ação irreversível 
     const nativos = fontes.filter((item) => /window\.confirm\s*\(/.test(item.texto)).map((item) => item.arquivo);
     // A confirmação de saída (beforeunload/hashchange) exige resposta síncrona e continua nativa (R12).
     expect(nativos).toEqual(['aplicacao/app.tsx']);
+    // Fatia 11 (T169): a DOF conferida avulsa e o bloco de emissão em lote saíram, absorvidos pela revisão e pela fila.
+    for (const removido of ['dof/conferidos-dof.tsx', 'documentos/emissao-em-lote.tsx', 'dof/preconferencia-dof.tsx']) {
+      expect(fontes.some((item) => item.arquivo === removido), removido).toBe(false);
+    }
     const app = fontes.find((item) => item.arquivo === 'aplicacao/app.tsx')!.texto;
     expect(app.match(/window\.confirm\s*\(/g)).toHaveLength(1);
     expect(app).toContain('Há alterações não salvas.');
@@ -45,8 +49,8 @@ describe('código-fonte da web sem confirmação nativa em ação irreversível 
   it('o "Emitir agora" da DOF e da DTC usa o diálogo único; o diálogo local da fatia 2 deixou de existir', () => {
     expect(fontes.some((item) => item.arquivo === 'compartilhado/dialogo-emitir-agora.tsx')).toBe(false);
     expect(fontes.some((item) => item.texto.includes('dialogo-emitir-agora'))).toBe(false);
-    for (const arquivo of ['dof/preconferencia-dof.tsx', 'dof/concluir-dof.tsx', 'dtc/documento.tsx', 'documentos/emitidos.tsx',
-      'documentos/emissao-em-lote.tsx', 'dtc/editor.tsx', 'transferencia/importacao.tsx', 'transferencia/sincronizacao.tsx']) {
+    for (const arquivo of ['revisao/painel-decisao.tsx', 'revisao/fila-emissao.tsx', 'dof/concluir-dof.tsx', 'dtc/documento.tsx',
+      'documentos/emitidos.tsx', 'dtc/editor.tsx', 'transferencia/importacao.tsx', 'transferencia/sincronizacao.tsx']) {
       expect(fontes.find((item) => item.arquivo === arquivo)!.texto, arquivo).toContain('useConfirmacao');
     }
     expect(fontes.find((item) => item.arquivo === 'aplicacao/app.tsx')!.texto).toContain('ProvedorConfirmacao');
