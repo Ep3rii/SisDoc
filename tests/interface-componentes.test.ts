@@ -1,5 +1,5 @@
 // Fatia 4 da spec 002 (T075): diálogo único de confirmação (<DialogoConfirmacao>, FR-031 e FR-034).
-// Abre a confirmação de "Copiar como rascunho" no Histórico, confere título, resumo e rótulo da ação,
+// Abre a confirmação de "Copiar como rascunho" em Documentos emitidos ("Mais ações"), confere título, resumo e rótulo da ação,
 // Esc, foco de volta à origem e que nenhuma tecla única dispara a ação; o "Emitir agora" da DOF usa o
 // mesmo diálogo; e uma busca no código-fonte prova que não sobra `window.confirm` em ação irreversível.
 // API inteiramente fictícia (tests/visual/fixtures.ts).
@@ -28,7 +28,7 @@ describe('código-fonte da web sem confirmação nativa em ação irreversível 
   }));
 
   it('não sobra window.confirm nas 7 ações irreversíveis; só a confirmação de saída continua nativa', () => {
-    for (const arquivo of ['documentos/emissao-em-lote.tsx', 'documentos/historico.tsx', 'dtc/documento.tsx', 'dtc/editor.tsx',
+    for (const arquivo of ['documentos/emissao-em-lote.tsx', 'documentos/emitidos.tsx', 'dtc/documento.tsx', 'dtc/editor.tsx',
       'transferencia/importacao.tsx', 'transferencia/sincronizacao.tsx']) {
       const fonte = fontes.find((item) => item.arquivo === arquivo);
       expect(fonte, arquivo).toBeDefined();
@@ -45,7 +45,7 @@ describe('código-fonte da web sem confirmação nativa em ação irreversível 
   it('o "Emitir agora" da DOF e da DTC usa o diálogo único; o diálogo local da fatia 2 deixou de existir', () => {
     expect(fontes.some((item) => item.arquivo === 'compartilhado/dialogo-emitir-agora.tsx')).toBe(false);
     expect(fontes.some((item) => item.texto.includes('dialogo-emitir-agora'))).toBe(false);
-    for (const arquivo of ['dof/preconferencia-dof.tsx', 'dtc/documento.tsx', 'documentos/historico.tsx',
+    for (const arquivo of ['dof/preconferencia-dof.tsx', 'dtc/documento.tsx', 'documentos/emitidos.tsx',
       'documentos/emissao-em-lote.tsx', 'dtc/editor.tsx', 'transferencia/importacao.tsx', 'transferencia/sincronizacao.tsx']) {
       expect(fontes.find((item) => item.arquivo === arquivo)!.texto, arquivo).toContain('useConfirmacao');
     }
@@ -95,13 +95,19 @@ describe('<DialogoConfirmacao> no navegador', () => {
         body: JSON.stringify({ documentoId, revisao: 1, origemEmissaoId: uuid(0) }) });
     });
     try {
-      const copiar = pagina.getByRole('button', { name: 'Copiar como rascunho da emissão DOF/2026/1', exact: true });
-      await copiar.click();
+      // "Copiar como rascunho" fica em "Mais ações" (fatia 9); o foco volta ao botão do menu, que segue na tela.
+      const copiar = pagina.getByRole('button', { name: 'Mais ações da emissão N° 1P/2026', exact: true });
+      const pedirCopia = async () => {
+        await copiar.click();
+        await pagina.getByRole('group', { name: 'Ações da emissão N° 1P/2026', exact: true })
+          .getByRole('button', { name: 'Copiar como rascunho', exact: true }).click();
+      };
+      await pedirCopia();
       const dialogo = pagina.getByRole('dialog', { name: 'Copiar como rascunho', exact: true });
       await dialogo.waitFor();
       expect(await dialogo.getAttribute('data-dialogo')).toBe('confirmacao');
       const texto = await dialogo.innerText();
-      for (const trecho of ['DOF/2026/1', '15-1', 'A emissão original não é alterada']) expect(texto).toContain(trecho);
+      for (const trecho of ['N° 1P/2026', 'Matrícula', 'A emissão original não é alterada']) expect(texto).toContain(trecho);
       expect(await dialogo.getByRole('button', { name: 'Criar rascunho', exact: true }).isVisible()).toBe(true);
       // Foco inicial em "Cancelar": Enter cancela, nunca dispara a ação (FR-034).
       expect(await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((botao) => botao === document.activeElement)).toBe(true);
@@ -110,7 +116,7 @@ describe('<DialogoConfirmacao> no navegador', () => {
       expect(copias).toEqual([]);
       expect(await copiar.evaluate((botao) => botao === document.activeElement)).toBe(true);
       // Esc fecha sem criar e devolve o foco ao botão de origem.
-      await copiar.click();
+      await pedirCopia();
       await dialogo.waitFor();
       for (const tecla of ['c', 'r', ' ']) await pagina.keyboard.press(tecla);
       expect(copias).toEqual([]);
@@ -119,7 +125,7 @@ describe('<DialogoConfirmacao> no navegador', () => {
       expect(copias).toEqual([]);
       expect(await copiar.evaluate((botao) => botao === document.activeElement)).toBe(true);
       // Voltar/Avançar troca a tela por trás do diálogo: o pedido é recusado, nada é criado.
-      await copiar.click();
+      await pedirCopia();
       await dialogo.waitFor();
       await pagina.evaluate(() => { window.location.hash = '#/dofs/rascunhos'; });
       await expect.poll(() => dialogo.count()).toBe(0);
@@ -127,7 +133,7 @@ describe('<DialogoConfirmacao> no navegador', () => {
       expect(copias).toEqual([]);
       await pagina.evaluate(() => { window.location.hash = '#/historico'; });
       // A ação só acontece pelo botão do diálogo.
-      await copiar.click();
+      await pedirCopia();
       await dialogo.getByRole('button', { name: 'Criar rascunho', exact: true }).click();
       await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
       expect(copias).toEqual(['POST']);

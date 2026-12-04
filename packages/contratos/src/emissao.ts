@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import { resultadoCalculoDofSchema, solicitarCalculoDofSchema } from './calculo';
-import { tipoDocumentoSchema } from './dominio';
+import { cpfSchema, tipoDocumentoSchema } from './dominio';
+import { normalizarNomeBusca } from './identificadores';
+import { limitePaginaSchema } from './paginacao';
 import { numeroProcessoSchema } from './processo';
 import { blocoRascunhoDofSchema, dadosFontePreviaDofSchema, provaFonteDofSchema } from './rascunho-dof';
 
@@ -130,6 +132,83 @@ export const historicoEmissoesSchema = z.strictObject({
   itens: z.array(itemHistoricoSchema).max(50),
 });
 
+/**
+ * Número de emissão na busca (fatia 9; contracts/emitidos-busca.md): `[N°] n[P][/aaaa]`. O formato real é
+ * "N° {n}{sufixo}/{ano}", com sufixo P na DOF e vazio na DTC (research.md R7; P2).
+ */
+export const NUMERO_EMISSAO_BUSCA = /^(?:N[°º]\s*)?(\d{1,9})(P?)(?:\/(\d{4}))?$/i;
+export const numeroEmissaoBuscaSchema = z.string().trim()
+  .regex(NUMERO_EMISSAO_BUSCA, 'Informe o número no formato N° 12P/2026, 12P/2026 ou 12.');
+
+/** Interpreta o número: `P` só na DOF; sem ano, todos os anos. Fora do formato, `null`. */
+export function interpretarNumeroEmissao(texto: string): { numero: number; somenteDof: boolean; ano: number | null } | null {
+  const achado = NUMERO_EMISSAO_BUSCA.exec(texto.trim());
+  if (!achado) return null;
+  return { numero: Number(achado[1]), somenteDof: achado[2] !== '', ano: achado[3] ? Number(achado[3]) : null };
+}
+
+export const MENSAGEM_TODAS_SEM_FILTRO = 'Informe um número, um termo ou um período para buscar em todas as emissões.';
+const tiposDoGrupo = { DOF: ['DOF'], DTC: ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] } as const;
+
+/**
+ * Consulta de `GET /emissoes` (fatia 9; contracts/emitidos-busca.md; R7). `q` segue as regras da busca de
+ * servidores (nome com 3 letras, CPF válido, matrícula de até 15); o escopo `todos` exige número, termo ou período.
+ */
+export const consultaEmissoesSchema = z.strictObject({
+  escopo: z.enum(['proprio', 'todos']).default('proprio'),
+  grupo: grupoHistoricoSchema.optional(),
+  tipo: tipoDocumentoSchema.optional(),
+  situacao: z.enum(['emitido', 'cancelado']).optional(),
+  numero: numeroEmissaoBuscaSchema.optional(),
+  q: z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/).optional(),
+  tipoBusca: z.enum(['nome', 'cpf', 'matricula']).optional(),
+  de: z.iso.date().optional(),
+  ate: z.iso.date().optional(),
+  cursor: z.uuid().optional(),
+  limite: limitePaginaSchema,
+}).superRefine((dados, contexto) => {
+  if (dados.de && dados.ate && dados.de > dados.ate) {
+    contexto.addIssue({ code: 'custom', path: ['ate'], message: 'A data inicial deve ser anterior ou igual à final.' });
+  }
+  if (dados.grupo && dados.tipo && !(tiposDoGrupo[dados.grupo] as readonly string[]).includes(dados.tipo)) {
+    contexto.addIssue({ code: 'custom', path: ['tipo'], message: 'O tipo não pertence ao grupo escolhido.' });
+  }
+  const numero = dados.numero ? interpretarNumeroEmissao(dados.numero) : null;
+  if (numero?.somenteDof && (dados.grupo === 'DTC' || (dados.tipo && dados.tipo !== 'DOF'))) {
+    contexto.addIssue({ code: 'custom', path: ['numero'], message: 'O sufixo P identifica a DOF; confira o grupo ou o tipo.' });
+  }
+  if (dados.tipoBusca && dados.q === undefined) {
+    contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe o termo de busca.' });
+  }
+  if (dados.q !== undefined) {
+    if (dados.tipoBusca === 'nome' && normalizarNomeBusca(dados.q).length < 3) {
+      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe ao menos três caracteres para buscar por nome.' });
+    }
+    if (dados.tipoBusca === 'cpf' && !cpfSchema.safeParse(dados.q).success) {
+      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe um CPF válido.' });
+    }
+    if (dados.tipoBusca === 'matricula' && dados.q.length > 15) {
+      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Matrícula excede o limite permitido.' });
+    }
+  }
+  if (dados.escopo === 'todos' && !dados.numero && dados.q === undefined && !dados.de && !dados.ate) {
+    contexto.addIssue({ code: 'custom', path: ['escopo'], message: MENSAGEM_TODAS_SEM_FILTRO });
+  }
+});
+
+/**
+ * Item da busca: o do histórico (situação, conferência literal de permissoes-e-emissao §6 e as flags da regra atual)
+ * mais `exclusaoEmAndamento`, que só chega ao admin (para os demais, a linha com exclusão pendente fica oculta).
+ */
+export const itemEmissaoSchema = itemHistoricoSchema.extend({
+  exclusaoEmAndamento: z.boolean(),
+});
+
+export const paginaEmissoesSchema = z.strictObject({
+  itens: z.array(itemEmissaoSchema).max(50),
+  proximoCursor: z.uuid().nullable(),
+});
+
 export const resultadoCopiaEmitidoSchema = z.strictObject({
   documentoId: z.uuid(),
   revisao: revisaoSchema,
@@ -153,6 +232,9 @@ export type ResultadoExclusaoDocumento = z.infer<typeof resultadoExclusaoDocumen
 export type EmitirDof = z.infer<typeof emitirDofSchema>;
 export type CancelarEmitido = z.infer<typeof cancelarEmitidoSchema>;
 export type ConsultaHistorico = z.infer<typeof consultaHistoricoSchema>;
+export type ConsultaEmissoes = z.infer<typeof consultaEmissoesSchema>;
+export type ItemEmissao = z.infer<typeof itemEmissaoSchema>;
+export type PaginaEmissoes = z.infer<typeof paginaEmissoesSchema>;
 export type SnapshotEmissaoDof = z.infer<typeof snapshotEmissaoDofSchema>;
 export type SituacaoEmissao = z.infer<typeof situacaoEmissaoSchema>;
 export type ItemHistorico = z.infer<typeof itemHistoricoSchema>;

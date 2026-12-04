@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http';
 import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import {
-  cancelarEmitidoSchema, chaveIdempotenciaSchema, consultaHistoricoSchema, copiarEmitidoSchema, emitirDofSchema,
+  cancelarEmitidoSchema, chaveIdempotenciaSchema, consultaEmissoesSchema, consultaHistoricoSchema, copiarEmitidoSchema, emitirDofSchema,
 } from '@sisdoc/contratos';
 import { z } from 'zod';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
@@ -55,6 +55,19 @@ export class EmissoesController {
     return this.emissoes.cancelar(exigirSessao(req), ipRequisicao(req), documentoId, dados.data);
   }
 
+  /** Busca de emissões no servidor (fatia 9; contracts/emitidos-busca.md); 400 com a mensagem da validação. */
+  @ExigirAcao('consultar_emissoes')
+  @Get('emissoes')
+  buscar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+    const dados = consultaEmissoesSchema.safeParse(consulta);
+    if (!dados.success) {
+      // Só mensagens do contrato (regras e formato do número), nunca o valor recebido.
+      const propria = dados.error.issues.find((problema) => problema.code === 'custom' || problema.path[0] === 'numero');
+      throw new BadRequestException(propria?.message ?? 'Confira os filtros da busca: número, termo, período, tipo e situação.');
+    }
+    return this.emissoes.buscar(exigirSessao(req), ipRequisicao(req), dados.data);
+  }
+
   @ExigirAcao('consultar_emissoes')
   @Get('emissoes/:id')
   situacao(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
@@ -73,6 +86,10 @@ export class EmissoesController {
     resposta.end(arquivo.conteudo);
   }
 
+  /**
+   * @deprecated Substituído por `GET /emissoes` (fatia 9; contracts/emitidos-busca.md): a web não o usa mais. Mantido,
+   * com os tetos de 5 e 50, para os clientes e testes atuais (tests/emissao.test.ts, tests/dtc.test.ts).
+   */
   @ExigirAcao('consultar_emissoes')
   @Get('historico')
   historico(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {

@@ -72,3 +72,20 @@ proximoCursor: ...                          // como hoje
   aprovação de modelo, `documento_excluido_fisicamente`). Exemplo: `dof_conferida` →
   "Conferiu a {alvo}".
 - Um teste garante que todo código gravado pelo código-fonte tem frase.
+
+## 4. Notas da implementação (fatia 9, 03/12/2026)
+
+- Regra da consulta: com `usuario`, `matricula` ou `documento`, o período é livre (e pode ter só um limite); sem eles e
+  com qualquer outro filtro (`de`, `ate`, `acao`), `de` e `ate` são obrigatórios, com até 92 dias contando os dois dias;
+  sem filtro nenhum, a listagem antiga continua. A exportação exige sempre filtro, pela mesma regra.
+- Ordem: com usuário, matrícula ou documento, `em DESC, id DESC` (índices por usuário e por pessoa); sem eles, `id DESC`
+  (PK, com os limites de `id` da busca binária). O cursor continua sendo o `id`.
+- `documento` em UUID aceita o id do documento ou o da emissão; documento já excluído fisicamente não é achado pelo
+  UUID (a linha do documento não existe mais) — limite registrado, além dos eventos sem `pessoa_id`.
+- Alvo: `documento` → "DOF N° 12P/2026" (ou "DOF ainda sem número"; "documento excluído" se não existir mais);
+  `emissao` → idem com "emissão excluída"; vínculo → "matrícula M-N"; pessoa → a primeira matrícula e vínculo da pessoa;
+  usuário → "usuário MATRICULA"; carga → sem rótulo. Nunca nome de servidor.
+- `statement_timeout` estourado → 503 "A consulta demorou demais; reduza o período." (o contrato admitia 408 ou 503).
+- CSV: separador `;`, BOM UTF-8, CRLF (o mesmo escritor da importação); data e hora em São Paulo ("dd/mm/aaaa hh:mm:ss").
+- `auditoria_consultada` e `auditoria_exportada` gravam `detalhes.filtros` com os nomes `usuario`, `acao`, `documento`,
+  `matricula` e `periodo` (nessa ordem); a exportação grava também `linhas`.

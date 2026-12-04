@@ -462,3 +462,22 @@ html:has(.faixa-ficha) { scroll-padding-top: 13rem; }
 .barra-lateral nav .contadores-menu { display: grid; margin: 0 0 .2rem .75rem; }
 .barra-lateral nav button.contador-menu { display: flex; align-items: center; justify-content: space-between; gap: .5rem; margin: 0;
   padding: .3rem .6rem; color: #e0eaf0; font-size: .8125rem; font-weight: 500; }
+
+/* Fatia 9: Documentos emitidos com linhas de uma altura e "Mais ações"; filtros da busca e da auditoria. */
+.tabela-emitidos th, .tabela-emitidos td { white-space: nowrap; overflow-wrap: normal; }
+.tabela-emitidos td { height: 2.75rem; vertical-align: middle; }
+/* Nome cortado com reticências (o título mostra o nome inteiro); a matrícula, que identifica o vínculo, nunca é cortada. */
+.tabela-emitidos .servidor-linha { display: flex; max-width: 13rem; }
+.tabela-emitidos .servidor-nome { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.tabela-emitidos .servidor-matricula { flex: none; }
+.acoes-linha { display: flex; flex-wrap: nowrap; gap: .35rem; }
+.menu-acoes { position: fixed; z-index: 30; min-width: 12rem; padding: .4rem; background: #fff; border: 1px solid #627988;
+  border-radius: .3rem; box-shadow: 0 4px 12px rgba(0, 0, 0, .18); }
+.menu-acoes > div { display: flex; flex-direction: column; gap: .25rem; }
+.menu-acoes button { width: 100%; text-align: left; }
+.filtros-lista .dica-filtros { color: #3f5563; }
+.filtros-lista .campo-filtro { flex: 1 1 12rem; }
+.filtros-lista .campo-filtro label { display: block; margin: 0; font-weight: 600; }
+.filtros-emitidos > .acoes, .filtros-auditoria > .acoes { flex-basis: 100%; margin: .25rem 0 0; }
+.tabela-auditoria td { vertical-align: top; }
+.filtros-emitidos > label, .filtros-auditoria > label, .filtros-lista .campo-filtro { max-width: 22rem; }

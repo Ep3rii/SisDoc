@@ -69,6 +69,8 @@ function conferir(rastros: Rastro[]) {
     expect(semUuid, `${item.onde}: history.state`).not.toMatch(/fict|servidor|maria/i);
     expect(item.titulo, `${item.onde}: título`).toMatch(/ · SisDoc$/);
     expect(new URL(item.href).hash, `${item.onde}: matrícula`).not.toMatch(/15-\d/);
+    // Matrícula com vínculo (a da massa e a digitada nos filtros da auditoria) também fora do título e do armazenamento.
+    for (const campo of ['titulo', 'local', 'sessao', 'estado'] as const) expect(item[campo], `${item.onde}: ${campo}`).not.toMatch(/15-\d/);
   }
 }
 
@@ -148,8 +150,28 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
       rastros.push(await rastro(pagina, 'lista de DTCs'));
       await pagina.getByRole('navigation', { name: 'Navegação', exact: true })
         .getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
-      await pagina.locator('#historico-titulo').waitFor();
+      await pagina.locator('#emitidos-titulo').waitFor();
       rastros.push(await rastro(pagina, 'documentos emitidos'));
+      // Fatia 9: busca por CPF pontuado e por nome em Documentos emitidos; o termo fica só na memória da tela.
+      for (const termo of [cpfPontuado, 'Servidor fictício visual']) {
+        await pagina.getByLabel('Nome, CPF ou matrícula', { exact: true }).fill(termo);
+        await pagina.getByRole('search', { name: 'Busca de documentos emitidos', exact: true })
+          .getByRole('button', { name: 'Buscar', exact: true }).click();
+        await pagina.locator('.tabela-emitidos tbody tr').first().waitFor();
+        rastros.push(await rastro(pagina, `documentos emitidos por ${termo === cpfPontuado ? 'CPF' : 'nome'}`));
+      }
+      // Os outros valores que memoria-filtros.ts mantém fora do endereço: a matrícula no termo e o número sem ano.
+      const buscaEmitidos = pagina.getByRole('search', { name: 'Busca de documentos emitidos', exact: true });
+      for (const [campo, valor, outro, onde] of [['Nome, CPF ou matrícula', '15', 'Número', 'matrícula'],
+        ['Número', '12P', 'Nome, CPF ou matrícula', 'número sem ano']] as const) {
+        await pagina.getByLabel(outro, { exact: true }).fill('');
+        await pagina.getByLabel(campo, { exact: true }).fill(valor);
+        await buscaEmitidos.getByRole('button', { name: 'Buscar', exact: true }).click();
+        await pagina.locator('.tabela-emitidos tbody tr').first().waitFor();
+        const hash = decodeURIComponent(new URL(pagina.url()).hash);
+        expect(hash, `documentos emitidos por ${onde}`).not.toMatch(/15|12P|[?&](q|numero)=/i);
+        rastros.push(await rastro(pagina, `documentos emitidos por ${onde}`));
+      }
 
       if (perfil === 'admin') {
         for (const hash of ['#/dados/importar', '#/dados/importacoes', '#/dados/atualizacao', '#/admin/usuarios', '#/admin/auditoria']) {
@@ -157,6 +179,29 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
           await pagina.locator('.conteudo h2').first().waitFor();
           rastros.push(await rastro(pagina, hash));
         }
+        // Fatia 9: usuário e matrícula do servidor filtram a auditoria só pela memória da tela; nem o endereço, nem o
+        // history.state, nem o armazenamento os guardam, também depois do Voltar e do F5.
+        await pagina.getByLabel('Usuário (matrícula)', { exact: true }).fill('15-1');
+        await pagina.getByLabel('Matrícula do servidor', { exact: true }).fill('15-1');
+        await pagina.getByRole('button', { name: 'Filtrar', exact: true }).click();
+        await pagina.getByRole('region', { name: 'Eventos de auditoria', exact: true }).locator('tbody tr').first().waitFor();
+        const hashAuditoria = decodeURIComponent(new URL(pagina.url()).hash);
+        expect(hashAuditoria.startsWith('#/admin/auditoria')).toBe(true);
+        expect(hashAuditoria).not.toMatch(/15-1|usuario=|matricula=/);
+        rastros.push(await rastro(pagina, 'auditoria filtrada por usuário e matrícula'));
+        await pagina.goBack();
+        await pagina.locator('.conteudo h2').first().waitFor();
+        rastros.push(await rastro(pagina, 'auditoria filtrada depois do Voltar'));
+        await pagina.goto(`${endereco}#/admin/auditoria`);
+        await pagina.getByLabel('Usuário (matrícula)', { exact: true }).fill('15-1');
+        await pagina.getByLabel('Matrícula do servidor', { exact: true }).fill('15-1');
+        await pagina.getByRole('button', { name: 'Filtrar', exact: true }).click();
+        await pagina.getByRole('region', { name: 'Eventos de auditoria', exact: true }).locator('tbody tr').first().waitFor();
+        await pagina.reload();
+        await pagina.getByRole('heading', { name: 'Auditoria', exact: true }).waitFor();
+        expect(await pagina.getByLabel('Usuário (matrícula)', { exact: true }).inputValue()).toBe('');
+        expect(await pagina.getByLabel('Matrícula do servidor', { exact: true }).inputValue()).toBe('');
+        rastros.push(await rastro(pagina, 'auditoria filtrada depois do F5'));
       }
 
       // Voltar e F5 nos resultados: a lista volta da memória; depois do F5, nada do termo sobrevive.

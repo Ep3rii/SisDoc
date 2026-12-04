@@ -1,13 +1,20 @@
-import { BadRequestException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, ServiceUnavailableException } from '@nestjs/common';
 import {
+  cpfSchema,
   historicoEmissoesSchema,
+  interpretarNumeroEmissao,
+  normalizarNomeBusca,
+  paginaEmissoesSchema,
   situacaoEmissaoSchema,
   type CancelarEmitido,
   type ConferenciaEmissao,
   type Configuracao,
+  type ConsultaEmissoes,
   type ConsultaHistorico,
   type HistoricoEmissoes,
+  type ItemEmissao,
   type ItemHistorico,
+  type PaginaEmissoes,
   type SituacaoEmissao,
 } from '@sisdoc/contratos';
 import type { Pool, PoolClient } from 'pg';
@@ -254,6 +261,108 @@ export class EmissoesService {
       });
       return historicoEmissoesSchema.parse({ grupo: consulta.tipo, escopo: consulta.escopo, itens });
     });
+  }
+
+  /** Flags da linha pela regra atual (`historico`, sem mudança); com exclusão pendente (só o admin vê), nenhuma ação. */
+  private itemEmissao(sessao: SessaoAutenticada, linha: LinhaSituacao, exclusaoPendente: boolean): ItemEmissao {
+    const papel = sessao.usuario.papel;
+    const situacao = apresentarSituacao(linha);
+    const participa = this.participa(sessao, linha);
+    const ve = this.podeVer(sessao, linha);
+    return {
+      ...situacao,
+      nome: ve ? linha.nome : null,
+      matricula: ve ? linha.matricula : null,
+      podeCopiar: !exclusaoPendente && perfilPermiteAcao(papel, 'criar_rascunho')
+        && (participa || perfilPermiteAcao(papel, 'historico_terceiros')),
+      podeCancelar: !exclusaoPendente && linha.status === 'emitido' && perfilPermiteAcao(papel, 'cancelar_emitido'),
+      podeBaixar: !exclusaoPendente && ve && situacao.pdf.disponivel,
+      revisao: linha.revisao,
+      podeExcluir: !exclusaoPendente && perfilPermiteAcao(papel, 'administrar_documentos'),
+      exclusaoEmAndamento: exclusaoPendente,
+    };
+  }
+
+  /** Pessoas (e matrículas) do termo `q`, pelas regras de `/servidores`: nome atual, CPF (HMAC) e matrícula ou matrícula 2. */
+  private async pessoasDoTermo(cliente: PoolClient, consulta: ConsultaEmissoes): Promise<{
+    pessoas: string[]; pessoasMatricula: string[]; matriculas: string[];
+  }> {
+    const termo = consulta.q ?? '';
+    const nome = normalizarNomeBusca(termo);
+    const cpf = cpfSchema.safeParse(termo);
+    const padraoNome = (consulta.tipoBusca === 'nome' || !consulta.tipoBusca) && nome.length >= 3
+      ? `%${nome.replace(/[#%_]/g, '#$&')}%` : null;
+    const cpfHash = (consulta.tipoBusca === 'cpf' || !consulta.tipoBusca) && cpf.success ? this.protetor.hashCpf(cpf.data) : null;
+    const matricula = (consulta.tipoBusca === 'matricula' || !consulta.tipoBusca) && termo.length <= 15 ? termo.trim() : null;
+    const pessoas = padraoNome || cpfHash ? (await cliente.query<{ id: string }>(`
+      SELECT p.id FROM nucleo.pessoa p
+      WHERE ($1::text IS NOT NULL AND p.nome_busca LIKE $1 ESCAPE '#') OR ($2::bytea IS NOT NULL AND p.cpf_hash = $2)
+      LIMIT 1001
+    `, [padraoNome, cpfHash])).rows.map((linha) => linha.id) : [];
+    if (pessoas.length > 1000) throw new BadRequestException('O termo encontrou servidores demais; detalhe o nome ou use CPF ou matrícula.');
+    const porMatricula = matricula ? (await cliente.query<{ matricula: string; pessoa_id: string }>(
+      'SELECT m.matricula, m.pessoa_id FROM nucleo.matricula m WHERE m.matricula = $1 OR m.matricula_2 = $1', [matricula],
+    )).rows : [];
+    return { pessoas, pessoasMatricula: porMatricula.map((linha) => linha.pessoa_id), matriculas: porMatricula.map((linha) => linha.matricula) };
+  }
+
+  /**
+   * `GET /emissoes` (fatia 9; contracts/emitidos-busca.md; R7): busca paginada por cursor (`emitido_em DESC, id DESC`)
+   * no escopo do perfil, por número, nome atual, CPF, matrícula, período (dias de São Paulo, limites sargáveis), tipo e
+   * situação. A auditoria guarda só os nomes dos filtros usados, nunca os valores.
+   */
+  async buscar(sessao: SessaoAutenticada, ip: string, consulta: ConsultaEmissoes): Promise<PaginaEmissoes> {
+    const papel = sessao.usuario.papel;
+    const todos = consulta.escopo === 'todos';
+    if (todos && !perfilPermiteAcao(papel, 'historico_terceiros') && !perfilPermiteAcao(papel, 'cancelar_emitido')) {
+      throw new ForbiddenException('Seu perfil consulta apenas as próprias emissões.');
+    }
+    const numero = consulta.numero ? interpretarNumeroEmissao(consulta.numero) : null;
+    const tipos = (consulta.tipo ? [consulta.tipo] : consulta.grupo ? [...tiposPorGrupo[consulta.grupo]] : [...tiposPorGrupo.DOF, ...tiposPorGrupo.DTC])
+      .filter((tipo) => !numero?.somenteDof || tipo === 'DOF');
+    const filtros = [
+      consulta.grupo ? 'grupo' : null, consulta.tipo ? 'tipo' : null, consulta.situacao ? 'situacao' : null,
+      consulta.numero ? 'numero' : null, consulta.q !== undefined ? 'termo' : null, consulta.de || consulta.ate ? 'periodo' : null,
+    ].filter((nome): nome is string => nome !== null);
+    const tentativa = await transacao<Tentativa<PaginaEmissoes>>(this.banco, async (cliente) => {
+      await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_emissoes'));
+      await auditarConsultaFuncional(
+        cliente, sessao, todos ? 'historico_geral_consultado' : 'historico_consultado', 'emissao', null, null, ip, { filtros },
+      );
+      if (consulta.cursor) {
+        const existe = await cliente.query('SELECT 1 FROM documentos.emissao WHERE id = $1', [consulta.cursor]);
+        if (!existe.rowCount) return { falha: { tipo: 'conflito', mensagem: 'A lista mudou; recomece a busca.' } };
+      }
+      const termo = consulta.q !== undefined ? await this.pessoasDoTermo(cliente, consulta) : null;
+      if (termo && !termo.pessoas.length && !termo.pessoasMatricula.length) return { valor: { itens: [], proximoCursor: null } };
+      const verExclusao = perfilPermiteAcao(papel, 'administrar_documentos');
+      const linhas = await cliente.query<LinhaSituacao & { exclusao_pendente: boolean }>(`
+        ${consultaSituacao.replace('SELECT e.id,', `SELECT EXISTS (SELECT 1 FROM documentos.exclusao_documento x
+          WHERE x.documento_id = d.id AND x.status = 'pendente') AS exclusao_pendente, e.id,`)}
+        WHERE e.tipo = ANY($1::text[])
+          AND ($2::boolean OR d.criado_por = $3 OR e.emitido_por = $3)
+          AND ($4::text IS NULL OR d.status = $4)
+          AND ($5::bigint IS NULL OR e.numero = $5)
+          AND ($6::int IS NULL OR e.ano = $6)
+          AND ($7::date IS NULL OR e.emitido_em >= ($7::date)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+          AND ($8::date IS NULL OR e.emitido_em < ($8::date + 1)::timestamp AT TIME ZONE 'America/Sao_Paulo')
+          AND (NOT $9::boolean OR d.pessoa_id = ANY($10::uuid[])
+            OR (d.pessoa_id = ANY($11::uuid[]) AND v.matricula = ANY($12::text[])))
+          AND ($13::boolean OR NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x
+            WHERE x.documento_id = d.id AND x.status = 'pendente'))
+          AND ($14::uuid IS NULL OR (e.emitido_em, e.id) < (SELECT r.emitido_em, r.id FROM documentos.emissao r WHERE r.id = $14::uuid))
+        ORDER BY e.emitido_em DESC, e.id DESC LIMIT $15
+      `, [
+        tipos, todos, sessao.usuario.id, consulta.situacao ?? null, numero?.numero ?? null, numero?.ano ?? null,
+        consulta.de ?? null, consulta.ate ?? null, termo !== null, termo?.pessoas ?? [], termo?.pessoasMatricula ?? [],
+        termo?.matriculas ?? [], verExclusao, consulta.cursor ?? null, consulta.limite + 1,
+      ]);
+      const itens = linhas.rows.slice(0, consulta.limite).map((linha) => this.itemEmissao(sessao, linha, linha.exclusao_pendente));
+      return { valor: paginaEmissoesSchema.parse({
+        itens, proximoCursor: linhas.rows.length > consulta.limite ? itens[itens.length - 1].emissaoId : null,
+      }) };
+    });
+    return concluir(tentativa);
   }
 
   async cancelar(sessao: SessaoAutenticada, ip: string, documentoId: string, dados: CancelarEmitido): Promise<SituacaoEmissao> {

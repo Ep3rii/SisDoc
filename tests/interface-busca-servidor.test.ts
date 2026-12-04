@@ -845,7 +845,7 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
     await dialogo.getByRole('button', { name: 'Criar rascunho', exact: true }).click();
     await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${novo}`);
     expect(copias).toEqual([{ caminho: `/api/v1/documentos/${ultima}/copia`, corpo: { confirmar: true } }]);
-    await pagina.getByText('Rascunho criado a partir da emissão N° 3/2026.', { exact: false }).waitFor();
+    await pagina.getByText('Cópia de N° 3/2026: rascunho novo criado a partir da emissão.', { exact: false }).waitFor();
   });
 
   // Fatia 7 (T124a; plan.md:456): trilha mínima derivada da rota, com o último nível em aria-current.

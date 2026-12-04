@@ -9,8 +9,11 @@ export async function auditarConsultaFuncional(
   entidadeId: string | null,
   pessoaId: string | null,
   ip: string,
-  /** Rastro sem dado pessoal: destinatário de encaminhamento ou `direta` na emissão direta (fatia 2). */
-  detalhes?: { destinatarioId?: string; direta?: boolean },
+  /**
+   * Rastro sem dado pessoal: destinatário de encaminhamento ou `direta` na emissão direta (fatia 2); na busca de
+   * emissões, só os nomes dos filtros usados, nunca os valores (fatia 9).
+   */
+  detalhes?: { destinatarioId?: string; direta?: boolean; filtros?: readonly string[] },
 ): Promise<void> {
   await cliente.query(`
     INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, pessoa_id, ip, detalhes)

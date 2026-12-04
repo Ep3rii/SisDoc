@@ -72,3 +72,17 @@ substituído. Os testes de teto 5/50 continuam válidos enquanto existir.
 A resposta já traz `documentoId` (`resultadoCopiaEmitidoSchema`). A web passa a abrir
 `#/dofs/{documentoId}` ou `#/dtcs/{documentoId}` direto (fatia 1), com a faixa
 "Cópia de {numero formatado}".
+
+## Notas da implementação (fatia 9, 03/12/2026)
+
+- O item da resposta é `itemHistoricoSchema` (que já traz `autorNome`, `conferencia`, `conferidoPorNome` e
+  `conferidoEm`, §6) mais `exclusaoEmAndamento: boolean` (`itemEmissaoSchema`). Só o admin (`administrar_documentos`)
+  recebe linhas com exclusão pendente, e nelas todas as flags de ação vêm falsas.
+- `detalhes.filtros` usa os nomes, em ordem fixa: `grupo`, `tipo`, `situacao`, `numero`, `termo` (para `q`, sem dizer se
+  foi nome, CPF ou matrícula) e `periodo`.
+- `q` é resolvido antes para pessoas (nome atual com `LIKE` no `nome_busca`, CPF pelo `cpf_hash`) e matrículas
+  (`matricula` ou `matricula_2`); acima de 1.000 pessoas pelo nome, 400 "O termo encontrou servidores demais; detalhe o
+  nome ou use CPF ou matrícula.". Sem pessoa achada, a resposta é vazia (a consulta ainda é auditada).
+- 400 só com as mensagens das regras do contrato ou a genérica "Confira os filtros da busca: número, termo, período,
+  tipo e situação."; nunca o valor recebido.
+- `GET /historico` ficou marcado como substituído (`@deprecated`), sem mudança de comportamento.
