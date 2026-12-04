@@ -21,6 +21,7 @@ export * from './mensagens-validacao';
 export * from './rotulos-carga';
 export * from './permissoes';
 export * from './pendencias';
+export * from './frases-auditoria';
 
 const porta = z.number().int().min(1).max(65535);
 const chave = z.string().regex(/^[A-Za-z0-9+/]{43}=$/);

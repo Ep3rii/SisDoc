@@ -6,6 +6,7 @@ import { Component, Fragment, lazy, Suspense, useCallback, useEffect, useRef, us
 import { Login, TrocaSenha } from '../autenticacao/acesso';
 import { BuscaGlobal } from '../cadastro/busca-global';
 import { memoriaBusca, type Consulta } from '../cadastro/contexto';
+import { memoriaFiltros } from '../documentos/memoria-filtros';
 import type { Servidor } from '../dtc/contexto';
 import type { DicaDocumento, DocumentoInicial } from '../documentos/lista-documentos';
 import '../compartilhado/estilos.css';
@@ -24,7 +25,7 @@ import {
 const Usuarios = lazy(() => import('../administracao/usuarios').then((m) => ({ default: m.Usuarios })));
 const Auditoria = lazy(() => import('../administracao/auditoria').then((m) => ({ default: m.Auditoria })));
 const Servidores = lazy(() => import('../cadastro/servidores').then((m) => ({ default: m.Servidores })));
-const Historico = lazy(() => import('../documentos/historico').then((m) => ({ default: m.Historico })));
+const Emitidos = lazy(() => import('../documentos/emitidos').then((m) => ({ default: m.Emitidos })));
 const ListaDocumentosTela = lazy(() => import('../documentos/lista-documentos').then((m) => ({ default: m.ListaDocumentosTela })));
 const NovaDof = lazy(() => import('../dof/nova-dof').then((m) => ({ default: m.NovaDof })));
 const ImportacaoAdmin = lazy(() => import('../transferencia/importacao').then((m) => ({ default: m.ImportacaoAdmin })));
@@ -196,7 +197,7 @@ export function App() {
       usuarioExpirado.current = usuarioSessao.current;
       setSessao(null);
       // A busca anterior não sobra para quem entrar depois; o endereço continua, para voltar a ele após o login.
-      memoriaBusca.limpar();
+      memoriaBusca.limpar(); memoriaFiltros.limpar();
       registrarPendencia(false);
       setErro('');
       setFaixa(pendente ? 'A sessão expirou. As alterações não salvas foram descartadas; entre novamente.'
@@ -485,7 +486,7 @@ export function App() {
     try {
       await api.sair(sessao.csrf);
       setSessao(null);
-      memoriaBusca.limpar();
+      memoriaBusca.limpar(); memoriaFiltros.limpar();
       registrarPendencia(false);
       setErro('');
       setMensagem('Sessão encerrada.');
@@ -498,7 +499,7 @@ export function App() {
   }
   /** Depois do login (inclusive por sessão expirada), volta ao endereço em que o operador estava (§1). */
   const entrar = (resultado: RespostaSessao) => {
-    memoriaBusca.limpar();
+    memoriaBusca.limpar(); memoriaFiltros.limpar();
     setSessao(resultado);
     setErro('');
     setFaixa('');
@@ -517,7 +518,7 @@ export function App() {
   };
   const encerrarLocal = (texto: string) => {
     setSessao(null);
-    memoriaBusca.limpar();
+    memoriaBusca.limpar(); memoriaFiltros.limpar();
     setErro('');
     setMensagem(texto);
   };
@@ -557,7 +558,8 @@ export function App() {
     setDocumentoInicial({ tipo, id: documentoId });
     registrarPendencia(false);
     aplicar(grupo === 'DOF' ? { tela: 'documento', grupo, id: documentoId } : { tela: 'documento', grupo, id: documentoId }, 'push');
-    setMensagem(`Rascunho criado a partir da emissão ${numero}. A emissão original não foi alterada.`);
+    // Faixa "Cópia de" seguida do número oficial (US6 cena 2).
+    setMensagem(`Cópia de ${numero}: rascunho novo criado a partir da emissão. A emissão original não foi alterada.`);
   };
   /**
    * Linha de "Documentos deste servidor" (fatia 5): abre o documento pelo endereço próprio (fatia 6). A aba da
@@ -615,8 +617,6 @@ export function App() {
   const podeSalvar = Boolean(sessao && perfilPermiteAcao(sessao.usuario.papel, 'criar_rascunho'));
   const secoesDados = sessao ? secoesPermitidas(SECOES_DADOS, sessao.usuario.papel) : [];
   const secoesAdministracao = sessao ? secoesPermitidas(SECOES_ADMINISTRACAO, sessao.usuario.papel) : [];
-  const escoposHistorico: ReadonlyArray<'proprio' | 'todos'> = sessao && perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros')
-    ? ['proprio', 'todos'] : ['proprio'];
   const itensMenu: ItemMenu[] = [
     ...ITENS_MENU,
     ...(secoesDados.length ? [{ id: 'dados', titulo: 'Dados', subtitulo: 'Importar planilhas e atualização automática',
@@ -728,9 +728,9 @@ export function App() {
       case 'lista': case 'documento': case 'revisao': case 'lote':
         return lista(papel, csrf);
       case 'emitidos':
-        return <Historico csrf={csrf} escopos={escoposHistorico}
+        return <Emitidos csrf={csrf} papel={papel} filtros={exibida.filtros}
+          onFiltros={(filtros) => aplicar({ tela: 'emitidos', filtros }, 'replace')}
           onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida}
-          {...(podeSalvar ? { onAbrirRascunhos: () => navegar({ tela: 'lista', grupo: 'DOF', aba: 'rascunhos' }) } : {})}
           {...(podeSalvar ? { onAbrirCopia: abrirCopia } : {})} />;
       case 'importar': case 'importacoes': case 'atualizacao':
         return <>
@@ -748,7 +748,8 @@ export function App() {
           {exibida.tela === 'usuarios'
             ? <Usuarios sessao={sessao!} onErro={tratarErro} onMensagem={informar} onSessaoEncerrada={encerrarLocal}
               onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />
-            : <Auditoria onErro={tratarErro} />}
+            : <Auditoria filtros={exibida.filtros} onFiltros={(filtros) => aplicar({ tela: 'auditoria', filtros }, 'replace')}
+              onErro={tratarErro} />}
         </>;
     }
   }

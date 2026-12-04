@@ -47,63 +47,38 @@ async function abrirAdministracao(page: Page, secao: string) {
     .getByRole('button', { name: new RegExp(`^${secao}`) }).click();
 }
 
-it.each(['Usuários', 'Auditoria', 'Documentos emitidos'] as const)('padroniza filtro e atualização em %s sem gravar dados', async (menu) => {
+// Fatia 9: Auditoria e Documentos emitidos passaram a filtrar no servidor (tests/interface-usuarios.test.ts e
+// tests/interface-emitidos.test.ts); o filtro da lista carregada continua em Usuários.
+it('padroniza filtro e atualização em Usuários sem gravar dados', async () => {
   const page = await browser.newPage();
   let leituras = 0;
   let escritas = 0;
   let marcador = '';
-  const endpoint = menu === 'Usuários' ? 'admin/usuarios' : menu === 'Auditoria' ? 'admin/auditoria' : 'historico';
   try {
     await simular(page, 'admin');
-    await page.route(`**/api/v1/${endpoint}**`, async (rota) => {
+    await page.route('**/api/v1/admin/usuarios**', async (rota) => {
       if (rota.request().method() !== 'GET') escritas += 1;
       leituras += 1;
       const itens = ['ALVO', 'OUTRO'].map((nome) => {
-        const id = randomUUID();
         const exibido = `${nome} (${leituras})`;
         if (nome === 'ALVO') marcador = exibido;
-        if (menu === 'Usuários') return { id, matricula: nome, nome: exibido, papel: 'analista',
-          trocaSenhaObrigatoria: false, email: null, ativo: true };
-        if (menu === 'Auditoria') return { id, usuarioId: null, acao: exibido, entidade: 'documento',
-          entidadeId: null, em: '2026-11-01T12:00:00.000Z' };
-        return { emissaoId: id, documentoId: randomUUID(), tipo: 'DOF', numero: nome, emitidoEm: '2026-11-01T12:00:00.000Z',
-          emitidoPorNome: 'Operador fictício', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z', status: 'emitido', canceladoEm: null,
-          pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
-          nome: exibido, matricula: nome, revisao: 1, podeCopiar: false, podeBaixar: true, podeCancelar: true, podeExcluir: true };
+        return { id: randomUUID(), matricula: nome, nome: exibido, papel: 'analista', trocaSenhaObrigatoria: false, email: null, ativo: true };
       });
-      const query = new URL(rota.request().url()).searchParams;
-      await rota.fulfill({ contentType: 'application/json', body: JSON.stringify(menu === 'Documentos emitidos'
-        ? { grupo: query.get('tipo'), escopo: query.get('escopo'), itens }
-        : { itens, proximoCursor: null }) });
+      await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({ itens, proximoCursor: null }) });
     });
     await page.goto(origem);
-    if (menu === 'Documentos emitidos') await page.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
-    else await abrirAdministracao(page, menu);
+    await abrirAdministracao(page, 'Usuários');
     await page.locator('tbody tr').first().waitFor();
     expect(await page.locator('tbody tr').count()).toBe(2);
     await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).fill('alvo');
     expect(await page.locator('tbody tr').count()).toBe(1);
     const anteriores = leituras;
-    const respostaAtualizada = page.waitForResponse((resposta) => resposta.url().includes(`/api/v1/${endpoint}`));
+    const respostaAtualizada = page.waitForResponse((resposta) => resposta.url().includes('/api/v1/admin/usuarios'));
     await page.getByRole('button', { name: 'Atualizar lista', exact: true }).click();
     await respostaAtualizada;
     await page.getByRole('cell', { name: marcador, exact: true }).waitFor();
     expect(leituras).toBeGreaterThan(anteriores);
     expect(await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).inputValue()).toBe('alvo');
-    if (menu === 'Documentos emitidos') {
-      expect(await page.getByRole('button', { name: /^Baixar PDF/ }).locator('..').getAttribute('class')).toBe('acoes');
-      expect(await page.getByRole('button', { name: /^Cancelar emissão/ }).locator('..').getAttribute('class')).toBe('zona-perigo');
-      await page.locator('.exclusao-documento summary').click();
-      await page.getByLabel('Motivo da exclusão', { exact: true }).fill('Motivo fictício pendente');
-      page.once('dialog', (dialog) => void dialog.dismiss());
-      await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).fill('inexistente');
-      expect(await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).inputValue()).toBe('alvo');
-      expect(await page.locator('.exclusao-documento textarea').inputValue()).toBe('Motivo fictício pendente');
-      await page.locator('.exclusao-documento textarea').fill('');
-      await page.getByRole('button', { name: /^Cancelar emissão/ }).click();
-      expect(await page.getByRole('button', { name: 'Cancelar emissão', exact: true }).isDisabled()).toBe(true);
-      await page.getByRole('button', { name: 'Voltar a Documentos emitidos', exact: true }).click();
-    }
     await page.getByRole('button', { name: 'Limpar filtro', exact: true }).click();
     expect(await page.locator('tbody tr').count()).toBe(2);
     expect(escritas).toBe(0);

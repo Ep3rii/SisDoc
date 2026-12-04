@@ -1,5 +1,7 @@
 import {
-  historicoEmissoesSchema,
+  paginaEmissoesSchema,
+  type ConsultaEmissoes,
+  type PaginaEmissoes,
   painelAdminSchema,
   pendenciasSchema,
   recentesSchema,
@@ -13,14 +15,16 @@ import {
   situacaoEmissaoSchema,
   type CancelarEmitido,
   type ExcluirDocumento,
-  type GrupoHistorico,
-  type HistoricoEmissoes,
   type ResultadoCopiaEmitido,
   type ResultadoExclusaoDocumento,
   type SituacaoEmissao,
   type TipoDtc
 } from '@sisdoc/contratos';
 import { ErroApi, requisitar, validar } from './http';
+
+/** Filtros da busca de emissões que a tela manda (sem cursor nem limite; o limite padrão é 25). */
+export type FiltrosBuscaEmissoes = Pick<ConsultaEmissoes, 'escopo'> & Partial<Pick<ConsultaEmissoes,
+  'grupo' | 'tipo' | 'situacao' | 'numero' | 'q' | 'tipoBusca' | 'de' | 'ate'>>;
 
 export const documentosApi = {
   /** Pendências do Início (fatia 8): só números e identificadores, sem auditoria. */
@@ -49,9 +53,18 @@ export const documentosApi = {
   async situacaoEmissao(id: string): Promise<SituacaoEmissao> {
     return validar(situacaoEmissaoSchema, await requisitar(`emissoes/${id}`));
   },
-  /** Consulta emissões no grupo e escopo autorizados, sem simular paginação global. */
-  async historico(tipo: GrupoHistorico, escopo: 'proprio' | 'todos'): Promise<HistoricoEmissoes> {
-    return validar(historicoEmissoesSchema, await requisitar(`historico?${new URLSearchParams({ tipo, escopo }).toString()}`));
+  /**
+   * Busca de emissões no servidor (fatia 9; contracts/emitidos-busca.md): só os filtros preenchidos vão na consulta,
+   * em ordem fixa. O número segue o formato real "N° nP/aaaa" (P2).
+   */
+  async buscarEmissoes(consulta: FiltrosBuscaEmissoes, cursor?: string): Promise<PaginaEmissoes> {
+    const parametros = new URLSearchParams({ escopo: consulta.escopo });
+    for (const chave of ['grupo', 'tipo', 'situacao', 'numero', 'q', 'tipoBusca', 'de', 'ate'] as const) {
+      const valor = consulta[chave];
+      if (valor) parametros.set(chave, valor);
+    }
+    if (cursor) parametros.set('cursor', cursor);
+    return validar(paginaEmissoesSchema, await requisitar(`emissoes?${parametros.toString()}`));
   },
   /** Cria rascunho a partir de emissão, preservando o original. */
   async copiarEmitido(csrf: string, documentoId: string, tipo: 'DOF' | TipoDtc = 'DOF'): Promise<ResultadoCopiaEmitido> {

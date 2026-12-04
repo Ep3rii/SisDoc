@@ -17,6 +17,8 @@ const aguardar = async (page: Page, config: ConfiguracaoVisual, seletor: string)
 export type Cenario = CenarioVisual & {
   alvo?: RegExp; tipo?: 'DTC_IPAM' | 'DTC_COMISSIONADO' | 'DTC_INSS'; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean;
   devolvida?: boolean;
+  /** Fatia 9: uma emissão com exclusão pendente na lista do admin ("Exclusão em andamento"). */
+  exclusaoEmAndamento?: boolean;
 };
 
 /** Sem termo o Início não lista pessoas (FR-005): toda captura de resultados começa por uma busca. */
@@ -242,7 +244,11 @@ export const cenarios: Cenario[] = [
     await page.getByRole('dialog', { name: /^Editar / }).waitFor();
   } },
   { id: 'auditoria', rota: '#/admin/auditoria', perfis: ['admin'], estados: listas, alvo: /^admin\/auditoria$/,
-    preparar: async (page, config) => { await aguardar(page, config, '#auditoria-titulo'); } },
+    preparar: async (page, config) => { await aguardar(page, config, '#auditoria-titulo'); await aguardar(page, config, '.tabela-auditoria, .estado-conteudo'); } },
+  // Fatia 9 (T149; US8 cena 2; FR-029): auditoria com filtros no endereço (período, ação e documento), frase, nome e alvo.
+  { id: 'auditoria-filtros', rota: `#/admin/auditoria?de=2026-11-01&ate=2026-11-30&acao=dof_conferida&documento=${encodeURIComponent('N° 12P/2026')}`,
+    perfis: ['admin'], estados: dados, alvo: /^admin\/auditoria$/,
+    preparar: async (page) => { await page.locator('.tabela-auditoria tbody tr').first().waitFor(); } },
   { id: 'sincronizacao', rota: '#/dados/atualizacao', perfis: ['admin'], estados: listas, alvo: /^sincronizacao\/situacao$/,
     preparar: async (page, config) => { await aguardar(page, config, '#sincronizacao-titulo'); } },
   ...(['Importar', 'Importações realizadas'] as const).map((aba, i): Cenario => ({
@@ -255,8 +261,19 @@ export const cenarios: Cenario[] = [
       else await page.getByRole('tabpanel').filter({ visible: true }).waitFor();
     },
   })),
-  { id: 'historico-emissoes', rota: '#/emitidos', perfis: todos, estados: listas, alvo: /^historico$/,
-    preparar: async (page, config) => { await aguardar(page, config, '#historico-titulo'); } },
+  // Fatia 9 (T149; US6; FR-025, FR-026): Documentos emitidos com busca no servidor, linhas de uma altura e "Mais ações".
+  { id: 'documentos-emitidos', rota: '#/emitidos', perfis: todos, estados: listas, alvo: /^emissoes$/,
+    preparar: async (page, config) => { await aguardar(page, config, '.tabela-emitidos tbody tr, .estado-conteudo.vazio'); } },
+  { id: 'documentos-emitidos-filtros', rota: '#/emitidos?grupo=DOF&situacao=emitido&de=2026-01-01&ate=2026-12-31', perfis: todos,
+    estados: dados, alvo: /^emissoes$/,
+    preparar: async (page) => { await page.locator('.tabela-emitidos tbody tr').first().waitFor(); } },
+  { id: 'documentos-emitidos-mais-acoes', rota: '#/emitidos', perfis: ['admin', 'coordenador'], estados: dados, alvo: /^emissoes$/,
+    preparar: async (page) => {
+      await page.getByRole('button', { name: /^Mais ações da emissão / }).first().click();
+      await page.getByRole('group', { name: /^Ações da emissão / }).waitFor();
+    } },
+  { id: 'documentos-emitidos-exclusao', rota: '#/emitidos', perfis: ['admin'], estados: dados, alvo: /^emissoes$/, exclusaoEmAndamento: true,
+    preparar: async (page) => { await page.getByRole('cell', { name: 'Exclusão em andamento', exact: true }).waitFor(); } },
   // Fatia 6 (T118; FR-001, FR-003, FR-004): telas novas da navegação por endereço.
   { id: 'sem-acesso', rota: '#/admin/usuarios', perfis: ['analista', 'coordenador'], estados: ['dados'],
     preparar: async (page) => { await page.getByRole('heading', { name: 'Sem acesso', exact: true }).waitFor(); } },

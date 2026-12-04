@@ -1,15 +1,22 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
+  paginaAuditoriaSchema,
   papelSchema,
   type AtualizarUsuario,
+  type ConsultaAuditoria,
   type CriarUsuario,
+  type FiltrosConsultaAuditoria,
   type PaginaAuditoria,
   type PaginaUsuarios,
   type UsuarioAdministrativo,
 } from '@sisdoc/contratos';
 import { DatabaseError, type Pool, type PoolClient } from 'pg';
 import { transacao } from '../banco';
+import { escreverCsv } from '../importacao/planilhas';
+import {
+  consultarEventos, LIMITE_EXPORTACAO, linhasCsv, nomeArquivoExportacao, nomesFiltros, traduzirTempoEsgotado,
+} from './auditoria-consulta';
 import { AutenticacaoService, type SessaoAutenticada } from './autenticacao';
 import { papeisPermitidos } from './permissoes';
 import { gerarHashSenha } from './senhas';
@@ -45,11 +52,13 @@ async function registrarEvento(
   entidadeId: string | null,
   ip: string,
   campos: readonly string[] = [],
+  /** Só nomes e contagens (fatia 9: os nomes dos filtros da auditoria e o total exportado), nunca valores. */
+  extras: { filtros?: readonly string[]; linhas?: number } = {},
 ): Promise<void> {
   await cliente.query(`
     INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, ip, detalhes)
-    VALUES ($1, $2, $3, $4, $5, jsonb_build_object('campos', $6::text[]))
-  `, [sessao.usuario.id, acao, entidade, entidadeId, ip, campos]);
+    VALUES ($1, $2, $3, $4, $5, jsonb_build_object('campos', $6::text[]) || $7::jsonb)
+  `, [sessao.usuario.id, acao, entidade, entidadeId, ip, campos, JSON.stringify(extras)]);
 }
 
 async function bloquearAdministracao(cliente: PoolClient): Promise<void> {
@@ -155,30 +164,39 @@ export class UsuariosService {
     });
   }
 
-  async listarAuditoria(sessao: SessaoAutenticada, ip: string, limite: number, cursor?: string): Promise<PaginaAuditoria> {
-    return transacao(this.banco, async (cliente) => {
-      await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_auditoria'));
-      const resultado = await cliente.query<{
-        id: string; usuario_id: string | null; acao: string; entidade: string; entidade_id: string | null; em: Date;
-      }>(`
-        SELECT id, usuario_id, acao, entidade,
-          CASE WHEN entidade = 'usuario' THEN entidade_id ELSE NULL END AS entidade_id, em
-        FROM seguranca.auditoria
-        WHERE ($1::bigint IS NULL OR id < $1::bigint)
-        ORDER BY id DESC LIMIT $2
-      `, [cursor ?? null, limite + 1]);
-      await registrarEvento(cliente, sessao, 'auditoria_consultada', 'auditoria', null, ip);
-      return {
-        itens: resultado.rows.slice(0, limite).map((evento) => ({
-          id: evento.id,
-          usuarioId: evento.usuario_id,
-          acao: evento.acao,
-          entidade: evento.entidade,
-          entidadeId: evento.entidade_id,
-          em: evento.em.toISOString(),
-        })),
-        proximoCursor: resultado.rows.length > limite ? resultado.rows[limite - 1].id : null,
-      };
-    });
+  /**
+   * `GET /admin/auditoria` (fatia 9; contracts/auditoria.md §1): filtros no servidor, frase, nome, matrícula e alvo;
+   * sem filtros, o comportamento anterior (cursor e limite). A consulta é auditada com os nomes dos filtros.
+   */
+  async listarAuditoria(sessao: SessaoAutenticada, ip: string, consulta: ConsultaAuditoria): Promise<PaginaAuditoria> {
+    const { cursor, limite, ...filtros } = consulta;
+    try {
+      return await transacao(this.banco, async (cliente) => {
+        await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_auditoria'));
+        const itens = await consultarEventos(cliente, filtros, limite, cursor);
+        await registrarEvento(cliente, sessao, 'auditoria_consultada', 'auditoria', null, ip, [], { filtros: nomesFiltros(filtros) });
+        return paginaAuditoriaSchema.parse({
+          itens: itens.slice(0, limite),
+          proximoCursor: itens.length > limite ? itens[limite - 1].id : null,
+        });
+      });
+    } catch (erro) {
+      return traduzirTempoEsgotado(erro);
+    }
+  }
+
+  /** `GET /admin/auditoria/exportacao` (§2): CSV com até 10.000 linhas, auditado com os filtros e o total. */
+  async exportarAuditoria(sessao: SessaoAutenticada, ip: string, filtros: FiltrosConsultaAuditoria): Promise<{ nome: string; conteudo: Buffer }> {
+    try {
+      return await transacao(this.banco, async (cliente) => {
+        await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_auditoria'));
+        const linhas = linhasCsv(await consultarEventos(cliente, filtros, LIMITE_EXPORTACAO));
+        await registrarEvento(cliente, sessao, 'auditoria_exportada', 'auditoria', null, ip, [],
+          { filtros: nomesFiltros(filtros), linhas: linhas.length - 1 });
+        return { nome: nomeArquivoExportacao(new Date()), conteudo: escreverCsv(linhas) };
+      });
+    } catch (erro) {
+      return traduzirTempoEsgotado(erro);
+    }
   }
 }

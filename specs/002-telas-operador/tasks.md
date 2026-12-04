@@ -924,7 +924,7 @@ armazenamento.
 - [X] T134 [US5] Criar `apps/api/src/documentos/pendencias.ts` *(NOVO)* com o serviço e o controlador de `GET /pendencias`, `GET /recentes` e `GET /admin/painel` (permissões `consultar_documentos` e `administrar_importacao`) e registrá-lo em `apps/api/src/documentos/documentos.module.ts` ([contracts/pendencias.md](contracts/pendencias.md) §1–§3); faz passar T128 e T129
 - [X] T135 [US5] Criar `apps/web/src/inicio/` *(NOVO)*: `inicio.tsx` (cartões por perfil), `painel-admin.tsx` e `recentes.ts` (leitura e escrita em `localStorage` em `try/catch`, validação Zod na leitura, só identificadores; rótulos de `GET /recentes`), com as chamadas em `apps/web/src/infraestrutura/documentos.api.ts`; ligar em `#/inicio` e os contadores no menu de `apps/web/src/aplicacao/app.tsx`; faz passar T131
 - [X] T136 [US5] Acrescentar um cenário visual do Início por perfil em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
-- [ ] T137 [US5] Implantação da fatia 8: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: US5 cenas 1 a 4; nenhum contador conta rascunho de terceiros como "meu"
+- [X] T137 [US5] Implantação da fatia 8: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: US5 cenas 1 a 4; nenhum contador conta rascunho de terceiros como "meu"
 
 **Notas de execução da fatia 8 (30/11/2026)** — divergências entre o texto das tarefas e o código ou a
 decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto):
@@ -1060,7 +1060,7 @@ decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção 
   segura a resposta, falhava antes da correção e passa depois; o clique em "Encaminhadas" registra o estado da tela se
   falhar (`clicarAbaEncaminhadas`).
 - Sem mudança no esquema do banco, nos modelos do PDF ou na matriz de permissões.
-- T137 (PR, CI, merge e Produção) fica com o responsável.
+- T137: fatia 8 implantada na Produção em 01/12/2026, release v0.10.0 (marcada na fatia 9).
 
 **Checkpoint**: Início como área de trabalho.
 
@@ -1078,23 +1078,135 @@ auditoria por usuário e documento e exportar CSV.
 
 ### Tests for fatia 9 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T138 [US6] Criar `tests/emissoes-busca.test.ts` *(NOVO)* com mais de 200 emissões sintéticas ([contracts/emitidos-busca.md](contracts/emitidos-busca.md)): achar a primeira por número (`N° 1P/2026`, `1P/2026`, `1`), por matrícula, matrícula 2, CPF pontuado e nome atual; período nos limites do fuso `America/Sao_Paulo`; filtros de tipo, grupo e situação (cancelada); analista só vê as próprias; `escopo=todos` sem número, termo ou período → 400 "Informe um número, um termo ou um período para buscar em todas as emissões."; `escopo=todos` sem permissão → 403; cursor percorre tudo sem repetir nem pular e cursor inexistente → 409 "A lista mudou; recomece a busca."; exclusão pendente oculta (para o admin, "Exclusão em andamento"); itens com `autorNome`, `conferencia`, `conferidoPorNome` e `conferidoEm` (regra de [contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §6); auditoria `historico_consultado`/`historico_geral_consultado` só com os **nomes** dos filtros; cada resposta em menos de 1 s (US6 cena 1; FR-025; SC-004)
-- [ ] T139 [P] [US8] Criar `tests/auditoria-filtros.test.ts` *(NOVO)* ([contracts/auditoria.md](contracts/auditoria.md)): filtros por usuário, matrícula do servidor, documento (UUID e número), período e ação; itens com `frase`, `usuarioNome`, `usuarioMatricula` e `alvo`; máscara de `entidadeId` mantida; nunca `detalhes` nem `ip`; período acima de 92 dias sem outro filtro → 400 com a frase do contrato; sem filtros, o comportamento atual continua (`tests/fundacao.test.ts:1298-1310`); `GET /admin/auditoria/exportacao` com cabeçalho Data, Usuário, Matrícula do usuário, Ação, Alvo, `Content-Disposition` com o nome `auditoria-AAAAMMDD-HHMMSS.csv`, escape de células iniciadas por `=`, `+`, `-`, `@`, limite de 10.000 linhas e auditoria `auditoria_exportada`; 403 para quem não é admin; e todo código de auditoria gravado pelo código-fonte de `apps/api/src` tem frase em `frases-auditoria.ts` (FR-029; US8 cena 2)
-- [ ] T140 [P] [US6] Em `tests/contratos.test.ts`, provar `consultaEmissoesSchema` (regex de número, regras de `q`, `de <= ate`, tipo coerente com grupo, `escopo` todos exige filtro), `paginaEmissoesSchema` e a extensão de `paginaAuditoriaQuerySchema` (`packages/contratos/src/autenticacao.ts:41-45`)
-- [ ] T141 [P] [US6] Criar `tests/interface-emitidos.test.ts` *(NOVO)*: busca em `#/emitidos` com filtros; linhas de uma altura com "Baixar PDF" e "Mais ações" pelas flags; coordenador não vê "Cancelar emissão" (US6 cena 3); admin cancela no diálogo com resumo e motivo e a linha mostra "Cancelada" sem perder filtro nem posição (US6 cena 4); excluir exige digitar o número; "Copiar como rascunho" abre o rascunho com a faixa "Cópia de {número}" (US6 cena 2); "PDF falhou; nova tentativa automática" no estado único; filtros por nome, CPF ou matrícula ficam só em memória ([contracts/rotas-web.md](contracts/rotas-web.md) §4) (FR-025, FR-026)
-- [ ] T141a [P] [US6] Em `tests/fluxos-cliques.test.ts`, acrescentar o objetivo (i): localizar e baixar uma emissão antiga (entre mais de 200 fictícias) por número e por matrícula em até 3 cliques a partir de uma tela qualquer, sem o teto de 5 ou 50 emissões (SC-004; quickstart roteiro 9)
-- [ ] T142 [P] [US8] Em `tests/interface-usuarios.test.ts`, provar a tela de auditoria com filtros (período, usuário, ação, documento ou matrícula), a ação em frase com nome e matrícula, o aviso do limite do filtro por documento e o download do CSV (US8 cena 2)
+- [X] T138 [US6] Criar `tests/emissoes-busca.test.ts` *(NOVO)* com mais de 200 emissões sintéticas ([contracts/emitidos-busca.md](contracts/emitidos-busca.md)): achar a primeira por número (`N° 1P/2026`, `1P/2026`, `1`), por matrícula, matrícula 2, CPF pontuado e nome atual; período nos limites do fuso `America/Sao_Paulo`; filtros de tipo, grupo e situação (cancelada); analista só vê as próprias; `escopo=todos` sem número, termo ou período → 400 "Informe um número, um termo ou um período para buscar em todas as emissões."; `escopo=todos` sem permissão → 403; cursor percorre tudo sem repetir nem pular e cursor inexistente → 409 "A lista mudou; recomece a busca."; exclusão pendente oculta (para o admin, "Exclusão em andamento"); itens com `autorNome`, `conferencia`, `conferidoPorNome` e `conferidoEm` (regra de [contracts/permissoes-e-emissao.md](contracts/permissoes-e-emissao.md) §6); auditoria `historico_consultado`/`historico_geral_consultado` só com os **nomes** dos filtros; cada resposta em menos de 1 s (US6 cena 1; FR-025; SC-004)
+- [X] T139 [P] [US8] Criar `tests/auditoria-filtros.test.ts` *(NOVO)* ([contracts/auditoria.md](contracts/auditoria.md)): filtros por usuário, matrícula do servidor, documento (UUID e número), período e ação; itens com `frase`, `usuarioNome`, `usuarioMatricula` e `alvo`; máscara de `entidadeId` mantida; nunca `detalhes` nem `ip`; período acima de 92 dias sem outro filtro → 400 com a frase do contrato; sem filtros, o comportamento atual continua (`tests/fundacao.test.ts:1298-1310`); `GET /admin/auditoria/exportacao` com cabeçalho Data, Usuário, Matrícula do usuário, Ação, Alvo, `Content-Disposition` com o nome `auditoria-AAAAMMDD-HHMMSS.csv`, escape de células iniciadas por `=`, `+`, `-`, `@`, limite de 10.000 linhas e auditoria `auditoria_exportada`; 403 para quem não é admin; e todo código de auditoria gravado pelo código-fonte de `apps/api/src` tem frase em `frases-auditoria.ts` (FR-029; US8 cena 2)
+- [X] T140 [P] [US6] Em `tests/contratos.test.ts`, provar `consultaEmissoesSchema` (regex de número, regras de `q`, `de <= ate`, tipo coerente com grupo, `escopo` todos exige filtro), `paginaEmissoesSchema` e a extensão de `paginaAuditoriaQuerySchema` (`packages/contratos/src/autenticacao.ts:41-45`)
+- [X] T141 [P] [US6] Criar `tests/interface-emitidos.test.ts` *(NOVO)*: busca em `#/emitidos` com filtros; linhas de uma altura com "Baixar PDF" e "Mais ações" pelas flags; coordenador não vê "Cancelar emissão" (US6 cena 3); admin cancela no diálogo com resumo e motivo e a linha mostra "Cancelada" sem perder filtro nem posição (US6 cena 4); excluir exige digitar o número; "Copiar como rascunho" abre o rascunho com a faixa "Cópia de {número}" (US6 cena 2); "PDF falhou; nova tentativa automática" no estado único; filtros por nome, CPF ou matrícula ficam só em memória ([contracts/rotas-web.md](contracts/rotas-web.md) §4) (FR-025, FR-026)
+- [X] T141a [P] [US6] Em `tests/fluxos-cliques.test.ts`, acrescentar o objetivo (i): localizar e baixar uma emissão antiga (entre mais de 200 fictícias) por número e por matrícula em até 3 cliques a partir de uma tela qualquer, sem o teto de 5 ou 50 emissões (SC-004; quickstart roteiro 9)
+- [X] T142 [P] [US8] Em `tests/interface-usuarios.test.ts`, provar a tela de auditoria com filtros (período, usuário, ação, documento ou matrícula), a ação em frase com nome e matrícula, o aviso do limite do filtro por documento e o download do CSV (US8 cena 2)
 
 ### Implementation for fatia 9
 
-- [ ] T143 [P] [US6] Em `packages/contratos/src/emissao.ts`, criar `consultaEmissoesSchema` e `paginaEmissoesSchema` (itens = `itemHistoricoSchema` `:102-110` + campos da conferência) ([contracts/emitidos-busca.md](contracts/emitidos-busca.md)); faz passar parte de T140
-- [ ] T144 [P] [US8] Em `packages/contratos/src/autenticacao.ts`, estender `paginaAuditoriaQuerySchema` e os itens de `paginaAuditoriaSchema` (`:70`); criar `packages/contratos/src/frases-auditoria.ts` *(NOVO)* com os cerca de 110 códigos atuais e a reserva "Ação registrada (código)", exportando ambos em `packages/contratos/src/index.ts` ([contracts/auditoria.md](contracts/auditoria.md) §1, §3); faz passar o resto de T140
-- [ ] T145 [US6] Em `apps/api/src/documentos/emissoes.ts` e `apps/api/src/documentos/emissoes.controller.ts`, implementar `GET /emissoes` (permissões, escopo, regras de número, nome, CPF, matrícula, período sargável no fuso, cursor `emitido_em DESC, id DESC`, flags `podeCopiar`/`podeCancelar`/`podeBaixar`/`podeExcluir` da regra atual `:196-224`, auditoria só com nomes de filtros); `GET /historico` continua ([contracts/emitidos-busca.md](contracts/emitidos-busca.md); R7; FR-025, FR-026); faz passar T138
-- [ ] T146 [US8] Em `apps/api/src/seguranca/usuarios.ts` e `apps/api/src/seguranca/usuarios.controller.ts`, estender `GET /admin/auditoria` (filtros, frase, nome, matrícula, alvo; sem `detalhes` nem `ip`; índices `auditoria_usuario_data` e `auditoria_pessoa_data`; limites de `id` por busca binária; `SET LOCAL statement_timeout = '5s'`; 408/503 "A consulta demorou demais; reduza o período.") e criar `GET /admin/auditoria/exportacao` em CSV ([contracts/auditoria.md](contracts/auditoria.md) §1–§2; R9); faz passar T139
-- [ ] T147 [US6] Criar `apps/web/src/documentos/emitidos.tsx` *(NOVO)*, substituindo `apps/web/src/documentos/historico.tsx` na rota `#/emitidos` (alias `#/historico`): busca, filtros, `<Paginacao>`, "Baixar PDF", "Mais ações" pelas flags, diálogos de cancelar (admin, resumo e motivo) e excluir (número digitado, `apps/web/src/documentos/exclusao-documento.tsx`), "Exclusão em andamento", cópia abrindo o rascunho com a faixa "Cópia de"; chamadas em `apps/web/src/infraestrutura/documentos.api.ts` (P2: número no formato real `N° nP/aaaa`) (FR-025, FR-026); faz passar T141 e T141a
-- [ ] T148 [US8] Em `apps/web/src/administracao/auditoria.tsx` e `apps/web/src/infraestrutura/administracao.api.ts`, filtros aplicados no servidor (período sempre enviado), frase, nome e matrícula, alvo legível e botão de exportar CSV; filtros por matrícula e usuário só em memória; faz passar T142
-- [ ] T149 [US6] Acrescentar os cenários visuais de Documentos emitidos e Auditoria (com filtros e "Exclusão em andamento") em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [X] T143 [P] [US6] Em `packages/contratos/src/emissao.ts`, criar `consultaEmissoesSchema` e `paginaEmissoesSchema` (itens = `itemHistoricoSchema` `:102-110` + campos da conferência) ([contracts/emitidos-busca.md](contracts/emitidos-busca.md)); faz passar parte de T140
+- [X] T144 [P] [US8] Em `packages/contratos/src/autenticacao.ts`, estender `paginaAuditoriaQuerySchema` e os itens de `paginaAuditoriaSchema` (`:70`); criar `packages/contratos/src/frases-auditoria.ts` *(NOVO)* com os cerca de 110 códigos atuais e a reserva "Ação registrada (código)", exportando ambos em `packages/contratos/src/index.ts` ([contracts/auditoria.md](contracts/auditoria.md) §1, §3); faz passar o resto de T140
+- [X] T145 [US6] Em `apps/api/src/documentos/emissoes.ts` e `apps/api/src/documentos/emissoes.controller.ts`, implementar `GET /emissoes` (permissões, escopo, regras de número, nome, CPF, matrícula, período sargável no fuso, cursor `emitido_em DESC, id DESC`, flags `podeCopiar`/`podeCancelar`/`podeBaixar`/`podeExcluir` da regra atual `:196-224`, auditoria só com nomes de filtros); `GET /historico` continua ([contracts/emitidos-busca.md](contracts/emitidos-busca.md); R7; FR-025, FR-026); faz passar T138
+- [X] T146 [US8] Em `apps/api/src/seguranca/usuarios.ts` e `apps/api/src/seguranca/usuarios.controller.ts`, estender `GET /admin/auditoria` (filtros, frase, nome, matrícula, alvo; sem `detalhes` nem `ip`; índices `auditoria_usuario_data` e `auditoria_pessoa_data`; limites de `id` por busca binária; `SET LOCAL statement_timeout = '5s'`; 408/503 "A consulta demorou demais; reduza o período.") e criar `GET /admin/auditoria/exportacao` em CSV ([contracts/auditoria.md](contracts/auditoria.md) §1–§2; R9); faz passar T139
+- [X] T147 [US6] Criar `apps/web/src/documentos/emitidos.tsx` *(NOVO)*, substituindo `apps/web/src/documentos/historico.tsx` na rota `#/emitidos` (alias `#/historico`): busca, filtros, `<Paginacao>`, "Baixar PDF", "Mais ações" pelas flags, diálogos de cancelar (admin, resumo e motivo) e excluir (número digitado, `apps/web/src/documentos/exclusao-documento.tsx`), "Exclusão em andamento", cópia abrindo o rascunho com a faixa "Cópia de"; chamadas em `apps/web/src/infraestrutura/documentos.api.ts` (P2: número no formato real `N° nP/aaaa`) (FR-025, FR-026); faz passar T141 e T141a
+- [X] T148 [US8] Em `apps/web/src/administracao/auditoria.tsx` e `apps/web/src/infraestrutura/administracao.api.ts`, filtros aplicados no servidor (período sempre enviado), frase, nome e matrícula, alvo legível e botão de exportar CSV; filtros por matrícula e usuário só em memória; faz passar T142
+- [X] T149 [US6] Acrescentar os cenários visuais de Documentos emitidos e Auditoria (com filtros e "Exclusão em andamento") em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
 - [ ] T150 [US6] Implantação da fatia 9: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: qualquer emissão é achada por número ou matrícula em até 3 cliques (SC-004) e a auditoria responde "quem fez isto" em até 3 cliques
+
+**Notas de execução da fatia 9 (03/12/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto):
+
+- TDD: `tests/emissoes-busca.test.ts`, `tests/auditoria-filtros.test.ts` e `tests/interface-emitidos.test.ts` (novos) e os
+  casos novos de `contratos`, `fluxos-cliques` e `interface-usuarios` rodaram contra o código da origin/main antes da
+  implementação: `f9-antes-contratos.log` (7 de 7 casos novos falham: esquemas ausentes), `f9-antes-api.log` (16 de 16:
+  `GET /emissoes` responde 404, `/admin/auditoria` recusa os filtros com 400 e não há frase para os códigos) e
+  `f9-antes-interface.log` (10 de 10: tela antiga sem busca, sem "Mais ações", sem filtros na auditoria). A massa de
+  `emissoes-busca` tem 206 emissões fictícias (DOF e DTC IPAM, emitidas pela API) e monta o caso de fuso alterando
+  `emitido_em` de duas emissões com o gatilho `emissao_imutavel` desligado só no banco descartável.
+- T143 — `packages/contratos/src/emissao.ts`: `NUMERO_EMISSAO_BUSCA`, `numeroEmissaoBuscaSchema`,
+  `interpretarNumeroEmissao`, `MENSAGEM_TODAS_SEM_FILTRO`, `consultaEmissoesSchema`, `itemEmissaoSchema` e
+  `paginaEmissoesSchema`. **Decisões:** o item é `itemHistoricoSchema` (que já tinha os campos da conferência, §6) mais
+  `exclusaoEmAndamento` (o contrato não tinha campo para "Exclusão em andamento"); o escopo `todos` aceita `de` ou `ate`
+  sozinhos como período; o sufixo `P` com grupo DTC é recusado ("O sufixo P identifica a DOF; confira o grupo ou o tipo.");
+  `tipoBusca` sem `q` é recusado.
+- T144 — `autenticacao.ts`: filtros `de`, `ate`, `usuario`, `acao`, `documento` (UUID ou número) e `matricula`,
+  `MENSAGEM_AUDITORIA_SEM_PERIODO`, `exportacaoAuditoriaQuerySchema` e os itens com `frase`, `usuarioNome`,
+  `usuarioMatricula` e `alvo` (`entidadeId` continua UUID com a máscara atual). Janela de 92 dias contando o dia inicial e
+  o final. Sem filtro nenhum, a listagem antiga continua; a exportação sempre exige filtro. **Defeito achado e corrigido:**
+  `cursor=abc` derrubava a validação (o `refine` do Zod 4 roda mesmo com a regex reprovada e `BigInt('abc')` lançava
+  exceção, ou seja, 500); o `refine` agora só converte algarismos (caso em `contratos`).
+  `frases-auditoria.ts`: 131 códigos (os 130 gravados hoje mais `auditoria_exportada`), frases com `{alvo|padrão}` e a
+  reserva "Ação registrada (código)". O teste estático (`tests/apoio/codigos-auditoria.ts`, API do compilador
+  TypeScript) lê as chamadas a `auditarConsultaFuncional`, `registrarEvento` e `registrarAuditoria` e os `INSERT INTO
+  seguranca.auditoria` (também em `esquema.sql`), resolve literais, condicionais, `${prefixo}_...` e parâmetros com união
+  de literais, e falha com qualquer forma não resolvida.
+- T145 — `GET /emissoes` (`EmissoesService.buscar`): termo resolvido antes para pessoas (nome atual, CPF por HMAC) e
+  matrículas (matrícula ou matrícula 2); período com limites sargáveis em São Paulo; cursor `(emitido_em, id)`; 409 quando a
+  emissão do cursor não existe; flags pela regra atual; para o admin, a linha com exclusão pendente aparece com todas as
+  ações desligadas. **Decisões:** auditoria com `detalhes.filtros` = nomes em ordem fixa (`grupo`, `tipo`, `situacao`,
+  `numero`, `termo`, `periodo`), sem dizer se o termo era nome, CPF ou matrícula; mais de 1.000 pessoas pelo nome → 400
+  pedindo termo mais específico; 400 só com as mensagens do contrato, nunca o valor. `GET /historico` foi marcado como
+  substituído (`@deprecated`), sem mudança. Desempenho: todas as respostas abaixo de 1 s com 206 emissões
+  (`emissoes-busca`, caso SC-004); nenhum índice novo foi necessário (`emissao_tipo_data`, `emissao_emitente_data`,
+  `documento_pessoa_tipo`, `emissao_tipo_ano_numero_key`, `pessoa_nome_busca_trgm`).
+- T146 — `apps/api/src/seguranca/auditoria-consulta.ts` (novo) com a consulta usada por `UsuariosService.listarAuditoria`
+  e `exportarAuditoria`: usuário → `auditoria_usuario_data`; matrícula e documento → `auditoria_pessoa_data` (ordem
+  `em DESC, id DESC`); só período → limites de `id` por busca binária na PK com 1 dia de folga (ordem `id DESC`);
+  `SET LOCAL statement_timeout = '5s'`, com o 57014 virando 503 "A consulta demorou demais; reduza o período.". CSV com o
+  escritor da importação (`;`, BOM, CRLF), escape de `=`, `+`, `-`, `@` com `'`, 400 acima de 10.000 linhas e
+  `auditoria_exportada` com `filtros` e `linhas`. `registrarEvento` passou a aceitar `filtros`/`linhas` em `detalhes`.
+  Alvo sem nome de servidor: "DOF N° 12P/2026", "DOF ainda sem número", "documento excluído", "matrícula M-N",
+  "usuário MATRICULA".
+- T147 — `apps/web/src/documentos/emitidos.tsx` (novo; `historico.tsx` removido): formulário com Número, "Nome, CPF ou
+  matrícula", "Buscar por", Tipo (DOF, DTCs ou um tipo), Situação, "Emitida de/até" e, para quem vê terceiros, Escopo
+  ("Todas as emissões" por padrão). **Decisão (auditoria visual R7):** a tela abre nas emissões do próprio operador; a
+  busca geral só roda quando há número, termo ou período, com o aviso "Sem número, nome, CPF, matrícula ou período, a lista
+  mostra só as suas emissões."; assim o coordenador e o admin acham qualquer emissão em 3 cliques sem trocar o escopo.
+  Linhas de uma altura (sem quebra, nome com reticências), "Baixar PDF" e "Mais ações" (menu num quadro fixo, Esc e clique
+  fora fecham, o foco volta ao botão), "Cancelar emissão…" no diálogo único com resumo e motivo (a linha muda no lugar:
+  filtro, página e posição continuam), "Excluir…" num diálogo com o número digitado (a tela monta a frase
+  `EXCLUIR DOCUMENTO {id}` que a API exige; `exclusao-documento.tsx` ganhou `numeroConfirmacao` e `emDialogo`), "Exclusão em
+  andamento" e a cópia abrindo o rascunho com a faixa "Cópia de {número}: rascunho novo criado a partir da emissão. A emissão
+  original não foi alterada." (também na cópia pela ficha). Endereço: escopo (só "Só as minhas"), grupo, tipo, situação,
+  número com ano (forma "N° nP/aaaa") e período, por replaceState; nome, CPF, matrícula e número sem ano ficam em
+  `documentos/memoria-filtros.ts` (apagada em "Sair", sessão expirada e login); a pilha de cursores vai ao history.state
+  com um resumo numérico da busca (nenhum texto dos filtros). Número em formato antigo vindo do endereço é ignorado.
+- T148 — Auditoria: De/Até (padrão: os últimos 7 dias em São Paulo, sempre enviados), "Usuário (matrícula)", Ação (frases
+  em ordem alfabética), "Documento (número)" e "Matrícula do servidor", com o aviso do limite do filtro por documento;
+  colunas Data e hora, Usuário (nome · matrícula), Ação (frase), Alvo; "Exportar CSV" com os filtros aplicados. Usuário e
+  matrícula do servidor só em memória; período, ação e documento no endereço.
+- Testes adaptados: `interface-rascunhos` (mocks de `/emissoes`, "Mais ações"; **o caso "confirma a saída antes de copiar"
+  virou "protege o motivo da exclusão em andamento"**: a exclusão agora é modal e não convive com a cópia; fechar o diálogo
+  com o motivo digitado pede a confirmação de saída), `interface-componentes` (cópia por "Mais ações"; o foco volta ao
+  botão do menu), `referencias-transferencia` (o filtro da lista carregada ficou só em Usuários; Auditoria e Documentos
+  emitidos filtram no servidor), `lgpd-navegador` (busca por CPF pontuado e por nome em Documentos emitidos nos três
+  perfis), `interface-ajustes-visuais`, `interface-busca-servidor` (faixa "Cópia de"); fixtures visuais com
+  `emissaoVisual` e `auditoriaVisual`.
+- T149 — cenários `documentos-emitidos` (todos os perfis e estados), `documentos-emitidos-filtros`,
+  `documentos-emitidos-mais-acoes` (admin e coordenador), `documentos-emitidos-exclusao` (admin) e `auditoria-filtros`; sai
+  `historico-emissoes`. Baseline regerada com `SISDOC_VISUAL_PHASE=baseline` (67/67, `f9-visual-baseline2.log`) e capturas revistas (lista a 1366 e 1024 com texto longo, "Mais ações" aberto, "Exclusão em andamento", auditoria com filtros); a revisão estreitou a coluna Servidor, que empurrava "Mais ações" para fora da tabela a 1366x768.
+- Verificação: `npm run typecheck` e `tsc -p tsconfig.tests.json` sem erros; `contratos`, `emissoes-busca`, `auditoria-filtros`, `emissao`, `dtc`, `pendencias`, `modulos-api`, `permissoes` (`f9-final-api.log`, 106/106), `fundacao` (28/28, `f9-final-fundacao.log`) e `interface-emitidos`, `fluxos-cliques`, `interface-usuarios`, `interface-componentes`, `interface-rascunhos`, `referencias-transferencia`, `lgpd-navegador`, `interface-ajustes-visuais`, `interface-busca-servidor`, `rotas-web`, `interface-inicio`, `interface-dtc`, `interface-cargas` (`f9-final-ui.log`, 146/146) verdes. Logs `f9-*`.
+- **Pendências:** (1) o filtro da auditoria por UUID não acha documento já excluído fisicamente (a linha do documento não
+  existe mais) nem os eventos sem `pessoa_id` (limite do contrato, informado na tela); (2) a busca binária por `id` supõe
+  ids crescendo com o tempo, como hoje; um evento gravado com `em` fora de ordem por mais de 1 dia ficaria fora do período;
+  (3) a cópia de DTC pela ficha continua fora (fatia 7).
+- Versão do pacote raiz: 0.11.0 (`package.json` e `package-lock.json`).
+- Sem mudança no esquema do banco, nos modelos do PDF ou na matriz de permissões.
+- **Revisão da fatia 9 (03/12/2026), achados corrigidos:**
+  (0) `auditoria-consulta.ts` (`alvos`): as 5 consultas dos rótulos rodavam com `Promise.all` no mesmo `PoolClient`
+  da transação, e o pg 8.23 avisava (DeprecationWarning, "removed in pg@9.0"); agora rodam uma por vez (e só as que têm
+  ids). `auditoria-filtros` ganhou um caso que escuta `process.on('warning')` (a API roda no processo do teste) e falha
+  se a tela ou a exportação com alvos emitirem o aviso (com 3 consultas simultâneas injetadas no `dist`, o caso falha;
+  `f9-correcao-auditoria-mutacao2.log`).
+  (1) `lgpd-navegador`: Documentos emitidos também por matrícula ("15") e número sem ano ("12P"), conferindo que nem
+  `q` nem `numero` vão ao endereço; no admin, a Auditoria filtrada por "Usuário (matrícula)" e "Matrícula do servidor"
+  ("15-1"), depois do Voltar e do F5 (campos vazios). `conferir` passou a recusar `15-\d` também no título, no
+  localStorage, no sessionStorage e no history.state.
+  (2) Excluir: o número digitado vale pelas partes, como na busca (`mesmoNumeroEmissao` com `interpretarNumeroEmissao`):
+  "Nº" (ordinal), "N°", sem prefixo e em minúsculas; número, sufixo P e ano têm de bater e o ano é obrigatório. A
+  mensagem passou a "Digite o número do documento, com o ano.". Casos em `interface-emitidos` (aceita "Nº 2P/2026",
+  "2P/2026", "n° 2p/2026"; recusa outro ano, sem P, outro número, sem ano).
+  (3) Falha da exclusão no diálogo modal fica dentro do diálogo (`<p role="alert">`, via `falhaDaLista`: só a sessão
+  expirada segue para o tratamento global); fora do diálogo, `onErro` como antes. Caso novo com 409 por `page.route`.
+  (4) Célula Servidor: o nome é cortado com reticências num elemento próprio (`title` com o nome inteiro) e
+  " · matrícula" fica num elemento que não encolhe, dentro dos mesmos 13rem. Caso novo confere que a matrícula fica
+  inteira e dentro da célula com o nome longo. A fixture visual de `texto-longo` usa a matrícula "1234567".
+  (5) Ao fechar o diálogo de exclusão, se "Mais ações" sumiu (linha removida ou "Exclusão em andamento"), o foco vai à
+  mensagem de sucesso (`tabIndex=-1`; na falta dela, ao título "Documentos emitidos"); conferido no caso da exclusão.
+  (6) `{ timeout: 10000 }` nos dois `expect.poll` que faltavam em `interface-emitidos`; casos novos seguram a resposta
+  de `/api/v1/emissoes` (`interface-emitidos`) e de `/api/v1/admin/auditoria` (`interface-usuarios`), fazem a busca
+  nova e liberam a antiga: a tela fica com a busca nova. Sem as guardas `corrente`/`ativa`, os dois casos falham
+  (`f9-correcao-mutacao.log`).
+  Verificação: `npm run build`, `npm run typecheck` e `tsc -p tsconfig.tests.json` sem erros; `interface-emitidos`,
+  `interface-usuarios` e `lgpd-navegador` 23/23 (`f9-correcao-interface.log`); `auditoria-filtros` 8/8
+  (`f9-correcao-auditoria-api.log`); `interface-rascunhos` e `interface-componentes` 42/42 (`f9-correcao-interface2.log`). Como mudaram a célula Servidor de
+  Documentos emitidos e a fixture de texto longo, a baseline visual foi regerada depois da revisão
+  (`f9-rev-visual-baseline.log`) e conferida em seguida (`f9-rev-visual.log`): 67/67 cenários. Suíte completa: 51 arquivos,
+  570 testes.
+- T150 (PR, CI, merge e Produção) fica com o responsável.
 
 **Checkpoint**: emissões antigas localizáveis; auditoria útil.
 

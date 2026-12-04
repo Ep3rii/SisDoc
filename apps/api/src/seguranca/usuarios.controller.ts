@@ -1,7 +1,9 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import type { ServerResponse } from 'node:http';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import {
   atualizarUsuarioSchema,
   criarUsuarioSchema,
+  exportacaoAuditoriaQuerySchema,
   paginaAuditoriaQuerySchema,
   paginaUsuariosQuerySchema,
   redefinirSenhaSchema,
@@ -14,6 +16,11 @@ function idUsuario(valor: string): string {
   const resultado = z.uuid().safeParse(valor);
   if (!resultado.success) throw new BadRequestException('Identificador de usuário inválido.');
   return resultado.data;
+}
+
+/** Mensagem das regras dos filtros (período, janela, datas), nunca o valor recebido; senão, a mensagem padrão. */
+function mensagemFiltros(erro: z.ZodError, padrao: string): string {
+  return erro.issues.find((problema) => problema.code === 'custom')?.message ?? padrao;
 }
 
 @Controller('admin')
@@ -58,7 +65,20 @@ export class UsuariosController {
   @Get('auditoria')
   auditoria(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = paginaAuditoriaQuerySchema.safeParse(consulta);
-    if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
-    return this.usuarios.listarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
+    if (!dados.success) throw new BadRequestException(mensagemFiltros(dados.error, 'Paginação inválida; o limite máximo é 50.'));
+    return this.usuarios.listarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
+  }
+
+  /** Exportação em CSV com os mesmos filtros (fatia 9; contracts/auditoria.md §2). */
+  @ExigirAcao('consultar_auditoria')
+  @Get('auditoria/exportacao')
+  async exportarAuditoria(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
+    const dados = exportacaoAuditoriaQuerySchema.safeParse(consulta);
+    if (!dados.success) throw new BadRequestException(mensagemFiltros(dados.error, 'Confira os filtros da exportação.'));
+    const arquivo = await this.usuarios.exportarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
+    resposta.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    resposta.setHeader('Content-Disposition', `attachment; filename="${arquivo.nome}"`);
+    resposta.setHeader('Content-Length', String(arquivo.conteudo.length));
+    resposta.end(arquivo.conteudo);
   }
 }

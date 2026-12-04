@@ -3,6 +3,8 @@
 // também são contados motivos digitados, gravações (requisições que não são GET) e trocas de aba.
 // Fatia 7 (T121): objetivo (a) — achar o servidor e ler os históricos em até 4 cliques; SC-003 — 20 registros do
 // histórico funcional em até 2 telas de rolagem a 1366x768.
+// Fatia 9 (T141a): objetivo (i) — localizar e baixar uma emissão antiga (entre mais de 200 fictícias) por número e por
+// matrícula em até 3 cliques, sem o teto de 5 ou 50 emissões (SC-004).
 import path from 'node:path';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
@@ -37,6 +39,16 @@ const funcional = Array.from({ length: 20 }, (_, i) => {
     descricao: `Registro funcional fictício número ${i + 1}`, observacao: null,
   } };
 });
+/** 230 emissões fictícias do analista, da mais recente (230) à mais antiga (1): a buscada é a primeira emitida. */
+const emissoesFicticias = Array.from({ length: 230 }, (_, i) => {
+  const n = 230 - i;
+  return { emissaoId: `eeeeeeee-eeee-4eee-8eee-${String(n).padStart(12, '0')}`, documentoId: `dddddddd-dddd-4ddd-8ddd-${String(n).padStart(12, '0')}`,
+    tipo: 'DOF', numero: `N° ${n}P/2025`, emitidoEm: '2025-06-01T12:00:00.000Z', emitidoPorNome: 'Analista fictício', status: 'emitido',
+    canceladoEm: null, pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true }, autorNome: 'Analista fictício',
+    conferencia: 'sem_conferencia', conferidoPorNome: null, conferidoEm: null, nome: `Servidora emitida ${n}`, matricula: `MT${n}`,
+    revisao: 2, podeCopiar: true, podeCancelar: false, podeBaixar: true, podeExcluir: false, exclusaoEmAndamento: false };
+});
+
 const financeiro = ['SALARIO', 'COMISSAO', 'VANTAGEM'].flatMap((tipo, g) => Array.from({ length: 3 }, (_, i) => ({
   id: String(100 + g * 10 + i), campos: { tipo, data_inicio: `202${i}-01-01`, data_fim: null, referencia: 'R1', vigencia_tabela: null,
     codigo: `C${g}${i}`, simbolo: null, descricao: `Rubrica fictícia ${g}-${i}`, valor: `${1000 + g * 100 + i}.25`, observacao: null },
@@ -111,6 +123,15 @@ describe('cliques por objetivo com API fictícia', () => {
             regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null, setor: null, orgaoCodigo: null, orgao: null,
             admissao: '2005-03-01', desligamento: null },
           pessoa: { Nome: 'Servidora fictícia 1' }, registros: fonte.filter((r) => !filtro || r.campos.tipo === filtro), proximoCursor: null };
+      } else if (caminho === 'emissoes') {
+        // Busca no servidor (fatia 9): número ou matrícula; sem filtro, as 25 mais recentes (a antiga não aparece).
+        const numero = url.searchParams.get('numero');
+        const termo = url.searchParams.get('q');
+        const achadas = emissoesFicticias.filter((item) => (!numero || item.numero === numero) && (!termo || item.matricula === termo));
+        resposta = { itens: achadas.slice(0, 25), proximoCursor: achadas.length > 25 ? achadas[24].emissaoId : null };
+      } else if (/^emissoes\/[^/]+\/pdf$/.test(caminho)) {
+        return rota.fulfill({ status: 200, contentType: 'application/pdf', body: Buffer.from('%PDF-1.4 ficticio'),
+          headers: { 'Content-Disposition': 'attachment; filename="DOF_Servidora_emitida_1.pdf"' } });
       } else if (caminho === 'documentos/lista') {
         resposta = { itens: [], total: 0, totalPaginas: 0, pagina: 1, contagens: { rascunhos: 0, encaminhadas: 0, devolvidas: 0, conferidas: 0 } };
       } else {
@@ -162,6 +183,27 @@ describe('cliques por objetivo com API fictícia', () => {
     await pagina.getByRole('heading', { name: 'Servidora fictícia 1', exact: true }).waitFor();
     await lerHistoricos();
     expect({ acoes, motivos, gravacoes, trocasDeAba }).toEqual({ acoes: 4, motivos: 0, gravacoes: [], trocasDeAba: 2 });
+  });
+
+  it.each([
+    ['número', 'Número', 'N° 1P/2025'],
+    ['matrícula', 'Nome, CPF ou matrícula', 'MT1'],
+  ])('objetivo (i) por %s: acha e baixa a primeira de 230 emissões em até 3 cliques (SC-004)', async (_, campoNome, valor) => {
+    await clicar(pagina.getByRole('navigation', { name: 'Navegação', exact: true }).getByRole('button', { name: 'Documentos emitidos', exact: true }));
+    await pagina.getByRole('heading', { name: 'Documentos emitidos', exact: true }).waitFor();
+    // A mais antiga não está entre as 25 mais recentes: sem a busca no servidor, ela não seria achada.
+    await pagina.getByRole('button', { name: 'Baixar PDF da emissão N° 230P/2025', exact: true }).waitFor();
+    expect(await pagina.getByRole('button', { name: 'Baixar PDF da emissão N° 1P/2025', exact: true }).count()).toBe(0);
+    const campo = pagina.getByLabel(campoNome, { exact: true });
+    await campo.fill(valor);
+    await teclar(campo, 'Enter');
+    const baixar = pagina.getByRole('button', { name: 'Baixar PDF da emissão N° 1P/2025', exact: true });
+    await baixar.waitFor();
+    const download = pagina.waitForEvent('download');
+    await clicar(baixar);
+    expect((await download).suggestedFilename()).toBe('DOF_Servidora_emitida_1.pdf');
+    expect({ acoes, motivos, gravacoes, trocasDeAba }).toEqual({ acoes: 3, motivos: 0, gravacoes: [], trocasDeAba: 0 });
+    expect(pagina.url()).not.toContain('MT1');
   });
 
   it('objetivo (a) por CPF de uma só pessoa: a ficha abre direto e os históricos ficam a 3 cliques', async () => {

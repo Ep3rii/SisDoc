@@ -200,7 +200,7 @@ it('mostra botões desabilitados como desabilitados, sem quebra em identificador
     expect(await linha.locator('td').nth(2).locator('.etiqueta-vinculo .nowrap').first()
       .evaluate((trecho) => getComputedStyle(trecho).whiteSpace)).toBe('nowrap');
     await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
-    await pagina.locator('#historico-titulo').waitFor();
+    await pagina.locator('#emitidos-titulo').waitFor();
     const emissao = pagina.locator('.tabela tbody tr').first();
     for (const coluna of [1, 3, 4]) {
       expect(await emissao.locator('td').nth(coluna).evaluate((celula) => getComputedStyle(celula).whiteSpace)).toBe('nowrap');

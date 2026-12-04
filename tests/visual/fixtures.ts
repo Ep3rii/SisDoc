@@ -190,7 +190,43 @@ export function painelVisual(config: ConfiguracaoVisual) {
   };
 }
 
-export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean; devolvida?: boolean };
+/**
+ * Emissão fictícia de "Documentos emitidos" (fatia 9; contracts/emitidos-busca.md): número no formato real "N° nP/aaaa";
+ * as pares emitidas com PDF, as ímpares canceladas com o PDF que falhou. Com `exclusao`, a segunda linha mostra
+ * "Exclusão em andamento" (só o admin a vê).
+ */
+export function emissaoVisual(config: ConfiguracaoVisual, i: number, exclusao = false) {
+  const status = i % 2 ? 'cancelado' as const : 'emitido' as const;
+  const emExclusao = exclusao && i === 1 && config.perfil === 'admin';
+  const acoes = acoesHistorico(config, status, i % 2 === 0);
+  return { emissaoId: uuid(i), documentoId: i ? uuid(200 + i) : documentoId, tipo: i % 3 === 1 ? 'DTC_IPAM' : 'DOF',
+    numero: i % 3 === 1 ? `N° ${i + 1}/2026` : `N° ${i + 1}P/2026`,
+    emitidoEm: agora, emitidoPorNome: 'Emitente fictício', autorNome: 'Autor fictício', conferencia: 'coordenador',
+    conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z', status,
+    canceladoEm: i % 2 ? agora : null, pdf: { status: i % 2 ? 'falhou' : 'concluido', tentativas: 1,
+      erro: i % 2 ? 'Erro fictício. Tente novamente.' : null, disponivel: i % 2 === 0 },
+    // Texto longo: nome extenso e matrícula de 7 dígitos; a matrícula não pode sumir sob as reticências do nome.
+    nome: nomes(config), matricula: config.estado === 'texto-longo' ? '1234567' : '15', revisao: 1,
+    ...(emExclusao ? { podeCopiar: false, podeCancelar: false, podeBaixar: false, podeExcluir: false } : acoes),
+    exclusaoEmAndamento: emExclusao };
+}
+
+/** Evento fictício da auditoria (fatia 9; contracts/auditoria.md §1): frase, nome, matrícula e alvo; nunca detalhes nem ip. */
+export function auditoriaVisual(config: ConfiguracaoVisual, i: number) {
+  const eventos = [
+    ['dof_conferida', 'Conferiu a DOF N° 12P/2026', { tipo: 'documento', rotulo: 'DOF N° 12P/2026' }],
+    ['ficha_servidor_consultada', 'Abriu a ficha do servidor (matrícula 15-1)', { tipo: 'pessoa', rotulo: 'matrícula 15-1' }],
+    ['login', 'Entrou no sistema', null],
+    ['usuario_atualizado', 'Alterou o usuário VISUAL-1', { tipo: 'usuario', rotulo: 'usuário VISUAL-1' }],
+  ] as const;
+  const [acao, frase, alvo] = eventos[i % eventos.length];
+  return { id: String(1000 - i), em: agora, acao, frase, entidade: alvo?.tipo === 'pessoa' ? 'pessoa' : alvo?.tipo ?? 'autenticacao',
+    entidadeId: alvo?.tipo === 'usuario' ? uuid(1) : null, usuarioId, usuarioNome: nomes(config), usuarioMatricula: 'VISUAL-FICTICIO', alvo };
+}
+
+export type OpcoesFixture = { alvo?: RegExp; tipo?: TipoDtc; conferida?: boolean; encaminhada?: boolean; trocaSenha?: boolean; devolvida?: boolean;
+  /** Fatia 9: uma emissão com exclusão pendente na lista do admin. */
+  exclusaoEmAndamento?: boolean };
 
 export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: OpcoesFixture = {}) {
   const inesperadas: string[] = [];
@@ -286,19 +322,14 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
     else if (p === 'admin/usuarios') dados = { itens: lista((i) => ({ id: uuid(i), matricula: `VISUAL-${i}`,
       nome: nomes(config), email: null, papel: i ? 'analista' : 'admin', ativo: i % 2 === 0, trocaSenhaObrigatoria: true })),
       proximoCursor: longo ? uuid(51) : null };
-    else if (p === 'admin/auditoria') dados = { itens: lista((i) => ({ id: uuid(i), em: agora, acao: 'consulta_ficticia',
-      entidade: 'servidor', entidadeId: pessoaId, usuarioId })), proximoCursor: longo ? agora : null };
+    else if (p === 'admin/auditoria') dados = { itens: lista((i) => auditoriaVisual(config, i)), proximoCursor: longo ? '1' : null };
     else if (p === 'admin/cargas') dados = { itens: lista((i) => ({ id: uuid(i), canal: i % 2 ? 'api' : 'arquivo',
       modo: i % 2 ? 'incremental' : 'completa', situacao: i % 2 ? 'falhou' : 'gravada', usuario: nomes(config),
       iniciadaEm: agora, concluidaEm: agora, desfeitaEm: null,
       contagens: { pessoa: { linhas: 51, incluir: 2, alterar: 1, inalteradas: 48, rejeitadas: 0, divergentes: 0 } },
       podeDesfazer: i % 2 === 0 })), proximoCursor: longo ? uuid(51) : null };
-    else if (p === 'historico') dados = { grupo: url.searchParams.get('tipo') ?? 'DOF', escopo: url.searchParams.get('escopo') ?? 'proprio',
-      itens: lista((i) => ({ emissaoId: uuid(i), documentoId, tipo: 'DOF', numero: `DOF/2026/${i + 1}`,
-        emitidoEm: agora, emitidoPorNome: 'Emitente fictício', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z', status: i % 2 ? 'cancelado' : 'emitido',
-        canceladoEm: i % 2 ? agora : null, pdf: { status: i % 2 ? 'falhou' : 'concluido', tentativas: 1,
-          erro: i % 2 ? 'Erro fictício. Tente novamente.' : null, disponivel: i % 2 === 0 },
-        nome: nomes(config), matricula: '15-1', revisao: 1, ...acoesHistorico(config, i % 2 ? 'cancelado' : 'emitido', i % 2 === 0) })) };
+    else if (p === 'emissoes') dados = { itens: lista((i) => emissaoVisual(config, i, opcoes.exclusaoEmAndamento ?? false), longo ? 25 : count),
+      proximoCursor: longo ? uuid(24) : null };
     else {
       inesperadas.push(`${req.method()} ${p}`);
       return route.fulfill({ status: 501, contentType: 'application/json',
