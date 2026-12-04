@@ -193,20 +193,21 @@ O Início mostra cartões de pendências conforme o perfil. Cada cartão abre o 
 A área **Dados** tem três partes: Importar planilhas, Importações realizadas e Atualização automática.
 
 - **Importar planilhas** é um assistente em três passos: Arquivo, Conferir e Gravar.
-  - Há um cartão para cada planilha (Dados Funcionais, Histórico Funcional, Histórico Financeiro e, opcionalmente, Dependentes), com as colunas obrigatórias e "Baixar modelo".
-  - O sistema reconhece cada aba sozinho.
-  - O resumo vem em frases, e os problemas aparecem com a planilha, a linha real e "O que fazer", com opção de baixar a lista em CSV.
+  - A origem exporta a base de 18 tabelas: um CSV por tabela, em 5 módulos (cadastro, vínculo, histórico funcional, financeiro e avaliação e carreira), com o financeiro em um arquivo por ano ([docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md), seção 5). Quais tabelas a importação recebe sai da spec própria da importação (Q6, Q12).
+  - Há um cartão para cada grupo de tabelas, com os arquivos e as colunas obrigatórias de cada um e "Baixar modelo". Os grupos, e quais módulos entram, saem da spec da importação da base de 18 tabelas.
+  - O sistema reconhece cada arquivo pelo nome. Nos textos de tela, cada tabela da base é uma "planilha" e cada CSV um "arquivo" (glossário, FR-033).
+  - O resumo vem em frases, e os problemas aparecem com a planilha, a linha real e "O que fazer", com a causa raiz quando o problema vem de outra linha, e com opção de baixar a lista em CSV.
   - Antes de gravar, um diálogo repete os totais.
 - **Importações realizadas** mostra os totais e os problemas na própria linha e permite "Desfazer" com o motivo.
 - **Atualização automática** mostra a situação em frases e o botão "Atualizar agora".
 
-**Why this priority**: Depende da spec da importação pelas 3 planilhas, que espera a amostra real dos relatórios. O que pode ser adiantado, como textos, estados e a área Dados no menu, segue nas fatias anteriores.
+**Why this priority**: Depende da spec da importação da base de 18 tabelas (CSV), que ainda não existe e espera as decisões do responsável sobre a base (pendências Q1 a Q17 de [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md)). A [base fictícia de 04/12/2026](../../docs/BASE_FICTICIA.md) já está disponível para os testes. O que pode ser adiantado, como textos, estados e a área Dados no menu, segue nas fatias anteriores.
 
-**Independent Test**: Importar um arquivo fictício com as 3 abas, conferir sem gravar, gravar e ver os problemas em Importações realizadas. Contar os cliques: o alvo é cerca de 5 para importar e 2 para ver os problemas.
+**Independent Test**: Importar a base fictícia (um CSV por tabela), conferir sem gravar, gravar e ver os problemas em Importações realizadas; com a base suja, conferir que os problemas apontam a tabela e a linha certas. Contar os cliques: o alvo é cerca de 5 para importar e 2 para ver os problemas.
 
 **Acceptance Scenarios**:
 
-1. **Given** um XLSX com as 3 abas, **When** o admin escolhe o arquivo, **Then** vê qual planilha o sistema reconheceu em cada aba e pode corrigir a escolha antes de conferir.
+1. **Given** um pacote com os CSV da base de 18 tabelas, **When** o admin escolhe os arquivos, **Then** vê qual planilha o sistema reconheceu em cada arquivo e pode corrigir a escolha antes de conferir.
 2. **Given** a conferência terminou com problemas, **When** o admin vê o relatório, **Then** cada problema mostra a planilha, a linha real e o que fazer, sem CPF, nome ou valor, e nada foi gravado.
 3. **Given** a atualização automática não está configurada, **When** o admin abre a área, **Then** vê uma frase explicativa e o link "Importar planilhas". A instrução técnica fica recolhida em "Para a equipe de TI".
 
@@ -310,7 +311,7 @@ A área **Dados** tem três partes: Importar planilhas, Importações realizadas
 
 #### Dados e administração
 
-- **FR-027**: A área Dados MUST reunir Importar planilhas (assistente Arquivo, Conferir e Gravar), Importações realizadas e Atualização automática, com os textos do glossário. O assistente das 3 planilhas depende da spec própria da importação.
+- **FR-027**: A área Dados MUST reunir Importar planilhas (assistente Arquivo, Conferir e Gravar), Importações realizadas e Atualização automática, com os textos do glossário. O assistente depende da spec própria da importação da base de 18 tabelas (CSV).
 - **FR-028**: Usuários MUST ser criados, editados e ter a senha redefinida em diálogos, com a descrição de cada perfil tirada da matriz de permissões.
 - **FR-029**: A auditoria MUST filtrar no servidor (período, usuário, ação, documento ou matrícula), mostrar a ação em frase com o nome e a matrícula do usuário, e exportar em CSV.
 
@@ -362,9 +363,9 @@ Pode ser preciso acrescentar campos de leitura ou filtros às respostas existent
 
 ## Assumptions
 
-- **Base:** o detalhe de cada tela segue a auditoria de 27/11/2026, seções 4 e 5. Onde esta spec é mais genérica, vale a auditoria.
+- **Base:** o detalhe de cada tela segue a auditoria de 27/11/2026, seções 4 e 5. Onde esta spec é mais genérica, vale a auditoria. Exceção: na área Dados, a base de 18 tabelas substitui os cartões de planilha, as abas e o adaptador das 3 planilhas da auditoria (seções 4 e 5, roteiro f); esse detalhe sai da spec da importação.
 - **Fatias:** a entrega segue a ordem da auditoria, seção 7. Correções imediatas, textos e estados, e o motivo da devolução da DTC vêm antes da reestruturação dos fluxos.
-- **Dependência:** a área Dados com o assistente das 3 planilhas (US7) depende da spec da importação unificada, que aguarda a amostra real dos relatórios. As respostas D1 e D2 já foram dadas: há código fixo por registro e nº do vínculo.
+- **Dependência:** a área Dados com o assistente de importação (US7) depende da spec da importação da base de 18 tabelas (CSV). A estrutura foi definida pelo responsável e chegou com uma base fictícia em 04/12/2026 ([docs/BASE_FICTICIA.md](../../docs/BASE_FICTICIA.md)), que serve para testar formato, chaves, volume e validação. Antes da spec, o responsável decide as pendências Q1 a Q17 de [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md). As respostas D1 e D2 da importação já foram dadas (há código fixo por registro e nº do vínculo), mas a base ainda não traz o código em três históricos nem a correspondência entre a matrícula da base (uma por vínculo; `numfunc` + `numvinc`) e a matrícula `NÚMERO-N` com nº do vínculo da Produção (Q7, Q2). A base é fictícia: pela constituição, toda regra de validação continua sendo testada contra amostra real antes de ser ativada.
 - **Decisões do responsável:**
   - **D1, D2, D3 e D4:** resolvidas em 27/11/2026; ver Clarifications.
   - **Mudança na API:** as decisões D1 e D3 exigem ajustar a matriz de permissões e os fluxos de DOF e DTC na API. O banco só muda na fatia 3, sem tabela nem coluna nova (SC-010; `contracts/bloqueio-banco.md`). A conferência opcional usa as estruturas que já existem (`contracts/permissoes-e-emissao.md`, seção 6).
