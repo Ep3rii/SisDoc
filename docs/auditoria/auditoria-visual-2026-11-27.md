@@ -482,6 +482,8 @@ Formato: **tela → o que o operador vê → o que faz → o que acontece**. Os 
 
 *Depende das decisões D1 e D2 da proposta de importação e do adaptador das 3 planilhas, que ainda não existe.*
 
+*Nota de 04/12/2026: a importação pelas 3 planilhas foi substituída pela base de 18 tabelas em CSV ([DADOS_E_IMPORTACAO.md](../DADOS_E_IMPORTACAO.md#formato-da-base-de-18-tabelas)). Os cartões de planilha e as abas deste roteiro e da seção 4 dão lugar aos da spec da importação da base de 18 tabelas.*
+
 ### (g) Acompanhar a atualização automática (admin; o aviso no cabeçalho vale para todos)
 1. **Cabeçalho (todos).** Vê "Dados de 25/11 08:00". Com atraso, vê um ícone e "Dados de 23/11: confira antes de emitir". O detalhe técnico fica só para o admin. Cobrir a importação por planilha exige um campo novo na API (inferido).
 2. **Dados › Atualização automática** (1, admin).

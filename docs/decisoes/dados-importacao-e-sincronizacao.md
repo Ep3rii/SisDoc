@@ -8,6 +8,14 @@ Escopo: consulta de servidores, importação, sincronização com a API externa,
 > manual do cadastro foram removidos (os ajustes por declaração continuam). As seções que tratam desses temas ficam
 > como registro histórico. O comportamento atual está em [DADOS_E_IMPORTACAO.md](../DADOS_E_IMPORTACAO.md) e
 > [DADOS_SISDOC.md](../DADOS_SISDOC.md).
+>
+> **Revisão de 04/12/2026.** Decidido: a importação única passará a usar as 18 tabelas da base construída a partir
+> da documentação extraída do SIARH, adaptada ao núcleo (DI-1, DI-2), e não mais o layout SisDoc de 6 tabelas. O campo
+> de origem que a própria fonte traz (`ato_funcional.origem`) e as referências a dossiês, sem a imagem, entram
+> pela DI-7, que revê o "sem campo de origem" de 25/11/2026 e pede a emenda 2.0.0 da constituição (proposta;
+> vale com a aprovação do PR). Decisões em [DADOS_SISDOC.md](../DADOS_SISDOC.md#6-pendências), seção 6; regras em
+> [DADOS_E_IMPORTACAO.md](../DADOS_E_IMPORTACAO.md#importação-única-da-base-de-18-tabelas). Até a spec da
+> importação, o sistema atual segue como descrito acima.
 
 <a id="consulta-de-servidores"></a>
 

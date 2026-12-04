@@ -2,7 +2,7 @@
 
 Correções de defeitos confirmados no código durante o levantamento da importação unificada
 (27/11/2026). O banco não muda e o layout aceito continua o mesmo. A importação pelas 3 planilhas
-(Dados Funcionais, Histórico Funcional, Histórico Financeiro) será a spec seguinte.
+(Dados Funcionais, Histórico Funcional, Histórico Financeiro) será a spec seguinte. *(Nota de 04/12/2026: a spec seguinte passou a ser a da importação única da base de 18 tabelas em CSV, decidida pelo responsável nessa data; ver [docs/DADOS_E_IMPORTACAO.md](../../docs/DADOS_E_IMPORTACAO.md#importação-única-da-base-de-18-tabelas).)*
 
 ## Corrigido
 
@@ -26,7 +26,7 @@ como linha em branco, igual ao XLSX. Antes ela era recusada por campo obrigatór
   ainda pode derrubar a carga quando, no mesmo envio, um dependente troca de CPF e outro recebe
   o CPF antigo.
 - A divergência "matrícula de outra pessoa" ainda grava os vínculos na pessoa já cadastrada,
-  enquanto a da matrícula 2 retém tudo. A regra será unificada na spec das 3 planilhas.
+  enquanto a da matrícula 2 retém tudo. A regra será unificada na spec da importação única da base de 18 tabelas (antes prevista como spec das 3 planilhas).
 - O motivo mostra só o primeiro problema de cada coluna. Uma segunda regra violada na mesma
   coluna, como FERIAS e EVENTO no tipo, só aparece depois de corrigir a primeira.
 - No pull completo, um item `removido` gera duas ocorrências para a mesma pessoa.

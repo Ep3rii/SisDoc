@@ -1619,9 +1619,9 @@ operador pedir):
   `interface-componentes`, `interface-ajustes-visuais`, `interface-inicio`, `interface-emitidos` e `rotas-web` 113/113;
   `lgpd-navegador` e `referencias-transferencia` 11/11. Objetivo (d): 6 cliques (Nova DTC ▾, tipo, Próximo, Próximo,
   "Conferi a prévia com os documentos", "Salvar e conferir"), nenhum motivo, uma gravação (`POST /dtc`) mais a conferência
-  no mesmo gesto, a tela da DTC nova até a gravação. **Pendente de decisão do responsável:** na DTC Comissionado (a da
-  US4 cena 2), a etapa Cargos é obrigatória (FR-020) e o caminho mínimo tem 7 cliques, um acima da meta (d); a medida está
-  em `fluxos-cliques` ("objetivo (d), DTC Comissionado"). Objetivo (e): 3 cliques a partir do Início (cartão, "Ir para a
+  no mesmo gesto, a tela da DTC nova até a gravação. **Decidido pelo responsável em 04/12/2026:** na DTC Comissionado (a da
+  US4 cena 2), a etapa Cargos é obrigatória (FR-020) e a meta (d) passa a ser de até 7 cliques; nos demais tipos continua
+  de 4 a 6. A medida está em `fluxos-cliques` ("objetivo (d), DTC Comissionado"). Objetivo (e): 3 cliques a partir do Início (cartão, "Ir para a
   etapa", "Salvar alterações"), um motivo, com o motivo da devolução visível antes de editar.
 - Versão do pacote raiz: 0.14.0 (`package.json` e `package-lock.json`).
 - Sem mudança na API, no esquema do banco, no motor de cálculo, nos modelos do PDF ou na matriz de permissões.
@@ -1635,22 +1635,30 @@ operador pedir):
 **Goal**: área Dados com Importar planilhas (Arquivo, Conferir, Gravar), Importações
 realizadas e Atualização automática (US7, FR-027).
 
-**⛔ Dependência**: o assistente das 3 planilhas depende da **spec da importação pelas 3
-planilhas**, que ainda não foi criada e aguarda a amostra real dos relatórios. Esta fase não
-detalha o que depende do adaptador nem das decisões D1 e D2 da importação; essas tarefas saem
-da spec própria. Durante a transição, o formato antigo continua na API e na CLI.
+**⛔ Dependência**: o assistente depende da **spec da importação única da base de 18
+tabelas**, que ainda não foi criada (sai de `docs/DADOS_E_IMPORTACAO.md`, seção "Importação
+única da base de 18 tabelas"). A estrutura está definida (18 tabelas em 5 módulos, um CSV
+por tabela, financeiro um arquivo por ano; [docs/DADOS_SISDOC.md](../../docs/DADOS_SISDOC.md),
+seção 5, e [docs/DADOS_E_IMPORTACAO.md](../../docs/DADOS_E_IMPORTACAO.md)) e a
+[base fictícia de 04/12/2026](../../docs/BASE_FICTICIA.md) está disponível para os testes.
+O responsável decidiu em 04/12/2026 (DI-1 a DI-11 em `docs/DADOS_SISDOC.md`, seção 6): um só
+pacote (ZIP) com as 18 tabelas, pela tela e pela futura API, em segundo plano e em lotes,
+com cruzamento interno. As decisões pedem a emenda 2.0.0 da constituição. Esta fase não
+detalha o que depende do de-para e do cruzamento; essas tarefas saem da spec própria. Durante a
+transição, o formato antigo (pacote de 6 tabelas) continua na API e na CLI.
 
-**Independent Test**: (depois da spec própria) importar um arquivo fictício com as 3 abas,
-conferir sem gravar, gravar e ver os problemas em Importações realizadas.
+**Independent Test**: (depois da spec própria) importar a base fictícia (um CSV por tabela),
+conferir sem gravar, gravar e ver os problemas em Importações realizadas; com a base suja, os
+problemas apontam a tabela e a linha certas.
 
-- [ ] T178 [US7] Gate: confirmar que a spec da importação pelas 3 planilhas existe, foi aprovada pelo responsável e passou pela amostra real dos relatórios (constituição: regra de validação testada contra amostra real antes de ativar). Sem isso, nenhuma tarefa abaixo que dependa do adaptador começa
+- [ ] T178 [US7] Gate: confirmar que a emenda 2.0.0 da constituição foi aprovada, que a spec da importação única da base de 18 tabelas existe e foi aprovada pelo responsável (com as decisões DI-1 a DI-11 de `docs/DADOS_SISDOC.md` e as pendências P1 a P16 que ela exigir resolvidas) e que cada regra de validação foi testada contra amostra real antes de ser ativada (constituição: "Toda regra de validação de dados é testada contra uma amostra real antes de ser ativada"). A base fictícia de 04/12/2026 serve para os testes de formato, chaves, volume, recall e cruzamento (critério de aceite em `docs/DADOS_E_IMPORTACAO.md`), mas não substitui a amostra real. Sem isso, nenhuma tarefa abaixo que dependa do de-para ou do cruzamento começa
 - [ ] T179 [P] [US7] *(adiantável sem a spec, plan.md fatia 13)* Em `tests/interface-cargas.test.ts` e `tests/visual/cenarios.ts`, escrever primeiro (devem falhar) os testes da área Dados com o que não depende do adaptador: rotas `#/dados/importar`, `#/dados/importacoes` e `#/dados/atualizacao`; Atualização automática em frases nos estados configurada, atrasada e suspensa; não configurada mostra frase explicativa, link "Importar planilhas" e a instrução técnica recolhida em "Para a equipe de TI" (US7 cena 3; FR-027 parte)
 - [ ] T180 [US7] *(adiantável)* Mover `apps/web/src/transferencia/` para `apps/web/src/dados/` *(NOVO)* (`importar.tsx`, `importacoes.tsx`, `atualizacao.tsx`), com os textos do glossário e os estados de T179, sem mudar a importação atual (FR-027 parte); faz passar T179
-- [ ] T181 [US7] Depois de T178: gerar as tarefas do assistente Arquivo/Conferir/Gravar (cartões por planilha, reconhecimento de abas, problemas com planilha, linha real e "O que fazer", CSV, diálogo com totais), de Importações realizadas (problemas na linha, "Desfazer" com motivo) e dos cenários visuais restantes (fechando SC-006 com a área Dados) no `tasks.md` da spec própria, testes antes da implementação, e executá-las por ela (FR-027 resto; US7 cenas 1 e 2)
-- [ ] T182 [US7] Implantação: cada entrega desta fase em PR próprio, pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8), salvo o que a spec própria decidir
+- [ ] T181 [US7] Depois de T178: gerar as tarefas do assistente Arquivo/Conferir/Gravar (envio de um ZIP com as 18 tabelas, cartões por grupo de tabelas, reconhecimento de cada arquivo pelo nome da tabela, conferência e gravação em segundo plano com progresso, problemas com tabela, linha real, regra, "O que fazer" e causa raiz, CSV, diálogo com totais), de Importações realizadas (problemas na linha, "Desfazer" com motivo) e dos cenários visuais restantes (fechando SC-006 com a área Dados) no `tasks.md` da spec própria, testes antes da implementação, e executá-las por ela (FR-027 resto; US7 cenas 1 e 2)
+- [ ] T182 [US7] Implantação: cada entrega desta fase em PR próprio, pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8), salvo o que a spec própria decidir. A ampliação do núcleo (decisão DI-2) muda o banco e o `data-model.md`: o caminho dessa mudança na Produção sai da spec própria
 
-**Checkpoint**: área Dados no menu com textos e estados; assistente das 3 planilhas pela spec
-própria.
+**Checkpoint**: área Dados no menu com textos e estados; assistente da base de 18 tabelas
+pela spec própria.
 
 ---
 
@@ -1662,7 +1670,7 @@ consistência e tarefas exigidas pela constituição.
 - [ ] T183 Auditoria visual completa: `npm run test:visual` cobrindo todas as telas do inventário da auditoria (seção 4, 26 telas), inclusive Dados e Administração e as rotas novas, a 1366x768, 1024x768 e zoom de 150% e de 200% (cenários novos em `tests/visual/`), sem rolagem horizontal da página, tabelas largas no contêiner com a primeira coluna fixa, axe-core sem violações graves e papéis `status`/`alert`; comparar com `docs/auditoria/auditoria-visual-2026-11-27.md` e regerar `tests/visual/baseline.json` só para mudança intencional (SC-006, SC-007)
 - [ ] T184 [P] Atualizar `docs/OPERACAO.md`: "Perfis e permissões" (matriz nova, admin só consulta, analista emite o próprio), "Navegação e listas" (menu por objetivo, rotas, Início), "Consulta de servidores" (busca no cabeçalho, ficha em abas), "DOF" (assistente, gravação única, motivo dispensado na criação, "Emitir agora"), "DTC" (tela única, encaminhamento, motivo da devolução), "Histórico…" → "Documentos emitidos", auditoria filtrada e CSV
 - [ ] T185 [P] Atualizar `docs/ia/CONTEXTO.md` (o admin deixa de operar documentos: só consulta, cancela e exclui; o analista emite o próprio documento; DTC com encaminhamento; matriz única em `packages/contratos/src/permissoes.ts`; rotas por hash só com identificadores) e conferir `docs/ia/INVARIANTES.md` (nada pessoal em URL, título ou armazenamento)
-- [ ] T186 [P] Acrescentar em `CHANGELOG.md` a entrada da spec 002-telas-operador (fatias entregues, regras de negócio novas, troca do banco da fatia 3 com a data) e atualizar `docs/ROADMAP.md` (pendente: fatia 13 pela spec das 3 planilhas)
+- [ ] T186 [P] Acrescentar em `CHANGELOG.md` a entrada da spec 002-telas-operador (fatias entregues, regras de negócio novas, troca do banco da fatia 3 com a data) e atualizar `docs/ROADMAP.md` (pendente: fatia 13 pela spec da importação da base de 18 tabelas)
 - [ ] T187 Remover código morto restante (componentes, contratos e auxiliares sem uso depois das fatias 4 a 12; `GET /historico` marcado como substituído conforme [contracts/emitidos-busca.md](contracts/emitidos-busca.md)) e rodar `npm run typecheck`, `npm test` e `npm run test:visual` em Windows e Linux (CI)
 - [ ] T188 Executar todos os roteiros de `specs/002-telas-operador/quickstart.md` (1 a 10) e registrar o resultado no próprio `quickstart.md`, roteiro a roteiro (data, comando, resultado, sem dado pessoal)
 - [ ] T189 Sessão com operadores para o SC-009 (analista e coordenador, objetivos (a) a (e), na instalação de teste com dados fictícios, nunca a Produção), combinada com o responsável; registrar a taxa de sucesso na primeira tentativa em `specs/002-telas-operador/quickstart.md`
@@ -1673,7 +1681,7 @@ consistência e tarefas exigidas pela constituição.
 - [ ] T191 Conferir que `specs/000-baseline/data-model.md` continua refletindo o `esquema.sql` (nenhuma coluna, tipo, tamanho ou obrigatoriedade mudou; `tests/esquema-baseline.test.ts` verde), inclusive depois da fatia 3 (T061)
 - [ ] T192 Garantir o registro da emissão (quem, quando, matrícula, vínculo) também na emissão direta e na do analista: verificar em `tests/emissao.test.ts` e `tests/dtc.test.ts` `emissao.emitido_por`, `emissao.emitido_em`, matrícula e vínculo no snapshot e a conferência literal (pelo autor, por coordenador ou sem conferência) derivada de `documento.criado_por/conferido_por/conferido_em` e `emissao.emitido_por/emitido_em` (princípio VII; FR-015b)
 - [ ] T193 Revisar a exposição de dados pessoais (LGPD): busca exige termo na API e mascara o CPF; nada pessoal em URL, título, `localStorage`, `sessionStorage` (`tests/lgpd-navegador.test.ts`); auditoria, contadores e painel sem `detalhes`, `ip` ou nome em claro; motivo da devolução só para participantes, com auditoria (princípio VII; SC-005)
-- [ ] T194 Confirmar que nenhum modelo de documento mudou (`tests/modelos-oficiais.test.ts`, `tests/nome-pdf.test.ts` verdes; `packages/templates` intacto), portanto sem nova aprovação de modelo (SC-010) e sem conferência contra dossiê real nesta spec (N/A: nenhum modelo alterado); registrar no PR final as demais tarefas da constituição como N/A, com o motivo: regras de validação contra amostra real (ficam com a spec das 3 planilhas, T178); divergências como pendência (nenhuma regra de validação nova; as telas só sinalizam, princípio II); exemplos numéricos de cálculo (nenhuma regra de cálculo nova; os totais ao vivo de T159 reaproveitam `@sisdoc/calculo` e o financeiro não ganha somatório, FR-009)
+- [ ] T194 Confirmar que nenhum modelo de documento mudou (`tests/modelos-oficiais.test.ts`, `tests/nome-pdf.test.ts` verdes; `packages/templates` intacto), portanto sem nova aprovação de modelo (SC-010) e sem conferência contra dossiê real nesta spec (N/A: nenhum modelo alterado); registrar no PR final as demais tarefas da constituição como N/A, com o motivo: regras de validação contra amostra real (ficam com a spec da importação da base de 18 tabelas, T178); divergências como pendência (nenhuma regra de validação nova; as telas só sinalizam, princípio II); exemplos numéricos de cálculo (nenhuma regra de cálculo nova; os totais ao vivo de T159 reaproveitam `@sisdoc/calculo` e o financeiro não ganha somatório, FR-009)
 
 ---
 
@@ -1699,8 +1707,11 @@ consistência e tarefas exigidas pela constituição.
 - **Fase 10 (fatia 10)**: depende da 2, 4 e 6.
 - **Fase 11 (fatia 11)**: depende da 2 e da 10 (e da 3 para o analista na fila).
 - **Fase 12 (fatia 12)**: depende da 5, 10 e 11 (e da 3 para "Enviar para conferência").
-- **Fase 13 (fatia 13)**: depende da 6 **e da spec da importação pelas 3 planilhas** (a criar;
-  aguarda a amostra real). T179 e T180 podem ser adiantadas depois das fatias 4 e 6.
+- **Fase 13 (fatia 13)**: depende da 6 **e da spec da importação da base de 18 tabelas**
+  (a criar a partir de `docs/DADOS_E_IMPORTACAO.md`; decisões do responsável tomadas em
+  04/12/2026; emenda 2.0.0 da constituição; base fictícia disponível para os testes; regras
+  testadas contra amostra real antes de ativar). T179 e T180 podem ser
+  adiantadas depois das fatias 4 e 6.
 - **Polish (14)**: depois das fatias desejadas; T183 fecha o SC-006 só com a fatia 13.
 
 ### Ordem das fatias
@@ -1712,7 +1723,7 @@ Setup ─► F1 ─► F2 ─► F3 ─► implantação F3 (autorização ─�
                      F6 ─► F8 (também depende de F2)
                      F6 ─► F9
                      F6 ─► F10 (também depende de F2) ─► F11 ─► F12 (também depende de F5)
-                     F6 ─► F13 (+ spec da importação pelas 3 planilhas)
+                     F6 ─► F13 (+ spec da importação da base de 18 tabelas)
 Fatias desejadas ─► Polish
 ```
 
@@ -1834,7 +1845,7 @@ fatia 3**, que vai pelo `npm run recriar-banco` com autorização explícita no 
 registro das aprovações refeito depois (T071–T074).
 
 Ordem sugerida: F1 → F2 → F3 (e sua implantação, antes da 1ª carga real) → F4 → F5 → F6 → F7
-(MVP fechado) → F8 → F9 → F10 → F11 → F12 → (F13 quando a spec das 3 planilhas existir) →
+(MVP fechado) → F8 → F9 → F10 → F11 → F12 → (F13 quando a spec da base de 18 tabelas existir) →
 Polish.
 
 ### Parallel Team Strategy
@@ -1859,4 +1870,4 @@ Polish.
   (procedimento de atualização, feitas pelo responsável) e as da fatia 3 (T071–T074),
   que exigem autorização explícita no momento.
 - A fatia 13 não deve ser detalhada nem implementada além do adiantável antes de existir a spec
-  da importação pelas 3 planilhas.
+  da importação da base de 18 tabelas.
