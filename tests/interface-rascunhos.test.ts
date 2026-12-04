@@ -285,11 +285,6 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         const rascunho = estado.rascunho;
         const situacao = estado.conferido ? 'conferidas' : rascunho?.encaminhamento ? 'encaminhadas'
           : estado.devolucao ? 'devolvidas' : 'rascunhos';
-        const conferenciaDof = rascunho && estado.conferido ? {
-          ...resumo(rascunho), autorNome: 'Analista Ficticio',
-          conferidoPorNome: estado.conferido.conferidoPorNome, conferidoEm: estado.conferido.conferidoEm,
-          fonteSelecionadaAlterada: estado.conferido.revisaoFonte !== estado.revisaoFonte,
-        } : null;
         const visivel = estado.papel === 'admin' || estado.autorId === usuarioAtual()
           || (estado.papel === 'coordenador' && (situacao === 'rascunhos' || rascunho?.encaminhamento?.destinatarioId === usuarioAtual()));
         const extras = Array.from({ length: estado.extras }, (_, indice) => ({
@@ -297,7 +292,7 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           pessoaId, vinculoId, nome: `Pessoa fictícia ${String(indice + 1).padStart(2, '0')}`, matricula,
           revisao: 1, atualizadoEm: new Date(Date.UTC(2026, 0, 1, 12, indice)).toISOString(),
           tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao: 'rascunhos', somenteLeitura: estado.papel === 'admin',
-          conferenciaDof: null, acoes: { editar: perfilPermiteAcao(estado.papel, 'editar_rascunho'), conferir: false, devolver: false,
+          acoes: { editar: perfilPermiteAcao(estado.papel, 'editar_rascunho'), conferir: false, devolver: false,
             emitir: false, retirarEncaminhamento: false },
           encaminhamento: null, devolucao: null, conferencia: null, emissao: null,
         }));
@@ -315,7 +310,7 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
             : estado.modeloSemAprovacao ? { elegivel: false, motivo: 'modelo_sem_aprovacao' } : { elegivel: true, motivo: null },
         };
         const todos = endereco.searchParams.get('grupo') === 'DOF' ? [
-          ...(rascunho && visivel ? [{ ...resumo(rascunho), tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao, conferenciaDof,
+          ...(rascunho && visivel ? [{ ...resumo(rascunho), tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao,
             somenteLeitura: estado.papel === 'admin' || (situacao === 'encaminhadas' && estado.autorId !== usuarioAtual()),
             acoes: acoesItem(situacao), ...camposFatia5 }] : []),
           ...extras,
@@ -1657,20 +1652,21 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.getByRole('button', { name: 'Adicionar bloco', includeHidden: true }).isDisabled()).toBe(true);
     expect(await pagina.getByRole('button', { name: /^Salvar/, includeHidden: true }).count()).toBe(0);
 
-    // O coordenador destinatário lê, sem retirar; confere pela verificação vinculada à prévia (fatia 11 traz a revisão).
+    // O coordenador destinatário abre a encaminhada na revisão (fatia 11), sem retirar; confere pela verificação
+    // vinculada à prévia, que roda ao abrir.
     estado.papel = 'coordenador';
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
     await clicarAbaEncaminhadas(pagina);
     await pagina.getByText('Analista Ficticio', { exact: true }).waitFor();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.getByText('Rascunho encaminhado — revisão 3.', { exact: false }).waitFor();
-    expect(await pagina.getByLabel('Faltas em 1980').isDisabled()).toBe(true);
-    await selecionarAba(pagina, 'Concluir');
+    const decisao = pagina.getByRole('complementary', { name: 'Decisão', exact: true });
+    await decisao.getByText('Encaminhada a Coordenador Ficticio em', { exact: false }).waitFor();
     expect(await pagina.getByRole('button', { name: 'Retirar encaminhamento' }).count()).toBe(0);
+    expect(await pagina.getByLabel('Faltas em 1980').count()).toBe(0);
     await expect.poll(() => estado.previas, { timeout: 10000 }).toBeGreaterThan(0);
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Rascunho não conferido — revisão 3,', { exact: false }).waitFor();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
+    await expect.poll(() => decisao.getByRole('button', { name: 'Conferir', exact: true }).isEnabled(), { timeout: 10000 }).toBe(true);
 
     // O autor retira o encaminhamento enquanto o coordenador não agir: diálogo único com motivo.
     estado.papel = 'analista';
@@ -1710,23 +1706,31 @@ describe('interface de rascunhos com API sintética', () => {
     await menu(pagina, 'DOFs').click();
     await clicarAbaEncaminhadas(pagina);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await selecionarAba(pagina, 'Concluir');
-    await pagina.getByRole('heading', { name: 'Devolver para ajustes' }).waitFor();
+    // Fatia 11: o destinatário abre a encaminhada na tela de revisão e devolve pelo diálogo, com o motivo.
+    await pagina.getByRole('heading', { name: 'DOF — Pessoa Ficticia', level: 2 }).waitFor();
+    expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}/revisao`);
     expect(await pagina.getByRole('heading', { name: 'Última devolução para ajustes' }).count()).toBe(0);
     const motivo = 'Ajustar dado fictício <img src="x" onerror="alert(1)">';
-    await pagina.getByLabel('Motivo da devolução').fill(motivo);
+    const devolverNoDialogo = async (preenchido: string) => {
+      await pagina.getByRole('button', { name: 'Devolver ao autor', exact: true }).click();
+      const dialogo = pagina.getByRole('dialog', { name: 'Devolver ao autor' });
+      await dialogo.waitFor();
+      // O motivo digitado numa tentativa que falhou volta preenchido: nada se perde.
+      expect(await dialogo.getByLabel('Motivo da devolução').inputValue()).toBe(preenchido);
+      if (!preenchido) await dialogo.getByLabel('Motivo da devolução').fill(motivo);
+      await dialogo.getByRole('button', { name: 'Devolver ao autor', exact: true }).click();
+    };
     estado.conflito = true;
-    await pagina.getByRole('button', { name: 'Devolver rascunho' }).click();
+    await devolverNoDialogo('');
     await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
-    expect(await pagina.getByLabel('Motivo da devolução').inputValue()).toBe(motivo);
     estado.conflito = false;
     estado.falhaRede = true;
-    await pagina.getByRole('button', { name: 'Devolver rascunho' }).click();
+    await devolverNoDialogo(motivo);
     await pagina.getByRole('alert').getByText(/Não foi possível confirmar a devolução/).waitFor();
     expect(estado.rascunho?.encaminhamento).not.toBeNull();
     estado.falhaRede = false;
-    await pagina.getByRole('button', { name: 'Devolver rascunho' }).click();
-    await pagina.getByText('Rascunho devolvido para ajustes. Ele continua não conferido.').waitFor();
+    await devolverNoDialogo(motivo);
+    await pagina.getByText('DOF devolvida ao autor para ajustes. Ela continua não conferida.').waitFor();
     await pagina.getByText('Nenhum documento nesta aba.').waitFor();
     expect(estado.rascunho).toMatchObject({ revisao: 3, status: 'rascunho', encaminhamento: null });
     expect(estado.devolucao?.motivo).toBe(motivo);
@@ -1774,35 +1778,37 @@ describe('interface de rascunhos com API sintética', () => {
     await menu(pagina, 'DOFs').click();
     await clicarAbaEncaminhadas(pagina);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    // F5 no documento (sem lista anterior na memória): o aviso de sucesso de Conferir não pode sumir (revisão da fatia 6).
-    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
+    // Fatia 11: a revisão sobrevive ao F5 (sem lista anterior na memória).
+    const tituloRevisao = pagina.getByRole('heading', { name: 'DOF — Pessoa Ficticia', level: 2 });
+    await tituloRevisao.waitFor();
     await pagina.reload();
-    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
-    await selecionarAba(pagina, 'Concluir');
+    await tituloRevisao.waitFor();
     await expect.poll(() => estado.previas, { timeout: 10000 }).toBeGreaterThan(0);
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByText('Nenhum bloqueio técnico identificado nesta consulta.').waitFor();
-    expect(await pagina.getByRole('button', { name: 'Conferir DOF provisória' }).isDisabled()).toBe(true);
-    await pagina.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
+    const conferir = pagina.getByRole('button', { name: 'Conferir', exact: true });
+    await conferir.waitFor();
+    expect(await conferir.isDisabled()).toBe(true);
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
+    await expect.poll(() => conferir.isEnabled(), { timeout: 10000 }).toBe(true);
     estado.falhaRede = true;
-    await pagina.getByRole('button', { name: 'Conferir DOF provisória' }).click();
+    await conferir.click();
     await pagina.getByRole('alert').getByText('Não foi possível confirmar a conferência.', { exact: false }).waitFor();
     expect(estado.conferido).toBeNull();
     estado.falhaRede = false;
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
+    // A fonte mudou depois da prévia: o 409 recarrega o documento e a prévia, com a prova atual.
     estado.revisaoFonte += 1;
-    await pagina.getByRole('button', { name: 'Conferir DOF provisória' }).click();
+    const previas = estado.previas;
+    await conferir.click();
     await pagina.getByRole('alert').getByText(/A fonte ou as pendências mudaram/).waitFor();
     expect(estado.conferido).toBeNull();
-    // Voltar à janela relê a fonte; a nova verificação usa a prova atual.
-    const previas = estado.previas;
-    await pagina.evaluate(() => window.dispatchEvent(new Event('focus')));
     await expect.poll(() => estado.previas, { timeout: 10000 }).toBeGreaterThan(previas);
-    await pagina.getByRole('button', { name: 'Verificar pendências para conferência' }).click();
-    await pagina.getByRole('checkbox', { name: /Revisei a prévia/ }).check();
-    await pagina.getByRole('button', { name: 'Conferir DOF provisória' }).click();
-    await pagina.getByText('DOF conferida. Consulte-a em DOFs conferidas', { exact: false }).waitFor();
+    // Prévia nova (outra prova da fonte): a marcação da anterior não vale; "Conferir" só volta depois de revisar de novo.
+    const revisei = pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true });
+    await expect.poll(() => revisei.isChecked(), { timeout: 10000 }).toBe(false);
+    expect(await conferir.isDisabled()).toBe(true);
+    await revisei.check();
+    await expect.poll(() => conferir.isEnabled(), { timeout: 10000 }).toBe(true);
+    await conferir.click();
+    await pagina.getByText('DOF conferida. Ela segue para emissão em Conferidas.', { exact: false }).waitFor();
     expect(estado.conferido).not.toBeNull();
     expect(await pagina.getByText('Há alterações não salvas.').count()).toBe(0);
 
@@ -1815,32 +1821,37 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('alert').getByText('Falha sintética de prévia.').waitFor();
     estado.falhaPreviaConferida = false;
     estado.revisaoPreviaInvalida = true;
-    await pagina.getByRole('alert').getByText('Não foi possível carregar a prévia da DOF conferida.').waitFor();
+    await pagina.getByRole('alert').getByText('Não foi possível carregar a prévia.').waitFor();
     await pagina.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
-    await pagina.getByRole('alert').getByText('A DOF conferida mudou.', { exact: false }).waitFor();
+    // Revisão da prévia diferente da do item: um 409 local; a revisão relê o documento uma vez e mostra o erro.
+    await pagina.locator('.estado-conteudo.erro').getByText('O documento mudou desde que a lista foi carregada.', { exact: false }).waitFor();
     estado.revisaoPreviaInvalida = false;
     await pagina.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
-    const quadroConferido = pagina.frameLocator('iframe[title="Prévia atual da DOF conferida"]');
+    const quadroConferido = pagina.frameLocator('iframe[title="Prévia da DOF"]');
     await quadroConferido.getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    await pagina.getByText('A pessoa ou o vínculo mudou após a conferência.', { exact: false }).waitFor();
+    await pagina.getByText('A pessoa ou o vínculo mudou depois da conferência', { exact: false }).waitFor();
     await quadroConferido.getByText(/Mãe fictícia <img src=x>/).waitFor();
     expect(await quadroConferido.locator('img[src="x"]').count()).toBe(0);
-    expect(await pagina.locator('iframe[title="Prévia atual da DOF conferida"]').getAttribute('sandbox')).toBe('');
+    expect(await pagina.locator('iframe[title="Prévia da DOF"]').getAttribute('sandbox')).toBe('');
     expect(await quadroConferido.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'))
       .toContain("default-src 'none'");
     await pagina.reload();
     await quadroConferido.getByText(/PRÉVIA PROVISÓRIA/).waitFor();
     const trilha = pagina.getByRole('navigation', { name: 'Trilha', exact: true });
-    expect((await trilha.innerText()).replace(/\s+/g, ' ').trim()).toBe('DOFs › Conferidas › Revisão de DOF');
+    // Fatia 11: depois do F5, a trilha não inventa a aba de origem (a revisão também abre rascunhos e encaminhadas).
+    expect((await trilha.innerText()).replace(/\s+/g, ' ').trim()).toBe('DOFs › Revisão de DOF');
     expect(await trilha.locator('[aria-current="page"]').innerText()).toBe('Revisão de DOF');
-    expect(await trilha.getByRole('button').allInnerTexts()).toEqual(['DOFs', 'Conferidas']);
-    await pagina.getByLabel('Motivo da devolução ao autor').fill('Correção sintética <img src=x>');
+    expect(await trilha.getByRole('button').allInnerTexts()).toEqual(['DOFs']);
+    const dialogoDevolver = pagina.getByRole('dialog', { name: 'Devolver ao autor' });
+    await pagina.getByRole('button', { name: 'Devolver ao autor', exact: true }).click();
+    await dialogoDevolver.getByLabel('Motivo da devolução').fill('Correção sintética <img src=x>');
     estado.falhaRede = true;
-    await pagina.getByRole('button', { name: 'Devolver DOF para ajustes' }).click();
+    await dialogoDevolver.getByRole('button', { name: 'Devolver ao autor', exact: true }).click();
     await pagina.getByRole('alert').getByText('Não foi possível confirmar a devolução.', { exact: false }).waitFor();
     expect(estado.conferido).not.toBeNull();
     estado.falhaRede = false;
-    await pagina.getByRole('button', { name: 'Devolver DOF para ajustes' }).click();
+    await pagina.getByRole('button', { name: 'Devolver ao autor', exact: true }).click();
+    await dialogoDevolver.getByRole('button', { name: 'Devolver ao autor', exact: true }).click();
     await pagina.getByText('DOF devolvida ao autor como rascunho.', { exact: false }).waitFor();
     expect(estado.conferido).toBeNull();
     expect(estado.rascunho).toMatchObject({ status: 'rascunho', revisao: 5, encaminhamento: null });
@@ -1999,20 +2010,24 @@ describe('interface de rascunhos com API sintética', () => {
       encaminhamento: { destinatarioId: coordenadorId, destinatarioNome: 'Coordenador Ficticio', destinatarioDisponivel: true, encaminhadoEm: new Date().toISOString() },
     });
     await pagina.reload();
-    await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
+    // Fatia 11: a encaminhada abre ao admin na revisão, só para leitura.
+    await pagina.getByRole('heading', { name: 'DOF — Pessoa Ficticia', level: 2 }).waitFor();
+    await pagina.getByText('Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.').waitFor();
     await contar();
-    // Conferida: o admin vê a prévia, sem "Emitir DOF" nem "Devolver DOF para ajustes".
+    // Conferida: o admin vê a prévia, sem "Emitir DOF" nem "Devolver ao autor"; a lista não oferece a fila.
     semearRascunho(usuarioId);
     estado.conferido = { conferidoEm: new Date().toISOString(), conferidoPorNome: 'Analista Ficticio', revisaoFonte: estado.revisaoFonte };
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
+    await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
+    expect(await pagina.getByRole('button', { name: /^Revisar e emitir/ }).count()).toBe(0);
+    expect(await pagina.getByRole('checkbox', { name: /^Selecionar/ }).count()).toBe(0);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.frameLocator('iframe[title="Prévia atual da DOF conferida"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    for (const rotulo of ['Emitir DOF', 'Devolver DOF para ajustes']) {
+    await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    for (const rotulo of ['Emitir DOF', 'Devolver ao autor', 'Emitir e abrir a próxima']) {
       expect(await pagina.getByRole('button', { name: rotulo, exact: true }).count(), rotulo).toBe(0);
     }
-    expect(await pagina.locator('summary').filter({ hasText: 'Emitir em lote' }).count()).toBe(0);
     expect(estado.escritas).toBe(0);
   });
 
@@ -2111,12 +2126,13 @@ describe('interface de rascunhos com API sintética', () => {
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.getByRole('checkbox', { name: 'Revisei a prévia e confirmo a emissão desta DOF' }).check();
+    await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).click();
     await pagina.getByRole('dialog', { name: 'Emitir DOF' }).getByRole('button', { name: 'Emitir DOF', exact: true }).click();
     const tituloEmitida = pagina.getByRole('heading', { name: 'DOF emitida', exact: true });
     await tituloEmitida.waitFor();
-    // O botão "Emitir DOF" saiu da tela: o foco vai ao título "DOF emitida", como na DTC (WCAG 2.4.3).
+    // O botão "Emitir DOF" saiu da tela: o foco vai ao título "DOF emitida", na revisão (WCAG 2.4.3).
     await expect.poll(() => tituloEmitida.evaluate((titulo) => titulo === document.activeElement)).toBe(true);
     await pagina.getByText(texto, { exact: true }).waitFor();
   });
@@ -2160,30 +2176,29 @@ describe('interface de rascunhos com API sintética', () => {
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    const aviso = pagina.locator('.aviso-situacao');
-    await aviso.first().waitFor();
-    expect(await aviso.first().innerText()).toContain('Conferida — aguardando emissão');
-    // Selo estático: sem região viva ao abrir a tela.
-    expect(await aviso.first().getAttribute('role')).toBeNull();
-    // O aviso sobre a emissão oficial da DOF não fala de DTC.
-    const sobre = pagina.locator('.situacao-implantacao');
-    expect(await sobre.textContent()).not.toMatch(/DTC/);
-    await pagina.getByRole('checkbox', { name: 'Revisei a prévia e confirmo a emissão desta DOF' }).check();
+    // Fatia 11: o selo da situação fica no identificador da revisão, estático (sem região viva ao abrir).
+    const identificador = pagina.locator('.revisao .identificador-documento');
+    await identificador.waitFor();
+    expect(await identificador.innerText()).toMatch(/Conferida — aguardando emissão/i);
+    expect(await identificador.getAttribute('role')).toBeNull();
+    await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).click();
     await pagina.getByRole('dialog', { name: 'Emitir DOF' }).getByRole('button', { name: 'Emitir DOF', exact: true }).click();
     const indisponivel = pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' });
     await indisponivel.waitFor();
     // O estado aparece antes da revisão (acima da confirmação) e explica o botão bloqueado (FR-032).
     expect(await indisponivel.evaluate((elemento) => {
-      const caixa = [...document.querySelectorAll('label')].find((rotulo) => rotulo.textContent?.includes('Revisei a prévia e confirmo'));
+      const caixa = [...document.querySelectorAll('label')].find((rotulo) => rotulo.textContent === 'Revisei a prévia');
       return Boolean(caixa && (elemento.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING));
     })).toBe(true);
+    // Depois da recusa, o estado é anunciado (região viva); ao abrir, ele seria estático.
+    expect(await indisponivel.getAttribute('role')).toBe('status');
     const emitir = pagina.getByRole('button', { name: 'Emitir DOF', exact: true });
     expect(await emitir.isDisabled()).toBe(true);
     expect(await motivoDe(emitir)).toBe('Emissão indisponível: modelo aguardando aprovação.');
-    // Um aviso por assunto: com a recusa explicada, o aviso geral sobre a aprovação sai; nada de termo técnico.
-    expect(await sobre.count()).toBe(0);
-    expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template/);
+    // Nada de termo técnico da recusa do serviço.
+    expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template|Emissão operacional bloqueada/);
 
     await pagina.route((url) => url.pathname === '/api/v1/emissoes', (rota) => responder(rota, 200, {
       proximoCursor: null, itens: [{ exclusaoEmAndamento: false, emissaoId: emissaoOrigemId, documentoId: documentoOrigemId, tipo: 'DOF',
@@ -2663,7 +2678,7 @@ describe('interface de rascunhos com API sintética', () => {
       .map((arquivo) => arquivo.replaceAll('\\', '/'));
     expect(comLiteral).toEqual(['compartilhado/glossario.ts']);
     expect(listar('').filter((arquivo) => /Ocupação Funcional|ocorrências funcionais/.test(ler(arquivo)))).toEqual([]);
-    for (const arquivo of ['dof/assistente-dof.tsx', 'documentos/lista-documentos.tsx', 'dof/preconferencia-dof.tsx', 'cadastro/documentos-servidor.tsx']) {
+    for (const arquivo of ['dof/assistente-dof.tsx', 'documentos/lista-documentos.tsx', 'revisao/painel-decisao.tsx', 'cadastro/documentos-servidor.tsx']) {
       expect(ler(arquivo), arquivo).toContain('NOME_DOF');
     }
     estado.papel = 'analista';
@@ -2724,16 +2739,15 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Limpar filtro', exact: true }).click();
     await expect.poll(() => pagina.locator('tbody tr').count()).toBe(2);
 
-    // Conferidas: a fonte mudou depois da conferência. O selo aparece na linha e o item continua na seleção do
-    // lote, bloqueado, com o motivo ao lado (FR-017, FR-032).
+    // Conferidas: a fonte mudou depois da conferência. O selo aparece na linha e o item continua na seleção da
+    // fila (fatia 11: na própria tabela), bloqueado, com o motivo ao lado (FR-017, FR-032).
     estado.rascunho = { ...estado.rascunho, encaminhamento: null };
     estado.conferido = { conferidoEm: '2026-01-06T12:00:00.000Z', conferidoPorNome: 'Operador Ficticio', revisaoFonte: estado.revisaoFonte };
     estado.revisaoFonte += 1;
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await linha.waitFor();
     await expect.poll(() => linha.innerText()).toContain('Dados mudaram: devolver');
-    await pagina.locator('.emissao-lote > summary').click();
-    const marcador = pagina.locator('.emissao-lote').getByRole('checkbox', { name: /Pessoa Ficticia/ });
+    const marcador = pagina.getByRole('checkbox', { name: 'Selecionar DOF de Pessoa Ficticia', exact: true });
     await marcador.waitFor();
     expect(await marcador.isDisabled()).toBe(true);
     expect(await motivoDe(marcador)).toBe('Dados mudaram: devolver');
@@ -2745,8 +2759,10 @@ describe('interface de rascunhos com API sintética', () => {
     await expect.poll(() => linha.innerText()).toContain('Emissão indisponível: modelo aguardando aprovação');
     expect(await marcador.isDisabled()).toBe(true);
     expect(await motivoDe(marcador)).toBe('Emissão indisponível: modelo aguardando aprovação');
+    expect(await pagina.getByRole('button', { name: 'Revisar e emitir selecionadas (0)', exact: true }).isDisabled()).toBe(true);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' }).waitFor();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     expect(await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).isDisabled()).toBe(true);
     expect(estado.emissoes).toEqual([]);
   });

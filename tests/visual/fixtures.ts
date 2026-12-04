@@ -293,9 +293,6 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
         nome: nomes(config), matricula: `15-${i + 1}`, numeroVinculo: 1, autorNome: 'Autor fictício', situacao: aba, revisao: 1, atualizadoEm: agora,
         somenteLeitura: config.perfil === 'admin' || (aba === 'encaminhadas' && config.perfil === 'coordenador'),
         acoes: acoesLista(config, grupo === 'DTC' ? 'DTC' : 'DOF', aba),
-        conferenciaDof: tipo === 'DOF' && aba === 'conferidas' ? { id: i ? uuid(i) : documentoId,
-          pessoaId, vinculoId, nome: nomes(config), matricula: '15-1', revisao: 1, atualizadoEm: agora,
-          autorNome: 'Autor fictício', conferidoEm: agora, conferidoPorNome: 'Conferente fictício', fonteSelecionadaAlterada: false } : null,
         // Campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando (sem o motivo), destinatário,
         // conferência literal e elegibilidade da emissão; o segundo item conferido mostra o selo "Dados mudaram: devolver".
         encaminhamento: aba === 'encaminhadas' ? { destinatarioNome: 'Coordenador fictício', encaminhadoEm: agora } : null,
@@ -328,6 +325,20 @@ export async function simular(page: Page, config: ConfiguracaoVisual, opcoes: Op
       iniciadaEm: agora, concluidaEm: agora, desfeitaEm: null,
       contagens: { pessoa: { linhas: 51, incluir: 2, alterar: 1, inalteradas: 48, rejeitadas: 0, divergentes: 0 } },
       podeDesfazer: i % 2 === 0 })), proximoCursor: longo ? uuid(51) : null };
+    // Fatia 11: emissão pela revisão ou pela fila (POST .../emitir) e a situação do PDF acompanhada depois (GET emissoes/:id).
+    else if (req.method() === 'POST' && /^(documentos|dtc)\/[0-9a-f-]{36}\/emitir$/.test(p)) {
+      const documento = p.split('/')[1];
+      dados = { ...emissaoVisual(config, 0), documentoId: documento, emissaoId: uuid(90), status: 'emitido', canceladoEm: null,
+        pdf: { status: 'falhou', tentativas: 1, erro: 'Falha fictícia na geração do PDF.', disponivel: false } };
+      for (const campo of ['nome', 'matricula', 'revisao', 'podeCopiar', 'podeCancelar', 'podeBaixar', 'podeExcluir', 'exclusaoEmAndamento']) {
+        delete (dados as Record<string, unknown>)[campo];
+      }
+    } else if (p === `emissoes/${uuid(90)}`) {
+      const { nome: _n, matricula: _m, revisao: _r, podeCopiar: _c, podeCancelar: _x, podeBaixar: _b, podeExcluir: _e,
+        exclusaoEmAndamento: _a, ...situacao } = emissaoVisual(config, 0);
+      dados = { ...situacao, emissaoId: uuid(90), status: 'emitido', canceladoEm: null,
+        pdf: { status: 'falhou', tentativas: 1, erro: 'Falha fictícia na geração do PDF.', disponivel: false } };
+    }
     else if (p === 'emissoes') dados = { itens: lista((i) => emissaoVisual(config, i, opcoes.exclusaoEmAndamento ?? false), longo ? 25 : count),
       proximoCursor: longo ? uuid(24) : null };
     else {

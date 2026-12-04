@@ -324,7 +324,7 @@ describe('busca de servidor por CPF, matrícula e nome com API fictícia', () =>
       const itens = consulta.get('grupo') === 'DTC' && consulta.get('aba') === 'rascunhos' ? [{
         id: documentoDtcId, pessoaId: pessoas[0], vinculoId: vinculo, tipo: 'DTC_INSS', nome: previa.documento.nome,
         matricula: previa.documento.matricula, numeroVinculo: 1, autorNome: 'Analista fictício', situacao: 'rascunhos', revisao: 1,
-        atualizadoEm: '2026-01-03T12:00:00.000Z', somenteLeitura: false, conferenciaDof: null,
+        atualizadoEm: '2026-01-03T12:00:00.000Z', somenteLeitura: false,
         acoes: { editar: true, conferir: true, devolver: false, emitir: true, retirarEncaminhamento: false },
         encaminhamento: null, devolucao: null, conferencia: null, emissao: null,
       }] : [];

@@ -17,7 +17,6 @@ export type Props = {
    */
   podeConferir?: boolean;
   podeEmitir?: boolean;
-  podeDevolver?: boolean;
   rascunhoInicial?: RascunhoDof;
   /** Leva o foco ao título do assistente ao abrir (rascunho aberto pela lista ou criado por "Copiar como rascunho"). */
   focarTitulo?: boolean;

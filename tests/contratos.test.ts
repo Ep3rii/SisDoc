@@ -247,13 +247,15 @@ describe('contratos de domínio', () => {
     const item = {
       id: randomUUID(), pessoaId: randomUUID(), vinculoId: randomUUID(), tipo: 'DOF', nome: 'Pessoa fictícia',
       matricula: 'FICTICIA', numeroVinculo: 1, autorNome: 'Autor fictício', situacao: 'rascunhos', revisao: 1,
-      atualizadoEm: '2026-01-02T12:00:00.000Z', somenteLeitura: false, conferenciaDof: null, acoes,
+      atualizadoEm: '2026-01-02T12:00:00.000Z', somenteLeitura: false, acoes,
       encaminhamento: null, devolucao: null, conferencia: null, emissao: null,
     };
     const lista = (itens: unknown[]) => ({
       itens, contagens: { rascunhos: 1, encaminhadas: 0, devolvidas: 0, conferidas: 0 }, pagina: 1, totalPaginas: 1, total: 1,
     });
     expect(listaDocumentosSchema.safeParse(lista([item])).success).toBe(true);
+    // Fatia 11 (T169; contracts/listas-documentos.md §1): o campo `conferenciaDof`, mantido por compatibilidade, saiu.
+    expect(listaDocumentosSchema.safeParse(lista([{ ...item, conferenciaDof: null }])).success).toBe(false);
     const semAcoes: Record<string, unknown> = { ...item };
     delete semAcoes.acoes;
     expect(listaDocumentosSchema.safeParse(lista([semAcoes])).success).toBe(false);
@@ -341,7 +343,7 @@ describe('contratos de domínio', () => {
     const item = {
       id: randomUUID(), pessoaId: randomUUID(), vinculoId: randomUUID(), tipo: 'DTC_IPAM', nome: 'Pessoa fictícia',
       matricula: 'FICTICIA', numeroVinculo: 1, autorNome: 'Autor fictício', situacao: 'conferidas', revisao: 3,
-      atualizadoEm: '2026-01-02T12:00:00.000Z', somenteLeitura: false, conferenciaDof: null, acoes,
+      atualizadoEm: '2026-01-02T12:00:00.000Z', somenteLeitura: false, acoes,
       encaminhamento: { destinatarioNome: 'Coordenador fictício', encaminhadoEm: '2026-01-01T12:00:00.000Z' },
       devolucao: { devolvidoPorNome: 'Coordenador fictício', devolvidoEm: '2026-01-01T13:00:00.000Z' },
       conferencia: { conferidoPorNome: 'Autor fictício', conferidoEm: '2026-01-02T11:00:00.000Z', peloAutor: true },
@@ -357,7 +359,7 @@ describe('contratos de domínio', () => {
     }
     expect(listaDocumentosSchema.safeParse(lista([{ ...item, emissao: { elegivel: false, motivo: 'outro' } }])).success).toBe(false);
     // Nenhum dos campos novos é opcional: ausência é null explícito.
-    for (const campo of ['encaminhamento', 'devolucao', 'conferencia', 'emissao', 'conferenciaDof'] as const) {
+    for (const campo of ['encaminhamento', 'devolucao', 'conferencia', 'emissao'] as const) {
       const semCampo: Record<string, unknown> = { ...item };
       delete semCampo[campo];
       expect(listaDocumentosSchema.safeParse(lista([semCampo])).success, campo).toBe(false);

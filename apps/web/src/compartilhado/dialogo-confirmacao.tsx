@@ -16,7 +16,8 @@ export type OpcoesConfirmacao = {
   /** Efeito da ação, em frase afirmativa, antes do resumo. */
   descricao?: ReactNode;
 };
-type OpcoesComMotivo = OpcoesConfirmacao & { motivo: { rotulo: string; maximo?: number } };
+/** `inicial`: o motivo digitado numa tentativa anterior que falhou, para não ser digitado de novo. */
+type OpcoesComMotivo = OpcoesConfirmacao & { motivo: { rotulo: string; maximo?: number; inicial?: string } };
 
 /**
  * `confirmar(opcoes)` resolve `true` só pelo botão da ação; Esc, "Cancelar" ou outro pedido resolvem `false`.
@@ -117,7 +118,7 @@ function DialogoConfirmacao({ pedido, onEncerrar }: { pedido: Pedido; onEncerrar
   const titulo = useId();
   const descricao = useId();
   const idMotivo = useId();
-  const [motivo, setMotivo] = useState('');
+  const [motivo, setMotivo] = useState(comMotivo?.inicial ?? '');
 
   useEffect(() => {
     const elemento = dialogo.current;

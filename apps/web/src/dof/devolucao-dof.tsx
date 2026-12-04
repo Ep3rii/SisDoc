@@ -1,5 +1,5 @@
-import { devolverRascunhoDofSchema, type RascunhoDof, type UltimaDevolucaoDof } from '@sisdoc/contratos';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import type { RascunhoDof, UltimaDevolucaoDof } from '@sisdoc/contratos';
+import { useEffect, useState } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
 
 type ConsultaProps = {
@@ -59,79 +59,6 @@ export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps
         O documento permanece não conferido.
       </p>
       <p className="texto-devolucao">{resultado.devolucao.motivo}</p>
-    </section>
-  );
-}
-
-type DevolverProps = {
-  rascunho: RascunhoDof;
-  csrf: string;
-  bloqueado: boolean;
-  onPendente: (valor: boolean) => void;
-  onOcupado: (valor: boolean) => void;
-  onDevolvido: () => void;
-  onErro: (erro: unknown) => void;
-  onLimpar: () => void;
-};
-
-export function DevolverRascunhoDof({
-  rascunho, csrf, bloqueado, onPendente, onOcupado, onDevolvido, onErro, onLimpar,
-}: DevolverProps) {
-  const [motivo, setMotivo] = useState('');
-  const [ocupado, setOcupado] = useState(false);
-  const ativa = useRef(true);
-  useEffect(() => {
-    ativa.current = true;
-    return () => { ativa.current = false; };
-  }, []);
-
-  async function devolver(evento: FormEvent<HTMLFormElement>) {
-    evento.preventDefault();
-    const dados = devolverRascunhoDofSchema.safeParse({ revisao: rascunho.revisao, motivo });
-    if (!dados.success) {
-      onErro(new ErroApi(400, 'Informe o motivo da devolução.'));
-      return;
-    }
-    try {
-      onLimpar();
-      setOcupado(true);
-      onOcupado(true);
-      onPendente(true);
-      const resposta = await api.devolverRascunhoDof(csrf, rascunho.id, dados.data);
-      if (resposta.documentoId !== rascunho.id || resposta.revisao !== rascunho.revisao + 1) {
-        throw new ErroApi(0, 'O servidor não confirmou a devolução esperada.');
-      }
-      if (ativa.current) {
-        onPendente(false);
-        onDevolvido();
-      }
-    } catch (erro) {
-      if (ativa.current) {
-        onPendente(motivo.length > 0);
-        onErro(erro instanceof ErroApi && erro.status === 0
-          ? new ErroApi(0, 'Não foi possível confirmar a devolução. Reabra os encaminhados e confira antes de tentar novamente.')
-          : erro);
-      }
-    } finally {
-      if (ativa.current) { setOcupado(false); onOcupado(false); }
-    }
-  }
-
-  return (
-    <section className="separado" aria-labelledby="devolucao-dof-titulo">
-      <h4 id="devolucao-dof-titulo">Devolver para ajustes</h4>
-      <p>O motivo será disponibilizado ao autor. A devolução encerra seu acesso ao encaminhamento e não registra conferência.</p>
-      <form onSubmit={devolver}>
-        <fieldset disabled={ocupado || bloqueado}>
-          <label>Motivo da devolução
-            <textarea value={motivo} maxLength={2000} required onChange={(evento) => {
-              setMotivo(evento.target.value);
-              onPendente(evento.target.value.length > 0);
-            }} />
-          </label>
-          <button type="submit" className="secundario">{ocupado ? 'Devolvendo...' : 'Devolver rascunho'}</button>
-        </fieldset>
-      </form>
     </section>
   );
 }

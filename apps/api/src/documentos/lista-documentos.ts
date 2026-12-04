@@ -23,8 +23,7 @@ export function sqlClassificados(filtro = ''): string {
   return `
       SELECT d.id, d.pessoa_id, d.vinculo_id, d.tipo, p.nome, v.matricula, v.numero_vinculo, autor.nome AS autor_nome,
         d.criado_por, d.revisao, d.atualizado_em, e.destinatario_id, e.encaminhado_em, e.encaminhado_por, destinatario.nome AS destinatario_nome,
-        c.conferido_em, c.conferido_por, conferente.nome AS conferido_por_nome,
-        (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_alterada,
+        c.conferido_em, c.conferido_por,
         -- Conferência vigente de DOF ou DTC (fatia 5): quem, quando e se a fonte mudou depois dela.
         COALESCE(c.conferido_por, cd.conferido_por) AS conf_por, COALESCE(c.conferido_em, cd.conferido_em) AS conf_em,
         COALESCE(conferente.nome, conferente_dtc.nome) AS conf_nome,
@@ -131,13 +130,6 @@ export class ListaDocumentosService {
                   ELSE destinatario_id IS NULL OR destinatario_id = $3 END)), false),
               'emitir', COALESCE($13::boolean AND ${regraLinhaEmitir('$3')}, false),
               'retirarEncaminhamento', $10::boolean AND situacao = 'encaminhadas' AND criado_por = $3),
-            'conferenciaDof', CASE WHEN tipo = 'DOF' AND situacao = 'conferidas' THEN jsonb_build_object(
-              'id', id, 'pessoaId', pessoa_id, 'vinculoId', vinculo_id, 'nome', nome, 'matricula', matricula,
-              'revisao', revisao, 'autorNome', autor_nome,
-              'atualizadoEm', to_char(atualizado_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-              'conferidoPorNome', conferido_por_nome,
-              'conferidoEm', to_char(conferido_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-              'fonteSelecionadaAlterada', fonte_alterada) ELSE NULL END,
             -- Fatos internos da fatia 5; convertidos em campos do contrato antes da resposta (fila-documentos.ts).
             '_fatos', jsonb_build_object('situacao', situacao, 'criado_por', criado_por, 'destinatario_id', destinatario_id,
               'destinatario_nome', destinatario_nome, 'encaminhado_em', encaminhado_em,

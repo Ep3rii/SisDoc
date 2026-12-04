@@ -373,8 +373,8 @@ describe('criação sem motivo, conferência do autor e escopo do admin na DOF (
       conferencia: { conferidoPorNome: 'Operador sintético analista', conferidoEm: expect.any(String), peloAutor: true },
       emissao: { elegivel: false, motivo: 'modelo_sem_aprovacao' }, acoes: { emitir: true },
     });
-    // Mantido por compatibilidade até a fatia 11.
-    expect(semAprovacao?.conferenciaDof).toMatchObject({ id: conferida.id, fonteSelecionadaAlterada: false });
+    // Fatia 11 (T169): o campo `conferenciaDof` saiu; a conferência e a elegibilidade vêm só pelos campos acima.
+    expect(semAprovacao).not.toHaveProperty('conferenciaDof');
     await registrarAprovacaoModelo(api().banco, {
       tipo: 'DOF', aprovadoPor: 'Aprovador fictício da fila', referenciaDecisao: 'Decisão sintética da fatia 5',
     });

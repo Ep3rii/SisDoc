@@ -4,9 +4,9 @@
   "telasExecutadas": [
     "troca-senha",
     "login",
-    "inicio-recentes",
-    "inicio",
     "busca-servidores",
+    "inicio",
+    "inicio-recentes",
     "ficha-servidor",
     "ficha-resumo",
     "ficha-funcional",
@@ -27,15 +27,19 @@
     "dof-concluir",
     "dof-lancamentos-vazios",
     "dof-conferida",
+    "revisao-encaminhada",
+    "revisao-analista",
+    "revisao-emitir",
     "preview-pagina-inteira",
     "dof-admin-leitura",
     "dof-emitir-agora",
     "dtc-encaminhada",
     "dtc-devolvida",
     "excluir-documento",
-    "emissao-lote",
-    "dtc_ipam-editor-1",
+    "fila-emissao",
+    "fila-resumo",
     "dtc_ipam-detalhe",
+    "dtc_ipam-editor-1",
     "dtc_ipam-editor-2",
     "dtc_ipam-editor-3",
     "dtc_ipam-conferida",
@@ -69,7 +73,7 @@
     "menu-aberto"
   ],
   "temaEscuro": "não suportado",
-  "total": 1746,
+  "total": 1786,
   "registros": [
     {
       "tela": "auditoria-filtros",
@@ -13312,86 +13316,6 @@
       "problemas": []
     },
     {
-      "tela": "emissao-lote",
-      "perfil": "coordenador",
-      "estado": "dados",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/coordenador-1024x768-dados.png",
-      "axe": "resultados/emissao-lote-coordenador-1024x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "coordenador",
-      "estado": "texto-longo",
-      "viewport": "1024x768",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/coordenador-1024x768-texto-longo.png",
-      "axe": "resultados/emissao-lote-coordenador-1024x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "coordenador",
-      "estado": "dados",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/coordenador-1280x720-dados.png",
-      "axe": "resultados/emissao-lote-coordenador-1280x720-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "coordenador",
-      "estado": "texto-longo",
-      "viewport": "1280x720",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/coordenador-1280x720-texto-longo.png",
-      "axe": "resultados/emissao-lote-coordenador-1280x720-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "coordenador",
-      "estado": "dados",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/coordenador-1366x768-dados.png",
-      "axe": "resultados/emissao-lote-coordenador-1366x768-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "coordenador",
-      "estado": "texto-longo",
-      "viewport": "1366x768",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/coordenador-1366x768-texto-longo.png",
-      "axe": "resultados/emissao-lote-coordenador-1366x768-texto-longo.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "coordenador",
-      "estado": "dados",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/coordenador-1920x1080-dados.png",
-      "axe": "resultados/emissao-lote-coordenador-1920x1080-dados.json",
-      "problemas": []
-    },
-    {
-      "tela": "emissao-lote",
-      "perfil": "coordenador",
-      "estado": "texto-longo",
-      "viewport": "1920x1080",
-      "zoom": 100,
-      "captura": "screenshots/emissao-lote/coordenador-1920x1080-texto-longo.png",
-      "axe": "resultados/emissao-lote-coordenador-1920x1080-texto-longo.json",
-      "problemas": []
-    },
-    {
       "tela": "excluir-documento",
       "perfil": "admin",
       "estado": "dados",
@@ -14969,6 +14893,166 @@
       "zoom": 100,
       "captura": "screenshots/ficha-servidor/coordenador-1920x1080-vazio.png",
       "axe": "resultados/ficha-servidor-coordenador-1920x1080-vazio.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-emissao",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/fila-emissao/coordenador-1024x768-dados.png",
+      "axe": "resultados/fila-emissao-coordenador-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-emissao",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/fila-emissao/coordenador-1024x768-texto-longo.png",
+      "axe": "resultados/fila-emissao-coordenador-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-emissao",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/fila-emissao/coordenador-1280x720-dados.png",
+      "axe": "resultados/fila-emissao-coordenador-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-emissao",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/fila-emissao/coordenador-1280x720-texto-longo.png",
+      "axe": "resultados/fila-emissao-coordenador-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-emissao",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/fila-emissao/coordenador-1366x768-dados.png",
+      "axe": "resultados/fila-emissao-coordenador-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-emissao",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/fila-emissao/coordenador-1366x768-texto-longo.png",
+      "axe": "resultados/fila-emissao-coordenador-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-emissao",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/fila-emissao/coordenador-1920x1080-dados.png",
+      "axe": "resultados/fila-emissao-coordenador-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-emissao",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/fila-emissao/coordenador-1920x1080-texto-longo.png",
+      "axe": "resultados/fila-emissao-coordenador-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-resumo",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/fila-resumo/coordenador-1024x768-dados.png",
+      "axe": "resultados/fila-resumo-coordenador-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-resumo",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/fila-resumo/coordenador-1024x768-texto-longo.png",
+      "axe": "resultados/fila-resumo-coordenador-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-resumo",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/fila-resumo/coordenador-1280x720-dados.png",
+      "axe": "resultados/fila-resumo-coordenador-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-resumo",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/fila-resumo/coordenador-1280x720-texto-longo.png",
+      "axe": "resultados/fila-resumo-coordenador-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-resumo",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/fila-resumo/coordenador-1366x768-dados.png",
+      "axe": "resultados/fila-resumo-coordenador-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-resumo",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/fila-resumo/coordenador-1366x768-texto-longo.png",
+      "axe": "resultados/fila-resumo-coordenador-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-resumo",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/fila-resumo/coordenador-1920x1080-dados.png",
+      "axe": "resultados/fila-resumo-coordenador-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "fila-resumo",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/fila-resumo/coordenador-1920x1080-texto-longo.png",
+      "axe": "resultados/fila-resumo-coordenador-1920x1080-texto-longo.json",
       "problemas": []
     },
     {
@@ -16729,6 +16813,326 @@
       "zoom": 100,
       "captura": "screenshots/preview-pagina-inteira/coordenador-1920x1080-texto-longo.png",
       "axe": "resultados/preview-pagina-inteira-coordenador-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-analista",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-analista/analista-1024x768-dados.png",
+      "axe": "resultados/revisao-analista-analista-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-analista",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-analista/analista-1024x768-texto-longo.png",
+      "axe": "resultados/revisao-analista-analista-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-analista",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/revisao-analista/analista-1280x720-dados.png",
+      "axe": "resultados/revisao-analista-analista-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-analista",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/revisao-analista/analista-1280x720-texto-longo.png",
+      "axe": "resultados/revisao-analista-analista-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-analista",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-analista/analista-1366x768-dados.png",
+      "axe": "resultados/revisao-analista-analista-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-analista",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-analista/analista-1366x768-texto-longo.png",
+      "axe": "resultados/revisao-analista-analista-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-analista",
+      "perfil": "analista",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/revisao-analista/analista-1920x1080-dados.png",
+      "axe": "resultados/revisao-analista-analista-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-analista",
+      "perfil": "analista",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/revisao-analista/analista-1920x1080-texto-longo.png",
+      "axe": "resultados/revisao-analista-analista-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-emitir",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-emitir/coordenador-1024x768-dados.png",
+      "axe": "resultados/revisao-emitir-coordenador-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-emitir",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-emitir/coordenador-1024x768-texto-longo.png",
+      "axe": "resultados/revisao-emitir-coordenador-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-emitir",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/revisao-emitir/coordenador-1280x720-dados.png",
+      "axe": "resultados/revisao-emitir-coordenador-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-emitir",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/revisao-emitir/coordenador-1280x720-texto-longo.png",
+      "axe": "resultados/revisao-emitir-coordenador-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-emitir",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-emitir/coordenador-1366x768-dados.png",
+      "axe": "resultados/revisao-emitir-coordenador-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-emitir",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-emitir/coordenador-1366x768-texto-longo.png",
+      "axe": "resultados/revisao-emitir-coordenador-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-emitir",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/revisao-emitir/coordenador-1920x1080-dados.png",
+      "axe": "resultados/revisao-emitir-coordenador-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-emitir",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/revisao-emitir/coordenador-1920x1080-texto-longo.png",
+      "axe": "resultados/revisao-emitir-coordenador-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/admin-1024x768-dados.png",
+      "axe": "resultados/revisao-encaminhada-admin-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/admin-1024x768-texto-longo.png",
+      "axe": "resultados/revisao-encaminhada-admin-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/admin-1280x720-dados.png",
+      "axe": "resultados/revisao-encaminhada-admin-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/admin-1280x720-texto-longo.png",
+      "axe": "resultados/revisao-encaminhada-admin-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/admin-1366x768-dados.png",
+      "axe": "resultados/revisao-encaminhada-admin-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/admin-1366x768-texto-longo.png",
+      "axe": "resultados/revisao-encaminhada-admin-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "admin",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/admin-1920x1080-dados.png",
+      "axe": "resultados/revisao-encaminhada-admin-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "admin",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/admin-1920x1080-texto-longo.png",
+      "axe": "resultados/revisao-encaminhada-admin-1920x1080-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/coordenador-1024x768-dados.png",
+      "axe": "resultados/revisao-encaminhada-coordenador-1024x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1024x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/coordenador-1024x768-texto-longo.png",
+      "axe": "resultados/revisao-encaminhada-coordenador-1024x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/coordenador-1280x720-dados.png",
+      "axe": "resultados/revisao-encaminhada-coordenador-1280x720-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1280x720",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/coordenador-1280x720-texto-longo.png",
+      "axe": "resultados/revisao-encaminhada-coordenador-1280x720-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/coordenador-1366x768-dados.png",
+      "axe": "resultados/revisao-encaminhada-coordenador-1366x768-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1366x768",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/coordenador-1366x768-texto-longo.png",
+      "axe": "resultados/revisao-encaminhada-coordenador-1366x768-texto-longo.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "coordenador",
+      "estado": "dados",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/coordenador-1920x1080-dados.png",
+      "axe": "resultados/revisao-encaminhada-coordenador-1920x1080-dados.json",
+      "problemas": []
+    },
+    {
+      "tela": "revisao-encaminhada",
+      "perfil": "coordenador",
+      "estado": "texto-longo",
+      "viewport": "1920x1080",
+      "zoom": 100,
+      "captura": "screenshots/revisao-encaminhada/coordenador-1920x1080-texto-longo.png",
+      "axe": "resultados/revisao-encaminhada-coordenador-1920x1080-texto-longo.json",
       "problemas": []
     },
     {

@@ -134,14 +134,14 @@ describe('Auditoria visual com API inteiramente fictícia', () => {
           if (config.perfil === 'admin') {
             // "Conferir arquivo" é a conferência da importação (glossário: validar → conferir), não de documento.
             for (const acao of [/^Conferir(?! arquivo)/, /^Emitir/, /^Devolver/, /^Encaminhar/, /^Escolher coordenador/, /^Editar rascunho/,
-              /^Enviar para conferência/, /^Retirar encaminhamento/]) {
+              /^Enviar para conferência/, /^Retirar encaminhamento/, /^Revisar e emitir/, /^Revisei e autorizo/]) {
               // includeHidden: também nos painéis de aba ocultos, que continuam montados.
               expect(await page.getByRole('button', { name: acao, includeHidden: true }).count(),
                 `${acao} visível ao admin em ${cenario.id} ${nome}`).toBe(0);
             }
-            // "Emitir em lote" é um <summary>, sem papel de botão.
-            expect(await page.locator('summary', { hasText: 'Emitir em lote' }).count(),
-              `Emitir em lote visível ao admin em ${cenario.id} ${nome}`).toBe(0);
+            // Fatia 11: a seleção para a fila de emissão não aparece ao admin.
+            expect(await page.getByRole('checkbox', { name: /^Selecionar/ }).count(),
+              `Seleção da fila visível ao admin em ${cenario.id} ${nome}`).toBe(0);
           }
           await page.screenshot({ path: path.join(pasta, `${nome}.png`), animations: 'disabled' });
           await page.evaluate(axe.source);

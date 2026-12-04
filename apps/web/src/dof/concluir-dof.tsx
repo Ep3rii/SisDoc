@@ -9,9 +9,7 @@ import { api, ErroApi } from '../infraestrutura/api';
 import type { EtapaDof } from '../aplicacao/rotas';
 import { ConfirmacaoInicioDof } from './confirmacao-inicio-dof';
 import { tituloEtapa } from './contexto-editor-dof';
-import { DevolverRascunhoDof } from './devolucao-dof';
 import { EscolhaCoordenadorDof } from './encaminhamento-dof';
-import { VerificacaoConferenciaDof } from './preconferencia-dof';
 import type { EditorDof, Pendencia } from './use-editor-dof';
 
 type Props = {
@@ -20,7 +18,6 @@ type Props = {
   ativa: boolean;
   podeConferir: boolean;
   podeEmitir: boolean;
-  podeDevolver: boolean;
   numeroVinculo: number | null;
   onEmitido: (situacao: SituacaoEmissao) => void;
   onFechar: (mensagem?: string) => void;
@@ -42,7 +39,7 @@ const ETAPA_BLOQUEIO: Partial<Record<PreconferenciaDof['bloqueios'][number]['cod
  * diálogo único com o resumo, nunca `window.confirm`; FR-031) e conferir sem emitir. Cada gesto grava antes, se houver
  * alteração, com o motivo único (contracts/rascunho-dof-gravacao.md §4).
  */
-export function EtapaConcluir({ e, titulo, ativa, podeConferir, podeEmitir, podeDevolver, numeroVinculo, onEmitido, onFechar }: Props) {
+export function EtapaConcluir({ e, titulo, ativa, podeConferir, podeEmitir, numeroVinculo, onEmitido, onFechar }: Props) {
   const confirmar = useConfirmacao();
   const idBase = useId();
   const rascunho = e.rascunho;
@@ -68,7 +65,7 @@ export function EtapaConcluir({ e, titulo, ativa, podeConferir, podeEmitir, pode
   // A verificação do servidor roda sozinha ao abrir a etapa com o rascunho salvo (sem alterações locais pendentes).
   // O autor com o rascunho encaminhado não confere nem emite: nada a verificar até retirar o encaminhamento.
   const precisaVerificar = ativa && rascunho !== null && !e.naoSalvo && (podeConferir || podeEmitir) && e.ocupado === null
-    && !(e.edicaoIndisponivel && !e.somenteLeitura);
+    && !e.edicaoIndisponivel && !e.somenteLeitura;
   const revisao = rascunho?.revisao;
   const documento = rascunho?.id;
   const verificarRelatorio = editavel && !e.edicaoIndisponivel;
@@ -215,24 +212,9 @@ export function EtapaConcluir({ e, titulo, ativa, podeConferir, podeEmitir, pode
           </div>
         </section>
       ) : null}
-      {rascunho && e.somenteLeitura && !podeConferir && !(rascunho.encaminhamento && podeDevolver) && (
+      {/* Fatia 11: o destinatário confere, emite ou devolve na tela de revisão; aqui, quem só lê vê o aviso. */}
+      {rascunho && e.somenteLeitura && (
         <p className="aviso">Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.</p>
-      )}
-      {rascunho && e.somenteLeitura && podeConferir && (
-        <VerificacaoConferenciaDof rascunho={rascunho} csrf={e.csrf} podeConferir={podeConferir} podeEmitir={podeEmitir}
-          resumo={{ servidor: rascunho.nome, matricula: rascunho.matricula, vinculo: numeroVinculo,
-            situacao: rascunho.encaminhamento ? `Rascunho encaminhado a ${rascunho.encaminhamento.destinatarioNome}` : 'Rascunho, ainda não conferido' }}
-          onEmitido={onEmitido}
-          provaFonte={provaFonte?.revisao === rascunho.revisao ? provaFonte.prova : undefined}
-          bloqueado={ocupado} onOcupado={(valor) => e.setOcupado(valor ? 'conferir' : null)}
-          onConferido={() => onFechar('DOF conferida. Consulte-a em DOFs conferidas para revisão e emissão.')}
-          onErro={e.onErro} onLimpar={e.onLimpar} />
-      )}
-      {rascunho && e.somenteLeitura && rascunho.encaminhamento && podeDevolver && (
-        <DevolverRascunhoDof rascunho={rascunho} csrf={e.csrf}
-          bloqueado={ocupado} onPendente={() => undefined} onOcupado={(valor) => e.setOcupado(valor ? 'recolher' : null)}
-          onDevolvido={() => onFechar('Rascunho devolvido para ajustes. Ele continua não conferido.')}
-          onErro={e.onErro} onLimpar={e.onLimpar} />
       )}
     </>
   );

@@ -1238,7 +1238,7 @@ no máximo 1 motivo e 1 gravação; reabrir um rascunho antigo sem perda.
 - [X] T160 [P] [US2] Criar `apps/web/src/dof/historico-periodo.tsx` *(NOVO)*, painel "Histórico funcional no período" só leitura, sem sugestão automática (D6; princípio II)
 - [X] T161 [US2] Criar `apps/web/src/dof/concluir-dof.tsx` *(NOVO)*: pendências com "Corrigir", "Revisei a prévia", "Enviar para conferência" com o último coordenador sugerido e busca de outro (`apps/web/src/dof/encaminhamento-dof.tsx`) e "Emitir agora" pela matriz e flags, confirmado no `<DialogoConfirmacao>` com o resumo do documento (FR-031); tornar `apps/web/src/compartilhado/previa-documento.tsx` recolhível, sem o `querySelector('.barra-totais')` global (`:13`, `:27`); com T158–T160 faz passar T153, T154 e T155
 - [X] T162 [US2] Acrescentar os cenários visuais das 3 etapas do assistente em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
-- [ ] T163 [US2] Implantação da fatia 10: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: SC-001 e US2 cenas 1 a 5
+- [X] T163 [US2] Implantação da fatia 10: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: SC-001 e US2 cenas 1 a 5
 
 **Notas de execução da fatia 10 (03/12/2026)** — divergências entre o texto das tarefas e o código ou a
 decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto e nada gravado sem o
@@ -1405,17 +1405,139 @@ devolver outra e emitir uma fila de 10 em até 15 cliques, com uma autorização
 
 ### Tests for fatia 11 ⚠️ escrever primeiro; devem falhar
 
-- [ ] T164 [US3] Criar `tests/interface-revisao.test.ts` *(NOVO)*: `#/dofs/{id}/revisao` e `#/dtcs/{id}/revisao` com prévia legível, autor, data do encaminhamento e alertas (US3 cena 1); painel de decisão pela matriz e flags (coordenador: Conferir, Devolver ao autor, Emitir; analista: Conferir no próprio documento e, com a matriz da fatia 3, Emitir no próprio; nenhuma ação em documento de outro autor; admin: nenhuma ação) (FR-015; US3 cena 7); "Devolver ao autor" em diálogo com motivo (US3 cena 2); "Emitir" abre o `<DialogoConfirmacao>` com o resumo do documento e nunca `window.confirm` (FR-031); "Emitir e abrir a próxima" (FR-019); depois de emitir, a situação do PDF aparece na revisão, com "PDF falhou; nova tentativa automática" quando falhar (caso-limite); aviso "Emissão indisponível: modelo aguardando aprovação" antes de abrir (US3 cena 5; FR-018); 409 de revisão ou estado recarrega o documento e esconde a ação inválida (caso-limite)
-- [ ] T165 [US3] No mesmo `tests/interface-revisao.test.ts`, provar a fila `#/dofs/lote` e `#/dtcs/lote`: "Revisar e emitir selecionadas" abre a fila; uma prévia por vez com "Revisei e autorizo: emitir", "Pular" e "Devolver"; cada emissão com a sua `Idempotency-Key`; inelegíveis visíveis com o motivo e seleção bloqueada ("Dados mudaram: devolver") (US3 cena 4; FR-017); "Revisei e autorizo: emitir" é a confirmação de cada documento, sem diálogo a mais (meta de cliques); resumo com números e situação dos PDFs, inclusive "PDF falhou; nova tentativa automática" (US3 cena 3; FR-016; caso-limite); fila interrompida mantém o que foi emitido; seleção em `history.state` só com UUIDs ([contracts/listas-documentos.md](contracts/listas-documentos.md) §3)
-- [ ] T166 [P] [US3] Em `tests/fluxos-cliques.test.ts`, acrescentar o objetivo (c): conferir ou devolver encaminhada em até 3 cliques a partir do Início; fila de 10 em até 15 cliques, com 10 autorizações registradas (10 `POST .../emitir` com chaves distintas) (SC-002)
+- [X] T164 [US3] Criar `tests/interface-revisao.test.ts` *(NOVO)*: `#/dofs/{id}/revisao` e `#/dtcs/{id}/revisao` com prévia legível, autor, data do encaminhamento e alertas (US3 cena 1); painel de decisão pela matriz e flags (coordenador: Conferir, Devolver ao autor, Emitir; analista: Conferir no próprio documento e, com a matriz da fatia 3, Emitir no próprio; nenhuma ação em documento de outro autor; admin: nenhuma ação) (FR-015; US3 cena 7); "Devolver ao autor" em diálogo com motivo (US3 cena 2); "Emitir" abre o `<DialogoConfirmacao>` com o resumo do documento e nunca `window.confirm` (FR-031); "Emitir e abrir a próxima" (FR-019); depois de emitir, a situação do PDF aparece na revisão, com "PDF falhou; nova tentativa automática" quando falhar (caso-limite); aviso "Emissão indisponível: modelo aguardando aprovação" antes de abrir (US3 cena 5; FR-018); 409 de revisão ou estado recarrega o documento e esconde a ação inválida (caso-limite)
+- [X] T165 [US3] No mesmo `tests/interface-revisao.test.ts`, provar a fila `#/dofs/lote` e `#/dtcs/lote`: "Revisar e emitir selecionadas" abre a fila; uma prévia por vez com "Revisei e autorizo: emitir", "Pular" e "Devolver"; cada emissão com a sua `Idempotency-Key`; inelegíveis visíveis com o motivo e seleção bloqueada ("Dados mudaram: devolver") (US3 cena 4; FR-017); "Revisei e autorizo: emitir" é a confirmação de cada documento, sem diálogo a mais (meta de cliques); resumo com números e situação dos PDFs, inclusive "PDF falhou; nova tentativa automática" (US3 cena 3; FR-016; caso-limite); fila interrompida mantém o que foi emitido; seleção em `history.state` só com UUIDs ([contracts/listas-documentos.md](contracts/listas-documentos.md) §3)
+- [X] T166 [P] [US3] Em `tests/fluxos-cliques.test.ts`, acrescentar o objetivo (c): conferir ou devolver encaminhada em até 3 cliques a partir do Início; fila de 10 em até 15 cliques, com 10 autorizações registradas (10 `POST .../emitir` com chaves distintas) (SC-002)
 
 ### Implementation for fatia 11
 
-- [ ] T167 [US3] Criar `apps/web/src/revisao/` *(NOVO)*: `revisao.tsx` (prévia + painel de decisão; DOF por `GET /documentos/:id/previa-conferida` e pré-conferência; DTC pela prévia da DTC) e `painel-decisao.tsx` (ações pelas flags; "Devolver ao autor" com `<DialogoConfirmacao>` e motivo; "Emitir" com `<DialogoConfirmacao>` e o resumo do documento; "Emitir e abrir a próxima"; situação do PDF depois de emitir, com o estado "PDF falhou; nova tentativa automática"); rotas `#/dofs/{id}/revisao` e `#/dtcs/{id}/revisao` em `apps/web/src/aplicacao/rotas.ts`; faz passar T164
-- [ ] T168 [US3] Criar `apps/web/src/revisao/fila-emissao.tsx` *(NOVO)*: fila com uma prévia por vez, autorização por documento, "Pular", "Devolver", inelegíveis com motivo e resumo com a situação dos PDFs (inclusive "PDF falhou; nova tentativa automática"); seleção "Revisar e emitir selecionadas" na lista de Conferidas (`apps/web/src/documentos/lista-documentos.tsx`); faz passar T165 e T166
-- [ ] T169 [US3] Remover `apps/web/src/dof/conferidos-dof.tsx` e `apps/web/src/documentos/emissao-em-lote.tsx`, absorvidos pela revisão e pela fila, e o campo `conferenciaDof` mantido por compatibilidade em `packages/contratos/src/lista-documentos.ts` e `apps/api/src/documentos/lista-documentos.ts` ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1), com os testes que os citavam
-- [ ] T170 [US3] Acrescentar os cenários visuais da revisão (coordenador, analista, admin) e da fila em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
+- [X] T167 [US3] Criar `apps/web/src/revisao/` *(NOVO)*: `revisao.tsx` (prévia + painel de decisão; DOF por `GET /documentos/:id/previa-conferida` e pré-conferência; DTC pela prévia da DTC) e `painel-decisao.tsx` (ações pelas flags; "Devolver ao autor" com `<DialogoConfirmacao>` e motivo; "Emitir" com `<DialogoConfirmacao>` e o resumo do documento; "Emitir e abrir a próxima"; situação do PDF depois de emitir, com o estado "PDF falhou; nova tentativa automática"); rotas `#/dofs/{id}/revisao` e `#/dtcs/{id}/revisao` em `apps/web/src/aplicacao/rotas.ts`; faz passar T164
+- [X] T168 [US3] Criar `apps/web/src/revisao/fila-emissao.tsx` *(NOVO)*: fila com uma prévia por vez, autorização por documento, "Pular", "Devolver", inelegíveis com motivo e resumo com a situação dos PDFs (inclusive "PDF falhou; nova tentativa automática"); seleção "Revisar e emitir selecionadas" na lista de Conferidas (`apps/web/src/documentos/lista-documentos.tsx`); faz passar T165 e T166
+- [X] T169 [US3] Remover `apps/web/src/dof/conferidos-dof.tsx` e `apps/web/src/documentos/emissao-em-lote.tsx`, absorvidos pela revisão e pela fila, e o campo `conferenciaDof` mantido por compatibilidade em `packages/contratos/src/lista-documentos.ts` e `apps/api/src/documentos/lista-documentos.ts` ([contracts/listas-documentos.md](contracts/listas-documentos.md) §1), com os testes que os citavam
+- [X] T170 [US3] Acrescentar os cenários visuais da revisão (coordenador, analista, admin) e da fila em `tests/visual/cenarios.ts`, rodar `npm run test:visual` e regerar `tests/visual/baseline.json`
 - [ ] T171 [US3] Implantação da fatia 11: PR próprio, CI verde, merge e atualização da Produção pelo procedimento normal ([docs/INSTALACAO.md](../../docs/INSTALACAO.md) §8). Pronto quando: SC-002 e US3 cenas 1 a 5 (cena 6 já entregue pela fatia 3)
+
+**Notas de execução da fatia 11 (04/12/2026)** — divergências entre o texto das tarefas e o código ou a
+decisão vigente, e decisões tomadas onde a spec não cobria (sempre a opção com menos dado exposto e nada emitido ou
+gravado sem o operador pedir):
+
+- TDD: `tests/interface-revisao.test.ts` (novo, 13 casos; 15 depois da revisão), o objetivo (c) de `tests/fluxos-cliques.test.ts` (3 casos) e os
+  casos de `tests/contratos.test.ts` sem `conferenciaDof` rodaram contra o código da origin/main (d13d3390) antes da
+  implementação: `f11-antes-interface.log` (13 de 13 falham: sem revisão, sem fila), `f11-antes-fluxos.log` (3 de 3 novos
+  falham; os 5 antigos passam) e `f11-antes-contratos.log` (2 de 2 falham: o esquema ainda exigia `conferenciaDof`). A
+  massa fictícia de vários documentos ficou em `tests/apoio/revisao-simulada.ts` (matriz real + regra de linha da API),
+  usada pela revisão e pelos cliques.
+- T167 — `apps/web/src/revisao/` (novo): `revisao.tsx` (tela), `painel-decisao.tsx` (painel) e `comum.ts` (prévia,
+  emissão, devolução e procura do item pelas listas). Prévia legível à esquerda e painel de decisão fixo à direita (abaixo
+  de 900 px, depois da prévia): matrícula e vínculo, autor, "Encaminhada a X em dd/mm/aaaa", "Conferida por X em
+  dd/mm/aaaa" (ou "pelo autor"), alertas (pendências, avisos da verificação e do cálculo, "Dados mudaram: devolver") e,
+  antes das ações, "Emissão indisponível: modelo aguardando aprovação" quando o item diz `modelo_sem_aprovacao` (estático
+  ao abrir; anunciado como `status` depois de uma recusa). Ações só pelas flags do item (`acoes.conferir`, `emitir`,
+  `devolver`; matriz + regra de linha): o destinatário confere, devolve e emite; o analista confere e emite o próprio; o
+  admin vê "Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento." Prévia: DOF
+  conferida por `dados-previa-conferida`; DOF em rascunho (encaminhada) pelo rascunho, `dados-previa` (com os ajustes da
+  declaração) e a pré-conferência vinculada à fonte, que roda ao abrir só para quem confere ou emite; DTC pela prévia da
+  DTC. **Decisões:** (1) "Revisei a prévia" (uma caixa) é exigido para Conferir e para Emitir; Conferir vai direto (não é
+  irreversível), "Emitir {tipo}" e "Emitir e abrir a próxima" abrem o `<DialogoConfirmacao>` com tipo, servidor,
+  matrícula e vínculo e a conferência (nunca `window.confirm`); "Devolver ao autor" abre o diálogo com o motivo
+  obrigatório (o motivo de uma tentativa que falhou volta preenchido: `motivo.inicial` no diálogo). (2) Uma
+  `Idempotency-Key` por documento e revisão, repetida na nova tentativa. (3) Emissão direta (rascunho encaminhado,
+  pelo destinatário) leva `revisaoConfirmada` e a prova da verificação; sem a prova, o botão fica bloqueado com o motivo.
+  (4) Depois de emitir, o painel mostra "{tipo} emitida", o número e a situação do PDF (`PainelEmissao`, inclusive "PDF
+  falhou; nova tentativa automática"), "Abrir a próxima" e "Voltar à lista"; "Emitir e abrir a próxima" abre a revisão
+  do documento seguinte da mesma aba que a sessão pode emitir e está elegível (primeira página da lista), com a emissão
+  anterior e o PDF numa região "Emissão anterior"; o seguinte nunca é emitido sem a sua própria autorização. (5) 409 de
+  revisão ou de situação: a mensagem aparece, o documento é relido pelas listas (sem endpoint novo) e o painel mostra só
+  as ações que as flags novas dão; se o documento saiu das listas da sessão (emitido por outro, por exemplo), "Este
+  documento mudou de situação e não está mais disponível para esta ação." e nenhuma ação. Uma prévia de outra revisão
+  relê o documento uma vez; se persistir, a falha fica na tela, sem laço de recargas. (6) Respostas atrasadas: a revisão
+  é remontada por documento (`key`) e cada leitura descarta a resposta de outro documento (provado segurando a prévia
+  com `page.route`). (7) Abrem na revisão: o conferido, o encaminhado a quem não é o autor (destinatário; o admin só lê)
+  e qualquer item pelo endereço `#/dofs/{id}/revisao` ou `#/dtcs/{id}/revisao`; o autor do encaminhado e quem edita o
+  rascunho continuam no assistente ("Abrir o rascunho" no painel). O endereço do documento que abre na revisão (linha da
+  ficha, cartões e contadores do Início, "Continuar de onde parei", F5) passa ao da revisão por replaceState, sem
+  remontar: "Aguardando minha conferência" leva direto à revisão. (8) Trilha da revisão: a aba de origem quando
+  conhecida; sem ela (F5, endereço colado), "DOFs › Revisão de DOF", sem inventar a aba (antes, sempre "Conferidas").
+  (9) Foco no título da revisão ao abrir; no título do documento emitido depois de emitir.
+- T168 — `apps/web/src/revisao/fila-emissao.tsx` (novo) e a seleção na própria tabela de Conferidas
+  (`lista-documentos.tsx`): coluna de seleção só para quem emite pela matriz e só nos itens com `acoes.emitir`; os
+  inelegíveis ficam visíveis, com a caixa bloqueada e o selo do motivo (`aria-describedby`); "Selecionar todas as
+  elegíveis (N)" e "Revisar e emitir selecionadas (N)" (secundário; sem seleção, bloqueado com o motivo). A seleção vale
+  para a aba e a página abertas e vai ao `history.state` (`filaEmissao`) só com UUIDs, na ordem da tabela (no máximo 200).
+  A fila acha a seleção nas páginas de Conferidas (até 20 páginas de 50) e mostra uma prévia por vez com "Documento k de
+  N", "Revisei e autorizo: emitir" (a autorização daquele documento, sem diálogo a mais), "Pular" e "Devolver" (diálogo
+  com motivo, só com `acoes.devolver`); o botão de autorizar só habilita com a prévia carregada; o foco vai ao título do
+  documento seguinte (um Enter repetido não autoriza o próximo). Cada documento tem a sua chave, gerada ao abrir a fila e
+  repetida na nova tentativa (queda de rede: o erro fica no documento, que continua o atual). **Decisões:** 409 de
+  revisão ou situação e a recusa por modelo sem aprovação marcam o documento como "Não emitida: motivo" e a fila segue;
+  a DTC conferida cuja fonte não pôde ser comparada (`fonteSelecionadaAlterada` nulo) fica bloqueada como "Dados mudaram:
+  devolver" (como o lote antigo fazia). Resumo: "Emitidas · Puladas · Devolvidas · Não emitidas" e uma tabela com o
+  resultado e a situação do PDF de cada documento (acompanhada até ficar disponível ou falhar de vez; "Baixar PDF" quando
+  disponível). Fila interrompida (F5, aba fechada): o `history.state` reabre a mesma seleção; os já emitidos não estão mais
+  em Conferidas e aparecem em "Fora da fila", sem emitir de novo; o resumo das emissões anteriores fica nas listas e em
+  Documentos emitidos. A rota `#/dofs/lote` e `#/dtcs/lote` exige `emitir` (o admin vê "Sem acesso", como antes).
+- T169 — removidos `apps/web/src/dof/conferidos-dof.tsx`, `apps/web/src/documentos/emissao-em-lote.tsx` e o campo
+  `conferenciaDof` (`packages/contratos/src/lista-documentos.ts`, `apps/api/src/documentos/lista-documentos.ts`, com as duas
+  colunas SQL que só ele usava). Também saíram, por ficarem sem uso: `apps/web/src/dof/preconferencia-dof.tsx` e
+  `DevolverRascunhoDof` (`devolucao-dof.tsx`), que serviam ao destinatário no assistente em modo leitura (pendência da
+  fatia 10), os ramos de DTC conferida e de devolução pelo destinatário em `dtc/documento.tsx` (a DTC conferida e a
+  encaminhada ao destinatário abrem na revisão) e o aviso genérico "Sobre a emissão oficial" (`AvisoAprovacaoModelo`), que
+  dizia o mesmo para todos: o estado do modelo vem por item e o limite do tipo (totais inferidos da DTC Comissionado,
+  modelo provisório da DTC INSS) continua uma vez na prévia da revisão e da fila (`avisoDoTipo`). Testes adaptados sem
+  perder cobertura: `contratos` (o item com `conferenciaDof` é recusado), `dtc` e `encaminhamento-dof` (a conferência e a
+  elegibilidade vêm de `conferencia` e `emissao`; o campo não aparece), `interface-rascunhos` (conferir, devolver e
+  emitir pelo destinatário e pelo admin na revisão; seleção da fila na tabela), `interface-dtc` (o lote virou a fila, com
+  a chave repetida no retry, a recusa por modelo sem termo técnico e o inelegível bloqueado; a DTC conferida emite na
+  revisão), `interface-ajustes-visuais` (motivos dos botões na revisão e no diálogo), `interface-componentes` (os
+  arquivos removidos não voltam; a revisão e a fila usam o diálogo único) e as massas (`interface-busca-servidor`,
+  `tests/visual/fixtures.ts`).
+- T170 — cenários `dof-conferida` (agora a revisão, os três perfis), `revisao-encaminhada` (coordenador destinatário e
+  admin), `revisao-analista` (`#/dofs/{id}/revisao` no próprio rascunho), `revisao-emitir` (diálogo de "Emitir DOF"),
+  `fila-emissao` e `fila-resumo`; sai `emissao-lote`. A fixture visual passou a simular `POST .../emitir` e
+  `GET emissoes/:id` (PDF que falhou). A auditoria confere que o admin não vê "Revisar e emitir", "Revisei e autorizo" nem
+  a seleção da fila. Revisão das capturas a 1366x768 e 1024x768: os dois motivos iguais ("Marque Revisei a prévia")
+  apareciam colados numa linha (viraram um só, ligado aos dois botões: "Marque "Revisei a prévia" para conferir ou
+  emitir."); os cartões de dados do painel foram compactados para "Devolver ao autor" caber na primeira tela a 1366x768; a
+  fila deixou de herdar o estilo de formulário do `.painel` (rótulo "Zoom" acima do seletor).
+- Revisão da fatia 11 (04/12/2026), achados corrigidos, com teste quando é comportamento (sem afrouxar os testes):
+  (1) "Revisei a prévia" volta a desmarcado sempre que a prévia exibida muda (`useEffect` em `previa` no
+  `PainelDecisao`) e fica bloqueado enquanto a prévia carrega: depois de um 409 de fonte na mesma revisão, a prévia nova
+  (outra prova da fonte e outro relatório) precisa ser revisada e marcada de novo antes de Conferir ou Emitir. O caso de
+  `interface-rascunhos` voltou a exigir a nova marcação depois do 409 (como antes da fatia). (2) Fila: uma queda de
+  conexão na autorização deixa o documento "incerto" (o servidor pode ter gravado a emissão) e "Pular" fica bloqueado,
+  com o motivo, até a nova tentativa com a mesma chave responder; o resumo nunca diz "Pulada" de uma emitida. (3) Fila:
+  a recusa temporária "A fonte está sendo atualizada..." (409 da sincronização; `conflitoTransitorio` em `comum.ts`)
+  mantém o documento pendente na fila, com o erro e a mesma chave, em vez de "Não emitida". (4) DTC conferida pelo
+  autor no editor (`dtc/documento.tsx`): como a DOF, volta à lista com "{tipo} conferida. Ela segue para emissão em
+  Conferidas." (antes ficava "Conferida" sem Emitir nem Devolver, e o F5 trocava a tela). (5) Lista: com o endereço
+  de um documento diferente do aberto (Voltar depois de "Emitir e abrir a próxima"), a tela mostra "Abrindo
+  documento..." enquanto procura, em vez de deixar a revisão do outro ativa; se a procura falha, "Não foi possível
+  abrir o documento." com "Tentar de novo"; se o documento é o emitido nesta sessão, o aviso diz "Este documento já foi
+  emitido (N° ...) e saiu das listas de trabalho; consulte Documentos emitidos.". (6) Revisão: depois de conferir (ou de
+  um 409), se o foco ficou no body com o painel remontado, ele volta ao título da revisão; o aviso "{tipo} conferida."
+  saiu do painel (remontado pela `key`) para uma região `role=status` sempre montada em `Revisao`, acima da prévia e do
+  painel (classe `aviso-revisao`). (7) Fila: o motivo de uma devolução que falhou volta preenchido no diálogo
+  (`motivo.inicial`), como na revisão. Testes: `interface-revisao` passou a 15 casos (DTC conferida no editor; recusa
+  temporária na fila; e, nos casos existentes, foco depois de conferir pelo teclado, Voltar depois de "Emitir e abrir a
+  próxima" com as listas seguradas, "Pular" bloqueado depois da queda de rede, motivo preservado na devolução que
+  falhou, `expect.poll` com `{ timeout: 10000 }` no fechamento do diálogo e, no lugar do `waitForTimeout(300)`, o sinal
+  de entrega da prévia segurada (`previasEntregues` na massa) mais uma volta da página); `interface-dtc` espera o texto
+  final do motivo da 3ª DTC da fila (antes lia uma vez o "Aguarde a prévia..."). A massa `revisao-simulada.ts` ganhou
+  `segurarListas`, `fonteOcupada`, `falharRedeDevolucao` e `previasEntregues`. Prova de que os novos testes protegem:
+  com as correções (1), (2), (5) e (6) desfeitas, 4 casos falham (`f11-teste-mut.log`). Rodados com o código final:
+  `npm run build`, `npm run typecheck`, `npx tsc -p tsconfig.tests.json --noEmit` e `interface-revisao`,
+  `interface-rascunhos`, `interface-dtc`, `interface-busca-servidor`, `interface-componentes`, `fluxos-cliques` e
+  `interface-ajustes-visuais`, todos verdes. Depois disso, a baseline visual foi regerada (`f11-rev-visual-baseline.log`)
+  e conferida na fase de comparação (`f11-rev-visual.log`): 70/70 cenários.
+- Corrida encontrada na suíte completa (`f11-rev-suite.log`; 1 caso de `interface-rascunhos`, intermitente): depois do F5
+  num documento que abre na revisão, o clique no menu "DOFs" podia ser desfeito. O efeito que troca o endereço do
+  documento pelo da revisão rodava depois do clique, com o endereço antigo na closure, e o `replaceState` levava a tela de
+  volta à revisão. Agora o efeito só troca para a revisão se o endereço atual ainda é o do documento
+  (`lista-documentos.tsx`). A corrida é de um ciclo do React e não tem reprodução determinística; conferido com
+  `interface-rascunhos` 3 vezes seguidas (48/48) e `interface-revisao` + `interface-dtc` (27/27).
+- Versão do pacote raiz: 0.13.0 (`package.json` e `package-lock.json`). T163 marcada: a fatia 10 foi implantada na
+  Produção em 04/12/2026 (v0.12.0).
+- Sem endpoint novo, sem mudança no esquema do banco, no motor de cálculo, nos modelos do PDF ou na matriz de permissões.
 
 **Checkpoint**: revisão e emissão numa tela; fila com autorização por documento.
 

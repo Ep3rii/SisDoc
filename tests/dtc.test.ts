@@ -1390,9 +1390,11 @@ describe('DTC IPAM, Comissionado e INSS de ponta a ponta', () => {
     expect((await consultar('admin', 'grupo=DTC&aba=encaminhadas')).contagens.encaminhadas).toBe(0);
     const dof = await prepararDofConferida();
     const conferidas = await consultar('coordenador', 'grupo=DOF&aba=conferidas');
-    expect(conferidas.itens.find((item) => item.id === dof.documentoId)?.conferenciaDof).toMatchObject({
-      id: dof.documentoId, revisao: dof.revisao, fonteSelecionadaAlterada: false,
+    // Fatia 11 (T169): sem `conferenciaDof`; quem conferiu e a elegibilidade vêm de `conferencia` e `emissao`.
+    expect(conferidas.itens.find((item) => item.id === dof.documentoId)).toMatchObject({
+      id: dof.documentoId, revisao: dof.revisao, conferencia: { peloAutor: false }, emissao: { elegivel: expect.any(Boolean) },
     });
+    expect(conferidas.itens.find((item) => item.id === dof.documentoId)).not.toHaveProperty('conferenciaDof');
     expect((await consultar('coordenador2', 'grupo=DOF&aba=conferidas')).itens.some((item) => item.id === dof.documentoId)).toBe(false);
     const devolverDof = await requisitar({ metodo: 'POST', rota: `documentos/${dof.documentoId}/devolver-conferido`,
       sessao: sessao('coordenador'), corpo: { revisao: dof.revisao, motivo: 'Revisão fictícia para teste das abas' } });

@@ -312,22 +312,25 @@ it('mostra o motivo do bloqueio ao lado dos botões desabilitados por regra de n
     }
     expect(await pagina.locator('.motivo-bloqueio').count()).toBe(0);
 
-    // DOF conferida: emitir pede a confirmação da revisão; devolver pede o motivo.
+    // DOF conferida na revisão (fatia 11): emitir pede "Revisei a prévia"; devolver pede o motivo, no diálogo.
     await pagina.getByRole('button', { name: 'DOFs', exact: true }).click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await pagina.locator('.linha-documento').first().click();
     const emitir = pagina.getByRole('button', { name: 'Emitir DOF', exact: true });
-    await pagina.frameLocator('iframe').first().locator('body').waitFor();
+    await pagina.locator('.painel-previa iframe').first().waitFor();
+    await expect.poll(() => motivoDe(emitir), { timeout: 10000 }).toBe('Marque "Revisei a prévia" para emitir.');
     expect(await emitir.isDisabled()).toBe(true);
-    expect(await motivoDe(emitir)).toBe('Marque a confirmação da revisão para emitir.');
-    await pagina.getByLabel('Revisei a prévia e confirmo a emissão desta DOF').check();
+    await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     expect(await emitir.isEnabled()).toBe(true);
     expect(await motivoDe(emitir)).toBeNull();
-    const devolver = pagina.getByRole('button', { name: 'Devolver DOF para ajustes', exact: true });
+    await pagina.getByRole('button', { name: 'Devolver ao autor', exact: true }).click();
+    const dialogo = pagina.getByRole('dialog', { name: 'Devolver ao autor' });
+    const devolver = dialogo.getByRole('button', { name: 'Devolver ao autor', exact: true });
     expect(await devolver.isDisabled()).toBe(true);
-    expect(await motivoDe(devolver)).toBe('Informe o motivo da devolução.');
-    await pagina.getByLabel('Motivo da devolução ao autor').fill('Motivo fictício');
+    expect(await motivoDe(devolver)).toBe('Informe: motivo da devolução.');
+    await dialogo.getByLabel('Motivo da devolução').fill('Motivo fictício');
     expect(await motivoDe(devolver)).toBeNull();
+    await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
     expect(mock.inesperadas).toEqual([]);
   } finally { await pagina.close({ runBeforeUnload: false }); mock.liberar(); }
 });

@@ -63,6 +63,16 @@ function uuidDoHistorico(chave: string): string | undefined {
   return typeof valor === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(valor) ? valor : undefined;
 }
 
+/** Seleção da fila de emissão (fatia 11) guardada no history.state da entrada: só UUIDs, no máximo 200. */
+function filaDoHistorico(): string[] {
+  const estado: unknown = window.history.state;
+  if (!estado || typeof estado !== 'object') return [];
+  const valor = (estado as Record<string, unknown>).filaEmissao;
+  if (!Array.isArray(valor)) return [];
+  return valor.filter((id): id is string => typeof id === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id))
+    .slice(0, 200);
+}
+
 /** Chave do history.state com a posição da entrada na pilha desta aba (só um número). */
 const CHAVE_INDICE = 'indiceSisdoc';
 /** Posição da entrada atual na pilha, gravada por `aplicar`; ausente numa entrada criada por hash digitado. */
@@ -115,7 +125,13 @@ function trilhaDa(rota: Rota, listaDe: (grupo: GrupoDocumento) => BaseLista | nu
     const nivelLista = (base: BaseLista): NivelTrilha => ({ rotulo: NOMES_ABAS[base.aba],
       destino: grupo === 'DTC' && base.tipo ? { tela: 'lista', grupo, aba: base.aba, tipo: base.tipo } : { tela: 'lista', grupo, aba: base.aba } });
     if (rota.tela === 'lista') return [inicioGrupo, { rotulo: NOMES_ABAS[rota.aba] }];
-    if (rota.tela === 'revisao') return [inicioGrupo, nivelLista({ aba: 'conferidas' }), { rotulo: titulo(rota) }];
+    // Revisão (fatia 11): a lista de onde veio (Encaminhadas, Conferidas...); sem ela (F5, endereço colado), a trilha não
+    // inventa a aba, como no documento: a revisão também abre rascunhos e encaminhadas.
+    if (rota.tela === 'revisao') {
+      const base = listaDe(grupo);
+      return [inicioGrupo, ...(base ? [nivelLista(base)] : []), { rotulo: titulo(rota) }];
+    }
+    if (rota.tela === 'lote') return [inicioGrupo, nivelLista({ aba: 'conferidas' }), { rotulo: titulo(rota) }];
     if (rota.tela === 'documento') {
       const base = listaDe(grupo);
       return [inicioGrupo, ...(base ? [nivelLista(base)] : []), { rotulo: titulo(rota) }];
@@ -757,7 +773,7 @@ export function App() {
   function lista(papel: RespostaSessao['usuario']['papel'], csrf: string) {
     const grupo = grupoExibido ?? 'DOF';
     const documento = exibida.tela === 'documento' ? { id: exibida.id, ...(exibida.etapa ? { etapa: exibida.etapa } : {}) }
-      : exibida.tela === 'revisao' ? { id: exibida.id } : undefined;
+      : exibida.tela === 'revisao' ? { id: exibida.id, revisao: true } : undefined;
     const nova = exibida.tela === 'nova' && exibida.grupo === 'DTC' ? {
       ...(exibida.vinculo ? { vinculo: exibida.vinculo } : {}), ...(exibida.tipo ? { tipo: exibida.tipo } : {}),
       ...(uuidDoHistorico('pessoaNova') ? { pessoaId: uuidDoHistorico('pessoaNova') } : {}),
@@ -765,6 +781,7 @@ export function App() {
     } : undefined;
     return <ListaDocumentosTela grupo={grupo} aba={baseLista.aba} {...(grupo === 'DTC' && baseLista.tipo ? { tipo: baseLista.tipo } : {})}
       csrf={csrf} papel={papel} {...(documento ? { documento } : {})} {...(nova ? { nova } : {})}
+      {...(exibida.tela === 'lote' ? { fila: filaDoHistorico() } : {})}
       {...(dicaDocumento ? { dica: dicaDocumento } : {})} {...(documentoInicial ? { documentoInicial } : {})}
       onRota={aoRota} onBuscarServidor={() => navegar({ tela: 'inicio' })} onRegistrarBusca={registrarBusca}
       onErro={tratarErro} onLimpar={limparMensagens} onPendente={registrarPendencia} confirmarSaida={confirmarSaida} />;

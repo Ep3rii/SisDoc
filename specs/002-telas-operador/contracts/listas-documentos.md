@@ -43,7 +43,8 @@ emissao: z.strictObject({
   modelo aguardando aprovação"). Os inelegíveis continuam na lista (FR-017).
 - `contagens` continuam de visibilidade, como hoje. Os cartões do Início usam
   [pendencias.md](pendencias.md), não estas contagens.
-- O campo `conferenciaDof` atual continua, por compatibilidade, até a fatia 11.
+- O campo `conferenciaDof`, mantido por compatibilidade, saiu na fatia 11 (T169): quem conferiu e a
+  elegibilidade vêm só de `conferencia` e `emissao`.
 
 ## 2. `GET /dtc` — mesmos campos
 

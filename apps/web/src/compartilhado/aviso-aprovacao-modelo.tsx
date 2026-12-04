@@ -3,30 +3,16 @@ import { EMISSAO_INDISPONIVEL_MODELO } from './glossario';
 
 export type TipoDocumento = 'DOF' | TipoDtc;
 
-/** Trecho próprio de cada tipo no aviso sobre a emissão oficial: só o tipo da tela aparece (glossário, "Avisos"). */
+/**
+ * Limite próprio de cada tipo (FR-022; princípio V), uma vez por tela: só o tipo da tela aparece (glossário, "Avisos").
+ * Desde a fatia 11, o estado do modelo vem por item (`emissao.motivo`), e o aviso genérico "Sobre a emissão oficial" saiu:
+ * a revisão e a fila dizem "Emissão indisponível: modelo aguardando aprovação" só quando é o caso.
+ */
 const TRECHOS_TIPO: Partial<Record<TipoDocumento, string>> = {
   DTC_COMISSIONADO: 'Os totais da DTC Comissionado são inferidos.',
   DTC_INSS: 'O modelo da DTC INSS permanece provisório.',
 };
-
-/**
- * Aviso sobre a emissão oficial, só com o trecho dos tipos da tela (DOF não fala de DTC). Sem mudança na API
- * nesta fatia, a tela não sabe se o modelo do tipo já foi aprovado: o aviso continua para todos os tipos até a
- * fatia 5 trazer o estado por item. Quando a recusa já mostrou "Emissão indisponível", a tela esconde este aviso.
- */
-export function AvisoAprovacaoModelo({ tipos }: { tipos: ReadonlyArray<TipoDocumento> }) {
-  const trechos = [...new Set(tipos)].flatMap((tipo) => TRECHOS_TIPO[tipo] ?? []);
-  return (
-    <details className="situacao-implantacao">
-      <summary>Sobre a emissão oficial</summary>
-      <p>
-        A emissão com número e PDF depende da aprovação formal da regra e do
-        modelo para este tipo de documento. Até lá, regras e prévias podem ser
-        provisórias.{trechos.length > 0 && ` ${trechos.join(' ')}`}
-      </p>
-    </details>
-  );
-}
+export const avisoDoTipo = (tipo: TipoDocumento): string | null => TRECHOS_TIPO[tipo] ?? null;
 
 /**
  * Aviso unificado por situação (glossário, "Avisos"): um selo por situação ("Conferida — aguardando emissão")

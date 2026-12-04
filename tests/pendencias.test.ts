@@ -277,7 +277,8 @@ describe('pendências do Início, recentes e painel do admin (fatia 8)', () => {
     expect(dados.itens[2]).toMatchObject({ situacao: 'devolvidas' });
     expect(dados.itens[2].rotulo).toMatch(/^DTC IPAM · Pessoa DTC Devolvida Um Fictícia/);
     // Nenhum CPF na resposta.
-    expect(resposta.corpo).not.toMatch(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![0-9a-f-])/);
+    // Sem hex nem hífen antes e depois: os dígitos finais de um UUID aleatório não contam como CPF.
+    expect(resposta.corpo).not.toMatch(/(?<![0-9a-f-])\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?![0-9a-f-])/);
     // Uma linha por pessoa resolvida (o servidor e o rascunho são a mesma pessoa), com pessoa_id.
     const linhas = await api().banco.query<{ pessoa_id: string; usuario_id: string; entidade: string }>(
       "SELECT pessoa_id, usuario_id, entidade FROM seguranca.auditoria WHERE acao = 'recentes_consultados' ORDER BY id DESC LIMIT 2");
