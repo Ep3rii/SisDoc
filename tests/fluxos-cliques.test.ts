@@ -8,12 +8,15 @@
 // Fatia 10 (T155): objetivo (b) — preparar e encaminhar uma DOF a partir da ficha em até 8 cliques, no máximo 1 motivo,
 // 1 gravação (mais o encaminhamento, no mesmo gesto) e nenhuma troca de aba (SC-001).
 // Fatia 11 (T166): objetivo (c) — conferir ou devolver encaminhada em até 3 cliques; fila de 10 em até 15 cliques (SC-002).
+// Fatia 12 (T173): objetivos (d) — preparar DTC a partir da ficha em 4 a 6 cliques, 1 tela e 1 confirmação — e (e) — corrigir
+// DTC devolvida em cerca de 4 cliques, com o motivo visível (SC-008).
 import path from 'node:path';
 import { chromium, type Browser, type Locator, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { calcularPreviaDof } from '@sisdoc/calculo';
-import { criarRascunhoDofSchema, mascararCpf } from '@sisdoc/contratos';
+import { criarRascunhoDofSchema, documentoDtcSchema, mascararCpf, type ConteudoDtc, type DocumentoDtc, type TipoDtc } from '@sisdoc/contratos';
+import { calcularDtc } from '../apps/api/dist/calculos/calculo-dtc.js';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { consultaReferenciaValida } from './apoio/consulta-referencia';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
@@ -362,5 +365,214 @@ describe('objetivo (c): revisão e fila de emissão a partir do Início (SC-002)
     expect(new Set(estado.emissoes.map((e) => e.chave)).size).toBe(10);
     expect(gravacoes.filter((g) => g.endsWith('/emitir'))).toHaveLength(10);
     expect(estado.erros).toEqual([]);
+  });
+});
+
+// Fatia 12 (T173): objetivo (d) — preparar uma DTC a partir da ficha em 4 a 6 cliques, 1 tela e 1 confirmação; objetivo
+// (e) — corrigir uma DTC devolvida em cerca de 4 cliques, com o motivo da devolução visível (quickstart roteiro 9; SC-008).
+describe('objetivos (d) e (e): DTC em tela única a partir da ficha e do Início', () => {
+  let navegador: Browser;
+  let servidor: PreviewServer;
+  let endereco: string;
+  let pagina: Page;
+  let acoes: number;
+  let motivos: number;
+  let gravacoes: string[];
+  let erros: string[];
+  let nativos: string[];
+  const dtcId = '12121212-1212-4212-8212-121212121212';
+  const motivoDevolucao = 'Rever as faltas de 2021 no período fictício.';
+
+  beforeAll(async () => {
+    servidor = await preview({
+      configFile: false, root: path.join(process.cwd(), 'apps', 'web'), logLevel: 'silent',
+      preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
+    });
+    const porta = servidor.httpServer.address();
+    if (!porta || typeof porta === 'string') throw new Error('Prévia fictícia não iniciou.');
+    endereco = `http://127.0.0.1:${porta.port}/`;
+    navegador = await chromium.launch({ headless: true });
+  });
+  afterAll(async () => {
+    if (navegador) await navegador.close();
+    if (servidor) await new Promise<void>((resolve, reject) =>
+      servidor.httpServer.close((erro) => erro ? reject(erro) : resolve()));
+  });
+
+  /** DTC fictícia (IPAM, salvo outro tipo; um período de 2021), no formato de `documentoDtcSchema`. */
+  function dtcFicticia(conteudo: ConteudoDtc, revisao: number, tipo: TipoDtc = 'DTC_IPAM'): DocumentoDtc {
+    const calculo = calcularDtc(tipo, conteudo, '2005-03-01', '2026-01-01');
+    if ('erro' in calculo) throw new Error(calculo.erro);
+    return documentoDtcSchema.parse({ id: dtcId, tipo, pessoaId: pessoas[0], vinculoId: vinculos[0], nome: 'Servidora fictícia 1',
+      matricula: '15-1', numeroVinculo: 1, admissao: '2005-03-01', status: 'rascunho', revisao, criadoEm: '2026-01-01T12:00:00.000Z',
+      atualizadoEm: '2026-01-01T12:00:00.000Z', autorNome: 'Analista fictício', conferidoPorNome: null, conferidoEm: null,
+      conteudo, resultado: calculo.resultado, mascarasProcesso: ['####/####'], pendencias: [], encaminhamento: null });
+  }
+  const conteudoDevolvido: ConteudoDtc = { periodos: [{ inicio: '2021-01-01', fim: '2021-12-31', cargo: null, categoria: null,
+    anos: [{ ano: 2021, abrangencia: 'ano_civil', faltas: 2, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0 }] }],
+    cargos: [], inss: null, processo: null, confirmarInicioAjustado: false };
+
+  async function preparar(opcoes: { devolvida?: DocumentoDtc } = {}) {
+    pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
+    acoes = 0; motivos = 0; gravacoes = []; erros = []; nativos = [];
+    let atual = opcoes.devolvida ?? null;
+    let devolvida = Boolean(opcoes.devolvida);
+    pagina.on('pageerror', (erro) => erros.push(erro.message));
+    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    await pagina.route('**/api/v1/**', async (rota) => {
+      const req = rota.request();
+      const url = new URL(req.url());
+      const caminho = url.pathname.replace('/api/v1/', '');
+      const corpo = req.method() === 'GET' ? {} : (req.postDataJSON() ?? {}) as Record<string, unknown>;
+      if (req.method() !== 'GET') gravacoes.push(`${req.method()} ${caminho}`);
+      if (typeof corpo.motivo === 'string' && req.method() === 'PATCH') motivos += 1;
+      const ok = (resposta: unknown, status = 200) => rota.fulfill({ status, contentType: 'application/json', body: JSON.stringify(resposta) });
+      const zero = { DOF: 0, DTC: 0, unicoDocumentoId: null, tiposDtc: [] };
+      if (caminho === 'auth/me') {
+        return ok({ usuario: { id: '44444444-4444-4444-8444-444444444444', matricula: 'ANALISTA-FICTICIO', nome: 'Analista fictício',
+          papel: 'analista', trocaSenhaObrigatoria: false }, csrf });
+      }
+      if (caminho === 'notificacoes/declaracoes') return ok({ encaminhados: 0, retornos: devolvida ? 1 : 0 });
+      if (caminho === 'pendencias') {
+        return ok({ meusRascunhos: zero, devolvidasAMim: devolvida && atual ? { DOF: 0, DTC: 1, unicoDocumentoId: atual.id, tiposDtc: ['DTC_IPAM'] } : zero,
+          encaminhadasPorMim: zero, aguardandoMinhaConferencia: null, prontasParaEmitir: zero, prontasComDadosAlterados: zero,
+          modeloAprovado: { DOF: true, DTC_IPAM: true, DTC_COMISSIONADO: true, DTC_INSS: true } });
+      }
+      if (rotaDoInicio(`/api/v1/${caminho}`)) return ok(respostaDoInicio(`/api/v1/${caminho}`));
+      if (caminho === 'sincronizacao/situacao') return ok(situacao);
+      if (caminho === `servidores/${pessoas[0]}/ficha`) {
+        return ok({ pessoa: { id: pessoas[0], nome: 'Servidora fictícia 1', cpf },
+          matriculas: [{ matricula: '15-1', matricula2: null, vinculos: [{ id: vinculos[0], numeroVinculo: 1, situacao: 'ATIVO',
+            categoria: null, regimeJuridico: 'ESTATUTARIO', tipoVinculo: null, cargo: 'Cargo fictício', classe: null, nivel: null,
+            referencia: 'UNICA', setor: 'Setor fictício', orgao: 'Órgão fictício', unidadeExercicio: null, turno: null, jornadaSemanal: 40,
+            admissao: '2005-03-01', desligamento: null }] }], dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 0 });
+      }
+      if (caminho === `servidores/${pessoas[0]}/referencias`) {
+        if (!consultaReferenciaValida(url.toString())) erros.push(`consulta inválida: ${url.search}`);
+        return ok({ pessoaId: pessoas[0], vinculoId: vinculos[0], revisaoPessoa: '1', revisaoVinculo: '1',
+          cadastro: { nome: 'Servidora fictícia 1', cpf, nascimento: null, nomeMae: null, nomePai: null, pisPasep: null, rgNumero: null,
+            rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null, matricula: '15-1', numeroVinculo: 1, situacao: 'ATIVO',
+            regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null, setor: null, orgaoCodigo: null, orgao: null,
+            admissao: '2005-03-01', desligamento: null },
+          pessoa: { Nome: 'Servidora fictícia 1' }, registros: [], proximoCursor: null });
+      }
+      if (caminho === 'documentos/coordenadores') {
+        return ok({ itens: [{ id: coordenador, nome: 'Coordenadora fictícia', matricula: 'COORD-1' }], proximoCursor: null });
+      }
+      if (caminho === 'documentos/lista') {
+        const aba = url.searchParams.get('aba');
+        const itens = atual && url.searchParams.get('grupo') === 'DTC' && aba === (devolvida ? 'devolvidas' : 'rascunhos') ? [{
+          id: atual.id, pessoaId: atual.pessoaId, vinculoId: atual.vinculoId, tipo: atual.tipo, nome: atual.nome, matricula: atual.matricula,
+          numeroVinculo: 1, autorNome: atual.autorNome, situacao: aba, revisao: atual.revisao, atualizadoEm: atual.atualizadoEm,
+          somenteLeitura: false, acoes: { editar: true, conferir: true, devolver: false, emitir: true, retirarEncaminhamento: false },
+          encaminhamento: null, devolucao: devolvida ? { devolvidoPorNome: 'Coordenadora fictícia', devolvidoEm: '2026-01-02T12:00:00.000Z' } : null,
+          conferencia: null, emissao: null }] : [];
+        return ok({ itens, total: itens.length, totalPaginas: itens.length ? 1 : 0, pagina: 1,
+          contagens: { rascunhos: devolvida ? 0 : itens.length, encaminhadas: 0, devolvidas: devolvida ? itens.length : 0, conferidas: 0 } });
+      }
+      if (caminho === 'dtc' && req.method() === 'POST') {
+        const { tipo, pessoaId: _p, vinculoId: _v, confirmacaoDados: _c, ...conteudo } = corpo;
+        atual = dtcFicticia(conteudo as ConteudoDtc, 1, tipo as TipoDtc);
+        return ok(atual, 201);
+      }
+      if (atual && caminho === `dtc/${atual.id}` && req.method() === 'PATCH') {
+        const { revisao, motivo: _m, ...conteudo } = corpo;
+        atual = dtcFicticia(conteudo as ConteudoDtc, Number(revisao) + 1, atual.tipo);
+        devolvida = false;
+        return ok(atual);
+      }
+      if (atual && caminho === `dtc/${atual.id}/previa`) {
+        return ok({ documento: atual, fonte: { documentoId: atual.id, revisao: atual.revisao, provaFonte: 'c'.repeat(64),
+          consultadoEm: '2026-01-01T12:00:00.000Z', nome: atual.nome, matricula: '15-1', cpf, nascimento: null, nomeMae: null, nomePai: null,
+          rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null, tituloEleitor: null, endereco: null, regimeJuridico: null, cargo: null,
+          referencia: null, orgao: null, admissao: '2005-03-01', periodosIpam: [], numeroVinculo: 1, situacao: 'ATIVO' },
+          fonteSelecionadaAlterada: null });
+      }
+      if (atual && caminho === `dtc/${atual.id}/ultima-devolucao`) {
+        return ok({ documentoId: atual.id, revisao: atual.revisao, devolucao: { devolvidoPorNome: 'Coordenadora fictícia',
+          devolvidoEm: '2026-01-02T12:00:00.000Z', origem: 'encaminhada', motivo: motivoDevolucao } });
+      }
+      if (atual && caminho === `dtc/${atual.id}/conferir`) return ok({ documentoId: atual.id, revisao: atual.revisao + 1, status: 'conferido' });
+      erros.push(`${req.method()} ${caminho}`);
+      return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Rota fictícia ausente"}' });
+    });
+  }
+  afterEach(async () => {
+    await pagina.close({ runBeforeUnload: false });
+    expect(erros).toEqual([]);
+    expect(nativos).toEqual([]);
+  });
+  const clicar = async (alvo: Locator) => { acoes += 1; await alvo.click(); };
+
+  it('objetivo (d): prepara e confere uma DTC IPAM a partir da ficha em até 6 cliques, numa tela, sem motivo e com uma confirmação', async () => {
+    await preparar();
+    await pagina.goto(`${endereco}#/servidor/${pessoas[0]}?vinculo=${vinculos[0]}`);
+    await pagina.getByRole('heading', { name: 'Servidora fictícia 1', exact: true }).waitFor();
+    await clicar(pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }));
+    await clicar(pagina.getByRole('button', { name: 'Nova DTC IPAM', exact: true }));
+    // Etapa Dados: o tipo e o vínculo já definidos; o operador só confere.
+    await pagina.getByRole('heading', { name: 'DTC IPAM — Servidora fictícia 1', exact: true }).waitFor();
+    await clicar(pagina.getByRole('button', { name: 'Próximo: Períodos', exact: true }));
+    // Períodos: o operador digita as datas e os dias (digitar não é clique).
+    await pagina.getByLabel('Início do 1º período', { exact: true }).fill('2021-01-01');
+    await pagina.getByLabel('Fim do 1º período', { exact: true }).fill('2021-12-31');
+    await pagina.getByLabel('Faltas em 2021', { exact: true }).fill('2');
+    await clicar(pagina.getByRole('button', { name: 'Próximo: Revisar', exact: true }));
+    // Uma tela: as etapas não trocam de tela; o endereço continua o da DTC nova até a gravação.
+    expect(new URL(pagina.url()).hash).toBe(`#/dtcs/nova?vinculo=${vinculos[0]}&tipo=DTC_IPAM`);
+    // Revisar: a única confirmação é "Conferi a prévia com os documentos"; uma gravação e a conferência no mesmo gesto.
+    await pagina.locator('.painel-previa iframe').waitFor();
+    await clicar(pagina.getByRole('checkbox', { name: 'Conferi a prévia com os documentos', exact: true }));
+    await clicar(pagina.getByRole('button', { name: 'Salvar e conferir', exact: true }));
+    await pagina.getByText('DTC IPAM conferida. Ela segue para emissão em Conferidas.', { exact: false }).waitFor();
+    expect(acoes).toBeGreaterThanOrEqual(4);
+    expect(acoes).toBeLessThanOrEqual(6);
+    expect({ acoes, motivos, gravacoes }).toEqual({ acoes: 6, motivos: 0, gravacoes: ['POST dtc', `POST dtc/${dtcId}/conferir`] });
+  });
+
+  // A DTC Comissionado da US4 cena 2 tem uma etapa a mais (Cargos, obrigatória pela FR-020): o caminho mínimo tem 7 cliques,
+  // um acima da meta (d) da auditoria (4 a 6). A medida fica registrada aqui para a decisão do responsável (tasks.md, fatia 12);
+  // um clique a mais ou a menos neste caminho faz o teste falhar.
+  it('objetivo (d), DTC Comissionado: prepara e confere a partir da ficha em 7 cliques, numa tela, sem motivo e com uma confirmação', async () => {
+    await preparar();
+    await pagina.goto(`${endereco}#/servidor/${pessoas[0]}?vinculo=${vinculos[0]}`);
+    await pagina.getByRole('heading', { name: 'Servidora fictícia 1', exact: true }).waitFor();
+    await clicar(pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }));
+    await clicar(pagina.getByRole('button', { name: 'Nova DTC Comissionado', exact: true }));
+    await pagina.getByRole('heading', { name: 'DTC Comissionado — Servidora fictícia 1', exact: true }).waitFor();
+    await clicar(pagina.getByRole('button', { name: 'Próximo: Períodos', exact: true }));
+    await pagina.getByLabel('Início do 1º período', { exact: true }).fill('2021-01-01');
+    await pagina.getByLabel('Fim do 1º período', { exact: true }).fill('2021-12-31');
+    await clicar(pagina.getByRole('button', { name: 'Próximo: Cargos', exact: true }));
+    await pagina.getByLabel('Cargo em comissão', { exact: true }).fill('Cargo em comissão fictício');
+    await pagina.getByLabel('Decreto de nomeação', { exact: true }).fill('Decreto fictício 1/2021');
+    await pagina.getByLabel('Publicação da nomeação', { exact: true }).fill('DOM fictício');
+    await pagina.getByLabel('Entrada em exercício', { exact: true }).fill('2021-01-01');
+    await clicar(pagina.getByRole('button', { name: 'Próximo: Revisar', exact: true }));
+    expect(new URL(pagina.url()).hash).toBe(`#/dtcs/nova?vinculo=${vinculos[0]}&tipo=DTC_COMISSIONADO`);
+    await pagina.locator('.painel-previa iframe').waitFor();
+    await clicar(pagina.getByRole('checkbox', { name: 'Conferi a prévia com os documentos', exact: true }));
+    await clicar(pagina.getByRole('button', { name: 'Salvar e conferir', exact: true }));
+    await pagina.getByText('DTC Comissionado conferida. Ela segue para emissão em Conferidas.', { exact: false }).waitFor();
+    expect({ acoes, motivos, gravacoes }).toEqual({ acoes: 7, motivos: 0, gravacoes: ['POST dtc', `POST dtc/${dtcId}/conferir`] });
+  });
+
+  it('objetivo (e): corrige a DTC devolvida a partir do Início em até 4 cliques, com o motivo visível antes de editar (SC-008)', async () => {
+    await preparar({ devolvida: dtcFicticia(conteudoDevolvido, 3) });
+    await pagina.goto(`${endereco}#/inicio`);
+    const cartao = pagina.getByRole('region', { name: 'Minhas pendências', exact: true })
+      .getByRole('button', { name: 'Devolvidas a mim (1): abrir a DTC', exact: true });
+    await clicar(cartao);
+    const faixa = pagina.locator('.faixa-devolucao');
+    await faixa.waitFor();
+    // O motivo aparece antes de qualquer edição, com quem devolveu.
+    expect((await faixa.innerText()).replace(/\s+/g, ' ')).toContain(`Devolvida por Coordenadora fictícia em 02/01: ${motivoDevolucao}`);
+    await clicar(faixa.getByRole('button', { name: 'Ir para a etapa', exact: true }));
+    await pagina.getByLabel('Faltas em 2021', { exact: true }).fill('0');
+    await pagina.getByLabel('Motivo da alteração').fill('Faltas corrigidas conforme a devolução.');
+    await clicar(pagina.getByRole('button', { name: 'Salvar alterações', exact: true }));
+    await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
+    expect(acoes).toBeLessThanOrEqual(4);
+    expect({ acoes, motivos, gravacoes }).toEqual({ acoes: 3, motivos: 1, gravacoes: [`PATCH dtc/${dtcId}`] });
   });
 });

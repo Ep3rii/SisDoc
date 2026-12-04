@@ -6,6 +6,7 @@ import type { Page, Route } from 'playwright';
 import { dof as dofVisual, fonte as fonteVisual, previaDtc as previaDtcVisual } from '../visual/fixtures';
 import type { ConfiguracaoVisual } from '../visual/tipos';
 import { respostaDoInicio, rotaDoInicio } from './inicio-simulado';
+import { cpfSintetico } from './dados-sinteticos';
 
 export const csrfRevisao = 'a'.repeat(43);
 export const analistaId = '3aaaaaaa-3333-4333-8333-333333333333';
@@ -169,6 +170,19 @@ export async function simularRevisao(pagina: Page, inicial: Partial<SimulacaoRev
           suspensoAte: null, avisoAtraso: false });
       }
       if (metodo !== 'GET' && requisicao.headers()['x-csrf-token'] !== csrfRevisao) return responder(rota, 403, { detail: 'CSRF inválido.' });
+      // Fatia 12: o assistente da DTC lê o cadastro de referência do vínculo (etapa Dados e prévia local) e, na etapa
+      // Revisar, os coordenadores ativos para "Enviar para conferência".
+      if (caminho === 'servidores/11111111-1111-4111-8111-111111111111/referencias') {
+        return responder(rota, 200, { pessoaId: '11111111-1111-4111-8111-111111111111', vinculoId: '22222222-2222-4222-8222-222222222222',
+          revisaoPessoa: '1', revisaoVinculo: '1', cadastro: { nome: 'Servidora Fictícia', cpf: cpfSintetico(950000011), nascimento: null,
+            nomeMae: null, nomePai: null, pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
+            matricula: '15-1', numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: null, cargo: null, classe: null, nivel: null,
+            referencia: null, setor: null, orgaoCodigo: null, orgao: null, admissao: '2005-03-01', desligamento: null },
+          pessoa: { Nome: 'Servidora Fictícia' }, registros: [], proximoCursor: null });
+      }
+      if (caminho === 'documentos/coordenadores') {
+        return responder(rota, 200, { itens: [{ id: coordenadorId, nome: 'Coordenadora Fictícia', matricula: 'COORD-FICTICIA' }], proximoCursor: null });
+      }
       if (caminho === 'documentos/lista') {
         if (estado.segurarListas) await new Promise<void>((resolve) => estado.liberarListas.push(resolve));
         const grupo = endereco.searchParams.get('grupo');

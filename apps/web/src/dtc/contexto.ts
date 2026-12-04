@@ -8,26 +8,9 @@ import {
   type TipoDtc
 } from '@sisdoc/contratos';
 
-
 export type Papel = RespostaSessao['usuario']['papel'];
 
 export type Servidor = { pessoaId: string; vinculoId: string; nome: string; matricula: string };
-
-export type Props = {
-  tipo: TipoDtc;
-  csrf: string;
-  papel: Papel;
-  onErro: (erro: unknown) => void;
-  onLimpar: () => void;
-  onPendente: (valor: boolean) => void;
-  confirmarSaida: () => boolean;
-};
-
-export const DESCRICOES: Record<TipoDtc, string> = {
-  DTC_IPAM: 'Anexo III · Portaria MPS nº 154/2008 · até 4 períodos e 6 linhas de totais.',
-  DTC_COMISSIONADO: 'Anexo VIII · CNPJ 06.307102/0001-30 · até 3 cargos em comissão; totais inferidos (provisórios).',
-  DTC_INSS: 'RGPS · até 4 períodos com categoria funcional. Modelo PROVISÓRIO: textos oficiais do INSS pendentes.',
-};
 
 /** Inicia período ainda não validado com categoria padrão apenas no formulário INSS. */
 export function periodoVazio(tipo: TipoDtc): PeriodoDtc {

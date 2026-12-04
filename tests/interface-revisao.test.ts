@@ -236,10 +236,12 @@ describe('tela de revisão (T164)', () => {
     expect(s.emissoes).toHaveLength(1);
   });
 
-  it('analista: conferir a própria DTC no editor volta à lista com o aviso; em Conferidas ela abre na revisão com Emitir', async () => {
+  it('analista: conferir a própria DTC no assistente volta à lista com o aviso; em Conferidas ela abre na revisão com Emitir', async () => {
     const s = await abrir('analista', [documento(71, { tipo: 'DTC_IPAM', situacao: 'rascunhos', conferidoPorNome: null })],
       `#/dtcs/${docId(71)}`);
     await pagina.getByRole('heading', { name: 'DTC IPAM — Servidora Fictícia 71', exact: true }).waitFor();
+    // Fatia 12: a DTC abre no assistente por etapas; a conferência fica na etapa Revisar.
+    await pagina.getByRole('tab', { name: '3. Revisar', exact: true }).click();
     await pagina.getByRole('checkbox', { name: /Conferi a prévia/ }).check();
     await botao('Conferir').click();
     await pagina.getByRole('status').filter({ hasText: 'DTC IPAM conferida. Ela segue para emissão em Conferidas.' }).waitFor();

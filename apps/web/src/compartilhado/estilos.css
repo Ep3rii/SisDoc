@@ -526,6 +526,25 @@ html:has(.faixa-ficha) { scroll-padding-top: 13rem; }
 @media (max-width: 1279px) {
   .barra-totais { left: 0; }
 }
+/* Fatia 12 (US4; FR-020, FR-022): DTC em tela única por etapas, no mesmo estúdio da DOF. A grade de cada período tem o
+   cabeçalho agrupado (Deduções, Incorporações) e a coluna Ano fixa na rolagem horizontal do próprio contêiner. */
+.tabela-dtc { overflow-x: auto; margin: .5rem 0 1rem; }
+.tabela-dtc table { border-collapse: separate; border-spacing: 0; }
+.tabela-dtc thead th { text-align: center; }
+.tabela-dtc thead th[scope="colgroup"] { border-bottom: 1px solid #b8cbd5; color: #0d4b6a; }
+.tabela-dtc .grupo-incorporacoes, .tabela-dtc thead tr:nth-child(2) th:nth-child(6) { border-left: 2px solid #b8cbd5; }
+.tabela-dtc .coluna-ano { position: sticky; left: 0; z-index: 1; background: #fff; box-shadow: inset -1px 0 #b8cbd5; white-space: nowrap; }
+/* A coluna fixa é opaca (cobre a rolagem): repete a cor do cabeçalho, do zebrado e do hover da linha. */
+.tabela-dtc thead .coluna-ano { background: #e7eef2; }
+.tabela-dtc tbody tr:nth-child(even) .coluna-ano { background: #f7f9fc; }
+.tabela-dtc tbody tr:hover .coluna-ano { background: #edf4f8; }
+.tabela-dtc .dias-anuais { width: 100%; min-width: 3.5rem; }
+.nota-grade { margin: .35rem 0 .5rem; font-size: .8125rem; color: #3f5563; }
+.periodo-dtc { margin-bottom: 1rem; }
+.aviso-tipo { margin: .5rem 0; }
+.conclusao-dtc .gesto-dtc { margin: .75rem 0; }
+.conclusao-dtc .gesto-dtc .acoes { margin: .25rem 0 0; }
+.conflito-edicao .detalhe-conflito { font-size: .8125rem; }
 /* Fatia 11 (FR-015 a FR-019): tela de revisão e fila de emissão. Prévia legível à esquerda e painel de decisão à direita,
    fixo na rolagem; abaixo de 900 px, o painel desce para depois da prévia. */
 .revisao > h2, .fila-emissao > h2 { margin: .2rem 0 .75rem; font-family: Georgia, serif; font-size: 1.4rem; }
