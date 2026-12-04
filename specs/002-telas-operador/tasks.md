@@ -1619,9 +1619,9 @@ operador pedir):
   `interface-componentes`, `interface-ajustes-visuais`, `interface-inicio`, `interface-emitidos` e `rotas-web` 113/113;
   `lgpd-navegador` e `referencias-transferencia` 11/11. Objetivo (d): 6 cliques (Nova DTC ▾, tipo, Próximo, Próximo,
   "Conferi a prévia com os documentos", "Salvar e conferir"), nenhum motivo, uma gravação (`POST /dtc`) mais a conferência
-  no mesmo gesto, a tela da DTC nova até a gravação. **Pendente de decisão do responsável:** na DTC Comissionado (a da
-  US4 cena 2), a etapa Cargos é obrigatória (FR-020) e o caminho mínimo tem 7 cliques, um acima da meta (d); a medida está
-  em `fluxos-cliques` ("objetivo (d), DTC Comissionado"). Objetivo (e): 3 cliques a partir do Início (cartão, "Ir para a
+  no mesmo gesto, a tela da DTC nova até a gravação. **Decidido pelo responsável em 04/12/2026:** na DTC Comissionado (a da
+  US4 cena 2), a etapa Cargos é obrigatória (FR-020) e a meta (d) passa a ser de até 7 cliques; nos demais tipos continua
+  de 4 a 6. A medida está em `fluxos-cliques` ("objetivo (d), DTC Comissionado"). Objetivo (e): 3 cliques a partir do Início (cartão, "Ir para a
   etapa", "Salvar alterações"), um motivo, com o motivo da devolução visível antes de editar.
 - Versão do pacote raiz: 0.14.0 (`package.json` e `package-lock.json`).
 - Sem mudança na API, no esquema do banco, no motor de cálculo, nos modelos do PDF ou na matriz de permissões.

@@ -207,7 +207,7 @@ trocas de aba.
 | (b) preparar e encaminhar DOF a partir da ficha | analista | até 8 cliques, no máximo 1 motivo, 1 gravação, nenhuma troca de aba | SC-001 |
 | (c) conferir ou devolver encaminhada a partir do Início | coordenador | até 3 cliques | SC-002 |
 | (c) emitir fila de 10 | coordenador (analista nos próprios, com B1) | até 15 cliques, 10 autorizações registradas | SC-002 |
-| (d) preparar DTC a partir da ficha | analista | 4 a 6 cliques, 1 tela, 1 confirmação | auditoria R4 |
+| (d) preparar DTC a partir da ficha | analista | 4 a 6 cliques (até 7 na Comissionado, pela etapa Cargos; decisão de 04/12/2026), 1 tela, 1 confirmação | auditoria R4 |
 | (e) corrigir DTC devolvida | analista | cerca de 4 cliques, motivo visível | SC-008 |
 | (f) importar planilhas / ver problemas | admin | 5 / 2 cliques | auditoria R6 (fatia 13) |
 | (g) atualização automática | admin | 3 cliques | auditoria (g) |

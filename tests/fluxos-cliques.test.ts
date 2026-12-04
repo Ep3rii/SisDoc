@@ -531,7 +531,7 @@ describe('objetivos (d) e (e): DTC em tela única a partir da ficha e do Início
   });
 
   // A DTC Comissionado da US4 cena 2 tem uma etapa a mais (Cargos, obrigatória pela FR-020): o caminho mínimo tem 7 cliques,
-  // um acima da meta (d) da auditoria (4 a 6). A medida fica registrada aqui para a decisão do responsável (tasks.md, fatia 12);
+  // um acima da meta (d) da auditoria (4 a 6). O responsável aceitou a meta de até 7 cliques para a Comissionado em 04/12/2026;
   // um clique a mais ou a menos neste caminho faz o teste falhar.
   it('objetivo (d), DTC Comissionado: prepara e confere a partir da ficha em 7 cliques, numa tela, sem motivo e com uma confirmação', async () => {
     await preparar();
