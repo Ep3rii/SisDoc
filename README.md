@@ -105,3 +105,8 @@ publique nem cole em logs.
 | [docs/decisoes/](docs/decisoes/README.md) | decisões registradas |
 | [docs/ia/](docs/ia/CONTEXTO.md) | contexto, invariantes e regras de cálculo para agentes de IA |
 | [Guia descritivo](Modelos%20e%20Documentação/guia_descritivo_declaracoes_funcionais_e_tempo_contribuicao.md) | descrição das declarações |
+
+## Licença
+
+Código distribuído sob a licença [MIT](LICENSE). Para relatar uma vulnerabilidade, veja a
+[política de segurança](SECURITY.md).
