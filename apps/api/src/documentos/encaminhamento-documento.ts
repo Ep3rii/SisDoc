@@ -48,20 +48,24 @@ export async function registrarEncaminhamento(
   );
 }
 
-/** Encerra o encaminhamento ativo com o motivo já cifrado por quem chama (recolhimento ou devolução). */
+/**
+ * Encerra o encaminhamento com o motivo já cifrado por quem chama (recolhimento ou devolução). Devolve as linhas
+ * atingidas para quem precisa confirmar o encerramento.
+ */
 export async function encerrarEncaminhamento(
   cliente: PoolClient,
   encaminhamentoId: string,
   usuarioId: string,
   motivoCifrado: Buffer,
-): Promise<void> {
-  await cliente.query(
+): Promise<number | null> {
+  const encerrado = await cliente.query(
     `
         UPDATE documentos.encaminhamento_dof
         SET recolhido_por = $1, recolhido_em = now(), motivo_cifrado = $2 WHERE id = $3
       `,
     [usuarioId, motivoCifrado, encaminhamentoId],
   );
+  return encerrado.rowCount;
 }
 
 /** Registra autor e data da alteração e avança a revisão do documento, sem reler o resultado. */

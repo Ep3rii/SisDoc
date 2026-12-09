@@ -1,6 +1,5 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
-import type { PoolClient } from 'pg';
-import type { ProtetorDados } from '../seguranca/protecao-dados';
+import type { ProtetorDados } from '../../seguranca/protecao-dados';
 
 /**
  * Período de contribuição IPAM vindo da base. No modelo de dados alvo (spec 000-baseline, R6)
@@ -10,7 +9,7 @@ import type { ProtetorDados } from '../seguranca/protecao-dados';
 export type PeriodoFonteDtc = { id: string; inicio: string; fim: string };
 
 /** Sempre vazia no modelo novo (R6); a prova de revisão cobre pessoa e vínculo (o vínculo muda com seus históricos). */
-export async function lerPeriodosFonteDtc(_cliente: PoolClient, _pessoaId: string): Promise<PeriodoFonteDtc[]> {
+export async function lerPeriodosFonteDtc(): Promise<PeriodoFonteDtc[]> {
   return [];
 }
 

@@ -48,36 +48,6 @@
       "count": 3
     }
   },
-  "apps/api/src/documentos/consulta-dtc.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    },
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "apps/api/src/documentos/dtcs.controller.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 13
-    }
-  },
-  "apps/api/src/documentos/dtcs.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 19
-    }
-  },
   "apps/api/src/documentos/emissao-dof.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 3
@@ -160,11 +130,6 @@
       "count": 2
     },
     "preserve-caught-error": {
-      "count": 2
-    }
-  },
-  "apps/api/src/documentos/revisao-fonte-dtc.ts": {
-    "@typescript-eslint/no-unused-vars": {
       "count": 2
     }
   },
