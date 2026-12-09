@@ -90,15 +90,17 @@ export function regraLinhaEmitir(usuario: string): string {
                 ELSE criado_por = ${usuario} END`;
 }
 
-export class ListaDocumentosService {
-  constructor(private readonly banco: Pool) {}
+/** Usuário da sessão e os papéis admin e coordenador: os três parâmetros de `regraVisibilidade`, nessa ordem. */
+export function parametrosVisibilidade(sessao: SessaoAutenticada): [string, boolean, boolean] {
+  return [sessao.usuario.id, sessao.usuario.papel === 'admin', sessao.usuario.papel === 'coordenador'];
+}
 
-  async listar(sessao: SessaoAutenticada, ip: string, consulta: ConsultaListaDocumentos): Promise<ListaDocumentos> {
-    return transacao(this.banco, async (cliente) => {
-      await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
-      // Contagens e página usam o mesmo snapshot e os mesmos predicados de autorização.
-      const resultado = await cliente.query<{ dados: unknown }>(
-        `
+/**
+ * Contagens e página num só snapshot, com os mesmos predicados de autorização. As posições $1..$17 são as de
+ * `parametrosListaDocumentos`; a ordenação se repete dentro do jsonb_agg para manter a ordem da página.
+ */
+function sqlListaDocumentos(consulta: ConsultaListaDocumentos): string {
+  return `
         WITH classificados AS (${sqlClassificados(`AND (($1 = 'DOF' AND d.tipo = 'DOF') OR ($1 = 'DTC' AND d.tipo IN ('DTC_IPAM','DTC_COMISSIONADO','DTC_INSS')))
             AND ($2::text IS NULL OR d.tipo = $2)`)}
         ), visiveis AS (
@@ -155,23 +157,35 @@ export class ListaDocumentosService {
           'pagina', $9::int,
           'total', (SELECT count(*)::int FROM visiveis WHERE situacao = $6),
           'totalPaginas', (SELECT ceil(count(*)::numeric / $7)::int FROM visiveis WHERE situacao = $6)
-        ) AS dados`,
-        [
-          consulta.grupo,
-          consulta.tipo ?? null,
-          sessao.usuario.id,
-          sessao.usuario.papel === 'admin',
-          sessao.usuario.papel === 'coordenador',
-          consulta.aba,
-          consulta.limite,
-          (consulta.pagina - 1) * consulta.limite,
-          consulta.pagina,
-          perfilPermiteAcao(sessao.usuario.papel, 'editar_rascunho'),
-          perfilPermiteAcao(sessao.usuario.papel, 'conferir'),
-          perfilPermiteAcao(sessao.usuario.papel, 'receber_encaminhamento'),
-          perfilPermiteAcao(sessao.usuario.papel, 'emitir'),
-          ...parametrosModelo(),
-        ],
+        ) AS dados`;
+}
+
+function parametrosListaDocumentos(sessao: SessaoAutenticada, consulta: ConsultaListaDocumentos): unknown[] {
+  return [
+    consulta.grupo,
+    consulta.tipo ?? null,
+    ...parametrosVisibilidade(sessao),
+    consulta.aba,
+    consulta.limite,
+    (consulta.pagina - 1) * consulta.limite,
+    consulta.pagina,
+    perfilPermiteAcao(sessao.usuario.papel, 'editar_rascunho'),
+    perfilPermiteAcao(sessao.usuario.papel, 'conferir'),
+    perfilPermiteAcao(sessao.usuario.papel, 'receber_encaminhamento'),
+    perfilPermiteAcao(sessao.usuario.papel, 'emitir'),
+    ...parametrosModelo(),
+  ];
+}
+
+export class ListaDocumentosService {
+  constructor(private readonly banco: Pool) {}
+
+  async listar(sessao: SessaoAutenticada, ip: string, consulta: ConsultaListaDocumentos): Promise<ListaDocumentos> {
+    return transacao(this.banco, async (cliente) => {
+      await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
+      const resultado = await cliente.query<{ dados: unknown }>(
+        sqlListaDocumentos(consulta),
+        parametrosListaDocumentos(sessao, consulta),
       );
       await auditarConsultaFuncional(cliente, sessao, 'lista_documentos_consultada', 'documento', null, null, ip);
       const dados = resultado.rows[0].dados as Omit<ListaDocumentos, 'itens'> & { itens: ItemComFatos[] };

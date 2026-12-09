@@ -1,8 +1,8 @@
 import { randomUUID, timingSafeEqual } from 'node:crypto';
 import { type PoolClient } from 'pg';
-import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { ProtetorDados } from '../seguranca/protecao-dados';
+import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import { ConsultasDof } from './consulta-dof';
 import { type LinhaRascunho, type RevisoesFonte } from './contexto-dof';
 import { verificarPreconferenciaDof } from './preconferencia';
@@ -26,8 +26,7 @@ export async function registrarConferenciaDof(
   provaRelatorio: string,
   acao: { prefixoAuditoria: string; verbo: 'conferir' | 'emitir' },
 ): Promise<{ falha: Falha } | { revisao: number; conferidoEm: Date }> {
-  const id = atual.id;
-  const { prefixoAuditoria, verbo } = acao;
+  const { verbo } = acao;
   // As recusas falam da ação que o operador pediu: "Conferir" ou "Emitir agora".
   const substantivo = verbo === 'emitir' ? 'a emissão' : 'a conferência';
   const rascunho = await dependencias.consulta.apresentar(cliente, atual);
@@ -41,42 +40,66 @@ export async function registrarConferenciaDof(
     provaFonte,
   );
   if (!relatorio.provaRelatorio) throw new Error('Relatório vinculado à prévia não possui prova.');
-  const recebida = Buffer.from(provaRelatorio, 'hex');
-  const esperada = Buffer.from(relatorio.provaRelatorio, 'hex');
-  if (recebida.length !== esperada.length || !timingSafeEqual(recebida, esperada)) {
-    await auditarConsultaFuncional(
-      cliente,
-      sessao,
-      `${prefixoAuditoria}_relatorio_alterado`,
-      'documento',
-      id,
-      atual.pessoa_id,
-      ip,
+  // A prova vem antes dos bloqueios: um relatório alterado não pode ser julgado pelas pendências atuais.
+  if (!provaRelatorioConfere(provaRelatorio, relatorio.provaRelatorio)) {
+    return recusarConferencia(
+      { cliente, sessao, ip, atual, acao },
+      '_relatorio_alterado',
+      `As pendências ou os avisos mudaram. Verifique-os novamente antes de ${verbo}.`,
     );
-    return {
-      falha: {
-        tipo: 'conflito',
-        mensagem: `As pendências ou os avisos mudaram. Verifique-os novamente antes de ${verbo}.`,
-      },
-    };
   }
   if (relatorio.bloqueios.length > 0) {
-    await auditarConsultaFuncional(
-      cliente,
-      sessao,
-      `${prefixoAuditoria}_com_pendencias`,
-      'documento',
-      id,
-      atual.pessoa_id,
-      ip,
+    return recusarConferencia(
+      { cliente, sessao, ip, atual, acao },
+      '_com_pendencias',
+      `Há pendências que impedem ${substantivo}. Consulte o relatório e corrija-as.`,
     );
-    return {
-      falha: {
-        tipo: 'conflito',
-        mensagem: `Há pendências que impedem ${substantivo}. Consulte o relatório e corrija-as.`,
-      },
-    };
   }
+  return gravarConferenciaDof(cliente, sessao, atual, revisoes, relatorio.avisos);
+}
+
+/** Audita a recusa com o prefixo da ação pedida (conferir ou emitir agora) e a devolve como resultado. */
+async function recusarConferencia(
+  recusa: {
+    cliente: PoolClient;
+    sessao: SessaoAutenticada;
+    ip: string;
+    atual: LinhaRascunho;
+    acao: { prefixoAuditoria: string };
+  },
+  sufixo: '_relatorio_alterado' | '_com_pendencias',
+  mensagem: string,
+): Promise<{ falha: Falha }> {
+  const { cliente, sessao, ip, atual } = recusa;
+  const { prefixoAuditoria } = recusa.acao;
+  await auditarConsultaFuncional(
+    cliente,
+    sessao,
+    `${prefixoAuditoria}${sufixo}`,
+    'documento',
+    atual.id,
+    atual.pessoa_id,
+    ip,
+  );
+  return { falha: { tipo: 'conflito', mensagem } };
+}
+
+/** Comparação em tempo constante; comprimentos diferentes já recusam (timingSafeEqual exige o mesmo tamanho). */
+function provaRelatorioConfere(recebida: string, esperada: string): boolean {
+  const bytesRecebidos = Buffer.from(recebida, 'hex');
+  const bytesEsperados = Buffer.from(esperada, 'hex');
+  return bytesRecebidos.length === bytesEsperados.length && timingSafeEqual(bytesRecebidos, bytesEsperados);
+}
+
+/** Grava a conferência com a revisão seguinte do documento e passa o documento a `conferido` no mesmo instante. */
+async function gravarConferenciaDof(
+  cliente: PoolClient,
+  sessao: SessaoAutenticada,
+  atual: LinhaRascunho,
+  revisoes: RevisoesFonte,
+  avisos: { codigo: string }[],
+): Promise<{ revisao: number; conferidoEm: Date }> {
+  const id = atual.id;
   const conferenciaId = randomUUID();
   await cliente.query(
     `
@@ -91,7 +114,7 @@ export async function registrarConferenciaDof(
       revisoes.pessoa_revisao,
       revisoes.vinculo_revisao,
       sessao.usuario.id,
-      relatorio.avisos.map((aviso) => aviso.codigo),
+      avisos.map((aviso) => aviso.codigo),
     ],
   );
   const atualizado = await cliente.query<{ revisao: number; conferido_em: Date }>(

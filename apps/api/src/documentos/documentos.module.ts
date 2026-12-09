@@ -11,9 +11,11 @@ import { EmissoesController } from './emissoes.controller';
 import { RascunhosService } from './rascunhos/rascunhos';
 import { RascunhosController } from './rascunhos/rascunhos.controller';
 import { WorkerPdfEmissao } from './worker-pdf-emissao';
-import { InteracoesController, InteracoesService } from './interacoes';
+import { InteracoesService } from './interacoes';
+import { InteracoesController } from './interacoes.controller';
 import { ListaDocumentosService } from './lista-documentos';
-import { PendenciasController, PendenciasService } from './pendencias';
+import { PendenciasService } from './pendencias';
+import { PendenciasController } from './pendencias.controller';
 
 /** Mantém rascunhos, DTC, emissões e worker no mesmo limite transacional e de ciclo de vida. */
 @Module({

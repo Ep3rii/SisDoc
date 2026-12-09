@@ -1,7 +1,6 @@
-import { nivelDof, REGRAS_PLANILHA } from '@sisdoc/calculo';
+import { REGRAS_PLANILHA } from '@sisdoc/calculo';
 import {
   blocoRascunhoDofSchema,
-  dadosFontePreviaDofSchema,
   numeroProcessoSchema,
   rascunhoDofSchema,
   resultadoCalculoDofSchema,
@@ -10,7 +9,6 @@ import {
   type DadosFontePreviaDof,
   type RascunhoDof,
 } from '@sisdoc/contratos';
-import { aplicarAjustesCadastro } from '@sisdoc/contratos';
 import { timingSafeEqual } from 'node:crypto';
 import { type PoolClient } from 'pg';
 import { ProtetorDados } from '../seguranca/protecao-dados';
@@ -20,7 +18,22 @@ import {
   type LinhaRascunho,
   type RevisoesFonte,
 } from './contexto-dof';
+import {
+  encaminhamentoApresentado,
+  inicioAjustadoConfirmado,
+  montarFonteDof,
+  validarConfirmacaoInicio,
+  validarIdentidadeRascunhoDof,
+  validarRegraEPeriodoRascunhoDof,
+} from './coerencia-rascunho-dof';
 import { lerCpfDof, lerNomeMaeDof } from './identidade-fonte-dof';
+import {
+  sqlLinhaDof,
+  SQL_ACESSO_TERCEIROS_DOF,
+  SQL_EDICAO_COMPARTILHADA_DOF,
+  SQL_FONTE_DOF,
+  type LinhaFonteDof,
+} from './sql-consulta-dof';
 
 /** Consultas e validação da revisão/fonte DOF com o cliente e os locks da operação chamadora. */
 export class ConsultasDof {
@@ -129,36 +142,17 @@ export class ConsultasDof {
     const entrada = solicitarCalculoDofSchema.parse(
       this.ler('documento', linha.id, 'entrada_cifrada', linha.entrada_cifrada),
     );
-    if (entrada.pessoaId !== linha.pessoa_id || entrada.vinculoId !== linha.vinculo_id) {
-      throw new Error('Identidade do rascunho é inconsistente.');
-    }
+    validarIdentidadeRascunhoDof(linha, entrada);
     const resultado = resultadoCalculoDofSchema.parse(
       this.ler('documento', linha.id, 'resultado_calculo_cifrado', linha.resultado_calculo_cifrado),
     );
-    if (resultado.regra.codigo !== linha.regra_codigo || resultado.regra.versao !== linha.regra_versao) {
-      throw new Error('Versão de regra do rascunho é inconsistente.');
-    }
-    const inicioEfetivo =
-      entrada.inicio < resultado.admissaoConsiderada ? resultado.admissaoConsiderada : entrada.inicio;
-    if (
-      resultado.periodo.inicioInformado !== entrada.inicio ||
-      resultado.periodo.inicioEfetivo !== inicioEfetivo ||
-      resultado.periodo.fim !== entrada.fim
-    ) {
-      throw new Error('Período calculado do rascunho é inconsistente.');
-    }
+    validarRegraEPeriodoRascunhoDof(linha, entrada, resultado);
     const confirmacaoInicio = linha.confirmacao_inicio_cifrada
       ? confirmacaoInicioProtegidaSchema.parse(
           this.ler('documento', linha.id, 'confirmacao_inicio_cifrada', linha.confirmacao_inicio_cifrada),
         )
       : null;
-    if (
-      confirmacaoInicio &&
-      confirmacaoInicio.confirmadoPor !== linha.criado_por &&
-      confirmacaoInicio.perfilConfirmante !== 'admin'
-    ) {
-      throw new Error('Autor da confirmação do início é inconsistente.');
-    }
+    validarConfirmacaoInicio(linha, confirmacaoInicio);
     const encaminhamento = await this.encaminhamento(cliente, linha.id);
     return rascunhoDofSchema.parse({
       id: linha.id,
@@ -173,26 +167,13 @@ export class ConsultasDof {
       status: 'rascunho',
       entrada,
       resultado,
-      inicioAjustadoConfirmado: Boolean(
-        confirmacaoInicio &&
-        entrada.inicio < resultado.admissaoConsiderada &&
-        confirmacaoInicio.inicio === entrada.inicio &&
-        confirmacaoInicio.admissao === resultado.admissaoConsiderada &&
-        linha.admissao === confirmacaoInicio.admissao,
-      ),
+      inicioAjustadoConfirmado: inicioAjustadoConfirmado(linha, entrada, resultado, confirmacaoInicio),
       blocos: await this.blocos(cliente, linha.id),
       processo: linha.processo_cifrado
         ? numeroProcessoSchema.parse(this.ler('documento', linha.id, 'processo_cifrado', linha.processo_cifrado))
         : null,
       mascarasProcesso: this.mascarasProcesso,
-      encaminhamento: encaminhamento
-        ? {
-            destinatarioId: encaminhamento.destinatario_id,
-            destinatarioNome: encaminhamento.destinatario_nome,
-            destinatarioDisponivel: encaminhamento.destinatario_disponivel,
-            encaminhadoEm: encaminhamento.encaminhado_em.toISOString(),
-          }
-        : null,
+      encaminhamento: encaminhamentoApresentado(encaminhamento),
     });
   }
 
@@ -216,72 +197,66 @@ export class ConsultasDof {
       throw new Error('Acesso compartilhado requer bloqueio do documento.');
     }
     const leituraAdmin = bloquear !== 'alteracao';
-    const consulta = await cliente.query<LinhaRascunho>(
-      `
-      SELECT d.id, d.pessoa_id, d.vinculo_id, d.criado_por, p.nome, v.matricula,
-        to_char(v.data_admissao, 'YYYY-MM-DD') AS admissao, d.revisao, d.criado_em, d.atualizado_em,
-        d.entrada_cifrada, d.resultado_calculo_cifrado, d.processo_cifrado, d.confirmacao_inicio_cifrada,
-        r.codigo AS regra_codigo, r.versao AS regra_versao,
-        (r.codigo = $3 AND r.versao = $4 AND r.configuracao = $5::jsonb) AS regra_atual
-      FROM documentos.documento d
-      JOIN nucleo.pessoa p ON p.id = d.pessoa_id
-      JOIN nucleo.vinculo v ON v.id = d.vinculo_id AND v.pessoa_id = d.pessoa_id
-      JOIN documentos.regra_versao r ON r.id = d.regra_versao_id
-      WHERE d.id = $1 AND (d.criado_por = $2 OR $6::boolean OR ($9::boolean AND EXISTS (
-        SELECT 1 FROM seguranca.usuario u WHERE u.id = $2 AND u.ativo AND u.papel = 'admin'
-      )) OR (d.status = 'rascunho' AND $8::boolean)) AND d.tipo = 'DOF' AND d.status = $7
-      ${bloquear === 'alteracao' ? 'FOR UPDATE OF d' : bloquear === 'leitura' ? 'FOR SHARE OF d' : ''}
-    `,
-      [
-        id,
-        autorId,
-        REGRAS_PLANILHA.codigo,
-        REGRAS_PLANILHA.versao,
-        JSON.stringify(REGRAS_PLANILHA),
-        permitirEncaminhado || permitirConferidoPeloAutor,
-        estado,
-        permitirEdicaoCompartilhada,
-        leituraAdmin,
-      ],
-    );
+    const consulta = await cliente.query<LinhaRascunho>(sqlLinhaDof(bloquear), [
+      id,
+      autorId,
+      REGRAS_PLANILHA.codigo,
+      REGRAS_PLANILHA.versao,
+      JSON.stringify(REGRAS_PLANILHA),
+      permitirEncaminhado || permitirConferidoPeloAutor,
+      estado,
+      permitirEdicaoCompartilhada,
+      leituraAdmin,
+    ]);
     const linha = consulta.rows[0];
-    if (linha) {
-      const entrada = solicitarCalculoDofSchema.parse(
-        this.ler('documento', linha.id, 'entrada_cifrada', linha.entrada_cifrada),
-      );
-      linha.nome = entrada.ajustesCadastro?.nome ?? linha.nome;
-      linha.matricula = entrada.ajustesCadastro?.matricula ?? linha.matricula;
-      linha.admissao = entrada.ajustesCadastro?.admissao ?? linha.admissao;
-    }
+    if (linha) this.aplicarAjustesCadastroNaLinha(linha);
     if (!linha || linha.criado_por === autorId) return linha;
-    if (estado === 'rascunho' && permitirEdicaoCompartilhada) {
-      const elegivel = await cliente.query(
-        `
-        SELECT 1 FROM seguranca.usuario
-        WHERE id = $1 AND ativo AND (papel IN ('analista', 'coordenador') OR ($2::boolean AND papel = 'admin'))
-      `,
-        [autorId, leituraAdmin],
-      );
-      if ((elegivel.rowCount ?? 0) > 0) return linha;
+    const permitido = await this.acessoDeTerceiros(cliente, id, autorId, {
+      leituraAdmin,
+      estado,
+      permitirEdicaoCompartilhada,
+      permitirEncaminhado,
+      permitirConferidoPeloAutor,
+    });
+    return permitido ? linha : undefined;
+  }
+
+  /** Nome, matrícula e admissão ajustados no cadastro do documento prevalecem sobre os da fonte. */
+  private aplicarAjustesCadastroNaLinha(linha: LinhaRascunho): void {
+    const entrada = solicitarCalculoDofSchema.parse(
+      this.ler('documento', linha.id, 'entrada_cifrada', linha.entrada_cifrada),
+    );
+    linha.nome = entrada.ajustesCadastro?.nome ?? linha.nome;
+    linha.matricula = entrada.ajustesCadastro?.matricula ?? linha.matricula;
+    linha.admissao = entrada.ajustesCadastro?.admissao ?? linha.admissao;
+  }
+
+  /** Quem não é o autor: edição compartilhada do rascunho e, depois, a revalidação de acesso de terceiros. */
+  private async acessoDeTerceiros(
+    cliente: PoolClient,
+    id: string,
+    autorId: string,
+    acesso: {
+      leituraAdmin: boolean;
+      estado: 'rascunho' | 'conferido';
+      permitirEdicaoCompartilhada: boolean;
+      permitirEncaminhado: boolean;
+      permitirConferidoPeloAutor: boolean;
+    },
+  ): Promise<boolean> {
+    if (acesso.estado === 'rascunho' && acesso.permitirEdicaoCompartilhada) {
+      const elegivel = await cliente.query(SQL_EDICAO_COMPARTILHADA_DOF, [autorId, acesso.leituraAdmin]);
+      if ((elegivel.rowCount ?? 0) > 0) return true;
     }
     // Revalida após bloquear o documento, para não aceitar um encaminhamento recolhido durante a espera.
-    const acesso = await cliente.query(
-      `
-      SELECT 1 FROM seguranca.usuario u WHERE $3::boolean AND u.id = $2 AND u.ativo AND u.papel = 'admin'
-      UNION ALL
-      SELECT 1 FROM documentos.encaminhamento_dof e
-      JOIN seguranca.usuario u ON u.id = e.destinatario_id
-      WHERE $4::boolean AND e.documento_id = $1 AND e.destinatario_id = $2 AND e.recolhido_em IS NULL
-        AND u.ativo AND u.papel = 'coordenador'
-      UNION ALL
-      SELECT 1 FROM documentos.documento d JOIN seguranca.usuario u ON u.id = $2
-      WHERE $5::boolean AND d.id = $1 AND d.status = 'conferido' AND d.conferido_por = d.criado_por
-        AND u.ativo AND u.papel = 'coordenador'
-        AND NOT EXISTS (SELECT 1 FROM documentos.encaminhamento_dof e WHERE e.documento_id = d.id AND e.recolhido_em IS NULL)
-    `,
-      [id, autorId, leituraAdmin, permitirEncaminhado, permitirConferidoPeloAutor],
-    );
-    return (acesso.rowCount ?? 0) > 0 ? linha : undefined;
+    const terceiros = await cliente.query(SQL_ACESSO_TERCEIROS_DOF, [
+      id,
+      autorId,
+      acesso.leituraAdmin,
+      acesso.permitirEncaminhado,
+      acesso.permitirConferidoPeloAutor,
+    ]);
+    return (terceiros.rowCount ?? 0) > 0;
   }
 
   /** Lê fonte autenticada e assinada, recusando identidade inválida e conferência sem registro correspondente. */
@@ -292,35 +267,12 @@ export class ConsultasDof {
   ): Promise<
     { fonte: DadosFontePreviaDof; fonteSelecionadaAlterada: boolean | null } | { erro: 'identidade' | 'fonte' }
   > {
-    const id = atual.id;
-    const consulta = await cliente.query<
-      RevisoesFonte & {
-        cpf_cifrado: Buffer;
-        cpf_hash: Buffer;
-        nascimento: string | null;
-        nome_mae_cifrado: Buffer | null;
-        regime_juridico: string | null;
-        cargo: string | null;
-        referencia: string | null;
-        orgao_nome: string | null;
-        numero_vinculo: number;
-        situacao: string;
-        consultado_em: Date;
-        fonte_selecionada_alterada: boolean | null;
-      }
-    >(
-      `
-      SELECT p.cpf_cifrado, p.cpf_hash, to_char(p.data_nascimento, 'YYYY-MM-DD') AS nascimento,
-        p.nome_mae_cifrado, v.regime_juridico, v.cargo_descricao AS cargo, v.referencia, v.orgao AS orgao_nome,
-        p.revisao_fonte::text AS pessoa_revisao, v.revisao_fonte::text AS vinculo_revisao,
-        v.numero_vinculo, v.situacao, clock_timestamp() AS consultado_em,
-        (c.revisao_pessoa <> p.revisao_fonte OR c.revisao_vinculo <> v.revisao_fonte) AS fonte_selecionada_alterada
-      FROM nucleo.pessoa p JOIN nucleo.vinculo v ON v.pessoa_id = p.id
-      LEFT JOIN documentos.conferencia_dof c ON c.documento_id = $3 AND c.revisao_documento = $4
-      WHERE p.id = $1 AND v.id = $2
-    `,
-      [atual.pessoa_id, atual.vinculo_id, atual.id, atual.revisao],
-    );
+    const consulta = await cliente.query<LinhaFonteDof>(SQL_FONTE_DOF, [
+      atual.pessoa_id,
+      atual.vinculo_id,
+      atual.id,
+      atual.revisao,
+    ]);
     const origem = consulta.rows[0];
     if (!origem) throw new Error('Pessoa ou vínculo da prévia deixou de existir.');
     if (estado === 'conferido' && origem.fonte_selecionada_alterada === null) {
@@ -332,35 +284,8 @@ export class ConsultasDof {
     const entrada = solicitarCalculoDofSchema.parse(
       this.ler('documento', atual.id, 'entrada_cifrada', atual.entrada_cifrada),
     );
-    const referencia =
-      entrada.ajustesCadastro && 'referencia' in entrada.ajustesCadastro
-        ? entrada.ajustesCadastro.referencia
-        : origem.referencia;
-    const nivel = nivelDof(referencia ?? '');
-    const fonte = dadosFontePreviaDofSchema.safeParse(
-      aplicarAjustesCadastro(
-        {
-          documentoId: id,
-          revisao: atual.revisao,
-          provaFonte: this.assinarFonte(atual, origem).toString('hex'),
-          consultadoEm: origem.consultado_em.toISOString(),
-          nome: atual.nome,
-          matricula: atual.matricula,
-          cpf: cpf.valor,
-          nascimento: origem.nascimento,
-          nomeMae: nomeMae.valor,
-          regimeJuridico: origem.regime_juridico,
-          cargo: origem.cargo,
-          nivel: nivel.nivel || null,
-          avisoNivel: nivel.avisos.join(' ') || null,
-          referencia: origem.referencia,
-          orgao: origem.orgao_nome,
-          admissao: atual.admissao,
-          numeroVinculo: origem.numero_vinculo,
-          situacao: origem.situacao,
-        },
-        entrada.ajustesCadastro,
-      ),
+    const fonte = montarFonteDof(atual, origem, { cpf: cpf.valor, nomeMae: nomeMae.valor }, entrada, () =>
+      this.assinarFonte(atual, origem).toString('hex'),
     );
     if (!fonte.success) return { erro: 'fonte' };
     return { fonte: fonte.data, fonteSelecionadaAlterada: origem.fonte_selecionada_alterada };
