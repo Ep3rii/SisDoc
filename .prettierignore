@@ -1,0 +1,13 @@
+# Documentação em Markdown é escrita à mão e revisada como texto; o Prettier cuida só do código.
+*.md
+**/dist/
+node_modules/
+package-lock.json
+referencias/
+Modelos e Documentação/
+specs/
+.specify/
+.claude/
+# Linha de base visual: gerada pelos testes, comparada byte a byte.
+tests/visual/baseline.json
+eslint-suppressions.json
