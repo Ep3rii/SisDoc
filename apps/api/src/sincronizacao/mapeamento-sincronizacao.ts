@@ -51,12 +51,17 @@ function guardarChavesDoItem(item: Objeto, pacote: PacoteInterno): void {
       guardarChaveRecusada('vinculo', { ...vinculo, matricula: matricula.matricula }, pacote);
       for (const tabela of ['historico_funcional', 'historico_financeiro'] as const) {
         for (const linha of objetos(vinculo[tabela])) {
-          guardarChaveRecusada(tabela, { ...linha, matricula: matricula.matricula, numero_vinculo: vinculo.numero_vinculo }, pacote);
+          guardarChaveRecusada(
+            tabela,
+            { ...linha, matricula: matricula.matricula, numero_vinculo: vinculo.numero_vinculo },
+            pacote,
+          );
         }
       }
     }
   }
-  for (const dependente of objetos(item.dependentes)) guardarChaveRecusada('dependente', { ...dependente, cpf_titular: pessoa.cpf }, pacote);
+  for (const dependente of objetos(item.dependentes))
+    guardarChaveRecusada('dependente', { ...dependente, cpf_titular: pessoa.cpf }, pacote);
 }
 
 /**
@@ -64,7 +69,10 @@ function guardarChavesDoItem(item: Objeto, pacote: PacoteInterno): void {
  * todas as suas linhas nas ocorrências (sem dado pessoal).
  */
 export function adicionarItemAoPacote(
-  item: unknown, posicao: number, pacote: PacoteInterno, ocorrencias: OcorrenciaCarga[],
+  item: unknown,
+  posicao: number,
+  pacote: PacoteInterno,
+  ocorrencias: OcorrenciaCarga[],
 ): ResultadoItem {
   const antes = ocorrencias.length;
   const resultado = lerItem(item, posicao, pacote, ocorrencias);
@@ -74,33 +82,45 @@ export function adicionarItemAoPacote(
 
 function lerItem(item: unknown, posicao: number, pacote: PacoteInterno, ocorrencias: OcorrenciaCarga[]): ResultadoItem {
   const prefixo = `Item ${posicao} do pull: `;
-  const registrar = (ocorrencia: OcorrenciaCarga) => ocorrencias.push({ ...ocorrencia, motivo: `${prefixo}${ocorrencia.motivo}`.slice(0, 500) });
+  const registrar = (ocorrencia: OcorrenciaCarga) =>
+    ocorrencias.push({ ...ocorrencia, motivo: `${prefixo}${ocorrencia.motivo}`.slice(0, 500) });
   const rejeitar = (tabela: TabelaCarga, motivo: string): ResultadoItem => {
     registrar({ tabela, posicao, tipo: 'rejeitada', motivo });
     return { cpf: null, removido: false };
   };
   if (!ehObjeto(item)) return rejeitar('pessoa', 'o item não é um objeto.');
   const desconhecidas = Object.keys(item).filter((chave) => !CHAVES_ITEM.has(chave));
-  if (desconhecidas.length) return rejeitar('pessoa', `campo desconhecido no item (${desconhecidas.slice(0, 5).join(', ')}).`);
+  if (desconhecidas.length)
+    return rejeitar('pessoa', `campo desconhecido no item (${desconhecidas.slice(0, 5).join(', ')}).`);
   if (!ehObjeto(item.pessoa)) return rejeitar('pessoa', 'o campo pessoa é obrigatório.');
-  if (item.removido !== undefined && typeof item.removido !== 'boolean') return rejeitar('pessoa', 'o campo removido deve ser verdadeiro ou falso.');
+  if (item.removido !== undefined && typeof item.removido !== 'boolean')
+    return rejeitar('pessoa', 'o campo removido deve ser verdadeiro ou falso.');
 
   if (item.removido === true) {
     // A pessoa deixou de existir na origem: só uma ocorrência para conferência; nada é apagado.
     const cpf = typeof item.pessoa.cpf === 'string' && /^\d{11}$/.test(item.pessoa.cpf) ? item.pessoa.cpf : null;
     if (!cpf) return rejeitar('pessoa', 'item removido sem CPF válido.');
-    registrar({ tabela: 'pessoa', posicao, tipo: 'removida', motivo: 'a pessoa deixou de existir na origem; nada foi apagado. Confira o cadastro.' });
+    registrar({
+      tabela: 'pessoa',
+      posicao,
+      tipo: 'removida',
+      motivo: 'a pessoa deixou de existir na origem; nada foi apagado. Confira o cadastro.',
+    });
     return { cpf, removido: true };
   }
 
   const matriculas = item.matriculas ?? [];
   const dependentes = item.dependentes ?? [];
-  if (!Array.isArray(matriculas) || !Array.isArray(dependentes)) return rejeitar('pessoa', 'matriculas e dependentes devem ser listas.');
+  if (!Array.isArray(matriculas) || !Array.isArray(dependentes))
+    return rejeitar('pessoa', 'matriculas e dependentes devem ser listas.');
 
   // O motivo recebe o prefixo do item: a validação já o monta no espaço que sobra dos 500 caracteres.
   const limite = 500 - prefixo.length;
   const pessoa = validarRegistro('pessoa', posicao, completar('pessoa', item.pessoa), limite);
-  if ('ocorrencia' in pessoa) { registrar(pessoa.ocorrencia); return { cpf: null, removido: false }; }
+  if ('ocorrencia' in pessoa) {
+    registrar(pessoa.ocorrencia);
+    return { cpf: null, removido: false };
+  }
   pacote.pessoa.push(pessoa.registro);
   const cpf = pessoa.registro.dado.cpf;
 
@@ -108,32 +128,60 @@ function lerItem(item: unknown, posicao: number, pacote: PacoteInterno, ocorrenc
   const adicionar = (tabela: TabelaCarga, bruto: unknown, herdadas: Objeto): void => {
     linhas += 1;
     if (linhas > MAXIMO_LINHAS_POR_ITEM) {
-      if (linhas === MAXIMO_LINHAS_POR_ITEM + 1) rejeitar(tabela, `mais de ${MAXIMO_LINHAS_POR_ITEM} linhas no mesmo item; o restante foi ignorado.`);
+      if (linhas === MAXIMO_LINHAS_POR_ITEM + 1)
+        rejeitar(tabela, `mais de ${MAXIMO_LINHAS_POR_ITEM} linhas no mesmo item; o restante foi ignorado.`);
       return;
     }
-    if (!ehObjeto(bruto)) { rejeitar(tabela, `linha de ${tabela} não é um objeto.`); return; }
+    if (!ehObjeto(bruto)) {
+      rejeitar(tabela, `linha de ${tabela} não é um objeto.`);
+      return;
+    }
     const linha = herdar(bruto, herdadas);
-    if (typeof linha === 'string') { rejeitar(tabela, linha); return; }
+    if (typeof linha === 'string') {
+      rejeitar(tabela, linha);
+      return;
+    }
     const resultado = validarRegistro(tabela, posicao, completar(tabela, linha), limite);
-    if ('ocorrencia' in resultado) { registrar(resultado.ocorrencia); return; }
+    if ('ocorrencia' in resultado) {
+      registrar(resultado.ocorrencia);
+      return;
+    }
     (pacote[tabela] as unknown[]).push(resultado.registro);
   };
 
   for (const matricula of matriculas) {
-    if (!ehObjeto(matricula)) { rejeitar('matricula', 'matrícula não é um objeto.'); continue; }
+    if (!ehObjeto(matricula)) {
+      rejeitar('matricula', 'matrícula não é um objeto.');
+      continue;
+    }
     const extras = Object.keys(matricula).filter((chave) => !CHAVES_MATRICULA.has(chave));
-    if (extras.length) { rejeitar('matricula', `campo desconhecido na matrícula (${extras.slice(0, 5).join(', ')}).`); continue; }
+    if (extras.length) {
+      rejeitar('matricula', `campo desconhecido na matrícula (${extras.slice(0, 5).join(', ')}).`);
+      continue;
+    }
     const numero = { matricula: matricula.matricula ?? null };
     adicionar('matricula', { matricula: numero.matricula, matricula_2: matricula.matricula_2 ?? null }, { cpf });
     const vinculos = matricula.vinculos ?? [];
-    if (!Array.isArray(vinculos)) { rejeitar('vinculo', 'vinculos deve ser uma lista.'); continue; }
+    if (!Array.isArray(vinculos)) {
+      rejeitar('vinculo', 'vinculos deve ser uma lista.');
+      continue;
+    }
     for (const vinculo of vinculos) {
-      if (!ehObjeto(vinculo)) { rejeitar('vinculo', 'vínculo não é um objeto.'); continue; }
+      if (!ehObjeto(vinculo)) {
+        rejeitar('vinculo', 'vínculo não é um objeto.');
+        continue;
+      }
       const { historico_funcional: funcional = [], historico_financeiro: financeiro = [], ...colunas } = vinculo;
       adicionar('vinculo', colunas, numero);
       const chave = { ...numero, numero_vinculo: colunas.numero_vinculo ?? null };
-      for (const [tabela, lista] of [['historico_funcional', funcional], ['historico_financeiro', financeiro]] as const) {
-        if (!Array.isArray(lista)) { rejeitar(tabela, `${tabela} deve ser uma lista.`); continue; }
+      for (const [tabela, lista] of [
+        ['historico_funcional', funcional],
+        ['historico_financeiro', financeiro],
+      ] as const) {
+        if (!Array.isArray(lista)) {
+          rejeitar(tabela, `${tabela} deve ser uma lista.`);
+          continue;
+        }
         for (const linha of lista) adicionar(tabela, linha, chave);
       }
     }

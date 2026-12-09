@@ -35,7 +35,7 @@ import {
   type SalvarRascunhoDof,
   type SituacaoEmissao,
   type SolicitarCalculoDof,
-  type UltimaDevolucaoDof
+  type UltimaDevolucaoDof,
 } from '@sisdoc/contratos';
 import { parametros, requisitar, validar } from './http';
 
@@ -66,7 +66,10 @@ export const dofApi = {
   },
   /** Gravação única do assistente (fatia 10): só as seções alteradas, um motivo, uma revisão. */
   async salvarRascunhoDof(csrf: string, id: string, dados: SalvarRascunhoDof): Promise<ResultadoSalvarRascunhoDof> {
-    return validar(resultadoSalvarRascunhoDofSchema, await requisitar(`documentos/${id}/completo`, 'PATCH', dados, csrf));
+    return validar(
+      resultadoSalvarRascunhoDofSchema,
+      await requisitar(`documentos/${id}/completo`, 'PATCH', dados, csrf),
+    );
   },
   /** Salva blocos textuais sem sobrescrever o restante do cálculo. */
   async atualizarBlocosDof(csrf: string, id: string, dados: AtualizarBlocosDof): Promise<RascunhoDof> {
@@ -94,9 +97,10 @@ export const dofApi = {
   },
   /** Consulta bloqueios vinculados à prova da fonte vista na prévia. */
   async verificarPreconferenciaDof(id: string, provaFonte?: string): Promise<PreconferenciaDof> {
-    return validar(preconferenciaDofSchema, await requisitar(
-      `documentos/${id}/preconferencia`, 'GET', undefined, undefined, provaFonte,
-    ));
+    return validar(
+      preconferenciaDofSchema,
+      await requisitar(`documentos/${id}/preconferencia`, 'GET', undefined, undefined, provaFonte),
+    );
   },
   /** Confere revisão e prova da fonte sem reservar número oficial. */
   async conferirDof(csrf: string, id: string, dados: ConferirDof): Promise<ResultadoConferenciaDof> {
@@ -104,10 +108,13 @@ export const dofApi = {
   },
   /** Retorna DOF conferida ao autor para nova revisão. */
   async devolverConferidoDof(
-    csrf: string, id: string, dados: DevolverConferidoDof,
+    csrf: string,
+    id: string,
+    dados: DevolverConferidoDof,
   ): Promise<ResultadoDevolucaoConferidoDof> {
     return validar(
-      resultadoDevolucaoConferidoDofSchema, await requisitar(`documentos/${id}/devolver-conferido`, 'POST', dados, csrf),
+      resultadoDevolucaoConferidoDofSchema,
+      await requisitar(`documentos/${id}/devolver-conferido`, 'POST', dados, csrf),
     );
   },
   /** Consulta fonte auditada vinculada ao identificador e revisão da DOF. */
@@ -120,8 +127,9 @@ export const dofApi = {
   },
   /** Solicita emissão idempotente com revisão, prova da fonte e CSRF. */
   async emitirDof(csrf: string, id: string, chave: string, dados: EmitirDof): Promise<SituacaoEmissao> {
-    return validar(situacaoEmissaoSchema, await requisitar(
-      `documentos/${id}/emitir`, 'POST', dados, csrf, undefined, { 'Idempotency-Key': chave },
-    ));
+    return validar(
+      situacaoEmissaoSchema,
+      await requisitar(`documentos/${id}/emitir`, 'POST', dados, csrf, undefined, { 'Idempotency-Key': chave }),
+    );
   },
 };

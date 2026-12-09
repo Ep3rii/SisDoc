@@ -17,9 +17,12 @@ let navegador: Browser;
 let servidor: PreviewServer;
 let endereco: string;
 beforeAll(async () => {
-  servidor = await preview({ configFile: false, root: path.join(process.cwd(), 'apps', 'web'),
-    logLevel: 'silent', preview: { host: '127.0.0.1', port: 0, strictPort: true,
-      headers: { 'Content-Security-Policy': CSP_APLICACAO } } });
+  servidor = await preview({
+    configFile: false,
+    root: path.join(process.cwd(), 'apps', 'web'),
+    logLevel: 'silent',
+    preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
+  });
   const porta = servidor.httpServer.address();
   if (!porta || typeof porta === 'string') throw new Error('Preview fictício indisponível');
   endereco = `http://127.0.0.1:${porta.port}/`;
@@ -27,14 +30,20 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await navegador?.close();
-  if (servidor) await new Promise<void>((resolve, reject) =>
-    servidor.httpServer.close((erro) => erro ? reject(erro) : resolve()));
+  if (servidor)
+    await new Promise<void>((resolve, reject) =>
+      servidor.httpServer.close((erro) => (erro ? reject(erro) : resolve())),
+    );
 });
 
 it('centraliza o olho no campo, permite colar a senha sem permitir copiá-la e mantém mensagem abaixo do cabeçalho', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  const mock = await simular(pagina, { perfil: 'sem-login', estado: 'dados',
-    viewport: { width: 1366, height: 768 }, zoom: 100 });
+  const mock = await simular(pagina, {
+    perfil: 'sem-login',
+    estado: 'dados',
+    viewport: { width: 1366, height: 768 },
+    zoom: 100,
+  });
   try {
     await pagina.goto(endereco);
     await pagina.getByLabel('Senha', { exact: true }).fill('SenhaFicticia!123');
@@ -53,14 +62,21 @@ it('centraliza o olho no campo, permite colar a senha sem permitir copiá-la e m
         const cabecalho = document.querySelector('header');
         const login = document.querySelector('.login');
         if (!campo || !olho || !aviso || !cabecalho || !login) throw new Error('Login incompleto');
-        const c = campo.getBoundingClientRect(), o = olho.getBoundingClientRect();
-        return { centro: Math.abs(c.y + c.height / 2 - o.y - o.height / 2),
+        const c = campo.getBoundingClientRect(),
+          o = olho.getBoundingClientRect();
+        return {
+          centro: Math.abs(c.y + c.height / 2 - o.y - o.height / 2),
           avisoAbaixo: aviso.getBoundingClientRect().top - cabecalho.getBoundingClientRect().bottom,
-          centralizado: Math.abs(login.getBoundingClientRect().x + login.getBoundingClientRect().width / 2 - innerWidth / 2),
+          centralizado: Math.abs(
+            login.getBoundingClientRect().x + login.getBoundingClientRect().width / 2 - innerWidth / 2,
+          ),
           clipboard: ['copy', 'paste', 'cut', 'drop'].map((tipo) => {
             const evento = new Event(tipo, { bubbles: true, cancelable: true });
-            campo.dispatchEvent(evento); return evento.defaultPrevented;
-          }), overflow: document.documentElement.scrollWidth - innerWidth };
+            campo.dispatchEvent(evento);
+            return evento.defaultPrevented;
+          }),
+          overflow: document.documentElement.scrollWidth - innerWidth,
+        };
       });
       expect(medidas.centro).toBeLessThanOrEqual(1);
       expect(medidas.avisoAbaixo).toBeLessThanOrEqual(32);
@@ -71,18 +87,23 @@ it('centraliza o olho no campo, permite colar a senha sem permitir copiá-la e m
       expect(medidas.overflow).toBeLessThanOrEqual(0);
     }
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close(); mock.liberar(); }
+  } finally {
+    await pagina.close();
+    mock.liberar();
+  }
 });
 
 it('mostra salvar rascunho desde a abertura do cálculo sem conceder criação ao admin', async () => {
   for (const perfil of ['analista', 'admin'] as const) {
     const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-    const mock = await simular(pagina, { perfil, estado: 'dados',
-      viewport: { width: 1366, height: 768 }, zoom: 100 });
+    const mock = await simular(pagina, { perfil, estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
     try {
       await pagina.goto(`${endereco}#/inicio`);
       await buscarNoInicio(pagina);
-      await pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
+      await pagina
+        .getByRole('button', { name: /^Abrir ficha de / })
+        .first()
+        .click();
       await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
       // Fatia 7 (auditoria R3): as ações de criação da faixa ficam ocultas para o admin, que só consulta.
       if (perfil === 'admin') {
@@ -112,16 +133,28 @@ it('mostra salvar rascunho desde a abertura do cálculo sem conceder criação a
         expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
       } else expect(await salvar.count()).toBe(0);
       expect(mock.inesperadas).toEqual([]);
-    } finally { await pagina.close(); mock.liberar(); }
+    } finally {
+      await pagina.close();
+      mock.liberar();
+    }
   }
 });
 
 it('posiciona o aviso de sessão encerrada abaixo do cabeçalho após sair', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  const mock = await simular(pagina, { perfil: 'analista', estado: 'dados',
-    viewport: { width: 1366, height: 768 }, zoom: 100 });
-  await pagina.route('**/api/v1/auth/logout', (rota) => rota.fulfill({
-    status: 200, contentType: 'application/json', body: '{"encerrada":true}' }));
+  const mock = await simular(pagina, {
+    perfil: 'analista',
+    estado: 'dados',
+    viewport: { width: 1366, height: 768 },
+    zoom: 100,
+  });
+  await pagina.route('**/api/v1/auth/logout', (rota) =>
+    rota.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: '{"encerrada":true}',
+    }),
+  );
   try {
     await pagina.goto(endereco);
     await pagina.getByRole('button', { name: 'Sair', exact: true }).click();
@@ -134,15 +167,22 @@ it('posiciona o aviso de sessão encerrada abaixo do cabeçalho após sair', asy
     expect(caixa.y - header.y - header.height).toBeLessThanOrEqual(32);
     expect(await pagina.locator('.conteudo [role="status"]').count()).toBe(0);
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close(); mock.liberar(); }
+  } finally {
+    await pagina.close();
+    mock.liberar();
+  }
 });
 
 // Fatia 10: a tabela anual da DOF ocupa a largura toda; a prévia fica ao lado só a partir de 1600 px (3/5 e 2/5) e
 // abaixo nas demais larguras, sempre recolhível.
 it('mantém a prévia ao lado só em tela larga e abaixo do editor nas demais, sem controles manuais retirados', async () => {
   const pagina = await navegador.newPage();
-  const mock = await simular(pagina, { perfil: 'analista', estado: 'dados',
-    viewport: { width: 1366, height: 768 }, zoom: 100 });
+  const mock = await simular(pagina, {
+    perfil: 'analista',
+    estado: 'dados',
+    viewport: { width: 1366, height: 768 },
+    zoom: 100,
+  });
   try {
     await pagina.goto(`${endereco}#/dofs/rascunhos`);
     await pagina.locator('.linha-documento').first().click();
@@ -162,13 +202,20 @@ it('mantém a prévia ao lado só em tela larga e abaixo do editor nas demais, s
     expect(await pagina.getByRole('button', { name: /Atualizar prévia|Ampliar prévia/ }).count()).toBe(0);
     expect(await pagina.getByLabel(/Largura do editor/).count()).toBe(0);
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close(); mock.liberar(); }
+  } finally {
+    await pagina.close();
+    mock.liberar();
+  }
 });
 
 it('mostra botões desabilitados como desabilitados, sem quebra em identificadores e com a marca SisDoc', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  const mock = await simular(pagina, { perfil: 'coordenador', estado: 'dados',
-    viewport: { width: 1366, height: 768 }, zoom: 100 });
+  const mock = await simular(pagina, {
+    perfil: 'coordenador',
+    estado: 'dados',
+    viewport: { width: 1366, height: 768 },
+    zoom: 100,
+  });
   try {
     await pagina.goto(`${endereco}#/inicio`);
     await pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).waitFor();
@@ -187,7 +234,11 @@ it('mostra botões desabilitados como desabilitados, sem quebra em identificador
         return { cor: estilo.color, fundo: estilo.backgroundColor, cursor: estilo.cursor };
       });
       area.remove();
-      return [[botoes[0], botoes[1]], [botoes[2], botoes[3]], [botoes[4], botoes[5]]];
+      return [
+        [botoes[0], botoes[1]],
+        [botoes[2], botoes[3]],
+        [botoes[4], botoes[5]],
+      ];
     });
     for (const [habilitado, desabilitado] of aparencias) {
       expect(desabilitado.cursor).toBe('not-allowed');
@@ -198,18 +249,37 @@ it('mostra botões desabilitados como desabilitados, sem quebra em identificador
     // Datas, CPF, matrícula e número de documento não quebram linha.
     await buscarNoInicio(pagina);
     const linha = pagina.locator('.tabela tbody tr').first();
-    expect(await linha.locator('td').nth(1).evaluate((celula) => getComputedStyle(celula).whiteSpace)).toBe('nowrap');
+    expect(
+      await linha
+        .locator('td')
+        .nth(1)
+        .evaluate((celula) => getComputedStyle(celula).whiteSpace),
+    ).toBe('nowrap');
     // Fatia 7: a matrícula e o número do vínculo ficam na etiqueta do vínculo, sem quebra.
-    expect(await linha.locator('td').nth(2).locator('.etiqueta-vinculo .nowrap').first()
-      .evaluate((trecho) => getComputedStyle(trecho).whiteSpace)).toBe('nowrap');
+    expect(
+      await linha
+        .locator('td')
+        .nth(2)
+        .locator('.etiqueta-vinculo .nowrap')
+        .first()
+        .evaluate((trecho) => getComputedStyle(trecho).whiteSpace),
+    ).toBe('nowrap');
     await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     await pagina.locator('#emitidos-titulo').waitFor();
     const emissao = pagina.locator('.tabela tbody tr').first();
     for (const coluna of [1, 3, 4]) {
-      expect(await emissao.locator('td').nth(coluna).evaluate((celula) => getComputedStyle(celula).whiteSpace)).toBe('nowrap');
+      expect(
+        await emissao
+          .locator('td')
+          .nth(coluna)
+          .evaluate((celula) => getComputedStyle(celula).whiteSpace),
+      ).toBe('nowrap');
     }
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close(); mock.liberar(); }
+  } finally {
+    await pagina.close();
+    mock.liberar();
+  }
 });
 
 // Fatia 6 (T112; FR-003, FR-004; US5): menu por objetivo com subtítulos, Dados e Administração só ao admin, busca do
@@ -219,12 +289,21 @@ it('organiza o menu por objetivo com subtítulos, a busca "/" do cabeçalho e a 
     const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
     const mock = await simular(pagina, { perfil, estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
     const buscas: string[] = [];
-    pagina.on('request', (pedido) => { if (new URL(pedido.url()).pathname === '/api/v1/servidores') buscas.push(pedido.url()); });
+    pagina.on('request', (pedido) => {
+      if (new URL(pedido.url()).pathname === '/api/v1/servidores') buscas.push(pedido.url());
+    });
     try {
       await pagina.goto(`${endereco}#/inicio`);
       const menu = pagina.getByRole('navigation', { name: 'Navegação', exact: true });
       await menu.waitFor();
-      const titulos = ['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos', ...(perfil === 'admin' ? ['Dados', 'Administração'] : [])];
+      const titulos = [
+        'Início',
+        'Servidores',
+        'DOFs',
+        'DTCs',
+        'Documentos emitidos',
+        ...(perfil === 'admin' ? ['Dados', 'Administração'] : []),
+      ];
       expect(await menu.locator('.titulo-menu').allTextContents()).toEqual(titulos);
       for (const titulo of titulos) {
         // O nome acessível é só o título; o subtítulo é a descrição do botão.
@@ -255,7 +334,9 @@ it('organiza o menu por objetivo com subtítulos, a busca "/" do cabeçalho e a 
       await pagina.getByRole('heading', { name: 'Resultados', exact: true }).waitFor();
       expect(buscas).toHaveLength(1);
       expect(new URL(pagina.url()).hash).toBe('#/servidores');
-      expect(await menu.getByRole('button', { name: 'Servidores', exact: true }).getAttribute('aria-current')).toBe('page');
+      expect(await menu.getByRole('button', { name: 'Servidores', exact: true }).getAttribute('aria-current')).toBe(
+        'page',
+      );
       // Num campo de texto, "/" é só um caractere.
       await topo.fill('a');
       await topo.press('/');
@@ -274,7 +355,10 @@ it('organiza o menu por objetivo com subtítulos, a busca "/" do cabeçalho e a 
       expect(await alternar.isVisible()).toBe(false);
       expect(await menu.isVisible()).toBe(true);
       expect(mock.inesperadas).toEqual([]);
-    } finally { await pagina.close(); mock.liberar(); }
+    } finally {
+      await pagina.close();
+      mock.liberar();
+    }
   }
 });
 
@@ -283,19 +367,26 @@ async function motivoDe(botao: Locator) {
   const descricao = await botao.getAttribute('aria-describedby');
   if (!descricao) return null;
   const motivo = botao.page().locator(`[id="${descricao}"]`);
-  if (!await motivo.isVisible()) return null;
+  if (!(await motivo.isVisible())) return null;
   return motivo.innerText();
 }
 
 it('mostra o motivo do bloqueio ao lado dos botões desabilitados por regra de negócio (FR-032)', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  const mock = await simular(pagina, { perfil: 'coordenador', estado: 'dados',
-    viewport: { width: 1366, height: 768 }, zoom: 100 });
+  const mock = await simular(pagina, {
+    perfil: 'coordenador',
+    estado: 'dados',
+    viewport: { width: 1366, height: 768 },
+    zoom: 100,
+  });
   try {
     // Ficha com dois vínculos e nenhum escolhido: as ações da faixa dizem por que estão desabilitadas (fatia 7).
     await pagina.goto(`${endereco}#/inicio`);
     await buscarNoInicio(pagina);
-    await pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
+    await pagina
+      .getByRole('button', { name: /^Abrir ficha de / })
+      .first()
+      .click();
     const faixa = pagina.locator('.faixa-ficha');
     await faixa.getByRole('combobox', { name: 'Vínculo', exact: true }).selectOption('');
     for (const nome of ['Nova DOF', 'Nova DTC', 'Nova DOF a partir da última emitida']) {
@@ -332,14 +423,21 @@ it('mostra o motivo do bloqueio ao lado dos botões desabilitados por regra de n
     expect(await motivoDe(devolver)).toBeNull();
     await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close({ runBeforeUnload: false }); mock.liberar(); }
+  } finally {
+    await pagina.close({ runBeforeUnload: false });
+    mock.liberar();
+  }
 });
 
 // Fatia 12: o tipo da nova DTC é escolhido na ficha ("Nova DTC ▾"); a lista de DTCs leva direto à busca de servidor.
 it('fecha o seletor de tipo da nova DTC da ficha com Esc e devolve o foco ao botão', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  const mock = await simular(pagina, { perfil: 'analista', estado: 'dados',
-    viewport: { width: 1366, height: 768 }, zoom: 100 });
+  const mock = await simular(pagina, {
+    perfil: 'analista',
+    estado: 'dados',
+    viewport: { width: 1366, height: 768 },
+    zoom: 100,
+  });
   try {
     await pagina.goto(`${endereco}#/servidor/${pessoaIdVisual}?vinculo=${vinculoIdVisual}`);
     const nova = pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true });
@@ -359,17 +457,27 @@ it('fecha o seletor de tipo da nova DTC da ficha com Esc e devolve o foco ao bot
     await tipos.waitFor({ state: 'detached' });
     expect(await nova.evaluate((botao) => document.activeElement === botao)).toBe(true);
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close(); mock.liberar(); }
+  } finally {
+    await pagina.close();
+    mock.liberar();
+  }
 });
 
 it('volta aos resultados com o foco no botão da linha de origem e alinha as ações da ficha à direita', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1920, height: 1080 } });
-  const mock = await simular(pagina, { perfil: 'analista', estado: 'dados',
-    viewport: { width: 1920, height: 1080 }, zoom: 100 });
+  const mock = await simular(pagina, {
+    perfil: 'analista',
+    estado: 'dados',
+    viewport: { width: 1920, height: 1080 },
+    zoom: 100,
+  });
   try {
     await pagina.goto(`${endereco}#/inicio`);
     await buscarNoInicio(pagina);
-    await pagina.getByRole('button', { name: /^Abrir ficha de / }).nth(1).click();
+    await pagina
+      .getByRole('button', { name: /^Abrir ficha de / })
+      .nth(1)
+      .click();
     await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
     // As ações do cabeçalho ficam na borda direita, não no meio, em tela larga.
     const cabecalho = await pagina.locator('.faixa-ficha > .ficha-cabecalho').boundingBox();
@@ -388,35 +496,59 @@ it('volta aos resultados com o foco no botão da linha de origem e alinha as aç
     expect(focado.texto).toMatch(/^Abrir ficha de /);
     expect(focado.indice).toBe(1);
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close(); mock.liberar(); }
+  } finally {
+    await pagina.close();
+    mock.liberar();
+  }
 });
 
 // Fatia 4 (T081; FR-030): "Dados de dd/mm hh:mm" nas telas com dados do cadastro e faixa global só para
 // sessão expirada ou sistema fora do ar; os demais erros ficam na própria tela.
 it('mostra "Dados de dd/mm hh:mm" nos resultados e na ficha do servidor', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  const mock = await simular(pagina, { perfil: 'analista', estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
+  const mock = await simular(pagina, {
+    perfil: 'analista',
+    estado: 'dados',
+    viewport: { width: 1366, height: 768 },
+    zoom: 100,
+  });
   try {
     await pagina.goto(`${endereco}#/inicio`);
     await buscarNoInicio(pagina);
     const formato = /^Dados de \d{2}\/\d{2} \d{2}:\d{2}$/;
     expect(await pagina.locator('.dados-de').innerText()).toMatch(formato);
-    await pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
+    await pagina
+      .getByRole('button', { name: /^Abrir ficha de / })
+      .first()
+      .click();
     await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
     await pagina.locator('.ficha-servidor .dados-de').waitFor();
     expect(await pagina.locator('.ficha-servidor .dados-de').innerText()).toMatch(formato);
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close(); mock.liberar(); }
+  } finally {
+    await pagina.close();
+    mock.liberar();
+  }
 });
 
 it('usa a faixa global só para sistema fora do ar e sessão expirada; os demais erros ficam na tela', async () => {
   const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  const mock = await simular(pagina, { perfil: 'analista', estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
+  const mock = await simular(pagina, {
+    perfil: 'analista',
+    estado: 'dados',
+    viewport: { width: 1366, height: 768 },
+    zoom: 100,
+  });
   let modo: 'conflito' | 'rede' | 'sessao' = 'conflito';
   await pagina.route('**/api/v1/emissoes/**', (rota) => {
     if (modo === 'rede') return rota.abort('failed');
-    return rota.fulfill({ status: modo === 'sessao' ? 401 : 409, contentType: 'application/json',
-      body: JSON.stringify({ detail: modo === 'sessao' ? 'Sessão expirada.' : 'PDF fictício indisponível no momento.' }) });
+    return rota.fulfill({
+      status: modo === 'sessao' ? 401 : 409,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        detail: modo === 'sessao' ? 'Sessão expirada.' : 'PDF fictício indisponível no momento.',
+      }),
+    });
   });
   try {
     await pagina.goto(`${endereco}#/historico`);
@@ -437,5 +569,8 @@ it('usa a faixa global só para sistema fora do ar e sessão expirada; os demais
     await expect.poll(() => faixa.innerText()).toMatch(/sessão/i);
     expect(await faixa.count()).toBe(1);
     expect(mock.inesperadas).toEqual([]);
-  } finally { await pagina.close(); mock.liberar(); }
+  } finally {
+    await pagina.close();
+    mock.liberar();
+  }
 });

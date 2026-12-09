@@ -6,7 +6,15 @@ import { SELOS_SITUACAO } from '../compartilhado/glossario';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { PainelEmissao } from '../documentos/emissao';
 import { api } from '../infraestrutura/api';
-import { carregarPrevia, ehConflito, procurarItem, rotuloTipo, type GrupoDocumento, type ItemDocumento, type PreviaRevisao } from './comum';
+import {
+  carregarPrevia,
+  ehConflito,
+  procurarItem,
+  rotuloTipo,
+  type GrupoDocumento,
+  type ItemDocumento,
+  type PreviaRevisao,
+} from './comum';
 import { PainelDecisao } from './painel-decisao';
 
 type Props = {
@@ -31,8 +39,19 @@ type Props = {
  * decisão à direita, para DOF e DTC, encaminhada ou conferida. As ações vêm das flags do item (matriz + regra de linha);
  * o admin só consulta. Um 409 recarrega o documento pelas listas e esconde o que deixou de valer.
  */
-export function Revisao({ item: inicial, grupo, csrf, papel, emissaoAnterior = null, onAbrir, onAbrirNoAssistente, onVoltar,
-  onErro, onLimpar, onPendente }: Props) {
+export function Revisao({
+  item: inicial,
+  grupo,
+  csrf,
+  papel,
+  emissaoAnterior = null,
+  onAbrir,
+  onAbrirNoAssistente,
+  onVoltar,
+  onErro,
+  onLimpar,
+  onPendente,
+}: Props) {
   const [item, setItem] = useState(inicial);
   const [indisponivel, setIndisponivel] = useState(false);
   const [previa, setPrevia] = useState<PreviaRevisao | null>(null);
@@ -48,7 +67,12 @@ export function Revisao({ item: inicial, grupo, csrf, papel, emissaoAnterior = n
   const ativo = useRef(true);
   const avisarErro = useRef(onErro);
   avisarErro.current = onErro;
-  useEffect(() => { ativo.current = true; return () => { ativo.current = false; }; }, []);
+  useEffect(() => {
+    ativo.current = true;
+    return () => {
+      ativo.current = false;
+    };
+  }, []);
 
   // Foco no título da revisão ao abrir (glossário da auditoria, "Foco"), se nada mais estiver com o foco.
   useEffect(() => {
@@ -68,32 +92,56 @@ export function Revisao({ item: inicial, grupo, csrf, papel, emissaoAnterior = n
   useEffect(() => {
     if (indisponivel) return undefined;
     let corrente = true;
-    setPrevia(null); setFalha(null);
-    carregarPrevia(item, verificar).then((resultado) => {
-      if (corrente) { recarregouPelaPrevia.current = false; setPrevia(resultado); }
-    }).catch((erro: unknown) => {
-      if (!corrente) return;
-      if (ehConflito(erro) && !recarregouPelaPrevia.current) {
-        recarregouPelaPrevia.current = true;
-        avisarErro.current(erro); void recarregar(); return;
-      }
-      recarregouPelaPrevia.current = false;
-      setFalha(falhaDaLista(erro, avisarErro.current));
-    });
-    return () => { corrente = false; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- a prévia acompanha o documento, a revisão e a situação
+    setPrevia(null);
+    setFalha(null);
+    carregarPrevia(item, verificar)
+      .then((resultado) => {
+        if (corrente) {
+          recarregouPelaPrevia.current = false;
+          setPrevia(resultado);
+        }
+      })
+      .catch((erro: unknown) => {
+        if (!corrente) return;
+        if (ehConflito(erro) && !recarregouPelaPrevia.current) {
+          recarregouPelaPrevia.current = true;
+          avisarErro.current(erro);
+          void recarregar();
+          return;
+        }
+        recarregouPelaPrevia.current = false;
+        setFalha(falhaDaLista(erro, avisarErro.current));
+      });
+    return () => {
+      corrente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a prévia acompanha o documento, a revisão e a situação
   }, [item.id, item.revisao, item.situacao, verificar, versao, indisponivel]);
 
   // "Emitir e abrir a próxima" (FR-019): o próximo documento da mesma aba que esta sessão pode emitir e está elegível.
   const podeEmitir = item.acoes.emitir && !indisponivel;
   useEffect(() => {
-    if (!podeEmitir || !perfilPermiteAcao(papel, 'emitir')) { setProxima(null); return undefined; }
+    if (!podeEmitir || !perfilPermiteAcao(papel, 'emitir')) {
+      setProxima(null);
+      return undefined;
+    }
     let corrente = true;
-    api.listarDocumentos({ grupo, aba: item.situacao, pagina: 1, ordem: 'atualizadoEm', direcao: 'desc', limite: 50 }).then((lista) => {
-      if (!corrente) return;
-      setProxima(lista.itens.find((outro) => outro.id !== item.id && outro.acoes.emitir && (outro.emissao?.elegivel ?? true)) ?? null);
-    }).catch(() => { if (corrente) setProxima(null); });
-    return () => { corrente = false; };
+    api
+      .listarDocumentos({ grupo, aba: item.situacao, pagina: 1, ordem: 'atualizadoEm', direcao: 'desc', limite: 50 })
+      .then((lista) => {
+        if (!corrente) return;
+        setProxima(
+          lista.itens.find(
+            (outro) => outro.id !== item.id && outro.acoes.emitir && (outro.emissao?.elegivel ?? true),
+          ) ?? null,
+        );
+      })
+      .catch(() => {
+        if (corrente) setProxima(null);
+      });
+    return () => {
+      corrente = false;
+    };
   }, [podeEmitir, papel, grupo, item.id, item.situacao]);
 
   /** Relê o documento pelas listas (depois de conferir ou de um 409): ações e revisão novas, ou indisponível. */
@@ -101,7 +149,8 @@ export function Revisao({ item: inicial, grupo, csrf, papel, emissaoAnterior = n
     try {
       const novo = await procurarItem(grupo, item.id, item.situacao, item.tipo === 'DOF' ? undefined : item.tipo);
       if (!ativo.current) return;
-      if (novo) setItem(novo); else setIndisponivel(true);
+      if (novo) setItem(novo);
+      else setIndisponivel(true);
       setVersao((atual) => atual + 1);
     } catch (erro) {
       if (ativo.current) avisarErro.current(erro);
@@ -110,42 +159,86 @@ export function Revisao({ item: inicial, grupo, csrf, papel, emissaoAnterior = n
 
   const alterou = () => window.dispatchEvent(new Event('sisdoc:alteracao'));
   const rotulo = rotuloTipo(item.tipo);
-  return <section className="revisao" aria-labelledby="revisao-titulo">
-    <p className="identificador-documento">Revisão · {indisponivel ? 'Indisponível' : SELOS_SITUACAO[item.situacao]}</p>
-    <h2 id="revisao-titulo" ref={titulo} tabIndex={-1}>{rotulo} — {item.nome}</h2>
-    {emissaoAnterior && <section className="emissao-anterior" aria-label="Emissão anterior">
-      <h3>Emissão anterior</h3>
-      <PainelEmissao situacao={emissaoAnterior} onErro={onErro} onLimpar={onLimpar} />
-    </section>}
-    {/* Região de aviso sempre montada, fora do painel remontado: o resultado da ação é anunciado uma vez. */}
-    <div className="aviso-revisao" role="status">{aviso && <p className="aviso sucesso">{aviso}</p>}</div>
-    <div className="revisao-corpo">
-      <div className="painel-previa previa-documento">
-        <p>Prévia sem validade oficial: usa a fonte atual, que pode ter mudado desde a conferência.{avisoDoTipo(item.tipo) ? ` ${avisoDoTipo(item.tipo)}` : ''}</p>
-        {falha !== null ? <EstadoConteudo tipo="erro" titulo="Não foi possível carregar a prévia." detalhe={falha}
-          onTentarDeNovo={() => { onLimpar(); setVersao((atual) => atual + 1); }} />
-          : previa && previa.documentoId === item.id && previa.revisao === item.revisao
-            ? <PreviaDocumento titulo={`Prévia da ${rotulo}`} html={previa.html} />
-            : <EstadoConteudo tipo="carregando" texto="Carregando a prévia..." />}
+  return (
+    <section className="revisao" aria-labelledby="revisao-titulo">
+      <p className="identificador-documento">
+        Revisão · {indisponivel ? 'Indisponível' : SELOS_SITUACAO[item.situacao]}
+      </p>
+      <h2 id="revisao-titulo" ref={titulo} tabIndex={-1}>
+        {rotulo} — {item.nome}
+      </h2>
+      {emissaoAnterior && (
+        <section className="emissao-anterior" aria-label="Emissão anterior">
+          <h3>Emissão anterior</h3>
+          <PainelEmissao situacao={emissaoAnterior} onErro={onErro} onLimpar={onLimpar} />
+        </section>
+      )}
+      {/* Região de aviso sempre montada, fora do painel remontado: o resultado da ação é anunciado uma vez. */}
+      <div className="aviso-revisao" role="status">
+        {aviso && <p className="aviso sucesso">{aviso}</p>}
       </div>
-      <PainelDecisao key={`${item.id}|${item.revisao}|${item.situacao}`} item={item} papel={papel} csrf={csrf} previa={previa}
-        indisponivel={indisponivel} proxima={proxima}
-        onConferido={() => {
-          setAviso(`${rotulo} conferida. Ela segue para emissão em Conferidas.`); alterou();
-          focarAposRecarga.current = true; void recarregar();
-        }}
-        onEmitido={(situacao, abrirProxima) => {
-          alterou();
-          setAviso('');
-          if (!abrirProxima || !proxima) return false;
-          onAbrir(proxima, situacao);
-          return true;
-        }}
-        onDevolvido={(mensagem) => { alterou(); onVoltar(mensagem); }}
-        onConflito={() => { setAviso(''); focarAposRecarga.current = true; void recarregar(); }}
-        onAbrirProxima={() => { if (proxima) onAbrir(proxima, null); }}
-        onAbrirNoAssistente={() => onAbrirNoAssistente(item)}
-        onVoltar={() => onVoltar()} onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} />
-    </div>
-  </section>;
+      <div className="revisao-corpo">
+        <div className="painel-previa previa-documento">
+          <p>
+            Prévia sem validade oficial: usa a fonte atual, que pode ter mudado desde a conferência.
+            {avisoDoTipo(item.tipo) ? ` ${avisoDoTipo(item.tipo)}` : ''}
+          </p>
+          {falha !== null ? (
+            <EstadoConteudo
+              tipo="erro"
+              titulo="Não foi possível carregar a prévia."
+              detalhe={falha}
+              onTentarDeNovo={() => {
+                onLimpar();
+                setVersao((atual) => atual + 1);
+              }}
+            />
+          ) : previa && previa.documentoId === item.id && previa.revisao === item.revisao ? (
+            <PreviaDocumento titulo={`Prévia da ${rotulo}`} html={previa.html} />
+          ) : (
+            <EstadoConteudo tipo="carregando" texto="Carregando a prévia..." />
+          )}
+        </div>
+        <PainelDecisao
+          key={`${item.id}|${item.revisao}|${item.situacao}`}
+          item={item}
+          papel={papel}
+          csrf={csrf}
+          previa={previa}
+          indisponivel={indisponivel}
+          proxima={proxima}
+          onConferido={() => {
+            setAviso(`${rotulo} conferida. Ela segue para emissão em Conferidas.`);
+            alterou();
+            focarAposRecarga.current = true;
+            void recarregar();
+          }}
+          onEmitido={(situacao, abrirProxima) => {
+            alterou();
+            setAviso('');
+            if (!abrirProxima || !proxima) return false;
+            onAbrir(proxima, situacao);
+            return true;
+          }}
+          onDevolvido={(mensagem) => {
+            alterou();
+            onVoltar(mensagem);
+          }}
+          onConflito={() => {
+            setAviso('');
+            focarAposRecarga.current = true;
+            void recarregar();
+          }}
+          onAbrirProxima={() => {
+            if (proxima) onAbrir(proxima, null);
+          }}
+          onAbrirNoAssistente={() => onAbrirNoAssistente(item)}
+          onVoltar={() => onVoltar()}
+          onErro={onErro}
+          onLimpar={onLimpar}
+          onPendente={onPendente}
+        />
+      </div>
+    </section>
+  );
 }

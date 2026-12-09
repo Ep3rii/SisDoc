@@ -22,19 +22,25 @@ const usuarioExportadoSchema = z.strictObject({
   troca_senha_obrigatoria: z.boolean(),
 });
 
-export const arquivoUsuariosSchema = z.strictObject({
-  formato: z.literal(FORMATO_USUARIOS),
-  exportado_em: z.iso.datetime(),
-  usuarios: z.array(usuarioExportadoSchema).min(1).max(10000),
-}).superRefine((arquivo, contexto) => {
-  const matriculas = arquivo.usuarios.map((usuario) => usuario.matricula.toLowerCase());
-  if (new Set(matriculas).size !== matriculas.length) {
-    contexto.addIssue({ code: 'custom', path: ['usuarios'], message: 'O arquivo tem matrículas repetidas.' });
-  }
-  if (!arquivo.usuarios.some((usuario) => usuario.papel === 'admin' && usuario.ativo)) {
-    contexto.addIssue({ code: 'custom', path: ['usuarios'], message: 'O arquivo precisa de ao menos um administrador ativo.' });
-  }
-});
+export const arquivoUsuariosSchema = z
+  .strictObject({
+    formato: z.literal(FORMATO_USUARIOS),
+    exportado_em: z.iso.datetime(),
+    usuarios: z.array(usuarioExportadoSchema).min(1).max(10000),
+  })
+  .superRefine((arquivo, contexto) => {
+    const matriculas = arquivo.usuarios.map((usuario) => usuario.matricula.toLowerCase());
+    if (new Set(matriculas).size !== matriculas.length) {
+      contexto.addIssue({ code: 'custom', path: ['usuarios'], message: 'O arquivo tem matrículas repetidas.' });
+    }
+    if (!arquivo.usuarios.some((usuario) => usuario.papel === 'admin' && usuario.ativo)) {
+      contexto.addIssue({
+        code: 'custom',
+        path: ['usuarios'],
+        message: 'O arquivo precisa de ao menos um administrador ativo.',
+      });
+    }
+  });
 
 export type ArquivoUsuarios = z.infer<typeof arquivoUsuariosSchema>;
 
@@ -63,7 +69,9 @@ export async function lerArquivoUsuarios(caminho: string, sha256Esperado: string
   }
   const resultado = arquivoUsuariosSchema.safeParse(json);
   if (!resultado.success) {
-    throw new ErroArquivoUsuarios(`Arquivo de usuários inválido: ${resultado.error.issues[0]?.message ?? 'conteúdo inesperado'}`);
+    throw new ErroArquivoUsuarios(
+      `Arquivo de usuários inválido: ${resultado.error.issues[0]?.message ?? 'conteúdo inesperado'}`,
+    );
   }
   return resultado.data;
 }
@@ -73,16 +81,30 @@ export async function lerUsuariosDoBanco(cliente: Client | PoolClient): Promise<
   const resultado = await cliente.query<z.infer<typeof usuarioExportadoSchema>>(`
     SELECT matricula, nome, email, papel, senha_hash, ativo, troca_senha_obrigatoria
     FROM seguranca.usuario ORDER BY matricula`);
-  return arquivoUsuariosSchema.parse({ formato: FORMATO_USUARIOS, exportado_em: new Date().toISOString(), usuarios: resultado.rows });
+  return arquivoUsuariosSchema.parse({
+    formato: FORMATO_USUARIOS,
+    exportado_em: new Date().toISOString(),
+    usuarios: resultado.rows,
+  });
 }
 
 /** Grava os usuários do arquivo num banco recém-criado, dentro da transação do instalador. */
 export async function gravarUsuarios(cliente: Client, arquivo: ArquivoUsuarios, gerarId: () => string): Promise<void> {
   for (const usuario of arquivo.usuarios) {
-    await cliente.query(`
+    await cliente.query(
+      `
       INSERT INTO seguranca.usuario (id, matricula, nome, email, senha_hash, papel, ativo, troca_senha_obrigatoria)
       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
-    [gerarId(), usuario.matricula, usuario.nome, usuario.email, usuario.senha_hash, usuario.papel, usuario.ativo,
-      usuario.troca_senha_obrigatoria]);
+      [
+        gerarId(),
+        usuario.matricula,
+        usuario.nome,
+        usuario.email,
+        usuario.senha_hash,
+        usuario.papel,
+        usuario.ativo,
+        usuario.troca_senha_obrigatoria,
+      ],
+    );
   }
 }

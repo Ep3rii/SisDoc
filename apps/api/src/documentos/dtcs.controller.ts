@@ -1,4 +1,16 @@
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Param, Patch, Post, Query, Req } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+} from '@nestjs/common';
 import {
   atualizarDtcSchema,
   chaveIdempotenciaSchema,
@@ -43,7 +55,9 @@ export class DtcController {
   criar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = criarDtcSchema.safeParse(corpo);
     if (!dados.success) {
-      throw new BadRequestException(mensagemValidacao(dados.error, 'Confira os períodos, os dados do tipo de DTC e a confirmação dos dados.'));
+      throw new BadRequestException(
+        mensagemValidacao(dados.error, 'Confira os períodos, os dados do tipo de DTC e a confirmação dos dados.'),
+      );
     }
     return this.dtc.criar(exigirSessao(req), ipRequisicao(req), dados.data);
   }
@@ -60,7 +74,9 @@ export class DtcController {
     const documentoId = identificador(id);
     const dados = atualizarDtcSchema.safeParse(corpo);
     if (!dados.success) {
-      throw new BadRequestException(mensagemValidacao(dados.error, 'Confira os períodos, a revisão e o motivo da alteração.'));
+      throw new BadRequestException(
+        mensagemValidacao(dados.error, 'Confira os períodos, a revisão e o motivo da alteração.'),
+      );
     }
     return this.dtc.atualizar(exigirSessao(req), ipRequisicao(req), documentoId, dados.data);
   }
@@ -102,7 +118,9 @@ export class DtcController {
   @Post(':id/emitir')
   @HttpCode(200)
   emitir(
-    @Param('id') id: string, @Headers('idempotency-key') chave: unknown, @Body() corpo: unknown,
+    @Param('id') id: string,
+    @Headers('idempotency-key') chave: unknown,
+    @Body() corpo: unknown,
     @Req() req: RequisicaoAutenticada,
   ) {
     const documentoId = identificador(id);

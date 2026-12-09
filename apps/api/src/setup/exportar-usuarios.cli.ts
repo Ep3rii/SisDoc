@@ -16,8 +16,12 @@ async function executar(): Promise<void> {
   const caminhoConfiguracao = arquivoConfiguracao();
   const configuracao = await carregarConfiguracao(caminhoConfiguracao);
   const cliente = new Client({
-    host: configuracao.banco.host, port: configuracao.banco.porta, database: configuracao.banco.nome,
-    user: configuracao.banco.usuario, password: configuracao.banco.senha, connectionTimeoutMillis: 5000,
+    host: configuracao.banco.host,
+    port: configuracao.banco.porta,
+    database: configuracao.banco.nome,
+    user: configuracao.banco.usuario,
+    password: configuracao.banco.senha,
+    connectionTimeoutMillis: 5000,
   });
   await cliente.connect();
   let conteudo: string;
@@ -32,7 +36,11 @@ async function executar(): Promise<void> {
     await cliente.end();
   }
   // <raiz>/config/aplicacao.json -> <raiz>/backup (pasta com permissão só do administrador).
-  const destino = path.join(path.dirname(path.dirname(caminhoConfiguracao)), 'backup', `usuarios-${carimbo(new Date())}.json`);
+  const destino = path.join(
+    path.dirname(path.dirname(caminhoConfiguracao)),
+    'backup',
+    `usuarios-${carimbo(new Date())}.json`,
+  );
   const handle = await open(destino, 'wx', 0o600);
   try {
     await handle.writeFile(conteudo, 'utf8');

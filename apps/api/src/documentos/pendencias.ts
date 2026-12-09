@@ -1,7 +1,15 @@
 import { BadRequestException, Controller, Get, Query, Req } from '@nestjs/common';
 import {
-  consultaRecentesSchema, painelAdminSchema, pendenciasSchema, recentesSchema, type Configuracao, type ContagemPendencia,
-  type PainelAdmin, type Pendencias, type Recentes, type SituacaoAtualizacaoPainel,
+  consultaRecentesSchema,
+  painelAdminSchema,
+  pendenciasSchema,
+  recentesSchema,
+  type Configuracao,
+  type ContagemPendencia,
+  type PainelAdmin,
+  type Pendencias,
+  type Recentes,
+  type SituacaoAtualizacaoPainel,
 } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
 import { transacao } from '../banco';
@@ -35,41 +43,57 @@ const CONDICOES: Record<Cartao, string> = {
 const CARTOES = Object.keys(CONDICOES) as Cartao[];
 /** Ação da matriz que dá cada cartão: sem ela, o cartão vem `null` (o admin recebe todos nulos). */
 const ACAO_DO_CARTAO = {
-  meusRascunhos: 'criar_rascunho', devolvidasAMim: 'criar_rascunho', encaminhadasPorMim: 'criar_rascunho',
-  aguardandoMinhaConferencia: 'receber_encaminhamento', prontasParaEmitir: 'emitir', prontasComDadosAlterados: 'emitir',
+  meusRascunhos: 'criar_rascunho',
+  devolvidasAMim: 'criar_rascunho',
+  encaminhadasPorMim: 'criar_rascunho',
+  aguardandoMinhaConferencia: 'receber_encaminhamento',
+  prontasParaEmitir: 'emitir',
+  prontasComDadosAlterados: 'emitir',
 } as const satisfies Record<Cartao, string>;
 
 const TIPOS_MODELO = ['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const;
 const NOMES_TIPO: Record<string, string> = {
-  DOF: 'DOF', DTC_IPAM: 'DTC IPAM', DTC_COMISSIONADO: 'DTC Comissionado', DTC_INSS: 'DTC INSS',
+  DOF: 'DOF',
+  DTC_IPAM: 'DTC IPAM',
+  DTC_COMISSIONADO: 'DTC Comissionado',
+  DTC_INSS: 'DTC INSS',
 };
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export class PendenciasService {
-  constructor(private readonly banco: Pool, private readonly configuracao: Configuracao) {}
+  constructor(
+    private readonly banco: Pool,
+    private readonly configuracao: Configuracao,
+  ) {}
 
   async pendencias(sessao: SessaoAutenticada): Promise<Pendencias> {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
-      const colunas = CARTOES.map((cartao) => `count(*) FILTER (WHERE (${CONDICOES[cartao]}) AND tipo = 'DOF')::int AS "${cartao}_dof",
+      const colunas = CARTOES.map(
+        (cartao) => `count(*) FILTER (WHERE (${CONDICOES[cartao]}) AND tipo = 'DOF')::int AS "${cartao}_dof",
           count(*) FILTER (WHERE (${CONDICOES[cartao]}) AND tipo <> 'DOF')::int AS "${cartao}_dtc",
           (array_agg(id ORDER BY id) FILTER (WHERE ${CONDICOES[cartao]}))[1] AS "${cartao}_id",
           COALESCE(array_agg(DISTINCT tipo::text ORDER BY tipo::text) FILTER (WHERE (${CONDICOES[cartao]}) AND tipo <> 'DOF'),
-            '{}'::text[]) AS "${cartao}_tipos"`).join(',\n          ');
+            '{}'::text[]) AS "${cartao}_tipos"`,
+      ).join(',\n          ');
       // Um snapshot só: a mesma classificação e a mesma visibilidade da lista (nunca divergem dos números das abas).
-      const contagens = await cliente.query<Record<string, number | string | string[] | null>>(`
+      const contagens = await cliente.query<Record<string, number | string | string[] | null>>(
+        `
         WITH classificados AS (${sqlClassificados()}),
         visiveis AS (SELECT * FROM classificados WHERE ${regraVisibilidade('$1', '$2', '$3')})
         SELECT ${colunas} FROM visiveis`,
-      [sessao.usuario.id, sessao.usuario.papel === 'admin', sessao.usuario.papel === 'coordenador']);
+        [sessao.usuario.id, sessao.usuario.papel === 'admin', sessao.usuario.papel === 'coordenador'],
+      );
       const [templates, codigo, versao, configuracaoRegra] = parametrosModelo();
       // Aprovação formal do modelo vigente de cada tipo: a mesma condição da emissão (emissao-dof.ts, dtcs.ts).
-      const aprovados = await cliente.query<{ tipo: string }>(`
+      const aprovados = await cliente.query<{ tipo: string }>(
+        `
         SELECT t.tipo FROM documentos.regra_versao r
         JOIN documentos.template_versao t ON t.versao = ($1::jsonb ->> t.tipo)
         JOIN documentos.aprovacao_modelo a ON a.tipo = t.tipo AND a.regra_versao_id = r.id AND a.template_versao_id = t.id
         WHERE r.codigo = $2 AND r.versao = $3 AND r.configuracao = $4::jsonb`,
-      [templates, codigo, versao, configuracaoRegra]);
+        [templates, codigo, versao, configuracaoRegra],
+      );
       const linha = contagens.rows[0];
       const contagem = (cartao: Cartao): ContagemPendencia | null => {
         if (!perfilPermiteAcao(sessao.usuario.papel, ACAO_DO_CARTAO[cartao])) return null;
@@ -78,8 +102,12 @@ export class PendenciasService {
         const id = linha[`${cartao}_id`];
         const tipos = linha[`${cartao}_tipos`];
         // Tipos das DTCs contadas: o aviso do modelo sem aprovação (FR-018) cita só os que o cartão tem de fato.
-        return { DOF, DTC, unicoDocumentoId: DOF + DTC === 1 && typeof id === 'string' ? id : null,
-          tiposDtc: Array.isArray(tipos) ? tipos : [] } as ContagemPendencia;
+        return {
+          DOF,
+          DTC,
+          unicoDocumentoId: DOF + DTC === 1 && typeof id === 'string' ? id : null,
+          tiposDtc: Array.isArray(tipos) ? tipos : [],
+        } as ContagemPendencia;
       };
       const tiposAprovados = new Set(aprovados.rows.map((aprovado) => aprovado.tipo));
       return pendenciasSchema.parse({
@@ -102,19 +130,50 @@ export class PendenciasService {
         return { item, tipo, id, vinculo };
       });
       const pessoasPedidas = pedidos.filter((pedido) => pedido.tipo === 's').map((pedido) => pedido.id);
-      const vinculosPedidos = pedidos.filter((pedido) => pedido.tipo === 's' && pedido.vinculo).map((pedido) => pedido.vinculo);
+      const vinculosPedidos = pedidos
+        .filter((pedido) => pedido.tipo === 's' && pedido.vinculo)
+        .map((pedido) => pedido.vinculo);
       const documentosPedidos = pedidos.filter((pedido) => pedido.tipo !== 's').map((pedido) => pedido.id);
-      const pessoas = pessoasPedidas.length ? (await cliente.query<{ id: string; nome: string }>(
-        'SELECT id, nome FROM nucleo.pessoa WHERE id = ANY($1::uuid[])', [pessoasPedidas])).rows : [];
-      const vinculos = vinculosPedidos.length ? (await cliente.query<{ id: string; pessoa_id: string; matricula: string; numero_vinculo: number }>(
-        'SELECT id, pessoa_id, matricula, numero_vinculo FROM nucleo.vinculo WHERE id = ANY($1::uuid[])', [vinculosPedidos])).rows : [];
-      const documentos = documentosPedidos.length ? (await cliente.query<{
-        id: string; tipo: string; pessoa_id: string; nome: string; matricula: string; numero_vinculo: number; situacao: string;
-      }>(`
+      const pessoas = pessoasPedidas.length
+        ? (
+            await cliente.query<{ id: string; nome: string }>(
+              'SELECT id, nome FROM nucleo.pessoa WHERE id = ANY($1::uuid[])',
+              [pessoasPedidas],
+            )
+          ).rows
+        : [];
+      const vinculos = vinculosPedidos.length
+        ? (
+            await cliente.query<{ id: string; pessoa_id: string; matricula: string; numero_vinculo: number }>(
+              'SELECT id, pessoa_id, matricula, numero_vinculo FROM nucleo.vinculo WHERE id = ANY($1::uuid[])',
+              [vinculosPedidos],
+            )
+          ).rows
+        : [];
+      const documentos = documentosPedidos.length
+        ? (
+            await cliente.query<{
+              id: string;
+              tipo: string;
+              pessoa_id: string;
+              nome: string;
+              matricula: string;
+              numero_vinculo: number;
+              situacao: string;
+            }>(
+              `
         WITH classificados AS (${sqlClassificados('AND d.id = ANY($4::uuid[])')})
         SELECT id, tipo, pessoa_id, nome, matricula, numero_vinculo, situacao FROM classificados
         WHERE ${regraVisibilidade('$1', '$2', '$3')}`,
-      [sessao.usuario.id, sessao.usuario.papel === 'admin', sessao.usuario.papel === 'coordenador', documentosPedidos])).rows : [];
+              [
+                sessao.usuario.id,
+                sessao.usuario.papel === 'admin',
+                sessao.usuario.papel === 'coordenador',
+                documentosPedidos,
+              ],
+            )
+          ).rows
+        : [];
 
       const resolvidos: Recentes['itens'] = [];
       const descartados: string[] = [];
@@ -122,18 +181,36 @@ export class PendenciasService {
       for (const pedido of pedidos) {
         if (pedido.tipo === 's') {
           const pessoa = pessoas.find((linha) => linha.id === pedido.id);
-          const vinculo = pedido.vinculo ? vinculos.find((linha) => linha.id === pedido.vinculo && linha.pessoa_id === pedido.id) : undefined;
-          if (!pessoa || (pedido.vinculo && !vinculo)) { descartados.push(pedido.item); continue; }
+          const vinculo = pedido.vinculo
+            ? vinculos.find((linha) => linha.id === pedido.vinculo && linha.pessoa_id === pedido.id)
+            : undefined;
+          if (!pessoa || (pedido.vinculo && !vinculo)) {
+            descartados.push(pedido.item);
+            continue;
+          }
           pessoasResolvidas.add(pessoa.id);
-          resolvidos.push({ item: pedido.item, situacao: null,
-            rotulo: vinculo ? `${pessoa.nome} · matrícula ${vinculo.matricula} · vínculo ${vinculo.numero_vinculo}` : pessoa.nome });
+          resolvidos.push({
+            item: pedido.item,
+            situacao: null,
+            rotulo: vinculo
+              ? `${pessoa.nome} · matrícula ${vinculo.matricula} · vínculo ${vinculo.numero_vinculo}`
+              : pessoa.nome,
+          });
           continue;
         }
-        const documento = documentos.find((linha) => linha.id === pedido.id && (pedido.tipo === 'd') === (linha.tipo === 'DOF'));
-        if (!documento) { descartados.push(pedido.item); continue; }
+        const documento = documentos.find(
+          (linha) => linha.id === pedido.id && (pedido.tipo === 'd') === (linha.tipo === 'DOF'),
+        );
+        if (!documento) {
+          descartados.push(pedido.item);
+          continue;
+        }
         pessoasResolvidas.add(documento.pessoa_id);
-        resolvidos.push({ item: pedido.item, situacao: documento.situacao,
-          rotulo: `${NOMES_TIPO[documento.tipo] ?? documento.tipo} · ${documento.nome} · matrícula ${documento.matricula} · vínculo ${documento.numero_vinculo}` });
+        resolvidos.push({
+          item: pedido.item,
+          situacao: documento.situacao,
+          rotulo: `${NOMES_TIPO[documento.tipo] ?? documento.tipo} · ${documento.nome} · matrícula ${documento.matricula} · vínculo ${documento.numero_vinculo}`,
+        });
       }
       for (const pessoaId of pessoasResolvidas) {
         await auditarConsultaFuncional(cliente, sessao, 'recentes_consultados', 'pessoa', pessoaId, pessoaId, ip);
@@ -153,9 +230,18 @@ export class PendenciasService {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('administrar_importacao'));
       const resultado = await cliente.query<{
-        carga_id: string | null; canal: string | null; em: Date | null; situacao: string | null;
-        ocorrencias: number | null; bloqueados: number; pendentes: number; com_falha: number;
-        proximo_previsto_em: Date | null; suspenso_ate: Date | null; falhas_consecutivas: number | null; ultimo_sucesso_em: Date | null;
+        carga_id: string | null;
+        canal: string | null;
+        em: Date | null;
+        situacao: string | null;
+        ocorrencias: number | null;
+        bloqueados: number;
+        pendentes: number;
+        com_falha: number;
+        proximo_previsto_em: Date | null;
+        suspenso_ate: Date | null;
+        falhas_consecutivas: number | null;
+        ultimo_sucesso_em: Date | null;
       }>(`
         SELECT c.id AS carga_id, c.canal, COALESCE(c.concluida_em, c.iniciada_em) AS em, c.situacao,
           (SELECT count(*)::int FROM importacao.carga_ocorrencia o WHERE o.carga_id = c.id) AS ocorrencias,
@@ -168,9 +254,16 @@ export class PendenciasService {
         LEFT JOIN importacao.pull_estado e ON e.id = 1`);
       const linha = resultado.rows[0];
       return painelAdminSchema.parse({
-        ultimaCarga: linha.carga_id && linha.canal && linha.em && linha.situacao ? {
-          id: linha.carga_id, canal: linha.canal, em: linha.em.toISOString(), situacao: linha.situacao, ocorrencias: linha.ocorrencias ?? 0,
-        } : null,
+        ultimaCarga:
+          linha.carga_id && linha.canal && linha.em && linha.situacao
+            ? {
+                id: linha.carga_id,
+                canal: linha.canal,
+                em: linha.em.toISOString(),
+                situacao: linha.situacao,
+                ocorrencias: linha.ocorrencias ?? 0,
+              }
+            : null,
         atualizacaoAutomatica: this.atualizacao(linha),
         usuariosBloqueados: linha.bloqueados,
         exclusoes: { pendentes: linha.pendentes, comFalha: linha.com_falha },
@@ -180,7 +273,10 @@ export class PendenciasService {
 
   /** Situação da atualização automática pela configuração do serviço (não pelo banco) e pelo estado do pull. */
   private atualizacao(estado: {
-    proximo_previsto_em: Date | null; suspenso_ate: Date | null; falhas_consecutivas: number | null; ultimo_sucesso_em: Date | null;
+    proximo_previsto_em: Date | null;
+    suspenso_ate: Date | null;
+    falhas_consecutivas: number | null;
+    ultimo_sucesso_em: Date | null;
   }): PainelAdmin['atualizacaoAutomatica'] {
     const config = this.configuracao.sincronizacao;
     if (!config) return { configurada: false, proximaEm: null, situacao: 'nao_configurada' };
@@ -188,7 +284,11 @@ export class PendenciasService {
     let situacao: SituacaoAtualizacaoPainel = 'em_dia';
     if (estado.suspenso_ate && estado.suspenso_ate.getTime() > agora) situacao = 'suspensa';
     else if ((estado.falhas_consecutivas ?? 0) > 0) situacao = 'com_falha';
-    else if (!estado.ultimo_sucesso_em || agora - estado.ultimo_sucesso_em.getTime() > 2 * periodoMinutos(config) * 60000) situacao = 'atrasada';
+    else if (
+      !estado.ultimo_sucesso_em ||
+      agora - estado.ultimo_sucesso_em.getTime() > 2 * periodoMinutos(config) * 60000
+    )
+      situacao = 'atrasada';
     return { configurada: true, proximaEm: estado.proximo_previsto_em?.toISOString() ?? null, situacao };
   }
 }
@@ -198,7 +298,12 @@ function itensDaConsulta(item: unknown): string[] {
   const lista = item === undefined ? [] : Array.isArray(item) ? item : [item];
   const dados = consultaRecentesSchema.safeParse(lista);
   if (!dados.success) throw new BadRequestException('Informe até 5 itens recentes, só por identificadores.');
-  return [...new Set(dados.data)].filter((valor) => valor.split(':').slice(1).every((parte) => UUID.test(parte)));
+  return [...new Set(dados.data)].filter((valor) =>
+    valor
+      .split(':')
+      .slice(1)
+      .every((parte) => UUID.test(parte)),
+  );
 }
 
 @Controller()

@@ -19,6 +19,9 @@ export async function aplicarEsquema(cliente: Client, papelAplicativo: string): 
   const modelo = (await readFile(ARQUIVO_ESQUEMA, 'utf8')).replace(/\r\n/g, '\n');
   await cliente.query(modelo.replaceAll('{{PAPEL_APLICATIVO}}', `"${papelAplicativo}"`));
   // O arquivo ajusta search_path, row_security etc. só para a carga; o restante da transação volta ao padrão.
-  const configuracoes = new Set(['search_path', ...[...modelo.matchAll(/^SET LOCAL (\w+) = /gm)].map((item) => item[1])]);
+  const configuracoes = new Set([
+    'search_path',
+    ...[...modelo.matchAll(/^SET LOCAL (\w+) = /gm)].map((item) => item[1]),
+  ]);
   for (const nome of configuracoes) await cliente.query(`SET LOCAL ${nome} TO DEFAULT`);
 }

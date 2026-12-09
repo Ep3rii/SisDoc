@@ -8,25 +8,25 @@ export const RECORRER_ADMIN = 'Se o problema continuar, consulte o registro do s
 type Props =
   | { tipo: 'carregando'; texto: string }
   | {
-    tipo: 'erro';
-    /** O que falhou ("Não foi possível carregar os documentos."). */
-    titulo: string;
-    /** Mensagem do serviço, quando houver. */
-    detalhe?: string;
-    /** Se algo se perdeu; o padrão diz que nada foi alterado (a falha é de leitura). */
-    perda?: string;
-    /** A quem recorrer; o padrão é o do operador. Telas só do administrador usam `RECORRER_ADMIN`. */
-    recorrer?: string;
-    onTentarDeNovo: () => void;
-  }
+      tipo: 'erro';
+      /** O que falhou ("Não foi possível carregar os documentos."). */
+      titulo: string;
+      /** Mensagem do serviço, quando houver. */
+      detalhe?: string;
+      /** Se algo se perdeu; o padrão diz que nada foi alterado (a falha é de leitura). */
+      perda?: string;
+      /** A quem recorrer; o padrão é o do operador. Telas só do administrador usam `RECORRER_ADMIN`. */
+      recorrer?: string;
+      onTentarDeNovo: () => void;
+    }
   | {
-    tipo: 'vazio';
-    texto: string;
-    /** Próxima ação, em frase ("Confira o termo ou busque por CPF ou matrícula."). */
-    proximo?: string;
-    /** Botões da próxima ação. */
-    acao?: ReactNode;
-  };
+      tipo: 'vazio';
+      texto: string;
+      /** Próxima ação, em frase ("Confira o termo ou busque por CPF ou matrícula."). */
+      proximo?: string;
+      /** Botões da próxima ação. */
+      acao?: ReactNode;
+    };
 
 /**
  * Componente único de estado (spec 002 FR-030, R12), sempre no lugar do conteúdo: carregando com esqueleto e
@@ -36,23 +36,41 @@ type Props =
  */
 export function EstadoConteudo(props: Props) {
   if (props.tipo === 'carregando') {
-    return <div className="estado-conteudo carregando" role="status"><span className="esqueleto" aria-hidden="true" />{props.texto}</div>;
+    return (
+      <div className="estado-conteudo carregando" role="status">
+        <span className="esqueleto" aria-hidden="true" />
+        {props.texto}
+      </div>
+    );
   }
   if (props.tipo === 'erro') {
-    return <div className="estado-conteudo erro">
-      {/* O alerta diz o que falhou; o botão ao lado diz o que fazer, sem repetir a instrução. */}
-      <div role="alert">
-        <p><strong>{props.titulo}</strong>{props.detalhe ? ` ${props.detalhe}` : ''}</p>
-        <p>{props.perda ?? 'Nenhum dado foi alterado.'} {props.recorrer ?? RECORRER_OPERADOR}</p>
+    return (
+      <div className="estado-conteudo erro">
+        {/* O alerta diz o que falhou; o botão ao lado diz o que fazer, sem repetir a instrução. */}
+        <div role="alert">
+          <p>
+            <strong>{props.titulo}</strong>
+            {props.detalhe ? ` ${props.detalhe}` : ''}
+          </p>
+          <p>
+            {props.perda ?? 'Nenhum dado foi alterado.'} {props.recorrer ?? RECORRER_OPERADOR}
+          </p>
+        </div>
+        <div className="acoes">
+          <button type="button" className="secundario" onClick={props.onTentarDeNovo}>
+            Tentar de novo
+          </button>
+        </div>
       </div>
-      <div className="acoes"><button type="button" className="secundario" onClick={props.onTentarDeNovo}>Tentar de novo</button></div>
-    </div>;
+    );
   }
-  return <div className="estado-conteudo vazio">
-    <p>{props.texto}</p>
-    {props.proximo && <p>{props.proximo}</p>}
-    {props.acao && <div className="acoes">{props.acao}</div>}
-  </div>;
+  return (
+    <div className="estado-conteudo vazio">
+      <p>{props.texto}</p>
+      {props.proximo && <p>{props.proximo}</p>}
+      {props.acao && <div className="acoes">{props.acao}</div>}
+    </div>
+  );
 }
 
 /** Texto da falha para o estado de erro; nunca mostra objeto ou pilha. */

@@ -11,19 +11,46 @@ let servidor: http.Server;
 let origem: string;
 const pessoaId = randomUUID();
 const vinculoId = randomUUID();
-const situacao = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
+const situacao = {
+  configurada: false,
+  intervaloMinutos: null,
+  horarios: null,
+  emAndamento: false,
+  ultimoSucessoEm: null,
+  ultimaTentativaEm: null,
+  proximoPrevistoEm: null,
+  ultimoResultado: null,
+  ultimaCargaId: null,
+  falhasConsecutivas: 0,
+  suspensoAte: null,
+  avisoAtraso: false,
+};
 
 beforeAll(async () => {
   const dist = path.resolve('apps', 'web', 'dist');
   servidor = http.createServer(async (req, res) => {
-    const destino = path.resolve(dist, `.${new URL(req.url ?? '/', 'http://localhost').pathname === '/'
-      ? `${path.sep}index.html` : new URL(req.url ?? '/', 'http://localhost').pathname.replace(/\//g, path.sep)}`);
-    if (!destino.startsWith(`${dist}${path.sep}`)) { res.writeHead(403).end(); return; }
+    const destino = path.resolve(
+      dist,
+      `.${
+        new URL(req.url ?? '/', 'http://localhost').pathname === '/'
+          ? `${path.sep}index.html`
+          : new URL(req.url ?? '/', 'http://localhost').pathname.replace(/\//g, path.sep)
+      }`,
+    );
+    if (!destino.startsWith(`${dist}${path.sep}`)) {
+      res.writeHead(403).end();
+      return;
+    }
     try {
       const arquivo = await readFile(destino);
-      res.setHeader('Content-Type', destino.endsWith('.js') ? 'text/javascript' : destino.endsWith('.css') ? 'text/css' : 'text/html');
+      res.setHeader(
+        'Content-Type',
+        destino.endsWith('.js') ? 'text/javascript' : destino.endsWith('.css') ? 'text/css' : 'text/html',
+      );
       res.end(arquivo);
-    } catch { res.writeHead(404).end(); }
+    } catch {
+      res.writeHead(404).end();
+    }
   });
   await new Promise<void>((resolve) => servidor.listen(0, '127.0.0.1', resolve));
   const endereco = servidor.address();
@@ -33,7 +60,8 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   if (browser) await browser.close();
-  if (servidor) await new Promise<void>((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
+  if (servidor)
+    await new Promise<void>((resolve, reject) => servidor.close((erro) => (erro ? reject(erro) : resolve())));
 });
 
 /**
@@ -43,8 +71,10 @@ afterAll(async () => {
 async function abrirAdministracao(page: Page, secao: string) {
   const area = ['Importar planilhas', 'Atualização automática'].includes(secao) ? 'Dados' : 'Administração';
   await page.getByRole('navigation', { name: 'Navegação' }).getByRole('button', { name: area, exact: true }).click();
-  await page.getByRole('navigation', { name: area === 'Dados' ? 'Seções de Dados' : 'Seções da Administração' })
-    .getByRole('button', { name: new RegExp(`^${secao}`) }).click();
+  await page
+    .getByRole('navigation', { name: area === 'Dados' ? 'Seções de Dados' : 'Seções da Administração' })
+    .getByRole('button', { name: new RegExp(`^${secao}`) })
+    .click();
 }
 
 // Fatia 9: Auditoria e Documentos emitidos passaram a filtrar no servidor (tests/interface-usuarios.test.ts e
@@ -62,7 +92,15 @@ it('padroniza filtro e atualização em Usuários sem gravar dados', async () =>
       const itens = ['ALVO', 'OUTRO'].map((nome) => {
         const exibido = `${nome} (${leituras})`;
         if (nome === 'ALVO') marcador = exibido;
-        return { id: randomUUID(), matricula: nome, nome: exibido, papel: 'analista', trocaSenhaObrigatoria: false, email: null, ativo: true };
+        return {
+          id: randomUUID(),
+          matricula: nome,
+          nome: exibido,
+          papel: 'analista',
+          trocaSenhaObrigatoria: false,
+          email: null,
+          ativo: true,
+        };
       });
       await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({ itens, proximoCursor: null }) });
     });
@@ -82,7 +120,9 @@ it('padroniza filtro e atualização em Usuários sem gravar dados', async () =>
     await page.getByRole('button', { name: 'Limpar filtro', exact: true }).click();
     expect(await page.locator('tbody tr').count()).toBe(2);
     expect(escritas).toBe(0);
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 });
 
 async function simular(page: Page, papel: 'admin' | 'analista') {
@@ -90,30 +130,111 @@ async function simular(page: Page, papel: 'admin' | 'analista') {
     const url = new URL(rota.request().url());
     const endpoint = url.pathname.replace('/api/v1/', '');
     let dados: unknown;
-    if (endpoint === 'auth/me') dados = { usuario: { id: randomUUID(), matricula: 'FICTICIO', nome: 'Operador fictício', papel,
-      trocaSenhaObrigatoria: false }, csrf: 'A'.repeat(43) };
+    if (endpoint === 'auth/me')
+      dados = {
+        usuario: {
+          id: randomUUID(),
+          matricula: 'FICTICIO',
+          nome: 'Operador fictício',
+          papel,
+          trocaSenhaObrigatoria: false,
+        },
+        csrf: 'A'.repeat(43),
+      };
     else if (endpoint === 'sincronizacao/situacao') dados = situacao;
     else if (endpoint === 'admin/cargas') dados = { itens: [], proximoCursor: null };
-    else if (endpoint === 'servidores') dados = { itens: [{ pessoaId, vinculoId, nome: 'Pessoa fictícia', cpfMascarado: '***.000.001-**', matricula: 'F1',
-      numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: 'Setor fictício' }], proximoCursor: null };
+    else if (endpoint === 'servidores')
+      dados = {
+        itens: [
+          {
+            pessoaId,
+            vinculoId,
+            nome: 'Pessoa fictícia',
+            cpfMascarado: '***.000.001-**',
+            matricula: 'F1',
+            numeroVinculo: 1,
+            situacao: 'ATIVO',
+            cargo: 'Cargo fictício',
+            orgao: 'Setor fictício',
+          },
+        ],
+        proximoCursor: null,
+      };
     else if (endpoint === `servidores/${pessoaId}/documentos`) dados = { itens: [], proximoCursor: null };
-    else if (endpoint === `servidores/${pessoaId}` || endpoint === `servidores/${pessoaId}/ficha`) dados = { pessoa: { id: pessoaId, nome: 'Pessoa fictícia', cpf: cpfSintetico() },
-      matriculas: [{ matricula: 'F1', matricula2: null, vinculos: [{ id: vinculoId, numeroVinculo: 1, situacao: 'ATIVO', categoria: null,
-        regimeJuridico: 'ESTATUTARIO', tipoVinculo: null, cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'A-1', setor: null,
-        orgao: null, unidadeExercicio: null, turno: null, jornadaSemanal: null, admissao: '2000-01-01', desligamento: null }] }],
-        ...(endpoint.endsWith('/ficha') ? { dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 0 } : {}) };
-    else if (endpoint === `servidores/${pessoaId}/referencias`) dados = {
-      pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
-      cadastro: {
-        nome: 'Pessoa fictícia', cpf: '52998224725', nascimento: null, nomeMae: null, nomePai: null,
-        pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-        matricula: 'F1', numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null,
-        setor: null, orgaoCodigo: null, orgao: null, admissao: null, desligamento: null,
-      },
-      pessoa: { Nome: 'Pessoa fictícia', CPF: 'CPF fictício completo', RG: 'RG fictício' },
-      registros: [{ id: '1', campos: { tipo: url.searchParams.get('tipo'), descricao: 'Referência fictícia' } }], proximoCursor: null };
+    else if (endpoint === `servidores/${pessoaId}` || endpoint === `servidores/${pessoaId}/ficha`)
+      dados = {
+        pessoa: { id: pessoaId, nome: 'Pessoa fictícia', cpf: cpfSintetico() },
+        matriculas: [
+          {
+            matricula: 'F1',
+            matricula2: null,
+            vinculos: [
+              {
+                id: vinculoId,
+                numeroVinculo: 1,
+                situacao: 'ATIVO',
+                categoria: null,
+                regimeJuridico: 'ESTATUTARIO',
+                tipoVinculo: null,
+                cargo: 'Cargo fictício',
+                classe: null,
+                nivel: null,
+                referencia: 'A-1',
+                setor: null,
+                orgao: null,
+                unidadeExercicio: null,
+                turno: null,
+                jornadaSemanal: null,
+                admissao: '2000-01-01',
+                desligamento: null,
+              },
+            ],
+          },
+        ],
+        ...(endpoint.endsWith('/ficha') ? { dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 0 } : {}),
+      };
+    else if (endpoint === `servidores/${pessoaId}/referencias`)
+      dados = {
+        pessoaId,
+        vinculoId,
+        revisaoPessoa: '1',
+        revisaoVinculo: '1',
+        cadastro: {
+          nome: 'Pessoa fictícia',
+          cpf: '52998224725',
+          nascimento: null,
+          nomeMae: null,
+          nomePai: null,
+          pisPasep: null,
+          rgNumero: null,
+          rgOrgao: null,
+          rgExpedicao: null,
+          tituloEleitor: null,
+          endereco: null,
+          matricula: 'F1',
+          numeroVinculo: 1,
+          situacao: 'ATIVO',
+          regimeJuridico: null,
+          cargo: null,
+          classe: null,
+          nivel: null,
+          referencia: null,
+          setor: null,
+          orgaoCodigo: null,
+          orgao: null,
+          admissao: null,
+          desligamento: null,
+        },
+        pessoa: { Nome: 'Pessoa fictícia', CPF: 'CPF fictício completo', RG: 'RG fictício' },
+        registros: [{ id: '1', campos: { tipo: url.searchParams.get('tipo'), descricao: 'Referência fictícia' } }],
+        proximoCursor: null,
+      };
     else {
-      await rota.fulfill({ status: 404, contentType: 'application/json', body: JSON.stringify({ detail: `Mock ausente: ${endpoint}` }) });
+      await rota.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: JSON.stringify({ detail: `Mock ausente: ${endpoint}` }),
+      });
       return;
     }
     await rota.fulfill({ contentType: 'application/json', body: JSON.stringify(dados) });
@@ -133,7 +254,9 @@ it('mantém as abas da importação utilizáveis em 375 px sem overflow da pági
       const caixa = await page.getByRole('tab', { name: titulo, exact: true }).boundingBox();
       expect(caixa?.height).toBeGreaterThanOrEqual(44);
     }
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 });
 
 it('separa sincronização da importação, sem exportação nem Legado', async () => {
@@ -142,8 +265,15 @@ it('separa sincronização da importação, sem exportação nem Legado', async 
     await simular(page, 'admin');
     await page.goto(origem);
     await page.locator('aside nav button').first().waitFor();
-    expect(await page.locator('aside nav .titulo-menu').allTextContents())
-      .toEqual(['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos', 'Dados', 'Administração']);
+    expect(await page.locator('aside nav .titulo-menu').allTextContents()).toEqual([
+      'Início',
+      'Servidores',
+      'DOFs',
+      'DTCs',
+      'Documentos emitidos',
+      'Dados',
+      'Administração',
+    ]);
     await page.getByRole('button', { name: 'Administração', exact: true }).click();
     const secoes = page.getByRole('navigation', { name: 'Seções da Administração' }).getByRole('button');
     await secoes.first().waitFor();
@@ -156,7 +286,9 @@ it('separa sincronização da importação, sem exportação nem Legado', async 
     await page.getByRole('heading', { name: 'Importar planilhas', exact: true }).waitFor();
     expect(await page.getByRole('tab').allTextContents()).toEqual(['Importar', 'Importações realizadas']);
     expect(await page.getByText(/Legado|Exportação/).count()).toBe(0);
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 });
 
 it('valida e grava um pacote ZIP com a validação do mesmo arquivo', async () => {
@@ -165,39 +297,65 @@ it('valida e grava um pacote ZIP com a validação do mesmo arquivo', async () =
   const pedidos: URLSearchParams[] = [];
   const buffer = Buffer.from('PK\u0003\u0004pacote-ficticio');
   const relatorio = (gravar: boolean) => ({
-    canal: 'arquivo', modo: 'incremental', hashPacote: hash, podeGravar: true, ocorrenciasOmitidas: 0,
+    canal: 'arquivo',
+    modo: 'incremental',
+    hashPacote: hash,
+    podeGravar: true,
+    ocorrenciasOmitidas: 0,
     contagens: { pessoa: { linhas: 2, incluir: 1, alterar: 0, inalteradas: 0, rejeitadas: 1, divergentes: 0 } },
-    ocorrencias: [{ tabela: 'pessoa', posicao: 3, tipo: 'rejeitada', motivo: 'cpf: Informe um CPF com dígitos verificadores válidos.' }],
+    ocorrencias: [
+      {
+        tabela: 'pessoa',
+        posicao: 3,
+        tipo: 'rejeitada',
+        motivo: 'cpf: Informe um CPF com dígitos verificadores válidos.',
+      },
+    ],
     cargaId: gravar ? randomUUID() : null,
   });
   try {
     await simular(page, 'admin');
     await page.route('**/api/v1/admin/cargas?**', async (rota) => {
       if (rota.request().method() === 'GET') {
-        await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({ itens: [], proximoCursor: null }) });
+        await rota.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ itens: [], proximoCursor: null }),
+        });
         return;
       }
       const consulta = new URL(rota.request().url()).searchParams;
       pedidos.push(consulta);
       expect(rota.request().postDataBuffer()).toEqual(buffer);
       expect(rota.request().headers()['x-csrf-token']).toBe('A'.repeat(43));
-      await rota.fulfill({ contentType: 'application/json', body: JSON.stringify(relatorio(consulta.get('modo') === 'gravar')) });
+      await rota.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify(relatorio(consulta.get('modo') === 'gravar')),
+      });
     });
     await page.goto(origem);
     await abrirAdministracao(page, 'Importar planilhas');
-    await page.getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true }).setInputFiles({ name: 'pacote.zip', mimeType: 'application/zip', buffer });
+    await page
+      .getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true })
+      .setInputFiles({ name: 'pacote.zip', mimeType: 'application/zip', buffer });
     expect(await page.getByLabel(/^Planilha do arquivo/).count()).toBe(0);
     expect(await page.getByRole('button', { name: 'Gravar importação', exact: true }).isDisabled()).toBe(true);
     await page.getByRole('button', { name: 'Conferir arquivo', exact: true }).click();
     await page.getByRole('heading', { name: 'Conferência concluída — nada foi gravado' }).waitFor();
     await page.getByRole('cell', { name: 'cpf: Informe um CPF com dígitos verificadores válidos.' }).waitFor();
     await page.getByRole('button', { name: 'Gravar importação', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Gravar importação' }).getByRole('button', { name: 'Gravar importação', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Gravar importação' })
+      .getByRole('button', { name: 'Gravar importação', exact: true })
+      .click();
     await page.getByRole('heading', { name: 'Importação gravada' }).waitFor();
-    expect(pedidos.map((p) => [p.get('modo'), p.get('modoCarga'), p.get('validacao'), p.get('tabela')]))
-      .toEqual([['validar', 'incremental', null, null], ['gravar', 'incremental', hash, null]]);
+    expect(pedidos.map((p) => [p.get('modo'), p.get('modoCarga'), p.get('validacao'), p.get('tabela')])).toEqual([
+      ['validar', 'incremental', null, null],
+      ['gravar', 'incremental', hash, null],
+    ]);
     expect(await page.getByRole('button', { name: 'Gravar importação', exact: true }).isDisabled()).toBe(true);
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 });
 
 it('envia um XLSX de uma tabela com a aba escolhida e a carga completa', async () => {
@@ -206,19 +364,45 @@ it('envia um XLSX de uma tabela com a aba escolhida e a carga completa', async (
   try {
     await simular(page, 'admin');
     const { escreverXlsx } = await import('../apps/api/dist/importacao/planilhas.js');
-    const buffer = escreverXlsx([['cpf', 'nome', 'data_nascimento'], [cpfSintetico(), 'PESSOA FICTICIA', '1980-01-01']]);
-    await page.route('**/api/v1/admin/cargas/abas', (rota) => rota.fulfill({ contentType: 'application/json', body: JSON.stringify(['Dados fictícios', 'Outra']) }));
+    const buffer = escreverXlsx([
+      ['cpf', 'nome', 'data_nascimento'],
+      [cpfSintetico(), 'PESSOA FICTICIA', '1980-01-01'],
+    ]);
+    await page.route('**/api/v1/admin/cargas/abas', (rota) =>
+      rota.fulfill({ contentType: 'application/json', body: JSON.stringify(['Dados fictícios', 'Outra']) }),
+    );
     await page.route('**/api/v1/admin/cargas?**', async (rota) => {
-      if (rota.request().method() === 'GET') { await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({ itens: [], proximoCursor: null }) }); return; }
+      if (rota.request().method() === 'GET') {
+        await rota.fulfill({
+          contentType: 'application/json',
+          body: JSON.stringify({ itens: [], proximoCursor: null }),
+        });
+        return;
+      }
       pedidos.push(new URL(rota.request().url()).searchParams);
-      await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({
-        canal: 'arquivo', modo: 'completa', hashPacote: 'c'.repeat(64), podeGravar: false, ocorrenciasOmitidas: 0, ocorrencias: [],
-        contagens: { pessoa: { linhas: 1, incluir: 0, alterar: 0, inalteradas: 1, rejeitadas: 0, divergentes: 0 } }, cargaId: null,
-      }) });
+      await rota.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          canal: 'arquivo',
+          modo: 'completa',
+          hashPacote: 'c'.repeat(64),
+          podeGravar: false,
+          ocorrenciasOmitidas: 0,
+          ocorrencias: [],
+          contagens: { pessoa: { linhas: 1, incluir: 0, alterar: 0, inalteradas: 1, rejeitadas: 0, divergentes: 0 } },
+          cargaId: null,
+        }),
+      });
     });
     await page.goto(origem);
     await abrirAdministracao(page, 'Importar planilhas');
-    await page.getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true }).setInputFiles({ name: 'pessoas.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer });
+    await page
+      .getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true })
+      .setInputFiles({
+        name: 'pessoas.xlsx',
+        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        buffer,
+      });
     await page.getByLabel(/^Planilha do arquivo/).selectOption('pessoa');
     await page.getByRole('button', { name: 'Consultar abas do arquivo' }).click();
     await page.getByLabel('Aba a importar').selectOption('Outra');
@@ -226,8 +410,15 @@ it('envia um XLSX de uma tabela com a aba escolhida e a carga completa', async (
     await page.getByRole('button', { name: 'Conferir arquivo', exact: true }).click();
     await page.getByText('Nada a incluir ou alterar: o cadastro já está igual a este arquivo.').waitFor();
     expect(await page.getByRole('button', { name: 'Gravar importação', exact: true }).isDisabled()).toBe(true);
-    expect([...pedidos[0].entries()]).toEqual([['modo', 'validar'], ['modoCarga', 'completa'], ['tabela', 'pessoa'], ['aba', 'Outra']]);
-  } finally { await page.close(); }
+    expect([...pedidos[0].entries()]).toEqual([
+      ['modo', 'validar'],
+      ['modoCarga', 'completa'],
+      ['tabela', 'pessoa'],
+      ['aba', 'Outra'],
+    ]);
+  } finally {
+    await page.close();
+  }
 });
 
 it('lista as cargas e desfaz uma carga mediante confirmação', async () => {
@@ -236,17 +427,48 @@ it('lista as cargas e desfaz uma carga mediante confirmação', async () => {
   let desfeita = false;
   try {
     await simular(page, 'admin');
-    await page.route('**/api/v1/admin/cargas?**', (rota) => rota.fulfill({ contentType: 'application/json', body: JSON.stringify({
-      itens: [{ id: cargaId, canal: 'arquivo', modo: 'incremental', situacao: desfeita ? 'desfeita' : 'gravada', usuario: 'Operador fictício',
-        iniciadaEm: '2026-11-25T12:00:00.000Z', concluidaEm: '2026-11-25T12:00:01.000Z', desfeitaEm: desfeita ? '2026-11-25T13:00:00.000Z' : null,
-        contagens: {}, podeDesfazer: !desfeita }], proximoCursor: null,
-    }) }));
-    await page.route(`**/api/v1/admin/cargas/${cargaId}/ocorrencias`, (rota) => rota.fulfill({ contentType: 'application/json', body: JSON.stringify([
-      { tabela: 'vinculo', posicao: 4, tipo: 'rejeitada', motivo: 'A matrícula do vínculo não existe ou foi rejeitada.' }]) }));
+    await page.route('**/api/v1/admin/cargas?**', (rota) =>
+      rota.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          itens: [
+            {
+              id: cargaId,
+              canal: 'arquivo',
+              modo: 'incremental',
+              situacao: desfeita ? 'desfeita' : 'gravada',
+              usuario: 'Operador fictício',
+              iniciadaEm: '2026-11-25T12:00:00.000Z',
+              concluidaEm: '2026-11-25T12:00:01.000Z',
+              desfeitaEm: desfeita ? '2026-11-25T13:00:00.000Z' : null,
+              contagens: {},
+              podeDesfazer: !desfeita,
+            },
+          ],
+          proximoCursor: null,
+        }),
+      }),
+    );
+    await page.route(`**/api/v1/admin/cargas/${cargaId}/ocorrencias`, (rota) =>
+      rota.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify([
+          {
+            tabela: 'vinculo',
+            posicao: 4,
+            tipo: 'rejeitada',
+            motivo: 'A matrícula do vínculo não existe ou foi rejeitada.',
+          },
+        ]),
+      }),
+    );
     await page.route(`**/api/v1/admin/cargas/${cargaId}/desfazer`, async (rota) => {
       expect(rota.request().method()).toBe('POST');
       desfeita = true;
-      await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({ cargaId, removidos: 3, restaurados: 0 }) });
+      await rota.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({ cargaId, removidos: 3, restaurados: 0 }),
+      });
     });
     await page.goto(origem);
     await abrirAdministracao(page, 'Importar planilhas');
@@ -255,11 +477,16 @@ it('lista as cargas e desfaz uma carga mediante confirmação', async () => {
     await page.getByRole('button', { name: 'Ocorrências', exact: true }).click();
     await page.getByRole('cell', { name: 'A matrícula do vínculo não existe ou foi rejeitada.' }).waitFor();
     await page.getByRole('button', { name: 'Desfazer', exact: true }).click();
-    await page.getByRole('dialog', { name: 'Desfazer importação' }).getByRole('button', { name: 'Desfazer importação', exact: true }).click();
+    await page
+      .getByRole('dialog', { name: 'Desfazer importação' })
+      .getByRole('button', { name: 'Desfazer importação', exact: true })
+      .click();
     await page.getByRole('cell', { name: /^Desfeita em/ }).waitFor();
     expect(desfeita).toBe(true);
     expect(await page.getByRole('button', { name: 'Desfazer', exact: true }).count()).toBe(0);
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 });
 
 it('permite ao Cadastro consultar os dados completos e alternar as referências', async () => {
@@ -271,16 +498,23 @@ it('permite ao Cadastro consultar os dados completos e alternar as referências'
     await page.locator('.cabecalho').getByRole('button', { name: 'Buscar', exact: true }).click();
     await page.getByRole('button', { name: /^Abrir ficha de / }).click();
     // Fatia 7: um só vínculo já vem escolhido na faixa; o cadastro completo fica no Resumo, recolhido, e só é lido aberto.
-    expect(await page.locator('.faixa-ficha').getByRole('combobox', { name: 'Vínculo', exact: true }).inputValue()).toBe(vinculoId);
+    expect(
+      await page.locator('.faixa-ficha').getByRole('combobox', { name: 'Vínculo', exact: true }).inputValue(),
+    ).toBe(vinculoId);
     expect(await page.getByText('CPF fictício completo', { exact: true }).count()).toBe(0);
     await page.locator('summary').filter({ hasText: 'Cadastro completo' }).click();
     await page.getByText('CPF fictício completo', { exact: true }).waitFor();
     // Os históricos são abas da ficha (antes, um select "Consultar").
     await page.getByRole('tab', { name: 'Histórico financeiro', exact: true }).click();
-    await page.getByRole('region', { name: 'Salário', exact: true }).getByText('Referência fictícia', { exact: true }).waitFor();
+    await page
+      .getByRole('region', { name: 'Salário', exact: true })
+      .getByText('Referência fictícia', { exact: true })
+      .waitFor();
     expect(await page.getByRole('button', { name: /Editar cadastro|Corrigir cadastro/ }).count()).toBe(0);
     expect(await page.getByRole('button', { name: /^Sincronização/ }).count()).toBe(0);
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 });
 
 it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 com CPF mascarado', async () => {
@@ -289,8 +523,15 @@ it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 c
   const mascara = (indice: number) => `***.${String(indice).padStart(3, '0')}.000-**`;
   // Uma pessoa por linha (fatia 7: os resultados são agrupados por pessoa).
   const itens = Array.from({ length: 52 }, (_, indice) => ({
-    pessoaId: randomUUID(), vinculoId: randomUUID(), nome: `Pessoa fictícia ${indice}`, cpfMascarado: mascara(indice),
-    matricula: indice === 2 ? '002' : String(indice), numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: null,
+    pessoaId: randomUUID(),
+    vinculoId: randomUUID(),
+    nome: `Pessoa fictícia ${indice}`,
+    cpfMascarado: mascara(indice),
+    matricula: indice === 2 ? '002' : String(indice),
+    numeroVinculo: 1,
+    situacao: 'ATIVO',
+    cargo: 'Cargo fictício',
+    orgao: null,
   }));
   try {
     await simular(page, 'analista');
@@ -299,7 +540,11 @@ it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 c
       consultas.push(query);
       // A API recusa consulta sem termo (FR-005): 400 sem itens.
       if (!query.has('q')) {
-        await rota.fulfill({ status: 400, contentType: 'application/json', body: JSON.stringify({ detail: 'Informe o termo de busca.' }) });
+        await rota.fulfill({
+          status: 400,
+          contentType: 'application/json',
+          body: JSON.stringify({ detail: 'Informe o termo de busca.' }),
+        });
         return;
       }
       expect(query.get('limite')).toBe('50');
@@ -307,10 +552,13 @@ it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 c
       expect(query.get('tipo')).toBe('nome');
       const segunda = query.has('cursor');
       if (segunda) expect(query.get('cursor')).toBe(itens[49].vinculoId);
-      await rota.fulfill({ contentType: 'application/json', body: JSON.stringify({
-        itens: segunda ? itens.slice(50) : itens.slice(0, 50),
-        proximoCursor: segunda ? null : itens[49].vinculoId,
-      }) });
+      await rota.fulfill({
+        contentType: 'application/json',
+        body: JSON.stringify({
+          itens: segunda ? itens.slice(50) : itens.slice(0, 50),
+          proximoCursor: segunda ? null : itens[49].vinculoId,
+        }),
+      });
     });
     await page.goto(origem);
     const central = page.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
@@ -320,7 +568,10 @@ it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 c
     expect(await page.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(0);
     await central.fill('Pessoa');
     await central.press('Enter');
-    await page.getByRole('button', { name: /^Abrir ficha de / }).first().waitFor();
+    await page
+      .getByRole('button', { name: /^Abrir ficha de / })
+      .first()
+      .waitFor();
     expect(await page.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(50);
     expect(await page.getByRole('searchbox', { name: 'Filtrar lista carregada' }).count()).toBe(0);
     expect(await page.locator('tbody tr').nth(2).locator('td').nth(2).innerText()).toContain('002 · vínculo 1');
@@ -328,10 +579,14 @@ it('não lista vínculos sem termo e pagina os resultados da busca de 50 em 50 c
     await page.locator('.paginacao').getByRole('button', { name: 'Próxima', exact: true }).click();
     await page.getByText('Pessoa fictícia 50', { exact: true }).waitFor();
     expect(await page.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(2);
-    expect(await page.locator('.paginacao').getByRole('button', { name: 'Próxima', exact: true }).isDisabled()).toBe(true);
+    expect(await page.locator('.paginacao').getByRole('button', { name: 'Próxima', exact: true }).isDisabled()).toBe(
+      true,
+    );
     await page.locator('.paginacao').getByRole('button', { name: 'Anterior', exact: true }).click();
     await page.getByText('Pessoa fictícia 0', { exact: true }).waitFor();
     expect(await page.getByRole('button', { name: /^Abrir ficha de / }).count()).toBe(50);
     expect(consultas.every((query) => query.has('q'))).toBe(true);
-  } finally { await page.close(); }
+  } finally {
+    await page.close();
+  }
 });

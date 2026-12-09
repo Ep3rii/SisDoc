@@ -43,10 +43,17 @@ function decodificarChave(valor: string): Buffer {
 /** Vincula ciphertext ao schema, tabela, UUID e campo; a ordem é parte do formato persistido. */
 function dadosAutenticados(contexto: ContextoCifra): Buffer {
   const valido = contextoSchema.parse(contexto);
-  return Buffer.from(JSON.stringify([
-    'sisdoc', versao, valido.schema, valido.tabela,
-    z.uuid().safeParse(valido.registroId).success ? valido.registroId.toLowerCase() : valido.registroId, valido.campo,
-  ]), 'utf8');
+  return Buffer.from(
+    JSON.stringify([
+      'sisdoc',
+      versao,
+      valido.schema,
+      valido.tabela,
+      z.uuid().safeParse(valido.registroId).success ? valido.registroId.toLowerCase() : valido.registroId,
+      valido.campo,
+    ]),
+    'utf8',
+  );
 }
 
 export class ProtetorDados {
@@ -102,33 +109,48 @@ export class ProtetorDados {
 
   /** Assina representação JSON da origem para detectar alterações sem expor seu conteúdo. */
   hashConteudo(dominio: 'importacao' | 'sincronizacao', tabela: string, dados: unknown): Buffer {
-    return createHmac('sha256', this.chaveHmac).update(`sisdoc/${dominio}/${tabela}/v1\0`, 'utf8')
-      .update(JSON.stringify(dados), 'utf8').digest();
+    return createHmac('sha256', this.chaveHmac)
+      .update(`sisdoc/${dominio}/${tabela}/v1\0`, 'utf8')
+      .update(JSON.stringify(dados), 'utf8')
+      .digest();
   }
 
   /** Assina documento e revisões de pessoa/vínculo no formato usado pela prova DOF. */
   assinarRevisaoFonteDof(entrada: z.input<typeof revisaoFonteDofSchema>): Buffer {
     const dados = revisaoFonteDofSchema.parse(entrada);
     const revisoes = [
-      dados.documentoId.toLowerCase(), dados.documentoRevisao,
-      dados.pessoaId.toLowerCase(), dados.pessoaRevisao,
-      dados.vinculoId.toLowerCase(), dados.vinculoRevisao,
+      dados.documentoId.toLowerCase(),
+      dados.documentoRevisao,
+      dados.pessoaId.toLowerCase(),
+      dados.pessoaRevisao,
+      dados.vinculoId.toLowerCase(),
+      dados.vinculoRevisao,
     ];
-    return createHmac('sha256', this.chaveHmac).update('sisdoc/dof/revisao-fonte/v1\0', 'utf8')
-      .update(JSON.stringify(revisoes), 'utf8').digest();
+    return createHmac('sha256', this.chaveHmac)
+      .update('sisdoc/dof/revisao-fonte/v1\0', 'utf8')
+      .update(JSON.stringify(revisoes), 'utf8')
+      .digest();
   }
 
   /** Vincula relatório à sessão e ao conteúdo; assinatura não concede autorização por si só. */
   assinarRelatorioDof(hashSessao: Buffer, conteudo: Buffer): Buffer {
     if (hashSessao.length !== 32) throw new Error('Identificador de sessão inválido para o relatório.');
-    return createHmac('sha256', this.chaveHmac).update('sisdoc/dof/relatorio/v1\0', 'utf8')
-      .update(hashSessao).update(conteudo).digest();
+    return createHmac('sha256', this.chaveHmac)
+      .update('sisdoc/dof/relatorio/v1\0', 'utf8')
+      .update(hashSessao)
+      .update(conteudo)
+      .digest();
   }
-
 }
 
 /** Decifra campo textual opcional do núcleo; validações semânticas pertencem ao consumidor. */
-export function decifrarTexto(protetor: ProtetorDados, id: string, tabela: string, campo: string, valor: Buffer | null): string | null {
+export function decifrarTexto(
+  protetor: ProtetorDados,
+  id: string,
+  tabela: string,
+  campo: string,
+  valor: Buffer | null,
+): string | null {
   if (valor === null) return null;
   return protetor.decifrar(valor, { schema: 'nucleo', tabela, registroId: id, campo }).toString('utf8');
 }

@@ -1,7 +1,4 @@
-import {
-  respostaSessaoSchema,
-  type RespostaSessao
-} from '@sisdoc/contratos';
+import { respostaSessaoSchema, type RespostaSessao } from '@sisdoc/contratos';
 import { confirmar, requisitar, validar } from './http';
 
 export const autenticacaoApi = {

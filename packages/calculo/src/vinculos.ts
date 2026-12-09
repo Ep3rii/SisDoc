@@ -22,15 +22,21 @@ export type ResultadoVinculo =
 /** Resolve matrícula/origem e histórico da mesma pessoa, recusando ambiguidade, ciclos e elos ausentes. */
 export function localizarVinculo(entrada: unknown): ResultadoVinculo {
   const resultado = consultaSchema.safeParse(entrada);
-  if (!resultado.success) return { sucesso: false, codigo: 'entrada_invalida', mensagem: 'Dados da consulta inválidos.' };
+  if (!resultado.success)
+    return { sucesso: false, codigo: 'entrada_invalida', mensagem: 'Dados da consulta inválidos.' };
   const { matricula, sistemaOrigem, vinculos } = resultado.data;
   const porId = new Map(vinculos.map((vinculo) => [vinculo.id, vinculo]));
-  if (porId.size !== vinculos.length) return { sucesso: false, codigo: 'identificador_ambiguo', mensagem: 'Identificadores de vínculo duplicados.' };
-  const encontrados = vinculos.filter((vinculo) =>
-    normalizarMatricula(vinculo.matricula) === normalizarMatricula(matricula)
-    && (!sistemaOrigem || vinculo.sistemaOrigem === sistemaOrigem));
-  if (encontrados.length === 0) return { sucesso: false, codigo: 'matricula_incorreta', mensagem: 'Matrícula incorreta' };
-  if (encontrados.length > 1) return { sucesso: false, codigo: 'matricula_ambigua', mensagem: 'Matrícula ambígua; selecione a origem.' };
+  if (porId.size !== vinculos.length)
+    return { sucesso: false, codigo: 'identificador_ambiguo', mensagem: 'Identificadores de vínculo duplicados.' };
+  const encontrados = vinculos.filter(
+    (vinculo) =>
+      normalizarMatricula(vinculo.matricula) === normalizarMatricula(matricula) &&
+      (!sistemaOrigem || vinculo.sistemaOrigem === sistemaOrigem),
+  );
+  if (encontrados.length === 0)
+    return { sucesso: false, codigo: 'matricula_incorreta', mensagem: 'Matrícula incorreta' };
+  if (encontrados.length > 1)
+    return { sucesso: false, codigo: 'matricula_ambigua', mensagem: 'Matrícula ambígua; selecione a origem.' };
   const atual = encontrados[0];
   const visitados = new Set([atual.id]);
   const historico = [atual];
@@ -38,7 +44,11 @@ export function localizarVinculo(entrada: unknown): ResultadoVinculo {
   while (anteriorId) {
     const anterior = porId.get(anteriorId);
     if (!anterior || anterior.pessoaId !== atual.pessoaId || visitados.has(anteriorId)) {
-      return { sucesso: false, codigo: 'historico_inconsistente', mensagem: 'Histórico de matrícula incompleto ou inconsistente.' };
+      return {
+        sucesso: false,
+        codigo: 'historico_inconsistente',
+        mensagem: 'Histórico de matrícula incompleto ou inconsistente.',
+      };
     }
     visitados.add(anteriorId);
     historico.unshift(anterior);

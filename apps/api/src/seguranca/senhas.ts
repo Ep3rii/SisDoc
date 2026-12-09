@@ -3,7 +3,10 @@ import { createInterface } from 'node:readline';
 import { argon2id, hash } from 'argon2';
 
 export class ErroPoliticaSenha extends Error {
-  constructor(message: string, readonly codigo: 'invalida' | 'lista_indisponivel' | 'lista_vazia') {
+  constructor(
+    message: string,
+    readonly codigo: 'invalida' | 'lista_indisponivel' | 'lista_vazia',
+  ) {
     super(message);
   }
 }

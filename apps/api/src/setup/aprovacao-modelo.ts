@@ -33,9 +33,17 @@ export function confirmacaoAprovacao(tipo: TipoAprovacao): string {
 export async function consultarModeloVigente(cliente: Client, tipo: TipoAprovacao = 'DOF'): Promise<ModeloVigente> {
   tipoAprovacaoSchema.parse(tipo);
   const consulta = await cliente.query<{
-    regra_id: string; regra_codigo: string; regra_versao: string; template_id: string; template_versao: string;
-    aprovacao_id: string | null; aprovado_por: string | null; referencia_decisao: string | null; aprovado_em: Date | null;
-  }>(`
+    regra_id: string;
+    regra_codigo: string;
+    regra_versao: string;
+    template_id: string;
+    template_versao: string;
+    aprovacao_id: string | null;
+    aprovado_por: string | null;
+    referencia_decisao: string | null;
+    aprovado_em: Date | null;
+  }>(
+    `
     SELECT r.id AS regra_id, r.codigo AS regra_codigo, r.versao AS regra_versao,
       t.id AS template_id, t.versao AS template_versao,
       a.id AS aprovacao_id, a.aprovado_por, a.referencia_decisao, a.aprovado_em
@@ -44,25 +52,35 @@ export async function consultarModeloVigente(cliente: Client, tipo: TipoAprovaca
     LEFT JOIN documentos.aprovacao_modelo a
       ON a.tipo = $5 AND a.regra_versao_id = r.id AND a.template_versao_id = t.id
     WHERE r.codigo = $1 AND r.versao = $2 AND r.configuracao = $3::jsonb
-  `, [REGRAS_PLANILHA.codigo, REGRAS_PLANILHA.versao, JSON.stringify(REGRAS_PLANILHA), TEMPLATES_EMISSAO[tipo], tipo]);
+  `,
+    [REGRAS_PLANILHA.codigo, REGRAS_PLANILHA.versao, JSON.stringify(REGRAS_PLANILHA), TEMPLATES_EMISSAO[tipo], tipo],
+  );
   const linha = consulta.rows[0];
   if (!linha) {
-    throw new Error('A regra vigente ou o template de emissão não estão registrados; confira se o banco foi criado pelo instalador do SisDoc.');
+    throw new Error(
+      'A regra vigente ou o template de emissão não estão registrados; confira se o banco foi criado pelo instalador do SisDoc.',
+    );
   }
   return {
     regra: { id: linha.regra_id, codigo: linha.regra_codigo, versao: linha.regra_versao },
     template: { id: linha.template_id, versao: linha.template_versao },
-    aprovacaoExistente: linha.aprovacao_id && linha.aprovado_por && linha.referencia_decisao && linha.aprovado_em ? {
-      id: linha.aprovacao_id,
-      aprovadoPor: linha.aprovado_por,
-      referenciaDecisao: linha.referencia_decisao,
-      aprovadoEm: linha.aprovado_em.toISOString(),
-    } : null,
+    aprovacaoExistente:
+      linha.aprovacao_id && linha.aprovado_por && linha.referencia_decisao && linha.aprovado_em
+        ? {
+            id: linha.aprovacao_id,
+            aprovadoPor: linha.aprovado_por,
+            referenciaDecisao: linha.referencia_decisao,
+            aprovadoEm: linha.aprovado_em.toISOString(),
+          }
+        : null,
   };
 }
 
 // Requer conexão com o papel proprietário; o papel do aplicativo não possui INSERT em aprovacao_modelo.
-export async function registrarAprovacaoModelo(cliente: Client, entrada: AprovacaoModelo): Promise<{ id: string; modelo: ModeloVigente }> {
+export async function registrarAprovacaoModelo(
+  cliente: Client,
+  entrada: AprovacaoModelo,
+): Promise<{ id: string; modelo: ModeloVigente }> {
   const dados = aprovacaoModeloSchema.parse(entrada);
   await cliente.query('BEGIN');
   try {
@@ -71,20 +89,29 @@ export async function registrarAprovacaoModelo(cliente: Client, entrada: Aprovac
       throw new Error(`A regra e o template vigentes de ${dados.tipo} já possuem aprovação registrada.`);
     }
     const id = randomUUID();
-    await cliente.query(`
+    await cliente.query(
+      `
       INSERT INTO documentos.aprovacao_modelo (id, tipo, regra_versao_id, template_versao_id, aprovado_por, referencia_decisao)
       VALUES ($1, $2, $3, $4, $5, $6)
-    `, [id, dados.tipo, modelo.regra.id, modelo.template.id, dados.aprovadoPor, dados.referenciaDecisao]);
-    await cliente.query(`
+    `,
+      [id, dados.tipo, modelo.regra.id, modelo.template.id, dados.aprovadoPor, dados.referenciaDecisao],
+    );
+    await cliente.query(
+      `
       INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
       VALUES (NULL, 'modelo_aprovado', 'aprovacao_modelo', $1, $2::jsonb)
-    `, [id, JSON.stringify({
-      tipo: dados.tipo,
-      regra: `${modelo.regra.codigo}@${modelo.regra.versao}`,
-      template: modelo.template.versao,
-      referenciaDecisao: dados.referenciaDecisao,
-      registradoPor: 'cli_aprovar_modelo',
-    })]);
+    `,
+      [
+        id,
+        JSON.stringify({
+          tipo: dados.tipo,
+          regra: `${modelo.regra.codigo}@${modelo.regra.versao}`,
+          template: modelo.template.versao,
+          referenciaDecisao: dados.referenciaDecisao,
+          registradoPor: 'cli_aprovar_modelo',
+        }),
+      ],
+    );
     await cliente.query('COMMIT');
     return { id, modelo };
   } catch (erro) {

@@ -8,7 +8,7 @@ type Props = { pessoaId: string; vinculoId: string; inicio: string; fim: string;
 
 const DATA = /^\d{4}-\d{2}-\d{2}/;
 /** Data do registro no formato do cadastro (AAAA-MM-DD); outro formato é tratado como "sem data". */
-const data = (valor: string | null | undefined) => valor && DATA.test(valor) ? valor.slice(0, 10) : null;
+const data = (valor: string | null | undefined) => (valor && DATA.test(valor) ? valor.slice(0, 10) : null);
 
 /** O registro toca o período da DOF (início e fim inclusivos); sem fim, vale até hoje. */
 export function noPeriodo(registro: Registro, inicio: string, fim: string): boolean {
@@ -33,7 +33,9 @@ export function HistoricoPeriodo({ pessoaId, vinculoId, inicio, fim, onErro }: P
   const ativa = useRef(true);
   useEffect(() => {
     ativa.current = true;
-    return () => { ativa.current = false; };
+    return () => {
+      ativa.current = false;
+    };
   }, []);
 
   async function carregar(cursor?: string) {
@@ -41,16 +43,27 @@ export function HistoricoPeriodo({ pessoaId, vinculoId, inicio, fim, onErro }: P
     setCarregando(true);
     setFalha(false);
     try {
-      const consulta = new URLSearchParams({ vinculoId, tipo: 'historico_funcional', limite: '50', ...(cursor ? { cursor } : {}) });
-      const dados = validar(referenciaServidorSchema, await requisitar(`servidores/${pessoaId}/referencias?${consulta.toString()}`));
+      const consulta = new URLSearchParams({
+        vinculoId,
+        tipo: 'historico_funcional',
+        limite: '50',
+        ...(cursor ? { cursor } : {}),
+      });
+      const dados = validar(
+        referenciaServidorSchema,
+        await requisitar(`servidores/${pessoaId}/referencias?${consulta.toString()}`),
+      );
       if (dados.pessoaId !== pessoaId || dados.vinculoId !== vinculoId) {
         throw new ErroApi(409, 'O histórico consultado não corresponde ao vínculo desta DOF.');
       }
       if (!ativa.current || atual !== requisicao.current) return;
-      setRegistros((anteriores) => cursor ? [...(anteriores ?? []), ...dados.registros] : dados.registros);
+      setRegistros((anteriores) => (cursor ? [...(anteriores ?? []), ...dados.registros] : dados.registros));
       setProximo(dados.proximoCursor);
     } catch (erro) {
-      if (ativa.current && atual === requisicao.current) { setFalha(true); onErro(erro); }
+      if (ativa.current && atual === requisicao.current) {
+        setFalha(true);
+        onErro(erro);
+      }
     } finally {
       if (ativa.current && atual === requisicao.current) setCarregando(false);
     }
@@ -60,37 +73,66 @@ export function HistoricoPeriodo({ pessoaId, vinculoId, inicio, fim, onErro }: P
   const visiveis = registros && periodoValido ? registros.filter((registro) => noPeriodo(registro, inicio, fim)) : [];
   const semData = registros ? registros.filter((registro) => !data(registro.campos.data_inicio)).length : 0;
   return (
-    <details className="historico-periodo" open={aberto} onToggle={(evento) => {
-      const abrindo = evento.currentTarget.open;
-      setAberto(abrindo);
-      if (abrindo && registros === null && !carregando) void carregar();
-    }}>
+    <details
+      className="historico-periodo"
+      open={aberto}
+      onToggle={(evento) => {
+        const abrindo = evento.currentTarget.open;
+        setAberto(abrindo);
+        if (abrindo && registros === null && !carregando) void carregar();
+      }}
+    >
       <summary>Histórico funcional no período</summary>
       <p>Só leitura: nada daqui é copiado para a DOF. Confira os registros e lance os dias na tabela.</p>
       {!periodoValido && <p>Informe o início e o fim do período para filtrar o histórico.</p>}
       {carregando && <p role="status">Carregando o histórico funcional...</p>}
-      {falha && <p className="aviso erro" role="alert">Não foi possível carregar o histórico funcional.
-        {' '}<button type="button" className="secundario" onClick={() => void carregar()}>Tentar de novo</button></p>}
+      {falha && (
+        <p className="aviso erro" role="alert">
+          Não foi possível carregar o histórico funcional.{' '}
+          <button type="button" className="secundario" onClick={() => void carregar()}>
+            Tentar de novo
+          </button>
+        </p>
+      )}
       {registros !== null && periodoValido && (
         <>
-          <p role="status">{visiveis.length} registro(s) no período de {dataTabela(inicio)} a {dataTabela(fim)}
-            {semData > 0 ? `; ${semData} registro(s) sem data de início não aparecem aqui` : ''}.</p>
-          {visiveis.length > 0 && <div className="tabela" role="region" aria-label="Histórico funcional no período" tabIndex={0}>
-            <table>
-              <thead><tr><th scope="col">Tipo</th><th scope="col">Início</th><th scope="col">Fim</th><th scope="col">Dias</th>
-                <th scope="col">Ato</th><th scope="col">Descrição</th></tr></thead>
-              <tbody>{visiveis.map((registro) => <tr key={registro.id}>
-                <th scope="row">{registro.campos.tipo ?? '—'}</th>
-                <td>{dataTabela(data(registro.campos.data_inicio))}</td>
-                <td>{data(registro.campos.data_fim) ? dataTabela(data(registro.campos.data_fim)) : '—'}</td>
-                <td>{registro.campos.dias ?? '—'}</td>
-                <td>{registro.campos.portaria ?? '—'}</td>
-                <td>{registro.campos.descricao ?? '—'}</td>
-              </tr>)}</tbody>
-            </table>
-          </div>}
-          {proximo && <button type="button" className="secundario" disabled={carregando}
-            onClick={() => void carregar(proximo)}>Carregar mais registros</button>}
+          <p role="status">
+            {visiveis.length} registro(s) no período de {dataTabela(inicio)} a {dataTabela(fim)}
+            {semData > 0 ? `; ${semData} registro(s) sem data de início não aparecem aqui` : ''}.
+          </p>
+          {visiveis.length > 0 && (
+            <div className="tabela" role="region" aria-label="Histórico funcional no período" tabIndex={0}>
+              <table>
+                <thead>
+                  <tr>
+                    <th scope="col">Tipo</th>
+                    <th scope="col">Início</th>
+                    <th scope="col">Fim</th>
+                    <th scope="col">Dias</th>
+                    <th scope="col">Ato</th>
+                    <th scope="col">Descrição</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visiveis.map((registro) => (
+                    <tr key={registro.id}>
+                      <th scope="row">{registro.campos.tipo ?? '—'}</th>
+                      <td>{dataTabela(data(registro.campos.data_inicio))}</td>
+                      <td>{data(registro.campos.data_fim) ? dataTabela(data(registro.campos.data_fim)) : '—'}</td>
+                      <td>{registro.campos.dias ?? '—'}</td>
+                      <td>{registro.campos.portaria ?? '—'}</td>
+                      <td>{registro.campos.descricao ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {proximo && (
+            <button type="button" className="secundario" disabled={carregando} onClick={() => void carregar(proximo)}>
+              Carregar mais registros
+            </button>
+          )}
         </>
       )}
     </details>

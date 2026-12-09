@@ -5,7 +5,7 @@ import {
   type DadosInss,
   type PeriodoDtc,
   type RespostaSessao,
-  type TipoDtc
+  type TipoDtc,
 } from '@sisdoc/contratos';
 
 export type Papel = RespostaSessao['usuario']['papel'];
@@ -14,14 +14,25 @@ export type Servidor = { pessoaId: string; vinculoId: string; nome: string; matr
 
 /** Inicia período ainda não validado com categoria padrão apenas no formulário INSS. */
 export function periodoVazio(tipo: TipoDtc): PeriodoDtc {
-  return { inicio: '', fim: '', anos: [], categoria: tipo === 'DTC_INSS' ? 'efetivo' : null, cargo: tipo === 'DTC_INSS' ? '' : null };
+  return {
+    inicio: '',
+    fim: '',
+    anos: [],
+    categoria: tipo === 'DTC_INSS' ? 'efetivo' : null,
+    cargo: tipo === 'DTC_INSS' ? '' : null,
+  };
 }
 
 /** Cria campos independentes de nomeação e exoneração para um cargo em comissão. */
 export function cargoVazio(): CargoComissionado {
   return {
-    cargo: '', decretoNomeacao: '', publicacaoNomeacao: '', dataEntradaExercicio: '',
-    decretoExoneracao: null, publicacaoExoneracao: null, dataEncerramento: null,
+    cargo: '',
+    decretoNomeacao: '',
+    publicacaoNomeacao: '',
+    dataEntradaExercicio: '',
+    decretoExoneracao: null,
+    publicacaoExoneracao: null,
+    dataEncerramento: null,
   };
 }
 

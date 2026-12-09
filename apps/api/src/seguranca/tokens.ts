@@ -16,7 +16,9 @@ export function novoTokenSessao(): string {
 }
 
 export function tokenDoCookie(req: IncomingMessage): string | undefined {
-  const encontrados = (req.headers.cookie ?? '').split(';').map((item) => item.trim())
+  const encontrados = (req.headers.cookie ?? '')
+    .split(';')
+    .map((item) => item.trim())
     .filter((item) => item.startsWith(`${NOME_COOKIE}=`))
     .map((item) => item.slice(NOME_COOKIE.length + 1));
   return encontrados.length === 1 && decodificar(encontrados[0]) ? encontrados[0] : undefined;
@@ -32,7 +34,9 @@ export function tokenCsrf(token: string, chave: string): string {
   const bytes = decodificar(token);
   if (!bytes) throw new Error('Token de sessão inválido.');
   return createHmac('sha256', Buffer.from(chave, 'base64'))
-    .update('sisdoc/csrf/v1\0', 'utf8').update(bytes).digest('base64url');
+    .update('sisdoc/csrf/v1\0', 'utf8')
+    .update(bytes)
+    .digest('base64url');
 }
 
 export function csrfValido(token: string, recebido: string | undefined, chave: string): boolean {

@@ -25,17 +25,25 @@ export async function raizRepositorio(): Promise<string> {
 }
 
 /** Raiz padrão da instalação por sistema operacional; o instalador sugere e o início procura aqui. */
-export function raizInstalacaoPadrao(plataforma: NodeJS.Platform = process.platform, ambiente: NodeJS.ProcessEnv = process.env): string {
+export function raizInstalacaoPadrao(
+  plataforma: NodeJS.Platform = process.platform,
+  ambiente: NodeJS.ProcessEnv = process.env,
+): string {
   if (plataforma === 'win32') return path.win32.join(ambiente.ProgramData ?? 'C:\\ProgramData', 'SisDoc', 'instalacao');
   return '/var/lib/sisdoc';
 }
 
 /** Arquivo de configuração: SISDOC_CONFIG quando definida; senão <raiz padrão>/config/aplicacao.json. */
-export function arquivoConfiguracao(ambiente: NodeJS.ProcessEnv = process.env, plataforma: NodeJS.Platform = process.platform): string {
+export function arquivoConfiguracao(
+  ambiente: NodeJS.ProcessEnv = process.env,
+  plataforma: NodeJS.Platform = process.platform,
+): string {
   const definido = ambiente.SISDOC_CONFIG;
   if (definido !== undefined && definido !== '') return definido;
   const raiz = raizInstalacaoPadrao(plataforma, ambiente);
-  return plataforma === 'win32' ? path.win32.join(raiz, 'config', 'aplicacao.json') : path.posix.join(raiz, 'config', 'aplicacao.json');
+  return plataforma === 'win32'
+    ? path.win32.join(raiz, 'config', 'aplicacao.json')
+    : path.posix.join(raiz, 'config', 'aplicacao.json');
 }
 
 /** Valida configuração externa e destinos de arquivos sem registrar credenciais. */
@@ -48,7 +56,9 @@ export async function carregarConfiguracao(arquivo: string = arquivoConfiguracao
   try {
     arquivoReal = await caminhoReal(arquivo);
   } catch {
-    throw new Error(`Não foi possível localizar a configuração externa em ${arquivo}; defina SISDOC_CONFIG ou execute npm run setup.`);
+    throw new Error(
+      `Não foi possível localizar a configuração externa em ${arquivo}; defina SISDOC_CONFIG ou execute npm run setup.`,
+    );
   }
   if (estaDentro(arquivoReal, repositorio)) {
     throw new Error('A configuração deve ficar fora do repositório.');
@@ -101,8 +111,7 @@ export async function carregarConfiguracao(arquivo: string = arquivoConfiguracao
       throw new Error('A credencial da sincronização deve ficar fora do repositório.');
     }
   }
-  const diretorioPdf = resultado.data.pdf?.diretorio
-    ?? path.join(path.dirname(path.dirname(arquivoReal)), 'pdf');
+  const diretorioPdf = resultado.data.pdf?.diretorio ?? path.join(path.dirname(path.dirname(arquivoReal)), 'pdf');
   if (!path.isAbsolute(diretorioPdf) || estaDentro(path.resolve(diretorioPdf), repositorio)) {
     throw new Error('O diretório de PDF deve usar caminho absoluto fora do repositório.');
   }

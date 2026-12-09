@@ -1,5 +1,17 @@
 import type { ServerResponse } from 'node:http';
-import { BadRequestException, Body, Controller, Get, HttpCode, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
 import {
   atualizarUsuarioSchema,
   criarUsuarioSchema,
@@ -65,16 +77,22 @@ export class UsuariosController {
   @Get('auditoria')
   auditoria(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = paginaAuditoriaQuerySchema.safeParse(consulta);
-    if (!dados.success) throw new BadRequestException(mensagemFiltros(dados.error, 'Paginação inválida; o limite máximo é 50.'));
+    if (!dados.success)
+      throw new BadRequestException(mensagemFiltros(dados.error, 'Paginação inválida; o limite máximo é 50.'));
     return this.usuarios.listarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
   }
 
   /** Exportação em CSV com os mesmos filtros (fatia 9; contracts/auditoria.md §2). */
   @ExigirAcao('consultar_auditoria')
   @Get('auditoria/exportacao')
-  async exportarAuditoria(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
+  async exportarAuditoria(
+    @Query() consulta: unknown,
+    @Req() req: RequisicaoAutenticada,
+    @Res() resposta: ServerResponse,
+  ) {
     const dados = exportacaoAuditoriaQuerySchema.safeParse(consulta);
-    if (!dados.success) throw new BadRequestException(mensagemFiltros(dados.error, 'Confira os filtros da exportação.'));
+    if (!dados.success)
+      throw new BadRequestException(mensagemFiltros(dados.error, 'Confira os filtros da exportação.'));
     const arquivo = await this.usuarios.exportarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
     resposta.setHeader('Content-Type', 'text/csv; charset=utf-8');
     resposta.setHeader('Content-Disposition', `attachment; filename="${arquivo.nome}"`);

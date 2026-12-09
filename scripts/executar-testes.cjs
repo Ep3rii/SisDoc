@@ -39,7 +39,7 @@ try {
   if ([repositorio, temporario].some((item) => !path.isAbsolute(item) || !ascii(item))) {
     throw new Error(
       'Os testes de PostgreSQL exigem caminhos ASCII (ou 8.3 no Windows) para o checkout e a pasta temporária. ' +
-      'Escolha uma raiz compatível ou defina SISDOC_TEST_TEMP.',
+        'Escolha uma raiz compatível ou defina SISDOC_TEST_TEMP.',
     );
   }
   const env = { ...process.env };

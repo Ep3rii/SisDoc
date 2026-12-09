@@ -70,7 +70,8 @@ describe('armazenamento isolado de PDF', () => {
     const armazenamento = new ArmazenamentoPdf(diretorio);
     const artefatoId = randomUUID();
     const resultados = await Promise.all([
-      armazenamento.gravar(artefatoId, pdf), armazenamento.gravar(artefatoId, pdf),
+      armazenamento.gravar(artefatoId, pdf),
+      armazenamento.gravar(artefatoId, pdf),
     ]);
     expect(resultados.map((item) => item.reutilizado).sort()).toEqual([false, true]);
     expect(new Set(resultados.map((item) => item.sha256)).size).toBe(1);
@@ -83,7 +84,8 @@ describe('armazenamento isolado de PDF', () => {
     const artefatoId = randomUUID();
     const diferente = Buffer.concat([pdf, Buffer.from('\n')]);
     const resultados = await Promise.allSettled([
-      armazenamento.gravar(artefatoId, pdf), armazenamento.gravar(artefatoId, diferente),
+      armazenamento.gravar(artefatoId, pdf),
+      armazenamento.gravar(artefatoId, diferente),
     ]);
     const sucessos = resultados.filter((resultado) => resultado.status === 'fulfilled');
     const falhas = resultados.filter((resultado) => resultado.status === 'rejected');
@@ -102,7 +104,9 @@ describe('armazenamento isolado de PDF', () => {
     const armazenamento = new ArmazenamentoPdf(diretorio);
     const artefatoId = randomUUID();
     await expect(armazenamento.gravar('..\\fora', pdf)).rejects.toThrow('Identificador de artefato inválido');
-    await expect(armazenamento.gravar(artefatoId, Buffer.from('%PDF-1.7\nincompleto'))).rejects.toThrow('incompleto ou inválido');
+    await expect(armazenamento.gravar(artefatoId, Buffer.from('%PDF-1.7\nincompleto'))).rejects.toThrow(
+      'incompleto ou inválido',
+    );
     await expect(armazenamento.ler(artefatoId, '../fora')).rejects.toThrow('hash esperado');
     expect(await fs.readdir(diretorio)).toEqual([]);
   });
@@ -117,8 +121,9 @@ describe('armazenamento isolado de PDF', () => {
     await fs.symlink(pasta, artefato, 'junction');
     try {
       await expect(new ArmazenamentoPdf(juncao).gravar(artefatoId, pdf)).rejects.toThrow('não é uma pasta regular');
-      await expect(new ArmazenamentoPdf(diretorio).ler(artefatoId, 'a'.repeat(64)))
-        .rejects.toThrow('não é um arquivo regular');
+      await expect(new ArmazenamentoPdf(diretorio).ler(artefatoId, 'a'.repeat(64))).rejects.toThrow(
+        'não é um arquivo regular',
+      );
     } finally {
       await fs.unlink(juncao);
       await fs.unlink(artefato);
@@ -163,7 +168,9 @@ describe('armazenamento isolado de PDF', () => {
   });
 
   it('remove o temporário quando a publicação atômica falha', async () => {
-    const publicarComFalha: typeof fs.link = async () => { throw new Error('Falha sintética de publicação.'); };
+    const publicarComFalha: typeof fs.link = async () => {
+      throw new Error('Falha sintética de publicação.');
+    };
     const armazenamento = new ArmazenamentoPdf(diretorio, { ...fs, link: publicarComFalha });
     await expect(armazenamento.gravar(randomUUID(), pdf)).rejects.toThrow('Falha sintética de publicação.');
     expect(await fs.readdir(diretorio)).toEqual([]);

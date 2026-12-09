@@ -6,15 +6,18 @@ import { useEffect, useId, useMemo, useRef, useState } from 'react';
  */
 export function usePaginacaoCursor(inicial: ReadonlyArray<string | undefined> = [undefined]) {
   const [pilha, setPilha] = useState<ReadonlyArray<string | undefined>>(inicial.length ? inicial : [undefined]);
-  return useMemo(() => ({
-    cursor: pilha[pilha.length - 1],
-    indice: pilha.length - 1,
-    /** Pilha atual, para guardar fora do componente (a da busca vai para o history.state, fatia 6). */
-    pilha,
-    avancar: (proximo: string) => setPilha((atual) => [...atual, proximo]),
-    voltar: () => setPilha((atual) => atual.length > 1 ? atual.slice(0, -1) : atual),
-    reiniciar: () => setPilha((atual) => atual.length > 1 ? [undefined] : atual),
-  }), [pilha]);
+  return useMemo(
+    () => ({
+      cursor: pilha[pilha.length - 1],
+      indice: pilha.length - 1,
+      /** Pilha atual, para guardar fora do componente (a da busca vai para o history.state, fatia 6). */
+      pilha,
+      avancar: (proximo: string) => setPilha((atual) => [...atual, proximo]),
+      voltar: () => setPilha((atual) => (atual.length > 1 ? atual.slice(0, -1) : atual)),
+      reiniciar: () => setPilha((atual) => (atual.length > 1 ? [undefined] : atual)),
+    }),
+    [pilha],
+  );
 }
 
 /**
@@ -29,7 +32,18 @@ let acionado: { rotulo: string; botao: 'anterior' | 'proxima' } | null = null;
  * esconde a paginação durante erro ou carregamento (FR-030); ao voltar, o foco retorna ao botão acionado, e a faixa
  * "51–100" descreve os botões, para o leitor de tela anunciar a nova página junto com o foco.
  */
-export function Paginacao({ indice, tamanho, quantidade, total, temProxima, onAnterior, onProxima, rotulo, className, bloqueado = false }: {
+export function Paginacao({
+  indice,
+  tamanho,
+  quantidade,
+  total,
+  temProxima,
+  onAnterior,
+  onProxima,
+  rotulo,
+  className,
+  bloqueado = false,
+}: {
   /** Página atual, a partir de 0. */
   indice: number;
   tamanho: number;
@@ -61,16 +75,38 @@ export function Paginacao({ indice, tamanho, quantidade, total, temProxima, onAn
     const outro = botao === 'anterior' ? proxima.current : anterior.current;
     (preferido && !preferido.disabled ? preferido : outro && !outro.disabled ? outro : faixaRef.current)?.focus();
   }, [rotulo, indice]);
-  const acionar = (botao: 'anterior' | 'proxima', acao: () => void) => () => { acionado = { rotulo, botao }; acao(); };
-  return <nav className={`paginacao${className ? ` ${className}` : ''}`} aria-label={rotulo}>
-    <button type="button" ref={anterior} className="secundario" disabled={bloqueado || indice === 0} aria-describedby={idFaixa}
-      onClick={acionar('anterior', onAnterior)}>
-      <span aria-hidden="true">‹ </span>Anterior</button>
-    <span aria-hidden="true"> · </span>
-    <span className="faixa-paginacao" role="status" id={idFaixa} ref={faixaRef} tabIndex={-1}>{faixa}{total !== undefined ? ` de ${total}` : ''}</span>
-    <span aria-hidden="true"> · </span>
-    <button type="button" ref={proxima} className="secundario" disabled={bloqueado || !temProxima} aria-describedby={idFaixa}
-      onClick={acionar('proxima', onProxima)}>
-      Próxima<span aria-hidden="true"> ›</span></button>
-  </nav>;
+  const acionar = (botao: 'anterior' | 'proxima', acao: () => void) => () => {
+    acionado = { rotulo, botao };
+    acao();
+  };
+  return (
+    <nav className={`paginacao${className ? ` ${className}` : ''}`} aria-label={rotulo}>
+      <button
+        type="button"
+        ref={anterior}
+        className="secundario"
+        disabled={bloqueado || indice === 0}
+        aria-describedby={idFaixa}
+        onClick={acionar('anterior', onAnterior)}
+      >
+        <span aria-hidden="true">‹ </span>Anterior
+      </button>
+      <span aria-hidden="true"> · </span>
+      <span className="faixa-paginacao" role="status" id={idFaixa} ref={faixaRef} tabIndex={-1}>
+        {faixa}
+        {total !== undefined ? ` de ${total}` : ''}
+      </span>
+      <span aria-hidden="true"> · </span>
+      <button
+        type="button"
+        ref={proxima}
+        className="secundario"
+        disabled={bloqueado || !temProxima}
+        aria-describedby={idFaixa}
+        onClick={acionar('proxima', onProxima)}
+      >
+        Próxima<span aria-hidden="true"> ›</span>
+      </button>
+    </nav>
+  );
 }

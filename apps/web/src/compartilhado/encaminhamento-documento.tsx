@@ -55,7 +55,16 @@ type Props<T extends DocumentoEncaminhavel> = {
  * `documentos.encaminhamento_dof`). A escolha lista só coordenadores ativos, sem o próprio usuário.
  */
 export function EncaminhamentoDocumento<T extends DocumentoEncaminhavel>({
-  documento, textos, bloqueado, encaminhar, recolher, onAtualizar, onPendente, onOcupado, onErro, onLimpar,
+  documento,
+  textos,
+  bloqueado,
+  encaminhar,
+  recolher,
+  onAtualizar,
+  onPendente,
+  onOcupado,
+  onErro,
+  onLimpar,
 }: Props<T>) {
   const [pagina, setPagina] = useState<PaginaCoordenadoresDof | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
@@ -66,9 +75,12 @@ export function EncaminhamentoDocumento<T extends DocumentoEncaminhavel>({
   const ativa = useRef(true);
   useEffect(() => {
     ativa.current = true;
-    return () => { ativa.current = false; };
+    return () => {
+      ativa.current = false;
+    };
   }, []);
-  const idAviso = textos.prefixo === 'dof' ? 'aviso-bloqueio-encaminhamento' : `aviso-bloqueio-encaminhamento-${textos.prefixo}`;
+  const idAviso =
+    textos.prefixo === 'dof' ? 'aviso-bloqueio-encaminhamento' : `aviso-bloqueio-encaminhamento-${textos.prefixo}`;
   const idMotivoEnvio = `motivo-encaminhar-${textos.prefixo}`;
   const descricaoBloqueio = bloqueado && !ocupado && textos.avisoBloqueio ? idAviso : undefined;
 
@@ -104,10 +116,12 @@ export function EncaminhamentoDocumento<T extends DocumentoEncaminhavel>({
       onOcupado(true);
       onPendente(true);
       setMensagem('');
-      const atualizado = recolhendo && recolhimento.success
-        ? await recolher(recolhimento.data)
-        : envio.success ? await encaminhar(envio.data)
-          : null;
+      const atualizado =
+        recolhendo && recolhimento.success
+          ? await recolher(recolhimento.data)
+          : envio.success
+            ? await encaminhar(envio.data)
+            : null;
       if (!atualizado) throw new ErroApi(400, 'Confira os dados do encaminhamento.');
       if (ativa.current) {
         setMotivo('');
@@ -116,7 +130,9 @@ export function EncaminhamentoDocumento<T extends DocumentoEncaminhavel>({
         setDestinatarioId('');
         onAtualizar(atualizado);
         onPendente(false);
-        setMensagem(recolhendo ? textos.sucessoRecolhimento(atualizado.revisao) : textos.sucessoEnvio(atualizado.revisao));
+        setMensagem(
+          recolhendo ? textos.sucessoRecolhimento(atualizado.revisao) : textos.sucessoEnvio(atualizado.revisao),
+        );
       }
     } catch (erro) {
       if (ativa.current) {
@@ -124,7 +140,10 @@ export function EncaminhamentoDocumento<T extends DocumentoEncaminhavel>({
         onErro(erro instanceof ErroApi && erro.status === 0 ? new ErroApi(0, textos.erroConexao) : erro);
       }
     } finally {
-      if (ativa.current) { setOcupado(false); onOcupado(false); }
+      if (ativa.current) {
+        setOcupado(false);
+        onOcupado(false);
+      }
     }
   }
 
@@ -132,60 +151,112 @@ export function EncaminhamentoDocumento<T extends DocumentoEncaminhavel>({
     <section className="separado" aria-labelledby={`encaminhamento-${textos.prefixo}-titulo`}>
       <h4 id={`encaminhamento-${textos.prefixo}-titulo`}>{textos.titulo}</h4>
       <p>{textos.introducao}</p>
-      {bloqueado && textos.avisoBloqueio && <p className="aviso erro" id={idAviso}>{textos.avisoBloqueio}</p>}
+      {bloqueado && textos.avisoBloqueio && (
+        <p className="aviso erro" id={idAviso}>
+          {textos.avisoBloqueio}
+        </p>
+      )}
       {documento.encaminhamento ? (
         <form onSubmit={salvar}>
           <p>{textos.encaminhadoA(<strong>{documento.encaminhamento.destinatarioNome}</strong>)}</p>
           {!documento.encaminhamento.destinatarioDisponivel && (
-            <p className="aviso erro" role="alert">{textos.destinatarioIndisponivel}</p>
+            <p className="aviso erro" role="alert">
+              {textos.destinatarioIndisponivel}
+            </p>
           )}
           <fieldset disabled={ocupado || bloqueado}>
-            <label>{textos.rotuloMotivo}
-              <textarea value={motivo} maxLength={2000} required onChange={(evento) => {
-                setMotivo(evento.target.value);
-                onPendente(evento.target.value.length > 0);
-              }} />
+            <label>
+              {textos.rotuloMotivo}
+              <textarea
+                value={motivo}
+                maxLength={2000}
+                required
+                onChange={(evento) => {
+                  setMotivo(evento.target.value);
+                  onPendente(evento.target.value.length > 0);
+                }}
+              />
             </label>
-            <button type="submit" aria-describedby={descricaoBloqueio}>{ocupado ? textos.recolhendo : textos.recolher}</button>
+            <button type="submit" aria-describedby={descricaoBloqueio}>
+              {ocupado ? textos.recolhendo : textos.recolher}
+            </button>
           </fieldset>
         </form>
       ) : (
         <form onSubmit={salvar}>
           {!pagina ? (
-            <button type="button" className="secundario" disabled={ocupado || bloqueado}
+            <button
+              type="button"
+              className="secundario"
+              disabled={ocupado || bloqueado}
               aria-describedby={descricaoBloqueio}
-              onClick={() => void carregar()}>{textos.escolher}</button>
+              onClick={() => void carregar()}
+            >
+              {textos.escolher}
+            </button>
           ) : (
             <fieldset disabled={ocupado || bloqueado}>
-              {pagina.itens.length === 0 ? <p>Nenhum coordenador ativo disponível nesta página.</p> : (
-                <label>Coordenador destinatário
+              {pagina.itens.length === 0 ? (
+                <p>Nenhum coordenador ativo disponível nesta página.</p>
+              ) : (
+                <label>
+                  Coordenador destinatário
                   <select value={destinatarioId} required onChange={(evento) => setDestinatarioId(evento.target.value)}>
                     <option value="">Selecione</option>
-                    {pagina.itens.map((item) => <option key={item.id} value={item.id}>{item.nome} — {item.matricula}</option>)}
+                    {pagina.itens.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.nome} — {item.matricula}
+                      </option>
+                    ))}
                   </select>
                 </label>
               )}
               <div className="acoes">
-                <button type="button" className="secundario" disabled={!cursor}
-                  onClick={() => void carregar()}>Primeira página de coordenadores</button>
-                <button type="button" className="secundario" disabled={!pagina.proximoCursor}
-                  onClick={() => void carregar(pagina.proximoCursor ?? undefined)}>Próxima página de coordenadores</button>
-                <button type="button" className="secundario" onClick={() => void carregar(cursor)}>Atualizar coordenadores</button>
+                <button type="button" className="secundario" disabled={!cursor} onClick={() => void carregar()}>
+                  Primeira página de coordenadores
+                </button>
+                <button
+                  type="button"
+                  className="secundario"
+                  disabled={!pagina.proximoCursor}
+                  onClick={() => void carregar(pagina.proximoCursor ?? undefined)}
+                >
+                  Próxima página de coordenadores
+                </button>
+                <button type="button" className="secundario" onClick={() => void carregar(cursor)}>
+                  Atualizar coordenadores
+                </button>
               </div>
               {/* Motivo ao lado do botão (FR-032); o bloqueio por alterações pendentes já tem aviso acima. */}
               <div className="acoes">
-                <button type="submit" disabled={!destinatarioId}
-                  aria-describedby={descricaoBloqueio
-                    ?? (!ocupado && !destinatarioId && pagina.itens.length > 0 ? idMotivoEnvio : undefined)}>
-                  {ocupado ? textos.enviando : textos.enviar}</button>
-                <MotivoBloqueio id={idMotivoEnvio}
-                  motivo={!ocupado && !bloqueado && !destinatarioId && pagina.itens.length > 0 ? 'Selecione o coordenador destinatário.' : null} />
+                <button
+                  type="submit"
+                  disabled={!destinatarioId}
+                  aria-describedby={
+                    descricaoBloqueio ??
+                    (!ocupado && !destinatarioId && pagina.itens.length > 0 ? idMotivoEnvio : undefined)
+                  }
+                >
+                  {ocupado ? textos.enviando : textos.enviar}
+                </button>
+                <MotivoBloqueio
+                  id={idMotivoEnvio}
+                  motivo={
+                    !ocupado && !bloqueado && !destinatarioId && pagina.itens.length > 0
+                      ? 'Selecione o coordenador destinatário.'
+                      : null
+                  }
+                />
               </div>
             </fieldset>
           )}
         </form>
       )}
-      {mensagem && <p className="aviso sucesso" role="status">{mensagem}</p>}
+      {mensagem && (
+        <p className="aviso sucesso" role="status">
+          {mensagem}
+        </p>
+      )}
     </section>
   );
 }

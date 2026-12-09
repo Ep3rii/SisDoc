@@ -20,7 +20,12 @@ import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste }
 export type SessaoTeste = { cookie: string; csrf: string };
 export type RespostaTeste = { status: number | undefined; corpo: string; headers: IncomingHttpHeaders };
 export type PedidoTeste = {
-  metodo: 'GET' | 'POST' | 'PATCH'; rota: string; corpo?: unknown; sessao?: SessaoTeste; provaFonte?: string; chave?: string;
+  metodo: 'GET' | 'POST' | 'PATCH';
+  rota: string;
+  corpo?: unknown;
+  sessao?: SessaoTeste;
+  provaFonte?: string;
+  chave?: string;
 };
 
 async function portaLivre(): Promise<number> {
@@ -28,7 +33,7 @@ async function portaLivre(): Promise<number> {
   await new Promise<void>((resolve, reject) => servidor.once('error', reject).listen(0, '127.0.0.1', resolve));
   const endereco = servidor.address();
   if (!endereco || typeof endereco === 'string') throw new Error('Porta temporária indisponível.');
-  await new Promise<void>((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
+  await new Promise<void>((resolve, reject) => servidor.close((erro) => (erro ? reject(erro) : resolve())));
   return endereco.port;
 }
 
@@ -36,7 +41,10 @@ export type ServicoDescartavel = {
   banco: Client;
   protetor: ProtetorDados;
   requisitar: (pedido: PedidoTeste) => Promise<RespostaTeste>;
-  criarUsuario: (chave: string, papel: 'analista' | 'coordenador' | 'admin') => Promise<{ id: string; sessao: SessaoTeste }>;
+  criarUsuario: (
+    chave: string,
+    papel: 'analista' | 'coordenador' | 'admin',
+  ) => Promise<{ id: string; sessao: SessaoTeste }>;
   encerrar: () => Promise<void>;
 };
 
@@ -44,7 +52,9 @@ export type ServicoDescartavel = {
 export async function iniciarServicoDescartavel(prefixo: string): Promise<ServicoDescartavel> {
   const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
   if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
-    throw new Error('Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.');
+    throw new Error(
+      'Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.',
+    );
   }
   const temporario = await mkdtemp(path.join(temporarios, `sisdoc-${prefixo}-`));
   const raiz = path.join(await pastaInstalacaoTeste(temporario), `SisDocVerificacao-${randomUUID()}`);
@@ -57,9 +67,15 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
   const listaSenhas = path.join(temporario, 'senhas.txt');
   await writeFile(listaSenhas, 'SenhaComumFicticia!12345\n');
   const postgres = new EmbeddedPostgres({
-    databaseDir: path.join(temporario, 'postgres'), user: 'postgres', password: 'SuperusuarioDescartavelFicticio!12345',
-    port: portaBanco, persistent: true, authMethod: 'scram-sha-256', initdbFlags: ['--encoding=UTF8'],
-    postgresFlags: ['-c', 'listen_addresses=127.0.0.1'], onLog: () => {},
+    databaseDir: path.join(temporario, 'postgres'),
+    user: 'postgres',
+    password: 'SuperusuarioDescartavelFicticio!12345',
+    port: portaBanco,
+    persistent: true,
+    authMethod: 'scram-sha-256',
+    initdbFlags: ['--encoding=UTF8'],
+    postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
+    onLog: () => {},
   });
   await postgres.initialise();
   const pararPostgres = await iniciarPostgres(postgres, path.join(temporario, 'postgres'), portaBanco);
@@ -69,18 +85,43 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
   await administradorBanco.query(`CREATE ROLE sisdoc_aplicativo LOGIN PASSWORD '${senhaAplicativo}'`);
   await administradorBanco.query(`CREATE DATABASE ${nomeBanco} OWNER sisdoc_migrador`);
   await instalar({
-    raiz, porta: portaHttp,
-    banco: { porta: portaBanco, nome: nomeBanco, migrador: 'sisdoc_migrador', senhaMigrador, usuario: 'sisdoc_aplicativo', senha: senhaAplicativo },
-    origemPublica: origemTeste, contaServico: contaServicoTeste, listaSenhas, processos: { mascaras: ['####/####'] },
-    administrador: { matricula: `ADMIN-${prefixo.toUpperCase()}-FICTICIO`, nome: 'Operador Fictício', senha: 'AdministradorDescartavel!12345' },
+    raiz,
+    porta: portaHttp,
+    banco: {
+      porta: portaBanco,
+      nome: nomeBanco,
+      migrador: 'sisdoc_migrador',
+      senhaMigrador,
+      usuario: 'sisdoc_aplicativo',
+      senha: senhaAplicativo,
+    },
+    origemPublica: origemTeste,
+    contaServico: contaServicoTeste,
+    listaSenhas,
+    processos: { mascaras: ['####/####'] },
+    administrador: {
+      matricula: `ADMIN-${prefixo.toUpperCase()}-FICTICIO`,
+      nome: 'Operador Fictício',
+      senha: 'AdministradorDescartavel!12345',
+    },
   });
   const config: Configuracao = await carregarConfiguracao(path.join(raiz, 'config', 'aplicacao.json'));
   const protetor = new ProtetorDados(config.chaves);
-  const banco = new Client({ host: '127.0.0.1', port: portaBanco, database: nomeBanco, user: 'sisdoc_migrador', password: senhaMigrador });
+  const banco = new Client({
+    host: '127.0.0.1',
+    port: portaBanco,
+    database: nomeBanco,
+    user: 'sisdoc_migrador',
+    password: senhaMigrador,
+  });
   await banco.connect();
   const pool = new Pool({
-    host: config.banco.host, port: config.banco.porta, database: config.banco.nome,
-    user: config.banco.usuario, password: config.banco.senha, max: 10,
+    host: config.banco.host,
+    port: config.banco.porta,
+    database: config.banco.nome,
+    user: config.banco.usuario,
+    password: config.banco.senha,
+    max: 10,
   });
   const workerAnterior = process.env.SISDOC_WORKER_PDF;
   process.env.SISDOC_WORKER_PDF = 'desligado';
@@ -90,22 +131,38 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
   const requisitar = (pedido: PedidoTeste): Promise<RespostaTeste> => {
     const conteudo = pedido.corpo === undefined ? undefined : JSON.stringify(pedido.corpo);
     return new Promise((resolve, reject) => {
-      const requisicao = http.request({
-        host: '127.0.0.1', port: portaHttp, path: `/api/v1/${pedido.rota}`, method: pedido.metodo, agent: false, timeout: 20000,
-        headers: {
-          Origin: origemTeste,
-          ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
-          ...(pedido.sessao ? { Cookie: pedido.sessao.cookie, 'X-CSRF-Token': pedido.sessao.csrf } : {}),
-          ...(pedido.provaFonte === undefined ? {} : { 'X-Sisdoc-Fonte-Dof': pedido.provaFonte }),
-          ...(pedido.chave === undefined ? {} : { 'Idempotency-Key': pedido.chave }),
+      const requisicao = http.request(
+        {
+          host: '127.0.0.1',
+          port: portaHttp,
+          path: `/api/v1/${pedido.rota}`,
+          method: pedido.metodo,
+          agent: false,
+          timeout: 20000,
+          headers: {
+            Origin: origemTeste,
+            ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
+            ...(pedido.sessao ? { Cookie: pedido.sessao.cookie, 'X-CSRF-Token': pedido.sessao.csrf } : {}),
+            ...(pedido.provaFonte === undefined ? {} : { 'X-Sisdoc-Fonte-Dof': pedido.provaFonte }),
+            ...(pedido.chave === undefined ? {} : { 'Idempotency-Key': pedido.chave }),
+          },
         },
-      }, (resposta) => {
-        const partes: Buffer[] = [];
-        resposta.on('data', (parte: Buffer) => partes.push(parte));
-        resposta.on('end', () => resolve({ status: resposta.statusCode, corpo: Buffer.concat(partes).toString('utf8'), headers: resposta.headers }));
-        resposta.on('error', reject);
-      });
-      requisicao.once('timeout', () => requisicao.destroy(new Error(`Tempo esgotado em ${pedido.metodo} ${pedido.rota}.`)));
+        (resposta) => {
+          const partes: Buffer[] = [];
+          resposta.on('data', (parte: Buffer) => partes.push(parte));
+          resposta.on('end', () =>
+            resolve({
+              status: resposta.statusCode,
+              corpo: Buffer.concat(partes).toString('utf8'),
+              headers: resposta.headers,
+            }),
+          );
+          resposta.on('error', reject);
+        },
+      );
+      requisicao.once('timeout', () =>
+        requisicao.destroy(new Error(`Tempo esgotado em ${pedido.metodo} ${pedido.rota}.`)),
+      );
       requisicao.once('error', reject);
       requisicao.end(conteudo);
     });
@@ -114,10 +171,13 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
   const criarUsuario = async (chave: string, papel: 'analista' | 'coordenador' | 'admin') => {
     const id = randomUUID();
     const matricula = `${prefixo.toUpperCase()}-${chave.toUpperCase()}`;
-    await banco.query(`
+    await banco.query(
+      `
       INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
       VALUES ($1, $2, $3, $4, $5, false)
-    `, [id, matricula, `Operador sintético ${chave}`, await gerarHashSenha(senhaUsuarios), papel]);
+    `,
+      [id, matricula, `Operador sintético ${chave}`, await gerarHashSenha(senhaUsuarios), papel],
+    );
     const login = await requisitar({ metodo: 'POST', rota: 'auth/login', corpo: { matricula, senha: senhaUsuarios } });
     if (login.status !== 200) throw new Error(`Login sintético recusado: ${login.corpo}`);
     const cookie = login.headers['set-cookie']?.[0].split(';')[0];
@@ -133,7 +193,8 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
     await banco.end();
     await administradorBanco.end();
     await pararPostgres();
-    if (path.basename(raiz).startsWith('SisDocVerificacao-')) await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (path.basename(raiz).startsWith('SisDocVerificacao-'))
+      await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     if (path.basename(temporario).startsWith(`sisdoc-${prefixo}-`)) {
       await rm(temporario, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }

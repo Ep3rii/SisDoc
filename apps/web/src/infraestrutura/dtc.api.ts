@@ -15,7 +15,7 @@ import {
   type PreviaDtc,
   type ResultadoTransicaoDtc,
   type SituacaoEmissao,
-  type UltimaDevolucaoDtc
+  type UltimaDevolucaoDtc,
 } from '@sisdoc/contratos';
 import { requisitar, validar } from './http';
 
@@ -58,8 +58,9 @@ export const dtcApi = {
   },
   /** Emite DTC de forma idempotente sem dispensar aprovação do modelo. */
   async emitirDtc(csrf: string, id: string, chave: string, dados: EmitirDtc): Promise<SituacaoEmissao> {
-    return validar(situacaoEmissaoSchema, await requisitar(
-      `dtc/${id}/emitir`, 'POST', dados, csrf, undefined, { 'Idempotency-Key': chave },
-    ));
+    return validar(
+      situacaoEmissaoSchema,
+      await requisitar(`dtc/${id}/emitir`, 'POST', dados, csrf, undefined, { 'Idempotency-Key': chave }),
+    );
   },
 };

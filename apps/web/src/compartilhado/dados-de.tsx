@@ -4,8 +4,14 @@
  * importação para todos os perfis exige um campo novo na resposta de situação (auditoria, "inferido").
  */
 export function DadosDe({ momento }: { momento: Date }) {
-  const texto = momento.toLocaleString('pt-BR', {
-    timeZone: 'America/Sao_Paulo', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-  }).replace(/,\s*/, ' ');
+  const texto = momento
+    .toLocaleString('pt-BR', {
+      timeZone: 'America/Sao_Paulo',
+      day: '2-digit',
+      month: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+    })
+    .replace(/,\s*/, ' ');
   return <p className="dados-de">Dados de {texto}</p>;
 }

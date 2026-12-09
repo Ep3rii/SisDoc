@@ -1,10 +1,33 @@
 import type { ServerResponse } from 'node:http';
-import { BadRequestException, Body, Controller, Get, Headers, Param, Patch, Post, Query, Req, Res } from '@nestjs/common';
 import {
-  atualizarBlocosDofSchema, atualizarProcessoDofSchema, atualizarRascunhoDofSchema, criarRascunhoDofSchema,
-  conferirDofSchema, confirmarInicioDofSchema, devolverConferidoDofSchema, devolverRascunhoDofSchema,
-  encaminharRascunhoDofSchema, paginaUuidQuerySchema, previaConferidaDofSchema, provaFonteDofSchema, recolherRascunhoDofSchema,
-  consultaListaDocumentosSchema, salvarRascunhoDofSchema,
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import {
+  atualizarBlocosDofSchema,
+  atualizarProcessoDofSchema,
+  atualizarRascunhoDofSchema,
+  criarRascunhoDofSchema,
+  conferirDofSchema,
+  confirmarInicioDofSchema,
+  devolverConferidoDofSchema,
+  devolverRascunhoDofSchema,
+  encaminharRascunhoDofSchema,
+  paginaUuidQuerySchema,
+  previaConferidaDofSchema,
+  provaFonteDofSchema,
+  recolherRascunhoDofSchema,
+  consultaListaDocumentosSchema,
+  salvarRascunhoDofSchema,
 } from '@sisdoc/contratos';
 import { renderizarPreviaDof } from '@sisdoc/templates';
 import { z } from 'zod';
@@ -20,15 +43,20 @@ function idDocumento(valor: string): string {
 
 function responderPrevia(resposta: ServerResponse, html: string, revisao: number): void {
   resposta.setHeader('Content-Type', 'text/html; charset=utf-8');
-  resposta.setHeader('Content-Security-Policy',
-    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox");
+  resposta.setHeader(
+    'Content-Security-Policy',
+    "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'; sandbox",
+  );
   resposta.setHeader('X-Sisdoc-Revisao', String(revisao));
   resposta.end(html);
 }
 
 @Controller('documentos')
 export class RascunhosController {
-  constructor(private readonly rascunhos: RascunhosService, private readonly lista: ListaDocumentosService) {}
+  constructor(
+    private readonly rascunhos: RascunhosService,
+    private readonly lista: ListaDocumentosService,
+  ) {}
 
   @ExigirAcao('consultar_documentos')
   @Get('lista')
@@ -51,7 +79,12 @@ export class RascunhosController {
   listarCoordenadores(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = paginaUuidQuerySchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
-    return this.rascunhos.listarCoordenadores(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
+    return this.rascunhos.listarCoordenadores(
+      exigirSessao(req),
+      ipRequisicao(req),
+      dados.data.limite,
+      dados.data.cursor,
+    );
   }
 
   @ExigirAcao('receber_encaminhamento')
@@ -59,7 +92,12 @@ export class RascunhosController {
   listarEncaminhados(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = paginaUuidQuerySchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
-    return this.rascunhos.listarEncaminhados(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
+    return this.rascunhos.listarEncaminhados(
+      exigirSessao(req),
+      ipRequisicao(req),
+      dados.data.limite,
+      dados.data.cursor,
+    );
   }
 
   @ExigirAcao('conferir')
@@ -85,7 +123,11 @@ export class RascunhosController {
   @ExigirAcao('consultar_documentos')
   @Get(':id/previa')
   async previa(@Param('id') id: string, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
-    const { conteudo, fonte } = await this.rascunhos.obterParaPrevia(exigirSessao(req), ipRequisicao(req), idDocumento(id));
+    const { conteudo, fonte } = await this.rascunhos.obterParaPrevia(
+      exigirSessao(req),
+      ipRequisicao(req),
+      idDocumento(id),
+    );
     responderPrevia(resposta, renderizarPreviaDof({ ...conteudo, fonte }), conteudo.revisao);
   }
 
@@ -94,7 +136,10 @@ export class RascunhosController {
   @Get(':id/previa-conferida')
   async previaConferida(@Param('id') id: string, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
     const { conteudo, fonte, fonteSelecionadaAlterada } = await this.rascunhos.obterParaPrevia(
-      exigirSessao(req), ipRequisicao(req), idDocumento(id), 'conferido',
+      exigirSessao(req),
+      ipRequisicao(req),
+      idDocumento(id),
+      'conferido',
     );
     if (fonteSelecionadaAlterada === null) throw new Error('DOF conferida sem registro correspondente.');
     responderPrevia(resposta, renderizarPreviaDof({ ...conteudo, fonte, fonteSelecionadaAlterada }), conteudo.revisao);
@@ -104,12 +149,22 @@ export class RascunhosController {
   @Get(':id/dados-previa-conferida')
   async dadosPreviaConferida(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
     const { conteudo, fonte, fonteSelecionadaAlterada } = await this.rascunhos.obterParaPrevia(
-      exigirSessao(req), ipRequisicao(req), idDocumento(id), 'conferido',
+      exigirSessao(req),
+      ipRequisicao(req),
+      idDocumento(id),
+      'conferido',
     );
     return previaConferidaDofSchema.parse({
-      documentoId: conteudo.id, revisao: conteudo.revisao, status: 'conferido',
-      nome: conteudo.nome, matricula: conteudo.matricula, resultado: conteudo.resultado,
-      blocos: conteudo.blocos, processo: conteudo.processo, fonte, fonteSelecionadaAlterada,
+      documentoId: conteudo.id,
+      revisao: conteudo.revisao,
+      status: 'conferido',
+      nome: conteudo.nome,
+      matricula: conteudo.matricula,
+      resultado: conteudo.resultado,
+      blocos: conteudo.blocos,
+      processo: conteudo.processo,
+      fonte,
+      fonteSelecionadaAlterada,
     });
   }
 
@@ -123,7 +178,9 @@ export class RascunhosController {
   @ExigirAcao('conferir')
   @Get(':id/preconferencia')
   verificarPreconferencia(
-    @Param('id') id: string, @Headers('x-sisdoc-fonte-dof') cabecalho: unknown, @Req() req: RequisicaoAutenticada,
+    @Param('id') id: string,
+    @Headers('x-sisdoc-fonte-dof') cabecalho: unknown,
+    @Req() req: RequisicaoAutenticada,
   ) {
     const prova = provaFonteDofSchema.optional().safeParse(cabecalho);
     if (!prova.success) throw new BadRequestException('Identificador da prévia inválido. Feche e reabra a prévia.');
@@ -150,7 +207,8 @@ export class RascunhosController {
   @Post()
   criar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = criarRascunhoDofSchema.safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Confira os dados do cálculo e informe o motivo dos lançamentos.');
+    if (!dados.success)
+      throw new BadRequestException('Confira os dados do cálculo e informe o motivo dos lançamentos.');
     return this.rascunhos.criar(exigirSessao(req), ipRequisicao(req), dados.data);
   }
 
@@ -158,7 +216,8 @@ export class RascunhosController {
   @Patch(':id')
   atualizar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = atualizarRascunhoDofSchema.safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Confira a revisão, os dados do cálculo e o motivo da alteração.');
+    if (!dados.success)
+      throw new BadRequestException('Confira a revisão, os dados do cálculo e o motivo da alteração.');
     return this.rascunhos.atualizar(exigirSessao(req), ipRequisicao(req), idDocumento(id), dados.data);
   }
 
@@ -168,7 +227,9 @@ export class RascunhosController {
   salvarCompleto(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = salvarRascunhoDofSchema.safeParse(corpo);
     if (!dados.success) {
-      throw new BadRequestException(dados.error.issues[0]?.message ?? 'Confira a revisão, as seções e o motivo da alteração.');
+      throw new BadRequestException(
+        dados.error.issues[0]?.message ?? 'Confira a revisão, as seções e o motivo da alteração.',
+      );
     }
     return this.rascunhos.salvarCompleto(exigirSessao(req), ipRequisicao(req), idDocumento(id), dados.data);
   }
@@ -185,7 +246,8 @@ export class RascunhosController {
   @Patch(':id/processo')
   atualizarProcesso(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = atualizarProcessoDofSchema.safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Confira a revisão, o número do processo e o motivo da alteração.');
+    if (!dados.success)
+      throw new BadRequestException('Confira a revisão, o número do processo e o motivo da alteração.');
     return this.rascunhos.atualizarProcesso(exigirSessao(req), ipRequisicao(req), idDocumento(id), dados.data);
   }
 
@@ -193,7 +255,8 @@ export class RascunhosController {
   @Post(':id/confirmar-inicio')
   confirmarInicio(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = confirmarInicioDofSchema.safeParse(corpo);
-    if (!dados.success) throw new BadRequestException('Confira a revisão e confirme explicitamente o ajuste do início.');
+    if (!dados.success)
+      throw new BadRequestException('Confira a revisão e confirme explicitamente o ajuste do início.');
     return this.rascunhos.confirmarInicio(exigirSessao(req), ipRequisicao(req), idDocumento(id), dados.data);
   }
 

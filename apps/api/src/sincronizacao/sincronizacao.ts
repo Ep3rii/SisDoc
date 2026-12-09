@@ -2,11 +2,20 @@
 // O pull lê todas as páginas, monta um pacote interno e grava pela importação única
 // (`processarCarga`, canal `api`): mesmo bloqueio, mesmo relatório e mesmo desfazer das cargas de arquivo.
 import {
-  ConflictException, Injectable, Logger, type OnApplicationBootstrap, type OnModuleDestroy,
+  ConflictException,
+  Injectable,
+  Logger,
+  type OnApplicationBootstrap,
+  type OnModuleDestroy,
 } from '@nestjs/common';
 import {
-  TABELAS_CARGA, type Configuracao, type ConfiguracaoSincronizacao, type ModoPull, type OcorrenciaCarga,
-  type RelatorioCarga, type SituacaoSincronizacao,
+  TABELAS_CARGA,
+  type Configuracao,
+  type ConfiguracaoSincronizacao,
+  type ModoPull,
+  type OcorrenciaCarga,
+  type RelatorioCarga,
+  type SituacaoSincronizacao,
 } from '@sisdoc/contratos';
 import { createHash } from 'node:crypto';
 import type { Pool, PoolClient } from 'pg';
@@ -21,8 +30,9 @@ import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { ClienteApiSincronizacao, ErroApiExterna, type OpcoesClienteApi } from './cliente-api';
 import { adicionarItemAoPacote } from './mapeamento-sincronizacao';
 
-export const MENSAGEM_NAO_CONFIGURADA = 'O pull da API externa não está configurado; '
-  + 'preencha o bloco "sincronizacao" da configuração externa e reinicie o serviço.';
+export const MENSAGEM_NAO_CONFIGURADA =
+  'O pull da API externa não está configurado; ' +
+  'preencha o bloco "sincronizacao" da configuração externa e reinicie o serviço.';
 export const LIMITE_FALHAS_DISJUNTOR = 5;
 const MAXIMO_PAGINAS = 100000;
 const MAXIMO_ITENS = 200000;
@@ -53,19 +63,20 @@ export function proximoPull(config: ConfiguracaoSincronizacao, agora: Date): Dat
       if (data.getTime() > agora.getTime()) candidatos.push(data);
     }
   }
-  return candidatos.reduce((menor, data) => data < menor ? data : menor);
+  return candidatos.reduce((menor, data) => (data < menor ? data : menor));
 }
 
 /** Período nominal entre pulls (maior intervalo entre horários fixos, ou o intervalo configurado). */
 export function periodoMinutos(config: ConfiguracaoSincronizacao): number {
   if (!config.horarios) return config.intervaloMinutos;
   const minutos = config.horarios.map((h) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3))).sort((a, b) => a - b);
-  return Math.max(...minutos.map((m, i) => i === 0 ? m + 1440 - minutos[minutos.length - 1] : m - minutos[i - 1]));
+  return Math.max(...minutos.map((m, i) => (i === 0 ? m + 1440 - minutos[minutos.length - 1] : m - minutos[i - 1])));
 }
 
 /** Resumo sem dado pessoal para a tela e a auditoria. */
 function resumir(modo: ModoPull, itens: number, relatorio: RelatorioCarga, gravou: boolean): string {
-  const somar = (campo: 'incluir' | 'alterar') => Object.values(relatorio.contagens).reduce((t, c) => t + (c?.[campo] ?? 0), 0);
+  const somar = (campo: 'incluir' | 'alterar') =>
+    Object.values(relatorio.contagens).reduce((t, c) => t + (c?.[campo] ?? 0), 0);
   const ocorrencias = relatorio.ocorrencias.length + relatorio.ocorrenciasOmitidas;
   const lidos = `Pull ${modo}: ${itens} ${itens === 1 ? 'item lido' : 'itens lidos'}`;
   if (!gravou) return `${lidos}; sem mudanças.`;
@@ -85,7 +96,10 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
   /** Relógio injetável (testes de agenda). */
   relogio: () => Date = () => new Date();
 
-  constructor(private readonly banco: Pool, configuracao: Configuracao) {
+  constructor(
+    private readonly banco: Pool,
+    configuracao: Configuracao,
+  ) {
     this.protetor = new ProtetorDados(configuracao.chaves);
     this.config = configuracao.sincronizacao;
   }
@@ -114,14 +128,15 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
   private async lerEstado(cliente: PoolClient, bloquear = false): Promise<LinhaEstado> {
     await cliente.query('INSERT INTO importacao.pull_estado (id) VALUES (1) ON CONFLICT (id) DO NOTHING');
     const resultado = await cliente.query<LinhaEstado>(
-      `SELECT ${COLUNAS_ESTADO} FROM importacao.pull_estado WHERE id = 1${bloquear ? ' FOR UPDATE' : ''}`);
+      `SELECT ${COLUNAS_ESTADO} FROM importacao.pull_estado WHERE id = 1${bloquear ? ' FOR UPDATE' : ''}`,
+    );
     return resultado.rows[0];
   }
 
   private montarSituacao(estado: LinhaEstado | null): SituacaoSincronizacao {
     const config = this.config;
     const agora = this.relogio().getTime();
-    const iso = (data: Date | null | undefined) => data ? data.toISOString() : null;
+    const iso = (data: Date | null | undefined) => (data ? data.toISOString() : null);
     const suspenso = estado?.suspenso_ate && estado.suspenso_ate.getTime() > agora ? estado.suspenso_ate : null;
     return {
       configurada: !!config,
@@ -135,8 +150,9 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
       ultimaCargaId: estado?.ultima_carga_id ?? null,
       falhasConsecutivas: estado?.falhas_consecutivas ?? 0,
       suspensoAte: iso(suspenso),
-      avisoAtraso: !!config && (!estado?.ultimo_sucesso_em
-        || agora - estado.ultimo_sucesso_em.getTime() > 2 * periodoMinutos(config) * 60000),
+      avisoAtraso:
+        !!config &&
+        (!estado?.ultimo_sucesso_em || agora - estado.ultimo_sucesso_em.getTime() > 2 * periodoMinutos(config) * 60000),
     };
   }
 
@@ -153,14 +169,20 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
     const situacao = await transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('administrar_sincronizacao'));
       if (!this.config) throw new ConflictException(MENSAGEM_NAO_CONFIGURADA);
-      if (this.execucao || this.encerrando) throw new ConflictException('Já existe um pull em andamento; aguarde a conclusão.');
+      if (this.execucao || this.encerrando)
+        throw new ConflictException('Já existe um pull em andamento; aguarde a conclusão.');
       const estado = await this.lerEstado(cliente);
       if (estado.suspenso_ate && estado.suspenso_ate.getTime() > this.relogio().getTime()) {
-        throw new ConflictException(`O pull está suspenso após ${LIMITE_FALHAS_DISJUNTOR} falhas seguidas até `
-          + `${estado.suspenso_ate.toISOString()}. Verifique a API externa e a credencial.`);
+        throw new ConflictException(
+          `O pull está suspenso após ${LIMITE_FALHAS_DISJUNTOR} falhas seguidas até ` +
+            `${estado.suspenso_ate.toISOString()}. Verifique a API externa e a credencial.`,
+        );
       }
-      await cliente.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, ip, detalhes)
-        VALUES ($1, 'pull_solicitado', 'pull', $2, $3::jsonb)`, [sessao.usuario.id, ip, JSON.stringify({ modo })]);
+      await cliente.query(
+        `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, ip, detalhes)
+        VALUES ($1, 'pull_solicitado', 'pull', $2, $3::jsonb)`,
+        [sessao.usuario.id, ip, JSON.stringify({ modo })],
+      );
       return this.montarSituacao(estado);
     });
     if (this.execucao) throw new ConflictException('Já existe um pull em andamento; aguarde a conclusão.');
@@ -175,7 +197,9 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
     const agora = this.relogio();
     const estado = await transacao(this.banco, (cliente) => this.lerEstado(cliente));
     if (!estado.proximo_previsto_em) {
-      await this.banco.query('UPDATE importacao.pull_estado SET proximo_previsto_em = $1 WHERE id = 1', [proximoPull(config, agora)]);
+      await this.banco.query('UPDATE importacao.pull_estado SET proximo_previsto_em = $1 WHERE id = 1', [
+        proximoPull(config, agora),
+      ]);
       return;
     }
     if (estado.proximo_previsto_em.getTime() <= agora.getTime()) await this.verificarAgenda();
@@ -195,8 +219,12 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
 
   private disparar(modo: ModoPull, usuarioId: string | null): void {
     const execucao: Promise<void> = this.executar(modo, usuarioId)
-      .catch(() => { this.logger.error('Falha inesperada ao registrar o resultado do pull.'); })
-      .finally(() => { if (this.execucao === execucao) this.execucao = null; });
+      .catch(() => {
+        this.logger.error('Falha inesperada ao registrar o resultado do pull.');
+      })
+      .finally(() => {
+        if (this.execucao === execucao) this.execucao = null;
+      });
     this.execucao = execucao;
   }
 
@@ -217,13 +245,16 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
       let alteradoDesde = modoEfetivo === 'incremental' ? estado.cursor : null;
       let cursorFinal: string | null = null;
       for (let pagina = 0; ; pagina += 1) {
-        if (pagina >= MAXIMO_PAGINAS) throw new ErroApiExterna('A API externa devolveu páginas demais; o pull foi interrompido.', false);
+        if (pagina >= MAXIMO_PAGINAS)
+          throw new ErroApiExterna('A API externa devolveu páginas demais; o pull foi interrompido.', false);
         const resposta = await cliente.buscarPagina({ alteradoDesde });
         itens.push(...resposta.itens);
-        if (itens.length > MAXIMO_ITENS) throw new ErroApiExterna('A API externa devolveu itens demais em um pull.', false);
+        if (itens.length > MAXIMO_ITENS)
+          throw new ErroApiExterna('A API externa devolveu itens demais em um pull.', false);
         cursorFinal = resposta.cursor_final;
         if (resposta.proximo_cursor === null) break;
-        if (resposta.proximo_cursor === alteradoDesde) throw new ErroApiExterna('A API externa repetiu o cursor da página.', false);
+        if (resposta.proximo_cursor === alteradoDesde)
+          throw new ErroApiExterna('A API externa repetiu o cursor da página.', false);
         alteradoDesde = resposta.proximo_cursor;
       }
       const pacote = pacoteVazio();
@@ -232,31 +263,62 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
       const hashPacote = createHash('sha256').update(JSON.stringify(itens)).digest('hex');
       const gravada = await transacao(this.banco, async (conexao) => {
         const { relatorio, cargaId } = await processarCarga(conexao, this.protetor, pacote, {
-          canal: 'api', modo: modoEfetivo, usuarioId, gravar: true, hashPacote, tabelas: TABELAS_CARGA,
-          ocorrenciasLeitura: ocorrencias, protegerArquivoDesde: estado.ultimo_sucesso_em, gravarComOcorrencias: true,
+          canal: 'api',
+          modo: modoEfetivo,
+          usuarioId,
+          gravar: true,
+          hashPacote,
+          tabelas: TABELAS_CARGA,
+          ocorrenciasLeitura: ocorrencias,
+          protegerArquivoDesde: estado.ultimo_sucesso_em,
+          gravarComOcorrencias: true,
         });
         const resumo = resumir(modoEfetivo, itens.length, relatorio, cargaId !== null);
         const agora = this.relogio();
-        await conexao.query(`UPDATE importacao.pull_estado SET cursor = $1, ultimo_sucesso_em = $2, proximo_previsto_em = $3,
+        await conexao.query(
+          `UPDATE importacao.pull_estado SET cursor = $1, ultimo_sucesso_em = $2, proximo_previsto_em = $3,
             falhas_consecutivas = 0, suspenso_ate = NULL, ultimo_resultado = $4, ultima_carga_id = COALESCE($5, ultima_carga_id)
-          WHERE id = 1`, [cursorFinal, agora, proximoPull(config, agora), resumo, cargaId]);
-        await conexao.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
+          WHERE id = 1`,
+          [cursorFinal, agora, proximoPull(config, agora), resumo, cargaId],
+        );
+        await conexao.query(
+          `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, detalhes)
           VALUES ($1, 'pull_concluido', 'carga', $2, $3::jsonb)`,
-        [usuarioId, cargaId, JSON.stringify({ modo: modoEfetivo, itens: itens.length, agendado: usuarioId === null })]);
+          [
+            usuarioId,
+            cargaId,
+            JSON.stringify({ modo: modoEfetivo, itens: itens.length, agendado: usuarioId === null }),
+          ],
+        );
         return cargaId !== null;
       });
       if (gravada) await atualizarEstatisticasNucleo(this.banco);
     } catch (falha) {
-      const motivo = falha instanceof ErroApiExterna ? falha.message
-        : 'Falha ao gravar o pull; nada foi gravado. Consulte o registro do serviço.';
-      if (!(falha instanceof ErroApiExterna)) this.logger.error(`Falha ao gravar o pull: ${falha instanceof Error ? falha.name : 'erro'}.`);
+      const motivo =
+        falha instanceof ErroApiExterna
+          ? falha.message
+          : 'Falha ao gravar o pull; nada foi gravado. Consulte o registro do serviço.';
+      if (!(falha instanceof ErroApiExterna))
+        this.logger.error(`Falha ao gravar o pull: ${falha instanceof Error ? falha.name : 'erro'}.`);
       const agora = this.relogio();
-      await this.banco.query(`UPDATE importacao.pull_estado SET falhas_consecutivas = falhas_consecutivas + 1,
+      await this.banco.query(
+        `UPDATE importacao.pull_estado SET falhas_consecutivas = falhas_consecutivas + 1,
           suspenso_ate = CASE WHEN falhas_consecutivas + 1 >= $1 THEN $2::timestamptz + make_interval(mins => $3) ELSE suspenso_ate END,
           ultimo_resultado = $4, proximo_previsto_em = $5
-        WHERE id = 1`, [LIMITE_FALHAS_DISJUNTOR, agora, config.pausaDisjuntorMinutos, motivo.slice(0, 300), proximoPull(config, agora)]);
-      await this.banco.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, detalhes)
-        VALUES ($1, 'pull_falhou', 'pull', $2::jsonb)`, [usuarioId, JSON.stringify({ modo: modoEfetivo, agendado: usuarioId === null })]);
+        WHERE id = 1`,
+        [
+          LIMITE_FALHAS_DISJUNTOR,
+          agora,
+          config.pausaDisjuntorMinutos,
+          motivo.slice(0, 300),
+          proximoPull(config, agora),
+        ],
+      );
+      await this.banco.query(
+        `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, detalhes)
+        VALUES ($1, 'pull_falhou', 'pull', $2::jsonb)`,
+        [usuarioId, JSON.stringify({ modo: modoEfetivo, agendado: usuarioId === null })],
+      );
       this.logger.warn(`Pull ${modoEfetivo} falhou: ${motivo}`);
     }
   }

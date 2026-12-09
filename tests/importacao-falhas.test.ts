@@ -11,7 +11,9 @@ import { csvDaTabela, zipDe, zipDoPacote } from './apoio/pacote-arquivos';
 
 // O build da API é CommonJS; um único loader mantém a identidade das classes de erro.
 const carregar = createRequire(import.meta.url);
-const { lerPacote, ErroPacote } = carregar('../apps/api/dist/importacao/pacote.js') as typeof import('../apps/api/dist/importacao/pacote.js');
+const { lerPacote, ErroPacote } = carregar(
+  '../apps/api/dist/importacao/pacote.js',
+) as typeof import('../apps/api/dist/importacao/pacote.js');
 
 describe('leitura do pacote de carga', () => {
   it('lê um ZIP com um CSV por tabela na ordem fixa de aplicação', () => {
@@ -36,10 +38,12 @@ describe('leitura do pacote de carga', () => {
     const pacote = gerarPacoteSintetico({ pessoas: 1, historicosPorVinculo: 1 });
     const financeiro = { ...pacote.historico_financeiro[0], valor: '1500.5' };
     const vinculo = { ...pacote.vinculo[0], horario_inicio: '0.333333333' };
-    const lido = lerPacote(zipDe({
-      'historico_financeiro.csv': csvDaTabela('historico_financeiro', [financeiro]),
-      'vinculo.csv': csvDaTabela('vinculo', [vinculo]),
-    }));
+    const lido = lerPacote(
+      zipDe({
+        'historico_financeiro.csv': csvDaTabela('historico_financeiro', [financeiro]),
+        'vinculo.csv': csvDaTabela('vinculo', [vinculo]),
+      }),
+    );
     expect(lido.pacote.historico_financeiro[0].dado.valor).toBe('1500.50');
     expect(lido.pacote.vinculo[0].dado.horario_inicio).toBe('08:00');
   });
@@ -53,8 +57,10 @@ describe('leitura do pacote de carga', () => {
     expect(lido.ocorrencias[0]).toMatchObject({ tabela: 'pessoa', posicao: 3, tipo: 'rejeitada' });
     expect(lido.ocorrencias[0].motivo).not.toContain('11111111111');
     // Rótulo legível e frase em português, um problema por coluna (spec 001).
-    expect(lido.ocorrencias[0].motivo).toBe('CPF: informe um CPF com dígitos verificadores válidos. '
-      + 'UF do endereço: informe a UF com duas letras maiúsculas.');
+    expect(lido.ocorrencias[0].motivo).toBe(
+      'CPF: informe um CPF com dígitos verificadores válidos. ' +
+        'UF do endereço: informe a UF com duas letras maiúsculas.',
+    );
     expect(lido.ocorrencias[0].motivo).not.toContain('maranhão');
   });
 
@@ -63,20 +69,34 @@ describe('leitura do pacote de carga', () => {
     expect(() => lerPacote(Buffer.from(`cpf;nome;sistema_origem\n${cpf};A;X\n`), 'pessoa')).toThrow(ErroPacote);
     expect(() => lerPacote(Buffer.from(`cpf;nome;nome\n${cpf};A;B\n`), 'pessoa')).toThrow('Coluna repetida');
     expect(() => lerPacote(zipDe({ 'afastamento.csv': Buffer.from('a\n1\n') }))).toThrow('não corresponde');
-    expect(() => lerPacote(zipDe({ 'pessoa.csv': Buffer.from('cpf\n'), 'dados/pessoa.csv': Buffer.from('cpf\n') })))
-      .toThrow('mais de uma vez');
+    expect(() =>
+      lerPacote(zipDe({ 'pessoa.csv': Buffer.from('cpf\n'), 'dados/pessoa.csv': Buffer.from('cpf\n') })),
+    ).toThrow('mais de uma vez');
     expect(() => lerPacote(Buffer.from('cpf;nome\n'))).toThrow('Informe a tabela');
   });
 
   it('os modelos de referencias/modelos-importacao passam sem nenhuma ocorrência', () => {
     const pasta = path.join(process.cwd(), 'referencias', 'modelos-importacao');
-    const csvs = Object.fromEntries(readdirSync(pasta).filter((nome) => nome.endsWith('.csv')).map((nome) => [nome, readFileSync(path.join(pasta, nome))]));
+    const csvs = Object.fromEntries(
+      readdirSync(pasta)
+        .filter((nome) => nome.endsWith('.csv'))
+        .map((nome) => [nome, readFileSync(path.join(pasta, nome))]),
+    );
     expect(Object.keys(csvs)).toHaveLength(6);
     const lido = lerPacote(zipDe(csvs));
     expect(lido.ocorrencias).toEqual([]);
-    expect(lido.tabelas).toEqual(['pessoa', 'matricula', 'vinculo', 'dependente', 'historico_funcional', 'historico_financeiro']);
+    expect(lido.tabelas).toEqual([
+      'pessoa',
+      'matricula',
+      'vinculo',
+      'dependente',
+      'historico_funcional',
+      'historico_financeiro',
+    ]);
     for (const nome of readdirSync(pasta).filter((arquivo) => arquivo.endsWith('.xlsx'))) {
-      expect(lerPacote(readFileSync(path.join(pasta, nome)), nome.replace('.xlsx', '') as never).ocorrencias).toEqual([]);
+      expect(lerPacote(readFileSync(path.join(pasta, nome)), nome.replace('.xlsx', '') as never).ocorrencias).toEqual(
+        [],
+      );
     }
   });
 

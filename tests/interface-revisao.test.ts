@@ -7,7 +7,13 @@ import { preview, type PreviewServer } from 'vite';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import {
-  analistaId, coordenadorId, docId, documento, simularRevisao, type DocSimulado, type SimulacaoRevisao,
+  analistaId,
+  coordenadorId,
+  docId,
+  documento,
+  simularRevisao,
+  type DocSimulado,
+  type SimulacaoRevisao,
 } from './apoio/revisao-simulada';
 import type { Papel } from '@sisdoc/contratos';
 
@@ -22,8 +28,12 @@ let nativos: string[];
 let errosPagina: string[];
 
 beforeAll(async () => {
-  servidor = await preview({ configFile: false, root: path.join(process.cwd(), 'apps', 'web'), logLevel: 'silent',
-    preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } } });
+  servidor = await preview({
+    configFile: false,
+    root: path.join(process.cwd(), 'apps', 'web'),
+    logLevel: 'silent',
+    preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
+  });
   const porta = servidor.httpServer.address();
   if (!porta || typeof porta === 'string') throw new Error('Prévia fictícia não iniciou.');
   endereco = `http://127.0.0.1:${porta.port}/`;
@@ -31,17 +41,28 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await navegador?.close();
-  if (servidor) await new Promise<void>((resolve, reject) => servidor.httpServer.close((erro) => erro ? reject(erro) : resolve()));
+  if (servidor)
+    await new Promise<void>((resolve, reject) =>
+      servidor.httpServer.close((erro) => (erro ? reject(erro) : resolve())),
+    );
 });
 beforeEach(async () => {
   pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  estado = null; nativos = []; errosPagina = [];
-  pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+  estado = null;
+  nativos = [];
+  errosPagina = [];
+  pagina.on('dialog', (dialogo) => {
+    nativos.push(dialogo.message());
+    void dialogo.dismiss();
+  });
   pagina.on('pageerror', (erro) => errosPagina.push(erro.message));
 });
 afterEach(async () => {
   for (const liberar of estado?.liberarPrevia.values() ?? []) liberar();
-  if (estado) { estado.segurarListas = false; for (const liberar of estado.liberarListas.splice(0)) liberar(); }
+  if (estado) {
+    estado.segurarListas = false;
+    for (const liberar of estado.liberarListas.splice(0)) liberar();
+  }
   await pagina.close({ runBeforeUnload: false });
   expect(estado?.erros ?? []).toEqual([]);
   expect(errosPagina).toEqual([]);
@@ -63,32 +84,48 @@ async function motivoDe(nome: string) {
 
 describe('tela de revisão (T164)', () => {
   it('coordenador: revisão da DOF encaminhada com prévia, autor, data do encaminhamento e alertas; confere em 2 cliques', async () => {
-    const s = await abrir('coordenador', [documento(1, { situacao: 'encaminhadas', destinatarioId: coordenadorId, conferidoPorNome: null })],
-      `#/dofs/${docId(1)}/revisao`);
+    const s = await abrir(
+      'coordenador',
+      [documento(1, { situacao: 'encaminhadas', destinatarioId: coordenadorId, conferidoPorNome: null })],
+      `#/dofs/${docId(1)}/revisao`,
+    );
     const h2 = titulo('DOF — Servidora Fictícia 01');
     await h2.waitFor();
     // Foco no título da revisão (glossário, "Foco"); endereço e título só com identificadores (FR-002).
     await expect.poll(() => h2.evaluate((el) => el === document.activeElement), { timeout: 10000 }).toBe(true);
     expect(await pagina.title()).toBe('Revisão de DOF · SisDoc');
     expect(pagina.url()).toContain(`#/dofs/${docId(1)}/revisao`);
-    await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    await pagina
+      .frameLocator('iframe[title="Prévia da DOF"]')
+      .getByText(/PRÉVIA PROVISÓRIA/)
+      .waitFor();
     const decisao = painel();
     const texto = await decisao.innerText();
-    for (const trecho of ['Analista Fictícia', 'Encaminhada a Coordenadora Fictícia em 01/12/2026', 'A regra de cálculo ainda é provisória.']) {
+    for (const trecho of [
+      'Analista Fictícia',
+      'Encaminhada a Coordenadora Fictícia em 01/12/2026',
+      'A regra de cálculo ainda é provisória.',
+    ]) {
       expect(texto).toContain(trecho);
     }
     // Ações pela matriz e pelas flags: o destinatário confere, devolve e emite.
-    for (const nome of ['Conferir', 'Emitir DOF', 'Devolver ao autor']) expect(await decisao.getByRole('button', { name: nome, exact: true }).count(), nome).toBe(1);
+    for (const nome of ['Conferir', 'Emitir DOF', 'Devolver ao autor'])
+      expect(await decisao.getByRole('button', { name: nome, exact: true }).count(), nome).toBe(1);
     expect(await botao('Conferir').isDisabled()).toBe(true);
     expect(await motivoDe('Conferir')).toBe('Marque "Revisei a prévia" para conferir ou emitir.');
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     // Pelo teclado (Enter no botão): o resultado é anunciado pela região de aviso da revisão, sempre montada.
     await botao('Conferir').press('Enter');
-    await pagina.getByRole('status').filter({ hasText: 'DOF conferida. Ela segue para emissão em Conferidas.' }).waitFor();
+    await pagina
+      .getByRole('status')
+      .filter({ hasText: 'DOF conferida. Ela segue para emissão em Conferidas.' })
+      .waitFor();
     expect(s.conferencias).toHaveLength(1);
     expect(s.conferencias[0].corpo).toMatchObject({ revisao: 3, confirmar: true });
     // Conferida, o painel recarrega as ações: "Conferir" sai, "Emitir DOF" fica.
-    await expect.poll(() => decisao.getByRole('button', { name: 'Conferir', exact: true }).count(), { timeout: 10000 }).toBe(0);
+    await expect
+      .poll(() => decisao.getByRole('button', { name: 'Conferir', exact: true }).count(), { timeout: 10000 })
+      .toBe(0);
     await decisao.getByRole('button', { name: 'Emitir DOF', exact: true }).waitFor();
     // O painel remontado tirou o botão acionado da tela: o foco volta ao título da revisão, nunca fica no body.
     await expect.poll(() => h2.evaluate((el) => el === document.activeElement), { timeout: 10000 }).toBe(true);
@@ -97,8 +134,18 @@ describe('tela de revisão (T164)', () => {
   });
 
   it('coordenador: "Devolver ao autor" da DTC encaminhada pede o motivo num diálogo e volta à lista (US3 cena 2)', async () => {
-    const s = await abrir('coordenador', [documento(2, { tipo: 'DTC_IPAM', situacao: 'encaminhadas', destinatarioId: coordenadorId,
-      conferidoPorNome: null })], `#/dtcs/${docId(2)}/revisao`);
+    const s = await abrir(
+      'coordenador',
+      [
+        documento(2, {
+          tipo: 'DTC_IPAM',
+          situacao: 'encaminhadas',
+          destinatarioId: coordenadorId,
+          conferidoPorNome: null,
+        }),
+      ],
+      `#/dtcs/${docId(2)}/revisao`,
+    );
     await titulo('DTC IPAM — Servidora Fictícia 02').waitFor();
     expect(await pagina.title()).toBe('Revisão de DTC · SisDoc');
     await pagina.locator('.painel-previa iframe').waitFor();
@@ -110,14 +157,23 @@ describe('tela de revisão (T164)', () => {
     await dialogo.getByLabel('Motivo da devolução').fill('Conferir o período de 2021.');
     await dialogo.getByRole('button', { name: 'Devolver ao autor', exact: true }).click();
     await pagina.getByText('DTC IPAM devolvida ao autor para ajustes.', { exact: false }).waitFor();
-    expect(s.devolucoes).toEqual([{ id: docId(2), rota: 'devolver-encaminhamento', motivo: 'Conferir o período de 2021.' }]);
+    expect(s.devolucoes).toEqual([
+      { id: docId(2), rota: 'devolver-encaminhamento', motivo: 'Conferir o período de 2021.' },
+    ]);
     await pagina.locator('#lista-documentos-titulo').waitFor();
     expect(nativos).toEqual([]);
   });
 
   it('analista: no próprio documento confere e emite; sem Devolver; o de outro autor não abre (FR-015; US3 cena 7)', async () => {
-    await abrir('analista', [documento(3, { situacao: 'rascunhos', conferidoPorNome: null }),
-      documento(4, { autorId: coordenadorId }), documento(5)], `#/dofs/${docId(3)}/revisao`);
+    await abrir(
+      'analista',
+      [
+        documento(3, { situacao: 'rascunhos', conferidoPorNome: null }),
+        documento(4, { autorId: coordenadorId }),
+        documento(5),
+      ],
+      `#/dofs/${docId(3)}/revisao`,
+    );
     await titulo('DOF — Servidora Fictícia 03').waitFor();
     const decisao = painel();
     await decisao.getByRole('button', { name: 'Conferir', exact: true }).waitFor();
@@ -127,7 +183,8 @@ describe('tela de revisão (T164)', () => {
     await pagina.goto(`${endereco}#/dofs/${docId(5)}/revisao`);
     await titulo('DOF — Servidora Fictícia 05').waitFor();
     await decisao.getByRole('button', { name: 'Emitir DOF', exact: true }).waitFor();
-    for (const nome of ['Conferir', 'Devolver ao autor']) expect(await decisao.getByRole('button', { name: nome, exact: true }).count(), nome).toBe(0);
+    for (const nome of ['Conferir', 'Devolver ao autor'])
+      expect(await decisao.getByRole('button', { name: nome, exact: true }).count(), nome).toBe(0);
     // De outro autor: a lista do analista não a traz; nenhuma ação aparece.
     await pagina.goto(`${endereco}#/dofs/${docId(4)}/revisao`);
     await pagina.getByText('O documento pedido não está na primeira página', { exact: false }).waitFor();
@@ -135,17 +192,26 @@ describe('tela de revisão (T164)', () => {
   });
 
   it('admin: abre a revisão só para leitura, sem Conferir, Emitir nem Devolver (US3 cena 7; FR-015a)', async () => {
-    const s = await abrir('admin', [documento(6), documento(7, { situacao: 'encaminhadas', destinatarioId: coordenadorId, conferidoPorNome: null })],
-      `#/dofs/${docId(6)}/revisao`);
+    const s = await abrir(
+      'admin',
+      [documento(6), documento(7, { situacao: 'encaminhadas', destinatarioId: coordenadorId, conferidoPorNome: null })],
+      `#/dofs/${docId(6)}/revisao`,
+    );
     await titulo('DOF — Servidora Fictícia 06').waitFor();
     await pagina.locator('.painel-previa iframe').waitFor();
-    await painel().getByText('Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.').waitFor();
-    expect(await pagina.getByRole('button', { name: /^(Conferir|Emitir|Devolver)/, includeHidden: true }).count()).toBe(0);
+    await painel()
+      .getByText('Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.')
+      .waitFor();
+    expect(await pagina.getByRole('button', { name: /^(Conferir|Emitir|Devolver)/, includeHidden: true }).count()).toBe(
+      0,
+    );
     expect(await pagina.getByRole('checkbox', { name: 'Revisei a prévia' }).count()).toBe(0);
     await pagina.goto(`${endereco}#/dofs/${docId(7)}/revisao`);
     await titulo('DOF — Servidora Fictícia 07').waitFor();
     await painel().getByText('Consulta somente leitura', { exact: false }).waitFor();
-    expect(await pagina.getByRole('button', { name: /^(Conferir|Emitir|Devolver)/, includeHidden: true }).count()).toBe(0);
+    expect(await pagina.getByRole('button', { name: /^(Conferir|Emitir|Devolver)/, includeHidden: true }).count()).toBe(
+      0,
+    );
     expect(s.emissoes).toEqual([]);
   });
 
@@ -159,11 +225,21 @@ describe('tela de revisão (T164)', () => {
     const dialogo = pagina.getByRole('dialog', { name: 'Emitir DOF' });
     await dialogo.waitFor();
     const resumo = await dialogo.innerText();
-    for (const trecho of ['Declaração de Ocorrências Funcionais', 'Servidora Fictícia 08', 'MT-8', 'vínculo 1', 'Conferida por Coordenadora Fictícia']) {
+    for (const trecho of [
+      'Declaração de Ocorrências Funcionais',
+      'Servidora Fictícia 08',
+      'MT-8',
+      'vínculo 1',
+      'Conferida por Coordenadora Fictícia',
+    ]) {
       expect(resumo).toContain(trecho);
     }
     // Foco inicial fora da ação irreversível; Esc fecha sem emitir.
-    expect(await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((el) => el === document.activeElement)).toBe(true);
+    expect(
+      await dialogo
+        .getByRole('button', { name: 'Cancelar', exact: true })
+        .evaluate((el) => el === document.activeElement),
+    ).toBe(true);
     await pagina.keyboard.press('Escape');
     await expect.poll(() => dialogo.count(), { timeout: 10000 }).toBe(0);
     expect(s.emissoes).toEqual([]);
@@ -184,7 +260,10 @@ describe('tela de revisão (T164)', () => {
     await titulo('DOF — Servidora Fictícia 10').waitFor();
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await botao('Emitir e abrir a próxima').click();
-    await pagina.getByRole('dialog', { name: 'Emitir DOF' }).getByRole('button', { name: 'Emitir e abrir a próxima', exact: true }).click();
+    await pagina
+      .getByRole('dialog', { name: 'Emitir DOF' })
+      .getByRole('button', { name: 'Emitir e abrir a próxima', exact: true })
+      .click();
     await titulo('DOF — Servidora Fictícia 09').waitFor();
     await expect.poll(() => new URL(pagina.url()).hash, { timeout: 10000 }).toBe(`#/dofs/${docId(9)}/revisao`);
     const anterior = pagina.getByRole('region', { name: 'Emissão anterior', exact: true });
@@ -214,10 +293,12 @@ describe('tela de revisão (T164)', () => {
     await aviso.waitFor();
     expect(await aviso.innerText()).toContain('Emissão indisponível: modelo aguardando aprovação');
     // Antes da revisão: o aviso vem antes da confirmação e dos botões.
-    expect(await aviso.evaluate((el) => {
-      const caixa = document.querySelector('.painel-decisao input[type="checkbox"]');
-      return Boolean(caixa && (el.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING));
-    })).toBe(true);
+    expect(
+      await aviso.evaluate((el) => {
+        const caixa = document.querySelector('.painel-decisao input[type="checkbox"]');
+        return Boolean(caixa && el.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }),
+    ).toBe(true);
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     expect(await botao('Emitir DOF').isDisabled()).toBe(true);
     expect(await motivoDe('Emitir DOF')).toBe('Emissão indisponível: modelo aguardando aprovação.');
@@ -225,26 +306,39 @@ describe('tela de revisão (T164)', () => {
   });
 
   it('409 ao emitir (outro operador emitiu antes): recarrega o documento e esconde a ação inválida', async () => {
-    const s = await abrir('coordenador', [documento(12)], `#/dofs/${docId(12)}/revisao`, { emitidoPorOutro: new Set([docId(12)]) });
+    const s = await abrir('coordenador', [documento(12)], `#/dofs/${docId(12)}/revisao`, {
+      emitidoPorOutro: new Set([docId(12)]),
+    });
     await titulo('DOF — Servidora Fictícia 12').waitFor();
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await botao('Emitir DOF').click();
-    await pagina.getByRole('dialog', { name: 'Emitir DOF' }).getByRole('button', { name: 'Emitir DOF', exact: true }).click();
+    await pagina
+      .getByRole('dialog', { name: 'Emitir DOF' })
+      .getByRole('button', { name: 'Emitir DOF', exact: true })
+      .click();
     await pagina.getByRole('alert').getByText('O documento já foi emitido ou mudou de situação.').waitFor();
-    await painel().getByText('Este documento mudou de situação e não está mais disponível para esta ação.', { exact: false }).waitFor();
+    await painel()
+      .getByText('Este documento mudou de situação e não está mais disponível para esta ação.', { exact: false })
+      .waitFor();
     expect(await pagina.getByRole('button', { name: /^(Conferir|Emitir|Devolver)/ }).count()).toBe(0);
     expect(s.emissoes).toHaveLength(1);
   });
 
   it('analista: conferir a própria DTC no assistente volta à lista com o aviso; em Conferidas ela abre na revisão com Emitir', async () => {
-    const s = await abrir('analista', [documento(71, { tipo: 'DTC_IPAM', situacao: 'rascunhos', conferidoPorNome: null })],
-      `#/dtcs/${docId(71)}`);
+    const s = await abrir(
+      'analista',
+      [documento(71, { tipo: 'DTC_IPAM', situacao: 'rascunhos', conferidoPorNome: null })],
+      `#/dtcs/${docId(71)}`,
+    );
     await pagina.getByRole('heading', { name: 'DTC IPAM — Servidora Fictícia 71', exact: true }).waitFor();
     // Fatia 12: a DTC abre no assistente por etapas; a conferência fica na etapa Revisar.
     await pagina.getByRole('tab', { name: '3. Revisar', exact: true }).click();
     await pagina.getByRole('checkbox', { name: /Conferi a prévia/ }).check();
     await botao('Conferir').click();
-    await pagina.getByRole('status').filter({ hasText: 'DTC IPAM conferida. Ela segue para emissão em Conferidas.' }).waitFor();
+    await pagina
+      .getByRole('status')
+      .filter({ hasText: 'DTC IPAM conferida. Ela segue para emissão em Conferidas.' })
+      .waitFor();
     expect(s.conferencias.map((c) => c.id)).toEqual([docId(71)]);
     // Nenhum beco sem saída: o editor saiu da tela (sem "Conferida" sem ações sob o endereço do rascunho).
     await pagina.locator('#lista-documentos-titulo').waitFor();
@@ -257,33 +351,60 @@ describe('tela de revisão (T164)', () => {
   });
 
   it('resposta atrasada da prévia de um documento não sobrescreve a revisão de outro aberto depois', async () => {
-    const s = await abrir('coordenador', [documento(13), documento(14)], '#/dofs/conferidas', { segurarPrevia: new Set([docId(13)]) });
+    const s = await abrir('coordenador', [documento(13), documento(14)], '#/dofs/conferidas', {
+      segurarPrevia: new Set([docId(13)]),
+    });
     await pagina.getByRole('button', { name: 'Abrir DOF de Servidora Fictícia 13', exact: true }).click();
     await expect.poll(() => s.liberarPrevia.has(docId(13)), { timeout: 10000 }).toBe(true);
-    await pagina.evaluate((id) => { location.hash = `#/dofs/${id}/revisao`; }, docId(14));
+    await pagina.evaluate((id) => {
+      location.hash = `#/dofs/${id}/revisao`;
+    }, docId(14));
     await titulo('DOF — Servidora Fictícia 14').waitFor();
-    await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText('Servidora Fictícia 14', { exact: false }).first().waitFor();
+    await pagina
+      .frameLocator('iframe[title="Prévia da DOF"]')
+      .getByText('Servidora Fictícia 14', { exact: false })
+      .first()
+      .waitFor();
     // Sinal determinístico: a resposta segurada chegou ao navegador (concluída ou descartada) e a página deu uma volta.
     const processada = new Promise<void>((resolve) => {
-      const ver = (requisicao: { url(): string }) => { if (requisicao.url().includes(docId(13))) resolve(); };
+      const ver = (requisicao: { url(): string }) => {
+        if (requisicao.url().includes(docId(13))) resolve();
+      };
       pagina.on('requestfinished', ver);
       pagina.on('requestfailed', ver);
     });
     s.liberarPrevia.get(docId(13))?.();
     await expect.poll(() => s.previasEntregues.has(docId(13)), { timeout: 10000 }).toBe(true);
     await processada;
-    await pagina.evaluate(() => new Promise((resolve) => {
-      setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))), 0);
-    }));
+    await pagina.evaluate(
+      () =>
+        new Promise((resolve) => {
+          setTimeout(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(null))), 0);
+        }),
+    );
     expect(await titulo('DOF — Servidora Fictícia 14').count()).toBe(1);
-    expect(await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText('Servidora Fictícia 13', { exact: false }).count()).toBe(0);
+    expect(
+      await pagina
+        .frameLocator('iframe[title="Prévia da DOF"]')
+        .getByText('Servidora Fictícia 13', { exact: false })
+        .count(),
+    ).toBe(0);
   });
 });
 
 describe('fila de emissão (T165)', () => {
   it('seleção em Conferidas com inelegíveis bloqueados; fila com uma autorização por documento, Pular, Devolver e resumo', async () => {
-    const s = await abrir('coordenador', [documento(21), documento(22, { pdf: 'falhou' }), documento(23), documento(24, { dadosMudaram: true }),
-      documento(25)], '#/dofs/conferidas');
+    const s = await abrir(
+      'coordenador',
+      [
+        documento(21),
+        documento(22, { pdf: 'falhou' }),
+        documento(23),
+        documento(24, { dadosMudaram: true }),
+        documento(25),
+      ],
+      '#/dofs/conferidas',
+    );
     const inelegivel = pagina.getByRole('checkbox', { name: 'Selecionar DOF de Servidora Fictícia 24', exact: true });
     await inelegivel.waitFor();
     expect(await inelegivel.isDisabled()).toBe(true);
@@ -328,8 +449,10 @@ describe('fila de emissão (T165)', () => {
   });
 
   it('"Devolver" na fila pede o motivo; uma falha de rede repete a mesma chave na nova tentativa', async () => {
-    const s = await abrir('coordenador', [documento(31), documento(32)], '#/dofs/conferidas', { falharRede: new Set([docId(32)]),
-      falharRedeDevolucao: new Set([docId(31)]) });
+    const s = await abrir('coordenador', [documento(31), documento(32)], '#/dofs/conferidas', {
+      falharRede: new Set([docId(32)]),
+      falharRedeDevolucao: new Set([docId(31)]),
+    });
     await pagina.getByRole('checkbox', { name: 'Selecionar todas as elegíveis (2)', exact: true }).check();
     await botao('Revisar e emitir selecionadas (2)').click();
     await pagina.getByRole('heading', { name: 'DOF — Servidora Fictícia 32', exact: true }).waitFor();
@@ -338,7 +461,9 @@ describe('fila de emissão (T165)', () => {
     await pagina.getByRole('alert').first().waitFor();
     // A conexão caiu: o servidor pode ter gravado a emissão. "Pular" fica bloqueado até a nova tentativa com a mesma chave.
     expect(await botao('Pular').isDisabled()).toBe(true);
-    expect(await motivoDe('Pular')).toBe('A emissão anterior não foi confirmada: tente de novo antes de pular (a mesma solicitação não gera número duplicado).');
+    expect(await motivoDe('Pular')).toBe(
+      'A emissão anterior não foi confirmada: tente de novo antes de pular (a mesma solicitação não gera número duplicado).',
+    );
     await botao('Revisei e autorizo: emitir').click();
     await pagina.getByRole('heading', { name: 'DOF — Servidora Fictícia 31', exact: true }).waitFor();
     expect(s.emissoes.map((e) => e.id)).toEqual([docId(32), docId(32)]);
@@ -359,13 +484,19 @@ describe('fila de emissão (T165)', () => {
   });
 
   it('a recusa temporária "A fonte está sendo atualizada" mantém o documento na fila, com a mesma chave na nova tentativa', async () => {
-    const s = await abrir('coordenador', [documento(61), documento(62)], '#/dofs/conferidas', { fonteOcupada: new Set([docId(62)]) });
+    const s = await abrir('coordenador', [documento(61), documento(62)], '#/dofs/conferidas', {
+      fonteOcupada: new Set([docId(62)]),
+    });
     await pagina.getByRole('checkbox', { name: 'Selecionar todas as elegíveis (2)', exact: true }).check();
     await botao('Revisar e emitir selecionadas (2)').click();
     await pagina.getByRole('heading', { name: 'DOF — Servidora Fictícia 62', exact: true }).waitFor();
     await pagina.locator('.fila-emissao iframe').waitFor();
     await botao('Revisei e autorizo: emitir').click();
-    await pagina.locator('.fila-emissao').getByRole('alert').getByText('A fonte está sendo atualizada', { exact: false }).waitFor();
+    await pagina
+      .locator('.fila-emissao')
+      .getByRole('alert')
+      .getByText('A fonte está sendo atualizada', { exact: false })
+      .waitFor();
     // Não foi para o resumo como "Não emitida": o mesmo documento segue na fila, e a nova tentativa repete a chave.
     expect(await pagina.getByRole('heading', { name: 'DOF — Servidora Fictícia 62', exact: true }).count()).toBe(1);
     expect(await pagina.getByText('Documento 1 de 2', { exact: false }).count()).toBe(1);
@@ -400,7 +531,11 @@ describe('fila de emissão (T165)', () => {
   });
 
   it('DTC: a fila de #/dtcs/lote emite cada DTC com a sua chave; o admin não vê a seleção', async () => {
-    const s = await abrir('coordenador', [documento(51, { tipo: 'DTC_IPAM' }), documento(52, { tipo: 'DTC_INSS' })], '#/dtcs/conferidas');
+    const s = await abrir(
+      'coordenador',
+      [documento(51, { tipo: 'DTC_IPAM' }), documento(52, { tipo: 'DTC_INSS' })],
+      '#/dtcs/conferidas',
+    );
     await pagina.getByRole('checkbox', { name: 'Selecionar todas as elegíveis (2)', exact: true }).check();
     await botao('Revisar e emitir selecionadas (2)').click();
     await expect.poll(() => new URL(pagina.url()).hash, { timeout: 10000 }).toBe('#/dtcs/lote');

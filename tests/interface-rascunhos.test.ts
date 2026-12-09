@@ -43,7 +43,8 @@ const coordenadorId = '55555555-5555-4555-8555-555555555555';
 /** Segundo coordenador ativo, listado só pelo teste da escolha preservada (revisão da fatia 10). */
 const outroCoordenadorId = '5bbbbbbb-5555-4555-8555-555555555555';
 const coordenadoresAtivos: Record<string, string> = {
-  [coordenadorId]: 'Coordenador Ficticio', [outroCoordenadorId]: 'Outro Coordenador Ficticio',
+  [coordenadorId]: 'Coordenador Ficticio',
+  [outroCoordenadorId]: 'Outro Coordenador Ficticio',
 };
 const adminId = '5aaaaaaa-5555-4555-8555-555555555555';
 const outroAnalistaId = '3bbbbbbb-3333-4333-8333-333333333333';
@@ -95,23 +96,33 @@ type Simulacao = {
 
 function resultadoSintetico(entrada: SolicitarCalculoDof, admissao: string): ResultadoCalculoDof {
   const resultado = calcular({
-    tipo: 'DOF', posse: admissao, dataReferencia: '2026-01-01', regras: REGRAS_PLANILHA,
-    periodos: [{
-      inicio: entrada.inicio, fim: entrada.fim, anos: entrada.anos,
-      ...(entrada.acumuladoAnterior ? { acumuladoAnterior: entrada.acumuladoAnterior } : {}),
-    }],
+    tipo: 'DOF',
+    posse: admissao,
+    dataReferencia: '2026-01-01',
+    regras: REGRAS_PLANILHA,
+    periodos: [
+      {
+        inicio: entrada.inicio,
+        fim: entrada.fim,
+        anos: entrada.anos,
+        ...(entrada.acumuladoAnterior ? { acumuladoAnterior: entrada.acumuladoAnterior } : {}),
+      },
+    ],
   });
   if (!resultado.sucesso) throw new Error('A fixture de cálculo é inválida.');
   const periodo = resultado.periodos[0];
   return resultadoCalculoDofSchema.parse({
     admissaoConsiderada: admissao,
     regra: {
-      codigo: resultado.regras.codigo, versao: resultado.regras.versao,
+      codigo: resultado.regras.codigo,
+      versao: resultado.regras.versao,
       classificacao: resultado.regras.classificacao,
     },
     periodo: {
-      inicioInformado: periodo.inicioInformado, inicioEfetivo: periodo.inicioEfetivo,
-      fim: periodo.fim, linhas: periodo.linhas,
+      inicioInformado: periodo.inicioInformado,
+      inicioEfetivo: periodo.inicioEfetivo,
+      fim: periodo.fim,
+      linhas: periodo.linhas,
     },
     totais: resultado.totais,
     declaracao: linhasDeclaracaoDof(resultado.totais, resultado.regras),
@@ -121,20 +132,36 @@ function resultadoSintetico(entrada: SolicitarCalculoDof, admissao: string): Res
 
 function resumo(rascunho: RascunhoDof) {
   return {
-    id: rascunho.id, pessoaId: rascunho.pessoaId, vinculoId: rascunho.vinculoId,
-    nome: rascunho.nome, matricula: rascunho.matricula,
-    revisao: rascunho.revisao, atualizadoEm: rascunho.atualizadoEm,
+    id: rascunho.id,
+    pessoaId: rascunho.pessoaId,
+    vinculoId: rascunho.vinculoId,
+    nome: rascunho.nome,
+    matricula: rascunho.matricula,
+    revisao: rascunho.revisao,
+    atualizadoEm: rascunho.atualizadoEm,
   };
 }
 
 function fonteSintetica(rascunho: RascunhoDof, admissao: string | null, revisaoFonte: number) {
   return {
-    documentoId: rascunho.id, revisao: rascunho.revisao, consultadoEm: new Date().toISOString(),
+    documentoId: rascunho.id,
+    revisao: rascunho.revisao,
+    consultadoEm: new Date().toISOString(),
     provaFonte: (rascunho.revisao * 1000000 + revisaoFonte).toString(16).padStart(64, '0'),
-    nome: rascunho.nome, matricula: rascunho.matricula, cpf: cpfSintetico(),
-    nascimento: '1960-05-04', nomeMae: 'Mãe fictícia <img src=x>', regimeJuridico: 'ESTATUTARIO',
-    cargo: 'Cargo fictício', nivel: null, avisoNivel: 'Referência sem hífen; confira o nível.',
-    referencia: 'UNICA', orgao: 'Órgão fictício', admissao, numeroVinculo: 1, situacao: 'ATIVO',
+    nome: rascunho.nome,
+    matricula: rascunho.matricula,
+    cpf: cpfSintetico(),
+    nascimento: '1960-05-04',
+    nomeMae: 'Mãe fictícia <img src=x>',
+    regimeJuridico: 'ESTATUTARIO',
+    cargo: 'Cargo fictício',
+    nivel: null,
+    avisoNivel: 'Referência sem hífen; confira o nível.',
+    referencia: 'UNICA',
+    orgao: 'Órgão fictício',
+    admissao,
+    numeroVinculo: 1,
+    situacao: 'ATIVO',
   };
 }
 
@@ -147,25 +174,53 @@ async function motivoDe(botao: Locator) {
   const descricao = await botao.getAttribute('aria-describedby');
   if (!descricao) return null;
   const motivo = botao.page().locator(`[id="${descricao}"]`);
-  if (!await motivo.isVisible()) return null;
+  if (!(await motivo.isVisible())) return null;
   return motivo.innerText();
 }
 
 async function simularApi(pagina: Page): Promise<Simulacao> {
   const estado: Simulacao = {
-    papel: 'analista', admissao: '1980-01-01', rascunho: null, autorId: null, conferido: null,
-    conflito: false, falhaRede: false, falhaListagem: false, falhaPreviaConferida: false, revisaoPreviaInvalida: false,
-    extras: 0, erros: [], escritas: 0, anosConfirmados: [],
-    previas: 0, revisaoFonte: 1,
-    adiarPrevia: false, liberarPrevia: null, adiarPreconferencia: false, liberarPreconferencia: null,
-    adiarEmissao: false, liberarEmissao: null,
+    papel: 'analista',
+    admissao: '1980-01-01',
+    rascunho: null,
+    autorId: null,
+    conferido: null,
+    conflito: false,
+    falhaRede: false,
+    falhaListagem: false,
+    falhaPreviaConferida: false,
+    revisaoPreviaInvalida: false,
+    extras: 0,
+    erros: [],
+    escritas: 0,
+    anosConfirmados: [],
+    previas: 0,
+    revisaoFonte: 1,
+    adiarPrevia: false,
+    liberarPrevia: null,
+    adiarPreconferencia: false,
+    liberarPreconferencia: null,
+    adiarEmissao: false,
+    liberarEmissao: null,
     devolucao: null,
     falhaConsultaDevolucao: false,
-    adiarConsultaDevolucao: false, liberarConsultaDevolucao: null,
-    outroAnalista: false, ultimaCriacao: null, emissoes: [], conferenciaEmissao: null, modeloSemAprovacao: false, gravacoes: [],
+    adiarConsultaDevolucao: false,
+    liberarConsultaDevolucao: null,
+    outroAnalista: false,
+    ultimaCriacao: null,
+    emissoes: [],
+    conferenciaEmissao: null,
+    modeloSemAprovacao: false,
+    gravacoes: [],
   };
-  const usuarioAtual = () => estado.papel === 'coordenador' ? coordenadorId
-    : estado.papel === 'admin' ? adminId : estado.outroAnalista ? outroAnalistaId : usuarioId;
+  const usuarioAtual = () =>
+    estado.papel === 'coordenador'
+      ? coordenadorId
+      : estado.papel === 'admin'
+        ? adminId
+        : estado.outroAnalista
+          ? outroAnalistaId
+          : usuarioId;
   /** Ações por item com a matriz real e a regra de linha da API (contracts/listas-documentos.md §1). */
   const acoesItem = (situacao: string) => {
     const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(estado.papel, acao);
@@ -175,21 +230,40 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
     return {
       editar: pode('editar_rascunho') && (situacao === 'rascunhos' || situacao === 'devolvidas'),
       conferir: pode('conferir') && situacao !== 'conferidas' && (autor || (coordenador && destinatario)),
-      devolver: pode('receber_encaminhamento') && ((situacao === 'encaminhadas' && destinatario && !autor)
-        || (situacao === 'conferidas' && (autor || destinatario))),
-      emitir: pode('emitir') && (situacao === 'conferidas' ? autor || destinatario
-        : situacao === 'encaminhadas' ? destinatario && !autor : autor),
+      devolver:
+        pode('receber_encaminhamento') &&
+        ((situacao === 'encaminhadas' && destinatario && !autor) ||
+          (situacao === 'conferidas' && (autor || destinatario))),
+      emitir:
+        pode('emitir') &&
+        (situacao === 'conferidas'
+          ? autor || destinatario
+          : situacao === 'encaminhadas'
+            ? destinatario && !autor
+            : autor),
       retirarEncaminhamento: pode('editar_rascunho') && situacao === 'encaminhadas' && autor,
     };
   };
   const situacaoEmissao = () => {
     const conferencia = estado.conferenciaEmissao ?? 'sem_conferencia';
     return {
-      emissaoId: emissaoOrigemId, documentoId, tipo: 'DOF', numero: 'N° 9P/2026', emitidoEm: '2026-01-03T12:00:00.000Z',
-      emitidoPorNome: 'Operador Ficticio', status: 'emitido', canceladoEm: null,
+      emissaoId: emissaoOrigemId,
+      documentoId,
+      tipo: 'DOF',
+      numero: 'N° 9P/2026',
+      emitidoEm: '2026-01-03T12:00:00.000Z',
+      emitidoPorNome: 'Operador Ficticio',
+      status: 'emitido',
+      canceladoEm: null,
       pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
-      autorNome: conferencia === 'coordenador' ? 'Analista Ficticio' : 'Operador Ficticio', conferencia,
-      conferidoPorNome: conferencia === 'sem_conferencia' ? null : conferencia === 'autor' ? 'Operador Ficticio' : 'Coordenador Revisor Ficticio',
+      autorNome: conferencia === 'coordenador' ? 'Analista Ficticio' : 'Operador Ficticio',
+      conferencia,
+      conferidoPorNome:
+        conferencia === 'sem_conferencia'
+          ? null
+          : conferencia === 'autor'
+            ? 'Operador Ficticio'
+            : 'Coordenador Revisor Ficticio',
       conferidoEm: conferencia === 'sem_conferencia' ? null : '2026-01-02T15:00:00.000Z',
     };
   };
@@ -204,8 +278,10 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         return responder(rota, 200, {
           usuario: {
             id: usuarioAtual(),
-            matricula: 'OPERADOR-FICTICIO', nome: 'Operador Ficticio',
-            papel: estado.papel, trocaSenhaObrigatoria: false,
+            matricula: 'OPERADOR-FICTICIO',
+            nome: 'Operador Ficticio',
+            papel: estado.papel,
+            trocaSenhaObrigatoria: false,
           },
           csrf,
         });
@@ -214,28 +290,88 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         return responder(rota, 200, { itens: [], proximoCursor: null });
       }
       if (caminho === '/api/v1/notificacoes/declaracoes') {
-        return responder(rota, 200, { encaminhados: estado.rascunho?.encaminhamento && !estado.conferido ? 1 : 0, retornos: estado.devolucao ? 1 : 0 });
+        return responder(rota, 200, {
+          encaminhados: estado.rascunho?.encaminhamento && !estado.conferido ? 1 : 0,
+          retornos: estado.devolucao ? 1 : 0,
+        });
       }
       if (caminho === `/api/v1/servidores/${pessoaId}/historico`) {
-        return responder(rota, 200, { itens: [], proximoCursor: null,
-          totais: { registros: 0, proventosPagos: '0.00', descontosPagos: '0.00', proventosEstornados: '0.00', descontosEstornados: '0.00' } });
+        return responder(rota, 200, {
+          itens: [],
+          proximoCursor: null,
+          totais: {
+            registros: 0,
+            proventosPagos: '0.00',
+            descontosPagos: '0.00',
+            proventosEstornados: '0.00',
+            descontosEstornados: '0.00',
+          },
+        });
       }
       if (rotaDoInicio(caminho)) return responder(rota, 200, respostaDoInicio(caminho));
       if (caminho === '/api/v1/sincronizacao/situacao') {
-        return responder(rota, 200, { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null, ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false });
+        return responder(rota, 200, {
+          configurada: false,
+          intervaloMinutos: null,
+          horarios: null,
+          emAndamento: false,
+          ultimoSucessoEm: null,
+          ultimaTentativaEm: null,
+          proximoPrevistoEm: null,
+          ultimoResultado: null,
+          ultimaCargaId: null,
+          falhasConsecutivas: 0,
+          suspensoAte: null,
+          avisoAtraso: false,
+        });
       }
       if (caminho === '/api/v1/servidores') {
         return responder(rota, 200, {
-          itens: [{ pessoaId, vinculoId, nome, cpfMascarado: '***.000.001-**', matricula, numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício', orgao: 'Órgão fictício' }],
+          itens: [
+            {
+              pessoaId,
+              vinculoId,
+              nome,
+              cpfMascarado: '***.000.001-**',
+              matricula,
+              numeroVinculo: 1,
+              situacao: 'ATIVO',
+              cargo: 'Cargo fictício',
+              orgao: 'Órgão fictício',
+            },
+          ],
           proximoCursor: null,
         });
       }
       if (caminho === '/api/v1/emissoes' && metodo === 'GET') {
-        return responder(rota, 200, { proximoCursor: null,
-          itens: [{ exclusaoEmAndamento: false, emissaoId: emissaoOrigemId, documentoId: documentoOrigemId, tipo: 'DOF', numero: 'DOF/2026/7',
-            emitidoEm: '2026-01-02T12:00:00.000Z', emitidoPorNome: 'Coordenador Ficticio', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z', status: 'emitido', canceladoEm: null,
-            pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true }, nome, matricula, revisao: 3,
-            podeCopiar: true, podeCancelar: false, podeBaixar: true, podeExcluir: false }] });
+        return responder(rota, 200, {
+          proximoCursor: null,
+          itens: [
+            {
+              exclusaoEmAndamento: false,
+              emissaoId: emissaoOrigemId,
+              documentoId: documentoOrigemId,
+              tipo: 'DOF',
+              numero: 'DOF/2026/7',
+              emitidoEm: '2026-01-02T12:00:00.000Z',
+              emitidoPorNome: 'Coordenador Ficticio',
+              autorNome: 'Autor fictício',
+              conferencia: 'coordenador',
+              conferidoPorNome: 'Conferente fictício',
+              conferidoEm: '2026-01-02T11:00:00.000Z',
+              status: 'emitido',
+              canceladoEm: null,
+              pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
+              nome,
+              matricula,
+              revisao: 3,
+              podeCopiar: true,
+              podeCancelar: false,
+              podeBaixar: true,
+              podeExcluir: false,
+            },
+          ],
+        });
       }
       if (caminho === `/api/v1/servidores/${pessoaId}/documentos`) {
         return responder(rota, 200, { itens: [], proximoCursor: null });
@@ -243,25 +379,73 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
       if (caminho === `/api/v1/servidores/${pessoaId}` || caminho === `/api/v1/servidores/${pessoaId}/ficha`) {
         return responder(rota, 200, {
           pessoa: { id: pessoaId, nome, cpf: cpfSintetico() },
-          matriculas: [{ matricula, matricula2: null, vinculos: [{
-            id: vinculoId, numeroVinculo: 1, situacao: 'ATIVO', categoria: null, regimeJuridico: 'ESTATUTARIO', tipoVinculo: null,
-            cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'UNICA', setor: null, orgao: 'Órgão fictício',
-            unidadeExercicio: null, turno: null, jornadaSemanal: null, admissao: estado.admissao ?? '1980-01-01', desligamento: null,
-          }] }],
+          matriculas: [
+            {
+              matricula,
+              matricula2: null,
+              vinculos: [
+                {
+                  id: vinculoId,
+                  numeroVinculo: 1,
+                  situacao: 'ATIVO',
+                  categoria: null,
+                  regimeJuridico: 'ESTATUTARIO',
+                  tipoVinculo: null,
+                  cargo: 'Cargo fictício',
+                  classe: null,
+                  nivel: null,
+                  referencia: 'UNICA',
+                  setor: null,
+                  orgao: 'Órgão fictício',
+                  unidadeExercicio: null,
+                  turno: null,
+                  jornadaSemanal: null,
+                  admissao: estado.admissao ?? '1980-01-01',
+                  desligamento: null,
+                },
+              ],
+            },
+          ],
           ...(caminho.endsWith('/ficha') ? { dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 2 } : {}),
         });
       }
       if (caminho === `/api/v1/servidores/${pessoaId}/referencias` && metodo === 'GET') {
-        if (!consultaReferenciaValida(requisicao.url())) return responder(rota, 400, { detail: 'Consulta de referências inválida.' });
+        if (!consultaReferenciaValida(requisicao.url()))
+          return responder(rota, 400, { detail: 'Consulta de referências inválida.' });
         return responder(rota, 200, {
-          pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
+          pessoaId,
+          vinculoId,
+          revisaoPessoa: '1',
+          revisaoVinculo: '1',
           cadastro: {
-            nome, cpf: cpfSintetico(), nascimento: '1960-05-04', nomeMae: 'Mãe fictícia <img src=x>', nomePai: null,
-            pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-            matricula, numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'UNICA',
-            setor: null, orgaoCodigo: null, orgao: 'Órgão fictício', admissao: estado.admissao, desligamento: null,
+            nome,
+            cpf: cpfSintetico(),
+            nascimento: '1960-05-04',
+            nomeMae: 'Mãe fictícia <img src=x>',
+            nomePai: null,
+            pisPasep: null,
+            rgNumero: null,
+            rgOrgao: null,
+            rgExpedicao: null,
+            tituloEleitor: null,
+            endereco: null,
+            matricula,
+            numeroVinculo: 1,
+            situacao: 'ATIVO',
+            regimeJuridico: 'ESTATUTARIO',
+            cargo: 'Cargo fictício',
+            classe: null,
+            nivel: null,
+            referencia: 'UNICA',
+            setor: null,
+            orgaoCodigo: null,
+            orgao: 'Órgão fictício',
+            admissao: estado.admissao,
+            desligamento: null,
           },
-          pessoa: { Nome: nome }, registros: [], proximoCursor: null,
+          pessoa: { Nome: nome },
+          registros: [],
+          proximoCursor: null,
         });
       }
       if (metodo !== 'GET' && requisicao.headers()['x-csrf-token'] !== csrf) {
@@ -269,7 +453,11 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
       }
       if (caminho === '/api/v1/calculos' && metodo === 'POST') {
         if (!estado.admissao) return responder(rota, 400, { detail: 'Admissão ausente na fixture.' });
-        return responder(rota, 200, resultadoSintetico(solicitarCalculoDofSchema.parse(requisicao.postDataJSON()), estado.admissao));
+        return responder(
+          rota,
+          200,
+          resultadoSintetico(solicitarCalculoDofSchema.parse(requisicao.postDataJSON()), estado.admissao),
+        );
       }
       if (caminho.startsWith('/api/v1/documentos') && !['analista', 'coordenador', 'admin'].includes(estado.papel)) {
         return responder(rota, 403, { detail: 'Perfil sem permissão para rascunhos.' });
@@ -283,85 +471,184 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
       if (caminho === '/api/v1/documentos/lista' && metodo === 'GET') {
         if (estado.falhaListagem) return responder(rota, 503, { detail: 'Falha sintética de listagem.' });
         const rascunho = estado.rascunho;
-        const situacao = estado.conferido ? 'conferidas' : rascunho?.encaminhamento ? 'encaminhadas'
-          : estado.devolucao ? 'devolvidas' : 'rascunhos';
-        const visivel = estado.papel === 'admin' || estado.autorId === usuarioAtual()
-          || (estado.papel === 'coordenador' && (situacao === 'rascunhos' || rascunho?.encaminhamento?.destinatarioId === usuarioAtual()));
+        const situacao = estado.conferido
+          ? 'conferidas'
+          : rascunho?.encaminhamento
+            ? 'encaminhadas'
+            : estado.devolucao
+              ? 'devolvidas'
+              : 'rascunhos';
+        const visivel =
+          estado.papel === 'admin' ||
+          estado.autorId === usuarioAtual() ||
+          (estado.papel === 'coordenador' &&
+            (situacao === 'rascunhos' || rascunho?.encaminhamento?.destinatarioId === usuarioAtual()));
         const extras = Array.from({ length: estado.extras }, (_, indice) => ({
           id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(indice + 1).padStart(12, '0')}`,
-          pessoaId, vinculoId, nome: `Pessoa fictícia ${String(indice + 1).padStart(2, '0')}`, matricula,
-          revisao: 1, atualizadoEm: new Date(Date.UTC(2026, 0, 1, 12, indice)).toISOString(),
-          tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao: 'rascunhos', somenteLeitura: estado.papel === 'admin',
-          acoes: { editar: perfilPermiteAcao(estado.papel, 'editar_rascunho'), conferir: false, devolver: false,
-            emitir: false, retirarEncaminhamento: false },
-          encaminhamento: null, devolucao: null, conferencia: null, emissao: null,
+          pessoaId,
+          vinculoId,
+          nome: `Pessoa fictícia ${String(indice + 1).padStart(2, '0')}`,
+          matricula,
+          revisao: 1,
+          atualizadoEm: new Date(Date.UTC(2026, 0, 1, 12, indice)).toISOString(),
+          tipo: 'DOF',
+          numeroVinculo: 1,
+          autorNome: 'Analista Ficticio',
+          situacao: 'rascunhos',
+          somenteLeitura: estado.papel === 'admin',
+          acoes: {
+            editar: perfilPermiteAcao(estado.papel, 'editar_rascunho'),
+            conferir: false,
+            devolver: false,
+            emitir: false,
+            retirarEncaminhamento: false,
+          },
+          encaminhamento: null,
+          devolucao: null,
+          conferencia: null,
+          emissao: null,
         }));
         // Campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando, sem o motivo; destinatário;
         // conferência literal; elegibilidade da emissão calculada na leitura.
         const camposFatia5 = {
           encaminhamento: rascunho?.encaminhamento
-            ? { destinatarioNome: rascunho.encaminhamento.destinatarioNome, encaminhadoEm: rascunho.encaminhamento.encaminhadoEm } : null,
-          devolucao: situacao === 'devolvidas' && estado.devolucao
-            ? { devolvidoPorNome: estado.devolucao.coordenadorNome, devolvidoEm: estado.devolucao.devolvidoEm } : null,
-          conferencia: estado.conferido ? { conferidoPorNome: estado.conferido.conferidoPorNome, conferidoEm: estado.conferido.conferidoEm,
-            peloAutor: estado.conferido.conferidoPorNome === 'Operador Ficticio' && estado.autorId === usuarioAtual() } : null,
-          emissao: situacao !== 'conferidas' || !estado.conferido ? null
-            : estado.conferido.revisaoFonte !== estado.revisaoFonte ? { elegivel: false, motivo: 'dados_mudaram' }
-            : estado.modeloSemAprovacao ? { elegivel: false, motivo: 'modelo_sem_aprovacao' } : { elegivel: true, motivo: null },
+            ? {
+                destinatarioNome: rascunho.encaminhamento.destinatarioNome,
+                encaminhadoEm: rascunho.encaminhamento.encaminhadoEm,
+              }
+            : null,
+          devolucao:
+            situacao === 'devolvidas' && estado.devolucao
+              ? { devolvidoPorNome: estado.devolucao.coordenadorNome, devolvidoEm: estado.devolucao.devolvidoEm }
+              : null,
+          conferencia: estado.conferido
+            ? {
+                conferidoPorNome: estado.conferido.conferidoPorNome,
+                conferidoEm: estado.conferido.conferidoEm,
+                peloAutor:
+                  estado.conferido.conferidoPorNome === 'Operador Ficticio' && estado.autorId === usuarioAtual(),
+              }
+            : null,
+          emissao:
+            situacao !== 'conferidas' || !estado.conferido
+              ? null
+              : estado.conferido.revisaoFonte !== estado.revisaoFonte
+                ? { elegivel: false, motivo: 'dados_mudaram' }
+                : estado.modeloSemAprovacao
+                  ? { elegivel: false, motivo: 'modelo_sem_aprovacao' }
+                  : { elegivel: true, motivo: null },
         };
-        const todos = endereco.searchParams.get('grupo') === 'DOF' ? [
-          ...(rascunho && visivel ? [{ ...resumo(rascunho), tipo: 'DOF', numeroVinculo: 1, autorNome: 'Analista Ficticio', situacao,
-            somenteLeitura: estado.papel === 'admin' || (situacao === 'encaminhadas' && estado.autorId !== usuarioAtual()),
-            acoes: acoesItem(situacao), ...camposFatia5 }] : []),
-          ...extras,
-        ] : [];
+        const todos =
+          endereco.searchParams.get('grupo') === 'DOF'
+            ? [
+                ...(rascunho && visivel
+                  ? [
+                      {
+                        ...resumo(rascunho),
+                        tipo: 'DOF',
+                        numeroVinculo: 1,
+                        autorNome: 'Analista Ficticio',
+                        situacao,
+                        somenteLeitura:
+                          estado.papel === 'admin' ||
+                          (situacao === 'encaminhadas' && estado.autorId !== usuarioAtual()),
+                        acoes: acoesItem(situacao),
+                        ...camposFatia5,
+                      },
+                    ]
+                  : []),
+                ...extras,
+              ]
+            : [];
         const aba = endereco.searchParams.get('aba') ?? 'rascunhos';
-        const campos = { nome: 'nome', matricula: 'matricula', autor: 'autorNome', situacao: 'situacao', atualizadoEm: 'atualizadoEm' } as const;
+        const campos = {
+          nome: 'nome',
+          matricula: 'matricula',
+          autor: 'autorNome',
+          situacao: 'situacao',
+          atualizadoEm: 'atualizadoEm',
+        } as const;
         const criterio = endereco.searchParams.get('ordem');
-        const campo = criterio === 'nome' || criterio === 'matricula' || criterio === 'autor' || criterio === 'situacao'
-          ? campos[criterio] : 'atualizadoEm';
-        const ordenados = todos.filter((item) => item.situacao === aba).sort((a, b) =>
-          (endereco.searchParams.get('direcao') === 'asc' ? 1 : -1) * a[campo].localeCompare(b[campo]) || a.id.localeCompare(b.id));
+        const campo =
+          criterio === 'nome' || criterio === 'matricula' || criterio === 'autor' || criterio === 'situacao'
+            ? campos[criterio]
+            : 'atualizadoEm';
+        const ordenados = todos
+          .filter((item) => item.situacao === aba)
+          .sort(
+            (a, b) =>
+              (endereco.searchParams.get('direcao') === 'asc' ? 1 : -1) * a[campo].localeCompare(b[campo]) ||
+              a.id.localeCompare(b.id),
+          );
         const paginaAtual = Number(endereco.searchParams.get('pagina') ?? 1);
         return responder(rota, 200, {
           itens: ordenados.slice((paginaAtual - 1) * 50, paginaAtual * 50),
-          contagens: Object.fromEntries(['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas']
-            .map((aba) => [aba, todos.filter((item) => item.situacao === aba).length])),
-          total: ordenados.length, totalPaginas: Math.ceil(ordenados.length / 50), pagina: paginaAtual,
+          contagens: Object.fromEntries(
+            ['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas'].map((aba) => [
+              aba,
+              todos.filter((item) => item.situacao === aba).length,
+            ]),
+          ),
+          total: ordenados.length,
+          totalPaginas: Math.ceil(ordenados.length / 50),
+          pagina: paginaAtual,
         });
       }
       if (caminho === '/api/v1/documentos/encaminhados' && metodo === 'GET') {
         if (estado.papel !== 'coordenador') return responder(rota, 403, { detail: 'Perfil sem permissão.' });
         const encaminhamento = estado.rascunho?.encaminhamento;
-        const itens = estado.rascunho && !estado.conferido && encaminhamento?.destinatarioId === coordenadorId
-          ? [{ ...resumo(estado.rascunho), autorNome: 'Analista Ficticio', encaminhadoEm: encaminhamento.encaminhadoEm }]
-          : [];
+        const itens =
+          estado.rascunho && !estado.conferido && encaminhamento?.destinatarioId === coordenadorId
+            ? [
+                {
+                  ...resumo(estado.rascunho),
+                  autorNome: 'Analista Ficticio',
+                  encaminhadoEm: encaminhamento.encaminhadoEm,
+                },
+              ]
+            : [];
         return responder(rota, 200, { itens, proximoCursor: null });
       }
       if (caminho === '/api/v1/documentos/conferidos' && metodo === 'GET') {
-        const itens = estado.rascunho && estado.conferido
-          && (estado.autorId === usuarioAtual() || estado.rascunho.encaminhamento?.destinatarioId === usuarioAtual())
-          ? [{
-            ...resumo(estado.rascunho), autorNome: 'Analista Ficticio',
-            conferidoPorNome: estado.conferido.conferidoPorNome, conferidoEm: estado.conferido.conferidoEm,
-            fonteSelecionadaAlterada: estado.conferido.revisaoFonte !== estado.revisaoFonte,
-          }] : [];
+        const itens =
+          estado.rascunho &&
+          estado.conferido &&
+          (estado.autorId === usuarioAtual() || estado.rascunho.encaminhamento?.destinatarioId === usuarioAtual())
+            ? [
+                {
+                  ...resumo(estado.rascunho),
+                  autorNome: 'Analista Ficticio',
+                  conferidoPorNome: estado.conferido.conferidoPorNome,
+                  conferidoEm: estado.conferido.conferidoEm,
+                  fonteSelecionadaAlterada: estado.conferido.revisaoFonte !== estado.revisaoFonte,
+                },
+              ]
+            : [];
         return responder(rota, 200, { itens, proximoCursor: null });
       }
       if (caminho === '/api/v1/documentos' && metodo === 'GET') {
         if (estado.falhaListagem) return responder(rota, 503, { detail: 'Falha sintética de listagem.' });
         const extras = Array.from({ length: estado.extras }, (_, indice) => ({
           id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(indice + 1).padStart(12, '0')}`,
-          pessoaId, vinculoId, nome: `Pessoa fictícia ${indice + 1}`, matricula,
-          revisao: 1, atualizadoEm: '2026-01-01T12:00:00.000Z',
+          pessoaId,
+          vinculoId,
+          nome: `Pessoa fictícia ${indice + 1}`,
+          matricula,
+          revisao: 1,
+          atualizadoEm: '2026-01-01T12:00:00.000Z',
         }));
-        const itens = [...(estado.rascunho && !estado.conferido && estado.autorId === usuarioAtual() ? [resumo(estado.rascunho)] : []), ...extras]
-          .sort((a, b) => a.id.localeCompare(b.id));
+        const itens = [
+          ...(estado.rascunho && !estado.conferido && estado.autorId === usuarioAtual()
+            ? [resumo(estado.rascunho)]
+            : []),
+          ...extras,
+        ].sort((a, b) => a.id.localeCompare(b.id));
         const cursor = endereco.searchParams.get('cursor');
         const seguintes = itens.filter((item) => !cursor || item.id > cursor);
         const paginaAtual = seguintes.slice(0, 25);
         return responder(rota, 200, {
-          itens: paginaAtual, proximoCursor: seguintes.length > 25 ? paginaAtual[24].id : null,
+          itens: paginaAtual,
+          proximoCursor: seguintes.length > 25 ? paginaAtual[24].id : null,
         });
       }
       if (caminho === '/api/v1/documentos' && metodo === 'POST') {
@@ -375,11 +662,23 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         }
         const agora = new Date().toISOString();
         estado.rascunho = {
-          id: documentoId, pessoaId, vinculoId, nome, matricula, admissao: estado.admissao,
-          revisao: 1, criadoEm: agora, atualizadoEm: agora, status: 'rascunho',
-          entrada: dados.calculo, resultado: resultadoSintetico(dados.calculo, estado.admissao),
-          inicioAjustadoConfirmado: false, blocos: dados.blocos ?? [], processo: dados.processo ?? null,
-          mascarasProcesso: ['####/####'], encaminhamento: null,
+          id: documentoId,
+          pessoaId,
+          vinculoId,
+          nome,
+          matricula,
+          admissao: estado.admissao,
+          revisao: 1,
+          criadoEm: agora,
+          atualizadoEm: agora,
+          status: 'rascunho',
+          entrada: dados.calculo,
+          resultado: resultadoSintetico(dados.calculo, estado.admissao),
+          inicioAjustadoConfirmado: false,
+          blocos: dados.blocos ?? [],
+          processo: dados.processo ?? null,
+          mascarasProcesso: ['####/####'],
+          encaminhamento: null,
         };
         estado.autorId = usuarioAtual();
         estado.escritas += 1;
@@ -387,8 +686,12 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
       }
       if (caminho === `/api/v1/documentos/${documentoId}` && metodo === 'GET' && estado.rascunho && !estado.conferido) {
         // Como a API: o admin lê tudo; o rascunho não encaminhado é compartilhado entre os perfis de edição.
-        if (estado.papel !== 'admin' && estado.autorId !== usuarioAtual()
-            && estado.rascunho.encaminhamento && estado.rascunho.encaminhamento.destinatarioId !== usuarioAtual()) {
+        if (
+          estado.papel !== 'admin' &&
+          estado.autorId !== usuarioAtual() &&
+          estado.rascunho.encaminhamento &&
+          estado.rascunho.encaminhamento.destinatarioId !== usuarioAtual()
+        ) {
           return responder(rota, 404, { detail: 'Rascunho não encontrado.' });
         }
         return responder(rota, 200, { ...estado.rascunho, admissao: estado.admissao });
@@ -400,7 +703,9 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         if (estado.falhaConsultaDevolucao) return responder(rota, 503, { detail: 'Falha sintética de devolução.' });
         const resposta = { documentoId, revisao: estado.rascunho.revisao, devolucao: estado.devolucao };
         if (estado.adiarConsultaDevolucao) {
-          await new Promise<void>((resolve) => { estado.liberarConsultaDevolucao = resolve; });
+          await new Promise<void>((resolve) => {
+            estado.liberarConsultaDevolucao = resolve;
+          });
         }
         return responder(rota, 200, resposta);
       }
@@ -409,41 +714,69 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         estado.previas += 1;
         const fonte = fonteSintetica(estado.rascunho, estado.admissao, estado.revisaoFonte);
         if (estado.adiarPrevia) {
-          await new Promise<void>((resolve) => { estado.liberarPrevia = resolve; });
+          await new Promise<void>((resolve) => {
+            estado.liberarPrevia = resolve;
+          });
         }
         return responder(rota, 200, fonte);
       }
-      if (caminho === `/api/v1/documentos/${documentoId}/dados-previa-conferida`
-          && metodo === 'GET' && estado.conferido && estado.rascunho) {
+      if (
+        caminho === `/api/v1/documentos/${documentoId}/dados-previa-conferida` &&
+        metodo === 'GET' &&
+        estado.conferido &&
+        estado.rascunho
+      ) {
         if (estado.falhaPreviaConferida) return responder(rota, 503, { detail: 'Falha sintética de prévia.' });
         const revisao = estado.rascunho.revisao + (estado.revisaoPreviaInvalida ? 1 : 0);
         const fonte = fonteSintetica({ ...estado.rascunho, revisao }, estado.admissao, estado.revisaoFonte);
         return responder(rota, 200, {
-          documentoId, revisao, status: 'conferido', nome, matricula,
-          resultado: estado.rascunho.resultado, blocos: estado.rascunho.blocos, processo: estado.rascunho.processo,
-          fonte, fonteSelecionadaAlterada: estado.conferido.revisaoFonte !== estado.revisaoFonte,
+          documentoId,
+          revisao,
+          status: 'conferido',
+          nome,
+          matricula,
+          resultado: estado.rascunho.resultado,
+          blocos: estado.rascunho.blocos,
+          processo: estado.rascunho.processo,
+          fonte,
+          fonteSelecionadaAlterada: estado.conferido.revisaoFonte !== estado.revisaoFonte,
         });
       }
       if (caminho === `/api/v1/documentos/${documentoId}/preconferencia` && metodo === 'GET' && estado.rascunho) {
         const provaFonte = requisicao.headers()['x-sisdoc-fonte-dof'];
         const fonte = fonteSintetica(estado.rascunho, estado.admissao, estado.revisaoFonte);
         if (provaFonte !== undefined && provaFonte !== fonte.provaFonte) {
-          return responder(rota, 409, { detail: 'A fonte ou a revisão do rascunho mudou desde a prévia. Feche e reabra a prévia antes de verificar.' });
+          return responder(rota, 409, {
+            detail:
+              'A fonte ou a revisão do rascunho mudou desde a prévia. Feche e reabra a prévia antes de verificar.',
+          });
         }
         const variaveis = verificarVariaveisDof({
-          ...estado.rascunho, fonte,
+          ...estado.rascunho,
+          fonte,
         });
         const resposta = {
-          documentoId, revisao: estado.rascunho.revisao, verificadoEm: new Date().toISOString(),
-          status: 'nao_conferido', conferenciaDisponivel: true, fontePreviaValidada: provaFonte !== undefined,
+          documentoId,
+          revisao: estado.rascunho.revisao,
+          verificadoEm: new Date().toISOString(),
+          status: 'nao_conferido',
+          conferenciaDisponivel: true,
+          fontePreviaValidada: provaFonte !== undefined,
           provaRelatorio: provaFonte === undefined ? null : provaRelatorio(),
           bloqueios: [
-            ...(!estado.rascunho.processo ? [{ codigo: 'processo_ausente', mensagem: 'Informe o número do processo.' }] : []),
-            ...(variaveis.indisponiveis.length ? [{ codigo: 'variaveis_ausentes', mensagem: 'Há variáveis indisponíveis.' }] : []),
-            ...(variaveis.malformadas ? [{ codigo: 'variaveis_malformadas', mensagem: 'Há expressões malformadas.' }] : []),
-            ...(estado.rascunho.entrada.inicio < estado.rascunho.resultado.admissaoConsiderada
-              && !estado.rascunho.inicioAjustadoConfirmado
-              ? [{ codigo: 'inicio_ajustado_sem_confirmacao', mensagem: 'Confirme o ajuste do início.' }] : []),
+            ...(!estado.rascunho.processo
+              ? [{ codigo: 'processo_ausente', mensagem: 'Informe o número do processo.' }]
+              : []),
+            ...(variaveis.indisponiveis.length
+              ? [{ codigo: 'variaveis_ausentes', mensagem: 'Há variáveis indisponíveis.' }]
+              : []),
+            ...(variaveis.malformadas
+              ? [{ codigo: 'variaveis_malformadas', mensagem: 'Há expressões malformadas.' }]
+              : []),
+            ...(estado.rascunho.entrada.inicio < estado.rascunho.resultado.admissaoConsiderada &&
+            !estado.rascunho.inicioAjustadoConfirmado
+              ? [{ codigo: 'inicio_ajustado_sem_confirmacao', mensagem: 'Confirme o ajuste do início.' }]
+              : []),
           ],
           avisos: [
             { codigo: 'aprovacao_modelo_nao_verificada', mensagem: 'A aprovação do modelo ainda não foi verificada.' },
@@ -451,31 +784,53 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           ],
         };
         if (estado.adiarPreconferencia) {
-          await new Promise<void>((resolve) => { estado.liberarPreconferencia = resolve; });
+          await new Promise<void>((resolve) => {
+            estado.liberarPreconferencia = resolve;
+          });
         }
         return responder(rota, 200, resposta);
       }
-      if (caminho === `/api/v1/documentos/${documentoId}/conferir` && metodo === 'POST' && estado.rascunho && !estado.conferido) {
+      if (
+        caminho === `/api/v1/documentos/${documentoId}/conferir` &&
+        metodo === 'POST' &&
+        estado.rascunho &&
+        !estado.conferido
+      ) {
         if (estado.falhaRede) return rota.abort('failed');
         // Regra de linha da API (R14): confere o autor ou o coordenador destinatário; outro analista recebe 404.
-        if (estado.autorId !== usuarioAtual() && !(estado.papel === 'coordenador'
-            && estado.rascunho.encaminhamento?.destinatarioId === usuarioAtual())) {
+        if (
+          estado.autorId !== usuarioAtual() &&
+          !(estado.papel === 'coordenador' && estado.rascunho.encaminhamento?.destinatarioId === usuarioAtual())
+        ) {
           return responder(rota, 404, { detail: 'Rascunho não encontrado para conferência.' });
         }
         const dados = conferirDofSchema.parse(requisicao.postDataJSON());
         const fonte = fonteSintetica(estado.rascunho, estado.admissao, estado.revisaoFonte);
-        if (dados.revisao !== estado.rascunho.revisao || dados.provaFonte !== fonte.provaFonte
-            || dados.provaRelatorio !== provaRelatorio() || !estado.rascunho.processo) {
+        if (
+          dados.revisao !== estado.rascunho.revisao ||
+          dados.provaFonte !== fonte.provaFonte ||
+          dados.provaRelatorio !== provaRelatorio() ||
+          !estado.rascunho.processo
+        ) {
           return responder(rota, 409, { detail: 'A fonte ou as pendências mudaram. Reabra e verifique novamente.' });
         }
         const conferidoEm = new Date().toISOString();
         estado.rascunho = { ...estado.rascunho, revisao: estado.rascunho.revisao + 1, atualizadoEm: conferidoEm };
         estado.conferido = { conferidoEm, conferidoPorNome: 'Operador Ficticio', revisaoFonte: estado.revisaoFonte };
         estado.escritas += 1;
-        return responder(rota, 201, { documentoId, revisao: estado.rascunho.revisao, status: 'conferido', conferidoEm });
+        return responder(rota, 201, {
+          documentoId,
+          revisao: estado.rascunho.revisao,
+          status: 'conferido',
+          conferidoEm,
+        });
       }
-      if (caminho === `/api/v1/documentos/${documentoId}/devolver-conferido`
-          && metodo === 'POST' && estado.rascunho && estado.conferido) {
+      if (
+        caminho === `/api/v1/documentos/${documentoId}/devolver-conferido` &&
+        metodo === 'POST' &&
+        estado.rascunho &&
+        estado.conferido
+      ) {
         if (estado.falhaRede) return rota.abort('failed');
         if (estado.papel !== 'coordenador') return responder(rota, 403, { detail: 'Perfil sem permissão.' });
         const dados = devolverConferidoDofSchema.parse(requisicao.postDataJSON());
@@ -483,22 +838,29 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         const devolvidoEm = new Date().toISOString();
         estado.devolucao = { coordenadorNome: 'Operador Ficticio', devolvidoEm, motivo: dados.motivo };
         estado.rascunho = {
-          ...estado.rascunho, revisao: estado.rascunho.revisao + 1, atualizadoEm: devolvidoEm, encaminhamento: null,
+          ...estado.rascunho,
+          revisao: estado.rascunho.revisao + 1,
+          atualizadoEm: devolvidoEm,
+          encaminhamento: null,
         };
         estado.conferido = null;
         estado.escritas += 1;
         return responder(rota, 201, { documentoId, revisao: estado.rascunho.revisao, status: 'rascunho', devolvidoEm });
       }
       if (caminho === `/api/v1/documentos/${documentoId}/emitir` && metodo === 'POST' && estado.rascunho) {
-        if (estado.papel !== 'coordenador') return responder(rota, 403, { detail: 'Seu perfil não permite esta ação.' });
+        if (estado.papel !== 'coordenador')
+          return responder(rota, 403, { detail: 'Seu perfil não permite esta ação.' });
         const corpo = emitirDofSchema.parse(requisicao.postDataJSON());
         estado.emissoes.push({ corpo, chave: requisicao.headers()['idempotency-key'] ?? '' });
-        if (corpo.revisao !== estado.rascunho.revisao) return responder(rota, 409, { detail: 'A revisão da DOF mudou.' });
+        if (corpo.revisao !== estado.rascunho.revisao)
+          return responder(rota, 409, { detail: 'A revisão da DOF mudou.' });
         if (!estado.conferido && (!corpo.provaRelatorio || corpo.revisaoConfirmada !== true)) {
           return responder(rota, 400, { detail: 'Revise a prévia e confirme antes de emitir.' });
         }
         if (estado.adiarEmissao) {
-          await new Promise<void>((resolve) => { estado.liberarEmissao = resolve; });
+          await new Promise<void>((resolve) => {
+            estado.liberarEmissao = resolve;
+          });
         }
         estado.escritas += 1;
         return responder(rota, 200, situacaoEmissao());
@@ -509,16 +871,22 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
       if (caminho === `/api/v1/documentos/${documentoId}/confirmar-inicio` && metodo === 'POST' && estado.rascunho) {
         if (estado.falhaRede) return rota.abort('failed');
         const dados = confirmarInicioDofSchema.parse(requisicao.postDataJSON());
-        if (estado.conflito || dados.revisao !== estado.rascunho.revisao || estado.rascunho.encaminhamento
-            || estado.admissao !== estado.rascunho.resultado.admissaoConsiderada) {
+        if (
+          estado.conflito ||
+          dados.revisao !== estado.rascunho.revisao ||
+          estado.rascunho.encaminhamento ||
+          estado.admissao !== estado.rascunho.resultado.admissaoConsiderada
+        ) {
           return responder(rota, 409, { detail: 'O rascunho ou a admissão mudou; reabra antes de confirmar.' });
         }
         if (estado.rascunho.entrada.inicio >= estado.rascunho.resultado.admissaoConsiderada) {
           return responder(rota, 400, { detail: 'Este rascunho não possui início ajustado.' });
         }
         estado.rascunho = {
-          ...estado.rascunho, revisao: estado.rascunho.revisao + 1,
-          atualizadoEm: new Date().toISOString(), inicioAjustadoConfirmado: true,
+          ...estado.rascunho,
+          revisao: estado.rascunho.revisao + 1,
+          atualizadoEm: new Date().toISOString(),
+          inicioAjustadoConfirmado: true,
         };
         estado.escritas += 1;
         return responder(rota, 201, estado.rascunho);
@@ -534,10 +902,14 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           return responder(rota, 400, { detail: 'Selecione um coordenador ativo.' });
         }
         estado.rascunho = {
-          ...estado.rascunho, revisao: estado.rascunho.revisao + 1, atualizadoEm: new Date().toISOString(),
+          ...estado.rascunho,
+          revisao: estado.rascunho.revisao + 1,
+          atualizadoEm: new Date().toISOString(),
           encaminhamento: {
-            destinatarioId: dados.destinatarioId, destinatarioNome,
-            destinatarioDisponivel: true, encaminhadoEm: new Date().toISOString(),
+            destinatarioId: dados.destinatarioId,
+            destinatarioNome,
+            destinatarioDisponivel: true,
+            encaminhadoEm: new Date().toISOString(),
           },
         };
         estado.escritas += 1;
@@ -550,8 +922,10 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           return responder(rota, 409, { detail: 'O rascunho foi alterado; reabra-o antes de continuar.' });
         }
         estado.rascunho = {
-          ...estado.rascunho, revisao: estado.rascunho.revisao + 1,
-          atualizadoEm: new Date().toISOString(), encaminhamento: null,
+          ...estado.rascunho,
+          revisao: estado.rascunho.revisao + 1,
+          atualizadoEm: new Date().toISOString(),
+          encaminhamento: null,
         };
         estado.escritas += 1;
         return responder(rota, 201, estado.rascunho);
@@ -559,8 +933,11 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
       if (caminho === `/api/v1/documentos/${documentoId}/devolver` && metodo === 'POST' && estado.rascunho) {
         if (estado.falhaRede) return rota.abort('failed');
         const dados = devolverRascunhoDofSchema.parse(requisicao.postDataJSON());
-        if (estado.papel !== 'coordenador' || estado.autorId === usuarioAtual()
-            || estado.rascunho.encaminhamento?.destinatarioId !== usuarioAtual()) {
+        if (
+          estado.papel !== 'coordenador' ||
+          estado.autorId === usuarioAtual() ||
+          estado.rascunho.encaminhamento?.destinatarioId !== usuarioAtual()
+        ) {
           return responder(rota, 404, { detail: 'Rascunho não encontrado.' });
         }
         if (estado.conflito || dados.revisao !== estado.rascunho.revisao) {
@@ -569,8 +946,10 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         const devolvidoEm = new Date().toISOString();
         estado.devolucao = { coordenadorNome: 'Coordenador Ficticio', devolvidoEm, motivo: dados.motivo };
         estado.rascunho = {
-          ...estado.rascunho, revisao: estado.rascunho.revisao + 1,
-          atualizadoEm: devolvidoEm, encaminhamento: null,
+          ...estado.rascunho,
+          revisao: estado.rascunho.revisao + 1,
+          atualizadoEm: devolvidoEm,
+          encaminhamento: null,
         };
         estado.escritas += 1;
         return responder(rota, 201, { documentoId, revisao: estado.rascunho.revisao, devolvidoEm });
@@ -582,8 +961,10 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           return responder(rota, 409, { detail: 'O rascunho foi alterado; reabra-o antes de continuar.' });
         }
         estado.rascunho = {
-          ...estado.rascunho, revisao: estado.rascunho.revisao + 1,
-          atualizadoEm: new Date().toISOString(), blocos: dados.blocos,
+          ...estado.rascunho,
+          revisao: estado.rascunho.revisao + 1,
+          atualizadoEm: new Date().toISOString(),
+          blocos: dados.blocos,
         };
         estado.escritas += 1;
         return responder(rota, 200, estado.rascunho);
@@ -595,13 +976,17 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           return responder(rota, 409, { detail: 'O rascunho foi alterado; reabra-o antes de continuar.' });
         }
         const processoNovo = dados.processo;
-        if (processoNovo !== null
-            && !estado.rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processoNovo, mascara))) {
+        if (
+          processoNovo !== null &&
+          !estado.rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processoNovo, mascara))
+        ) {
           return responder(rota, 400, { detail: 'O número do processo não corresponde às máscaras configuradas.' });
         }
         estado.rascunho = {
-          ...estado.rascunho, revisao: estado.rascunho.revisao + 1,
-          atualizadoEm: new Date().toISOString(), processo: dados.processo,
+          ...estado.rascunho,
+          revisao: estado.rascunho.revisao + 1,
+          atualizadoEm: new Date().toISOString(),
+          processo: dados.processo,
         };
         estado.escritas += 1;
         return responder(rota, 200, estado.rascunho);
@@ -612,9 +997,12 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         const dados = salvarRascunhoDofSchema.safeParse(corpo);
         if (!dados.success) return responder(rota, 400, { detail: dados.error.issues[0]?.message ?? 'Inválido.' });
         if (estado.conflito || dados.data.revisao !== estado.rascunho.revisao) {
-          return responder(rota, 409, { detail: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.' });
+          return responder(rota, 409, {
+            detail: 'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.',
+          });
         }
-        if (estado.rascunho.encaminhamento) return responder(rota, 409, { detail: 'Recolha o encaminhamento antes de editar o rascunho.' });
+        if (estado.rascunho.encaminhamento)
+          return responder(rota, 409, { detail: 'Recolha o encaminhamento antes de editar o rascunho.' });
         const secoes: string[] = [];
         let novo = { ...estado.rascunho };
         if (dados.data.calculo) {
@@ -622,15 +1010,23 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
             return responder(rota, 409, { detail: 'A admissão do vínculo mudou.' });
           }
           const anosAtuais = new Set(dados.data.calculo.anos.map((ano) => ano.ano));
-          const removidos = estado.rascunho.entrada.anos.map((ano) => ano.ano).filter((ano) => !anosAtuais.has(ano)).sort((a, b) => a - b);
+          const removidos = estado.rascunho.entrada.anos
+            .map((ano) => ano.ano)
+            .filter((ano) => !anosAtuais.has(ano))
+            .sort((a, b) => a - b);
           const confirmados = [...(dados.data.anosRemovidosConfirmados ?? [])].sort((a, b) => a - b);
           if (removidos.length !== confirmados.length || removidos.some((ano, indice) => ano !== confirmados[indice])) {
             return responder(rota, 400, { detail: 'Confirme explicitamente todos os anos removidos do rascunho.' });
           }
           if (JSON.stringify(dados.data.calculo) !== JSON.stringify(estado.rascunho.entrada)) {
             estado.anosConfirmados = confirmados;
-            novo = { ...novo, admissao: estado.admissao, entrada: dados.data.calculo,
-              resultado: resultadoSintetico(dados.data.calculo, estado.admissao), inicioAjustadoConfirmado: false };
+            novo = {
+              ...novo,
+              admissao: estado.admissao,
+              entrada: dados.data.calculo,
+              resultado: resultadoSintetico(dados.data.calculo, estado.admissao),
+              inicioAjustadoConfirmado: false,
+            };
             secoes.push('calculo');
           }
         }
@@ -640,7 +1036,10 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         }
         if (dados.data.processo !== undefined && dados.data.processo !== estado.rascunho.processo) {
           const processoNovo = dados.data.processo;
-          if (processoNovo !== null && !estado.rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processoNovo, mascara))) {
+          if (
+            processoNovo !== null &&
+            !estado.rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processoNovo, mascara))
+          ) {
             return responder(rota, 400, { detail: 'O número do processo não corresponde às máscaras configuradas.' });
           }
           novo = { ...novo, processo: processoNovo };
@@ -651,7 +1050,12 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
         estado.rascunho = { ...novo, revisao: estado.rascunho.revisao + 1, atualizadoEm: salvoEm };
         estado.gravacoes.push(corpo);
         estado.escritas += 1;
-        return responder(rota, 200, { documentoId, revisao: estado.rascunho.revisao, salvoEm, secoesAlteradas: secoes });
+        return responder(rota, 200, {
+          documentoId,
+          revisao: estado.rascunho.revisao,
+          salvoEm,
+          secoesAlteradas: secoes,
+        });
       }
       if (caminho === `/api/v1/documentos/${documentoId}` && metodo === 'PATCH' && estado.rascunho) {
         if (estado.falhaRede) return rota.abort('failed');
@@ -663,31 +1067,69 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
           return responder(rota, 409, { detail: 'A admissão do vínculo mudou.' });
         }
         const anosAtuais = new Set(dados.calculo.anos.map((ano) => ano.ano));
-        const removidos = estado.rascunho.entrada.anos.map((ano) => ano.ano)
-          .filter((ano) => !anosAtuais.has(ano)).sort((a, b) => a - b);
+        const removidos = estado.rascunho.entrada.anos
+          .map((ano) => ano.ano)
+          .filter((ano) => !anosAtuais.has(ano))
+          .sort((a, b) => a - b);
         const confirmados = [...(dados.anosRemovidosConfirmados ?? [])].sort((a, b) => a - b);
         if (removidos.length !== confirmados.length || removidos.some((ano, indice) => ano !== confirmados[indice])) {
           return responder(rota, 400, { detail: 'Confirme explicitamente todos os anos removidos do rascunho.' });
         }
         estado.anosConfirmados = confirmados;
         estado.rascunho = {
-          ...estado.rascunho, admissao: estado.admissao, revisao: estado.rascunho.revisao + 1,
-          atualizadoEm: new Date().toISOString(), entrada: dados.calculo,
-          resultado: resultadoSintetico(dados.calculo, estado.admissao), inicioAjustadoConfirmado: false,
+          ...estado.rascunho,
+          admissao: estado.admissao,
+          revisao: estado.rascunho.revisao + 1,
+          atualizadoEm: new Date().toISOString(),
+          entrada: dados.calculo,
+          resultado: resultadoSintetico(dados.calculo, estado.admissao),
+          inicioAjustadoConfirmado: false,
         };
         estado.escritas += 1;
         return responder(rota, 200, estado.rascunho);
       }
       if (caminho === `/api/v1/documentos/${documentoOrigemId}/copia` && metodo === 'POST') {
         if (!estado.admissao) return responder(rota, 400, { detail: 'Admissão ausente na fixture.' });
-        const calculo = solicitarCalculoDofSchema.parse({ pessoaId, vinculoId, inicio: estado.admissao, fim: `${estado.admissao.slice(0, 4)}-12-31`,
-          confirmacaoDados: true, anos: [{ ano: Number(estado.admissao.slice(0, 4)), abrangencia: estado.admissao.endsWith('-01-01') ? 'ano_civil' : 'intervalo_declarado', faltas: 0, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0 }] });
+        const calculo = solicitarCalculoDofSchema.parse({
+          pessoaId,
+          vinculoId,
+          inicio: estado.admissao,
+          fim: `${estado.admissao.slice(0, 4)}-12-31`,
+          confirmacaoDados: true,
+          anos: [
+            {
+              ano: Number(estado.admissao.slice(0, 4)),
+              abrangencia: estado.admissao.endsWith('-01-01') ? 'ano_civil' : 'intervalo_declarado',
+              faltas: 0,
+              ts: 0,
+              pf: 0,
+              ip: 0,
+              outros: 0,
+              pb: 0,
+              pv: 0,
+              licencaPremio: 0,
+            },
+          ],
+        });
         const agora = new Date().toISOString();
         estado.rascunho = {
-          id: documentoId, pessoaId, vinculoId, nome, matricula, admissao: estado.admissao,
-          revisao: 1, criadoEm: agora, atualizadoEm: agora, status: 'rascunho',
-          entrada: calculo, resultado: resultadoSintetico(calculo, estado.admissao),
-          inicioAjustadoConfirmado: false, blocos: [], processo: null, mascarasProcesso: ['####/####'], encaminhamento: null,
+          id: documentoId,
+          pessoaId,
+          vinculoId,
+          nome,
+          matricula,
+          admissao: estado.admissao,
+          revisao: 1,
+          criadoEm: agora,
+          atualizadoEm: agora,
+          status: 'rascunho',
+          entrada: calculo,
+          resultado: resultadoSintetico(calculo, estado.admissao),
+          inicioAjustadoConfirmado: false,
+          blocos: [],
+          processo: null,
+          mascarasProcesso: ['####/####'],
+          encaminhamento: null,
         };
         estado.autorId = usuarioAtual();
         estado.escritas += 1;
@@ -705,7 +1147,9 @@ async function simularApi(pagina: Page): Promise<Simulacao> {
 
 /** Item do menu principal (fatia 7: a trilha também tem botões "DOFs" e "DTCs"). */
 function menu(pagina: Page, nome: string) {
-  return pagina.getByRole('navigation', { name: 'Navegação', exact: true }).getByRole('button', { name: nome, exact: true });
+  return pagina
+    .getByRole('navigation', { name: 'Navegação', exact: true })
+    .getByRole('button', { name: nome, exact: true });
 }
 
 async function iniciarCalculo(pagina: Page) {
@@ -723,15 +1167,15 @@ async function iniciarCalculo(pagina: Page) {
 async function calcularTabela(pagina: Page) {
   await selecionarAba(pagina, 'Lançamentos');
   const vazios = pagina.getByRole('checkbox', { name: /^Tratar estes \d+ campos vazios como zero$/ });
-  if (await vazios.count() && !await vazios.isChecked()) await vazios.check();
+  if ((await vazios.count()) && !(await vazios.isChecked())) await vazios.check();
   await expect.poll(() => pagina.locator('.barra-totais dd').first().textContent(), { timeout: 10000 }).not.toBe('—');
 }
 
 /** Etapa do assistente (fatia 10): Lançamentos, Texto e processo ou Concluir. */
 async function selecionarAba(pagina: Page, nome: 'Lançamentos' | 'Texto e processo' | 'Concluir') {
-  const numero = { 'Lançamentos': 1, 'Texto e processo': 2, Concluir: 3 }[nome];
+  const numero = { Lançamentos: 1, 'Texto e processo': 2, Concluir: 3 }[nome];
   const aba = pagina.getByRole('tab', { name: `${numero}. ${nome}`, exact: true });
-  if (await aba.getAttribute('aria-selected') !== 'true') await aba.click();
+  if ((await aba.getAttribute('aria-selected')) !== 'true') await aba.click();
 }
 
 async function abrirRascunho(pagina: Page) {
@@ -740,12 +1184,22 @@ async function abrirRascunho(pagina: Page) {
   // A paginação pode aparecer antes das linhas da busca nova (CI no Ubuntu): espera a linha antes de concluir que ela
   // está em outra aba, senão o teste troca de aba à toa e a linha nunca aparece.
   const linha = pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ });
-  const naAbaAtual = await linha.first().waitFor({ timeout: 5000 }).then(() => true, () => false);
+  const naAbaAtual = await linha
+    .first()
+    .waitFor({ timeout: 5000 })
+    .then(
+      () => true,
+      () => false,
+    );
   if (!naAbaAtual) {
     // Só as abas da lista (main): o menu tem o contador "Devolvidas a mim" desde a fatia 8.
     const encaminhadas = pagina.locator('main').getByRole('button', { name: /^Encaminhadas/ });
     if ((await encaminhadas.textContent())?.includes('1')) await encaminhadas.click();
-    else await pagina.locator('main').getByRole('button', { name: /^Devolvidas/ }).click();
+    else
+      await pagina
+        .locator('main')
+        .getByRole('button', { name: /^Devolvidas/ })
+        .click();
   }
   await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
   await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
@@ -753,12 +1207,17 @@ async function abrirRascunho(pagina: Page) {
 
 /** Aba Encaminhadas da lista de DOFs; se não aparecer, registra o estado da tela (instabilidade rara no CI). */
 async function clicarAbaEncaminhadas(pagina: Page): Promise<void> {
-  try { await pagina.getByRole('button', { name: /^Encaminhadas/ }).click({ timeout: 15000 }); }
-  catch (erro) {
+  try {
+    await pagina.getByRole('button', { name: /^Encaminhadas/ }).click({ timeout: 15000 });
+  } catch (erro) {
     const diag = await pagina.evaluate(() => ({
-      hash: location.hash, titulo: document.title,
+      hash: location.hash,
+      titulo: document.title,
       titulos: [...document.querySelectorAll('h1, h2, h3')].map((e) => e.textContent),
-      botoes: [...document.querySelectorAll('button')].map((e) => e.textContent?.trim()).filter(Boolean).slice(0, 40),
+      botoes: [...document.querySelectorAll('button')]
+        .map((e) => e.textContent?.trim())
+        .filter(Boolean)
+        .slice(0, 40),
       status: [...document.querySelectorAll('[role=status], [role=alert]')].map((e) => e.textContent),
     }));
     throw new Error(`DIAG-ENCAMINHADAS ${JSON.stringify(diag)}`, { cause: erro });
@@ -770,7 +1229,10 @@ async function maisAcoes(pagina: Page, numero: string, acao: string) {
   const botao = pagina.getByRole('button', { name: `Mais ações da emissão ${numero}`, exact: true });
   await botao.waitFor();
   await botao.click();
-  await pagina.getByRole('group', { name: `Ações da emissão ${numero}`, exact: true }).getByRole('button', { name: acao, exact: true }).click();
+  await pagina
+    .getByRole('group', { name: `Ações da emissão ${numero}`, exact: true })
+    .getByRole('button', { name: acao, exact: true })
+    .click();
 }
 
 describe('interface de rascunhos com API sintética', () => {
@@ -782,7 +1244,9 @@ describe('interface de rascunhos com API sintética', () => {
 
   beforeAll(async () => {
     servidor = await preview({
-      configFile: false, root: path.join(process.cwd(), 'apps', 'web'), logLevel: 'silent',
+      configFile: false,
+      root: path.join(process.cwd(), 'apps', 'web'),
+      logLevel: 'silent',
       preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
     });
     const porta = servidor.httpServer.address();
@@ -795,7 +1259,7 @@ describe('interface de rascunhos com API sintética', () => {
     if (navegador) await navegador.close();
     if (servidor) {
       await new Promise<void>((resolve, rejeitar) => {
-        servidor.httpServer.close((erro) => erro ? rejeitar(erro) : resolve());
+        servidor.httpServer.close((erro) => (erro ? rejeitar(erro) : resolve()));
       });
     }
   });
@@ -815,23 +1279,38 @@ describe('interface de rascunhos com API sintética', () => {
   });
 
   it('organiza menu, abas, ordenação global, paginação e exclusão no menu de ações', async () => {
-    estado.papel = 'admin'; estado.extras = 52;
+    estado.papel = 'admin';
+    estado.extras = 52;
     await pagina.goto(endereco);
     const menu = pagina.getByRole('navigation', { name: 'Navegação', exact: true });
     await menu.waitFor();
     // Fatia 6 (FR-003): menu por objetivo; Dados e Administração só ao admin.
-    expect(await menu.locator('.titulo-menu').allTextContents())
-      .toEqual(['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos', 'Dados', 'Administração']);
+    expect(await menu.locator('.titulo-menu').allTextContents()).toEqual([
+      'Início',
+      'Servidores',
+      'DOFs',
+      'DTCs',
+      'Documentos emitidos',
+      'Dados',
+      'Administração',
+    ]);
     await menu.getByRole('button', { name: 'DOFs', exact: true }).click();
     await pagina.getByRole('button', { name: /Rascunhos 52/ }).waitFor();
-    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Atualizado ↓', 'Ações']);
+    expect(await pagina.locator('thead th').allTextContents()).toEqual([
+      'Servidor',
+      'Matrícula',
+      'Autor',
+      'Atualizado ↓',
+      'Ações',
+    ]);
     expect(await pagina.locator('tbody tr').count()).toBe(50);
     expect(await pagina.locator('tbody tr').first().textContent()).toContain('Pessoa fictícia 52');
     await pagina.getByRole('button', { name: 'Servidor', exact: true }).click();
     await pagina.locator('th[aria-sort="ascending"]').getByRole('button', { name: 'Servidor', exact: true }).waitFor();
     await expect.poll(() => pagina.locator('tbody tr').first().textContent()).toContain('Pessoa fictícia 01');
     await pagina.getByRole('button', { name: 'Próxima', exact: true }).click();
-    await expect.poll(async () => (await pagina.locator('.paginacao').textContent())?.replace(/\s+/g, ' ').trim())
+    await expect
+      .poll(async () => (await pagina.locator('.paginacao').textContent())?.replace(/\s+/g, ' ').trim())
       .toBe('‹ Anterior · 51–52 de 52 · Próxima ›');
     expect(await pagina.locator('tbody tr').count()).toBe(2);
     expect(await pagina.locator('tbody tr').first().textContent()).toContain('Pessoa fictícia 51');
@@ -866,8 +1345,12 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.goBack();
     await pagina.getByRole('button', { name: /Rascunhos 0/ }).waitFor();
     expect(new URL(pagina.url()).hash).toBe('#/dtcs/rascunhos?tipo=DTC_INSS');
-    for (const [antiga, nova] of [['rascunhos', 'rascunhos'], ['dofs-conferidas', 'conferidas'],
-      ['todos-os-encaminhados', 'encaminhadas'], ['retornos-para-ajustes', 'devolvidas']]) {
+    for (const [antiga, nova] of [
+      ['rascunhos', 'rascunhos'],
+      ['dofs-conferidas', 'conferidas'],
+      ['todos-os-encaminhados', 'encaminhadas'],
+      ['retornos-para-ajustes', 'devolvidas'],
+    ]) {
       await pagina.goto(`${endereco}#/${antiga}`);
       await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
       expect(new URL(pagina.url()).hash).toBe(`#/dofs/${nova}`);
@@ -880,7 +1363,8 @@ describe('interface de rascunhos com API sintética', () => {
 
   it('abre o rascunho pela linha e pelo teclado e protege a saída por URL durante edição', async () => {
     await pagina.goto(endereco);
-    await iniciarCalculo(pagina); await calcularTabela(pagina);
+    await iniciarCalculo(pagina);
+    await calcularTabela(pagina);
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
     await menu(pagina, 'DOFs').click();
@@ -888,16 +1372,23 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     await menu(pagina, 'DOFs').click();
     const abrir = pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ });
-    await abrir.focus(); await abrir.press('Enter');
+    await abrir.focus();
+    await abrir.press('Enter');
     await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     await pagina.getByLabel('Faltas em 1980').fill('2');
     pagina.once('dialog', (dialogo) => void dialogo.dismiss());
-    await pagina.evaluate(() => { window.location.hash = '#/dtcs/rascunhos'; });
+    await pagina.evaluate(() => {
+      window.location.hash = '#/dtcs/rascunhos';
+    });
     // Fatia 6: o documento tem endereço próprio; recusada a saída, o endereço volta ao do documento.
     await pagina.waitForFunction((id) => window.location.hash === `#/dofs/${id}`, documentoId);
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('2');
-    expect(await pagina.getByRole('navigation', { name: 'Navegação', exact: true }).locator('.titulo-menu').allTextContents())
-      .toEqual(['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos']);
+    expect(
+      await pagina
+        .getByRole('navigation', { name: 'Navegação', exact: true })
+        .locator('.titulo-menu')
+        .allTextContents(),
+    ).toEqual(['Início', 'Servidores', 'DOFs', 'DTCs', 'Documentos emitidos']);
   });
 
   // Fatia 6 (T110; US1 cenas 4 e 5; FR-001; contracts/rotas-web.md §1): documento e etapa com endereço próprio.
@@ -910,7 +1401,9 @@ describe('interface de rascunhos com API sintética', () => {
     const caminhoDocumento = `**/api/v1/documentos/${documentoId}`;
     await pagina.route(caminhoDocumento, async (rota) => {
       if (rota.request().method() !== 'GET') return rota.fallback();
-      await new Promise<void>((resolve) => { liberar = resolve; });
+      await new Promise<void>((resolve) => {
+        liberar = resolve;
+      });
       return rota.fallback();
     });
     try {
@@ -918,11 +1411,15 @@ describe('interface de rascunhos com API sintética', () => {
       await expect.poll(() => liberar !== null, { timeout: 10000 }).toBe(true);
       await menu(pagina, 'DOFs').click();
       await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
-      const resposta = pagina.waitForResponse((r) => r.url().endsWith(`/api/v1/documentos/${documentoId}`) && r.request().method() === 'GET');
+      const resposta = pagina.waitForResponse(
+        (r) => r.url().endsWith(`/api/v1/documentos/${documentoId}`) && r.request().method() === 'GET',
+      );
       (liberar as (() => void) | null)?.();
       await resposta;
       // A resposta atrasada já chegou: a tela fica na lista (sem esperar por tempo; o React aplica no mesmo ciclo).
-      await pagina.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      await pagina.evaluate(
+        () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+      );
       expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
       expect(await pagina.getByRole('heading', { name: 'DOF — Pessoa Ficticia' }).count()).toBe(0);
       expect(await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).count()).toBe(1);
@@ -936,7 +1433,10 @@ describe('interface de rascunhos com API sintética', () => {
     semearRascunho(usuarioId);
     const dialogos: string[] = [];
     let aceitarSaida = false;
-    pagina.on('dialog', (dialogo) => { dialogos.push(dialogo.message()); void (aceitarSaida ? dialogo.accept() : dialogo.dismiss()); });
+    pagina.on('dialog', (dialogo) => {
+      dialogos.push(dialogo.message());
+      void (aceitarSaida ? dialogo.accept() : dialogo.dismiss());
+    });
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
@@ -979,10 +1479,16 @@ describe('interface de rascunhos com API sintética', () => {
     expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=texto`);
     // Voltar leva à lista; Avançar reabre o documento na etapa.
     await pagina.goBack();
-    try { await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor(); }
-    catch (erro) {
-      const diag = await pagina.evaluate(() => ({ hash: location.hash, titulo: document.title, estado: JSON.stringify(history.state),
-        tamanho: history.length, h2: [...document.querySelectorAll('h1,h2,[role=status],[role=alert]')].map((e) => e.textContent?.slice(0, 80)) }));
+    try {
+      await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
+    } catch (erro) {
+      const diag = await pagina.evaluate(() => ({
+        hash: location.hash,
+        titulo: document.title,
+        estado: JSON.stringify(history.state),
+        tamanho: history.length,
+        h2: [...document.querySelectorAll('h1,h2,[role=status],[role=alert]')].map((e) => e.textContent?.slice(0, 80)),
+      }));
       throw new Error(`DIAG ${JSON.stringify({ ...diag, dialogos })}`);
     }
     expect(new URL(pagina.url()).hash).toBe('#/dofs/rascunhos');
@@ -999,7 +1505,10 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
     expect(dialogos).toEqual([]);
     // Trocar de tela com alteração não salva pede confirmação; recusada, nada muda.
-    await pagina.getByRole('navigation', { name: 'Navegação', exact: true }).getByRole('button', { name: 'DTCs', exact: true }).click();
+    await pagina
+      .getByRole('navigation', { name: 'Navegação', exact: true })
+      .getByRole('button', { name: 'DTCs', exact: true })
+      .click();
     expect(dialogos).toHaveLength(1);
     expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=lancamentos`);
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
@@ -1021,14 +1530,19 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.goto(endereco);
     await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     await maisAcoes(pagina, 'DOF/2026/7', 'Copiar como rascunho');
-    await pagina.getByRole('dialog', { name: 'Copiar como rascunho' }).getByRole('button', { name: 'Criar rascunho', exact: true }).click();
+    await pagina
+      .getByRole('dialog', { name: 'Copiar como rascunho' })
+      .getByRole('button', { name: 'Criar rascunho', exact: true })
+      .click();
     await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
     expect(estado.rascunho?.id).toBe(documentoId);
     expect(new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}`);
     expect(await pagina.getByRole('button', { name: /^Emitir (PDF|DOF|DTC)/ }).count()).toBe(0);
     await pagina.getByText('DOF/2026/7', { exact: false }).first().waitFor();
     // O foco vai para o título do editor aberto, não fica perdido no corpo da página.
-    expect(await pagina.getByRole('heading', { name: /^DOF —/ }).evaluate((titulo) => document.activeElement === titulo)).toBe(true);
+    expect(
+      await pagina.getByRole('heading', { name: /^DOF —/ }).evaluate((titulo) => document.activeElement === titulo),
+    ).toBe(true);
   });
 
   it('copia uma DTC emitida de Documentos emitidos e abre o documento com a faixa "Cópia de" e o foco no título', async () => {
@@ -1036,28 +1550,69 @@ describe('interface de rascunhos com API sintética', () => {
     const emissaoDtcId = '99999999-9999-4999-8999-999999999999';
     const config = { perfil: 'analista', estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 } as const;
     let copias = 0;
-    await pagina.route((url) => url.pathname === '/api/v1/emissoes', (rota) => responder(rota, 200, {
-      proximoCursor: null, itens: [{ exclusaoEmAndamento: false, emissaoId: emissaoDtcId, documentoId: dtcOrigemId, tipo: 'DTC_IPAM',
-        numero: 'DTC-IPAM/2026/4', emitidoEm: '2026-01-02T12:00:00.000Z', emitidoPorNome: 'Coordenador Ficticio', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z',
-        status: 'emitido', canceladoEm: null, pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
-        nome, matricula, revisao: 2, podeCopiar: true, podeCancelar: false, podeBaixar: true, podeExcluir: false }] }));
+    await pagina.route(
+      (url) => url.pathname === '/api/v1/emissoes',
+      (rota) =>
+        responder(rota, 200, {
+          proximoCursor: null,
+          itens: [
+            {
+              exclusaoEmAndamento: false,
+              emissaoId: emissaoDtcId,
+              documentoId: dtcOrigemId,
+              tipo: 'DTC_IPAM',
+              numero: 'DTC-IPAM/2026/4',
+              emitidoEm: '2026-01-02T12:00:00.000Z',
+              emitidoPorNome: 'Coordenador Ficticio',
+              autorNome: 'Autor fictício',
+              conferencia: 'coordenador',
+              conferidoPorNome: 'Conferente fictício',
+              conferidoEm: '2026-01-02T11:00:00.000Z',
+              status: 'emitido',
+              canceladoEm: null,
+              pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
+              nome,
+              matricula,
+              revisao: 2,
+              podeCopiar: true,
+              podeCancelar: false,
+              podeBaixar: true,
+              podeExcluir: false,
+            },
+          ],
+        }),
+    );
     await pagina.route(`**/api/v1/dtc/${dtcOrigemId}/copia`, (rota) => {
       copias += 1;
       return responder(rota, 201, { documentoId: documentoDtcId, revisao: 1, origemEmissaoId: emissaoDtcId });
     });
-    await pagina.route(`**/api/v1/dtc/${documentoDtcId}/previa`, (rota) => responder(rota, 200, previaDtc(config, 'DTC_IPAM', false)));
+    await pagina.route(`**/api/v1/dtc/${documentoDtcId}/previa`, (rota) =>
+      responder(rota, 200, previaDtc(config, 'DTC_IPAM', false)),
+    );
     await pagina.goto(endereco);
     await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     await maisAcoes(pagina, 'DTC-IPAM/2026/4', 'Copiar como rascunho');
-    await pagina.getByRole('dialog', { name: 'Copiar como rascunho' }).getByRole('button', { name: 'Criar rascunho', exact: true }).click();
+    await pagina
+      .getByRole('dialog', { name: 'Copiar como rascunho' })
+      .getByRole('button', { name: 'Criar rascunho', exact: true })
+      .click();
     const titulo = pagina.getByRole('heading', { name: `${ROTULOS_DTC.DTC_IPAM} — ${nomes(config)}`, exact: true });
     await titulo.waitFor();
     expect(copias).toBe(1);
     expect(new URL(pagina.url()).hash).toBe(`#/dtcs/${documentoDtcId}`);
-    await pagina.getByText('Cópia de DTC-IPAM/2026/4: rascunho novo criado a partir da emissão. A emissão original não foi alterada.', { exact: true }).waitFor();
+    await pagina
+      .getByText(
+        'Cópia de DTC-IPAM/2026/4: rascunho novo criado a partir da emissão. A emissão original não foi alterada.',
+        { exact: true },
+      )
+      .waitFor();
     // Fatia 12: a cópia abre no assistente da DTC, na etapa Dados, pronta para editar.
-    expect(await pagina.getByRole('tablist', { name: 'Etapas da DTC', exact: true }).getByRole('tab', { name: '1. Dados', exact: true })
-      .getAttribute('aria-selected')).toBe('true');
+    expect(
+      await pagina
+        .getByRole('tablist', { name: 'Etapas da DTC', exact: true })
+        .getByRole('tab', { name: '1. Dados', exact: true })
+        .getAttribute('aria-selected'),
+    ).toBe('true');
     expect(await pagina.getByRole('button', { name: 'Salvar alterações', exact: true }).isVisible()).toBe(true);
     expect(await titulo.evaluate((elemento) => document.activeElement === elemento)).toBe(true);
   });
@@ -1066,11 +1621,38 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'coordenador';
     // Proteção: hoje a matriz real não dá a analista nem a coordenador a exclusão (é do admin, que não copia). O teste
     // força podeExcluir só para provar a ordem das confirmações, caso uma ação editável chegue a esses perfis.
-    await pagina.route((url) => url.pathname === '/api/v1/emissoes', (rota) => responder(rota, 200, {
-      proximoCursor: null, itens: [{ exclusaoEmAndamento: false, emissaoId: emissaoOrigemId, documentoId: documentoOrigemId, tipo: 'DOF',
-        numero: 'DOF/2026/7', emitidoEm: '2026-01-02T12:00:00.000Z', emitidoPorNome: 'Coordenador Ficticio', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z',
-        status: 'emitido', canceladoEm: null, pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
-        nome, matricula, revisao: 3, podeCopiar: true, podeCancelar: false, podeBaixar: true, podeExcluir: true }] }));
+    await pagina.route(
+      (url) => url.pathname === '/api/v1/emissoes',
+      (rota) =>
+        responder(rota, 200, {
+          proximoCursor: null,
+          itens: [
+            {
+              exclusaoEmAndamento: false,
+              emissaoId: emissaoOrigemId,
+              documentoId: documentoOrigemId,
+              tipo: 'DOF',
+              numero: 'DOF/2026/7',
+              emitidoEm: '2026-01-02T12:00:00.000Z',
+              emitidoPorNome: 'Coordenador Ficticio',
+              autorNome: 'Autor fictício',
+              conferencia: 'coordenador',
+              conferidoPorNome: 'Conferente fictício',
+              conferidoEm: '2026-01-02T11:00:00.000Z',
+              status: 'emitido',
+              canceladoEm: null,
+              pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
+              nome,
+              matricula,
+              revisao: 3,
+              podeCopiar: true,
+              podeCancelar: false,
+              podeBaixar: true,
+              podeExcluir: true,
+            },
+          ],
+        }),
+    );
     const dialogos: string[] = [];
     let aceitar = false;
     pagina.on('dialog', (dialogo) => {
@@ -1117,9 +1699,16 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.locator('.barra-totais dd').allTextContents()).toEqual(['16.437', '2', '16.435', '16.445']);
     await pagina.getByRole('button', { name: 'Salvar rascunho' }).click();
     await pagina.getByText('Rascunho salvo na revisão 1.', { exact: false }).waitFor();
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
-    expect(await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').locator('body')
-      .evaluate((elemento) => getComputedStyle(elemento).color)).toBe('rgb(0, 0, 0)');
+    await pagina
+      .frameLocator('iframe[title="Prévia provisória da DOF"]')
+      .getByText(/PRÉVIA PROVISÓRIA/)
+      .waitFor();
+    expect(
+      await pagina
+        .frameLocator('iframe[title="Prévia provisória da DOF"]')
+        .locator('body')
+        .evaluate((elemento) => getComputedStyle(elemento).color),
+    ).toBe('rgb(0, 0, 0)');
     await pagina.locator('summary').filter({ hasText: 'Dados do servidor · Ajustar nesta declaração' }).click();
     expect(await pagina.getByLabel('Nome da mãe', { exact: true }).inputValue()).toBe('Mãe fictícia <img src=x>');
     expect(await pagina.locator('.dados-servidor img').count()).toBe(0);
@@ -1134,24 +1723,42 @@ describe('interface de rascunhos com API sintética', () => {
     // Etapas por teclado (padrão de abas, roving tabindex): setas, Home e End trocam a etapa e o foco fica na aba
     // ativada, então a segunda seta seguida continua andando, sem refocar (achado 10 da revisão da fatia 10).
     const lancamentos = pagina.getByRole('tab', { name: '1. Lançamentos', exact: true });
-    const abaFocada = () => pagina.evaluate(() => document.activeElement?.getAttribute('role') === 'tab'
-      ? document.activeElement.textContent ?? '' : `fora do tablist: ${document.activeElement?.tagName ?? ''}`);
+    const abaFocada = () =>
+      pagina.evaluate(() =>
+        document.activeElement?.getAttribute('role') === 'tab'
+          ? (document.activeElement.textContent ?? '')
+          : `fora do tablist: ${document.activeElement?.tagName ?? ''}`,
+      );
     await lancamentos.focus();
     await pagina.keyboard.press('ArrowRight');
-    await expect.poll(() => pagina.getByRole('tab', { name: '2. Texto e processo', exact: true }).getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
+    await expect
+      .poll(() => pagina.getByRole('tab', { name: '2. Texto e processo', exact: true }).getAttribute('aria-selected'), {
+        timeout: 10000,
+      })
+      .toBe('true');
     await expect.poll(abaFocada, { timeout: 10000 }).toBe('2. Texto e processo');
     await pagina.keyboard.press('ArrowRight');
-    await expect.poll(() => pagina.getByRole('tab', { name: '3. Concluir', exact: true }).getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
+    await expect
+      .poll(() => pagina.getByRole('tab', { name: '3. Concluir', exact: true }).getAttribute('aria-selected'), {
+        timeout: 10000,
+      })
+      .toBe('true');
     await expect.poll(abaFocada, { timeout: 10000 }).toBe('3. Concluir');
     await pagina.keyboard.press('Home');
     await expect.poll(() => lancamentos.getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
     await expect.poll(abaFocada, { timeout: 10000 }).toBe('1. Lançamentos');
     await pagina.keyboard.press('End');
-    await expect.poll(() => pagina.getByRole('tab', { name: '3. Concluir', exact: true }).getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
+    await expect
+      .poll(() => pagina.getByRole('tab', { name: '3. Concluir', exact: true }).getAttribute('aria-selected'), {
+        timeout: 10000,
+      })
+      .toBe('true');
     await expect.poll(abaFocada, { timeout: 10000 }).toBe('3. Concluir');
     // O clique (e "Próximo"/"Anterior"/"Corrigir") continua levando o foco ao título da etapa.
     await lancamentos.click();
-    await expect.poll(() => pagina.evaluate(() => document.activeElement?.tagName ?? ''), { timeout: 10000 }).toBe('H3');
+    await expect
+      .poll(() => pagina.evaluate(() => document.activeElement?.tagName ?? ''), { timeout: 10000 })
+      .toBe('H3');
     await pagina.getByLabel('Faltas em 1980').fill('1');
     expect(await pagina.getByText('Alterações não salvas', { exact: true }).isVisible()).toBe(true);
     const celula = await pagina.getByLabel('Faltas em 1980').boundingBox();
@@ -1196,7 +1803,10 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByLabel('Motivo da alteração').fill('Tentativa fictícia');
     estado.conflito = true;
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
-    await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/O rascunho foi alterado/)
+      .waitFor();
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('3');
     expect(await pagina.getByLabel('Motivo da alteração').inputValue()).toBe('Tentativa fictícia');
     pagina.once('dialog', (dialogo) => void dialogo.dismiss());
@@ -1213,26 +1823,36 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByLabel('Faltas em 1980').fill('4');
     await pagina.getByLabel('Motivo da alteração').fill('Falha fictícia');
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
-    await pagina.getByRole('alert').getByText(/Não foi possível confirmar a gravação/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/Não foi possível confirmar a gravação/)
+      .waitFor();
     expect(await pagina.getByLabel('Faltas em 1980').inputValue()).toBe('4');
     expect(estado.escritas).toBe(2);
-    expect(await pagina.evaluate(() => {
-      const evento = new Event('beforeunload', { cancelable: true });
-      window.dispatchEvent(evento);
-      return evento.defaultPrevented;
-    })).toBe(true);
+    expect(
+      await pagina.evaluate(() => {
+        const evento = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(evento);
+        return evento.defaultPrevented;
+      }),
+    ).toBe(true);
 
     await pagina.setViewportSize({ width: 375, height: 812 });
     const medidas = await pagina.evaluate(() => ({
-      tela: document.documentElement.clientWidth, conteudo: document.documentElement.scrollWidth,
+      tela: document.documentElement.clientWidth,
+      conteudo: document.documentElement.scrollWidth,
       // Fatia 8: só "Continuar de onde parei" fica no localStorage, e só com identificadores.
-      local: Object.keys(localStorage).filter((chave) => !chave.startsWith('sisdoc:recentes:')).length, sessao: sessionStorage.length,
-      recentes: Object.keys(localStorage).filter((chave) => chave.startsWith('sisdoc:recentes:')).map((chave) => localStorage.getItem(chave) ?? ''),
+      local: Object.keys(localStorage).filter((chave) => !chave.startsWith('sisdoc:recentes:')).length,
+      sessao: sessionStorage.length,
+      recentes: Object.keys(localStorage)
+        .filter((chave) => chave.startsWith('sisdoc:recentes:'))
+        .map((chave) => localStorage.getItem(chave) ?? ''),
     }));
     expect(medidas.conteudo).toBeLessThanOrEqual(medidas.tela);
     expect(medidas.local).toBe(0);
     for (const valor of medidas.recentes) {
-      for (const item of JSON.parse(valor) as Array<Record<string, unknown>>) expect(Object.keys(item).every((campo) => ['t', 'id', 'v', 'em'].includes(campo))).toBe(true);
+      for (const item of JSON.parse(valor) as Array<Record<string, unknown>>)
+        expect(Object.keys(item).every((campo) => ['t', 'id', 'v', 'em'].includes(campo))).toBe(true);
     }
     expect(medidas.sessao).toBe(0);
   });
@@ -1246,7 +1866,10 @@ describe('interface de rascunhos com API sintética', () => {
 
     estado.admissao = '1981-01-01';
     await abrirRascunho(pagina);
-    await pagina.getByRole('alert').getByText(/admissão considerada no resultado salvo/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/admissão considerada no resultado salvo/)
+      .waitFor();
     // A tabela acompanha a admissão nova (sem "Preparar"); salvar exigiria confirmar a remoção de 1980.
     await pagina.getByText('44 ano(s) no intervalo efetivo.', { exact: false }).waitFor();
     estado.admissao = null;
@@ -1255,7 +1878,9 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.getByText('A edição está indisponível até a correção na fonte.', { exact: false }).waitFor();
     expect(await pagina.getByLabel('Início do período').isDisabled()).toBe(true);
-    expect(await pagina.getByText('Admissão não informada na fonte: corrija o cadastro para calcular.').first().isVisible()).toBe(true);
+    expect(
+      await pagina.getByText('Admissão não informada na fonte: corrija o cadastro para calcular.').first().isVisible(),
+    ).toBe(true);
   });
 
   it('exige confirmação específica antes de remover anos de um rascunho', async () => {
@@ -1269,10 +1894,15 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByText('Salvar removerá 1 ano(s) do rascunho anterior:', { exact: false }).waitFor();
     await pagina.getByLabel('Motivo da alteração').fill('Período reduzido');
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
-    await pagina.getByRole('alert').getByText('Confirme a remoção dos anos fora do novo período antes de salvar.').waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText('Confirme a remoção dos anos fora do novo período antes de salvar.')
+      .waitFor();
     expect(estado.escritas).toBe(1);
     // O foco vai para a confirmação que falta.
-    await expect.poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? '')).toBe('checkbox');
+    await expect
+      .poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.type ?? ''))
+      .toBe('checkbox');
     await pagina.getByRole('checkbox', { name: 'Confirmo a remoção desses anos do rascunho.' }).check();
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByText('Rascunho salvo na revisão 2.', { exact: false }).waitFor();
@@ -1290,21 +1920,50 @@ describe('interface de rascunhos com API sintética', () => {
       }
       expect(consultaReferenciaValida(url.toString())).toBe(true);
       await responder(rota, 200, {
-        pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
+        pessoaId,
+        vinculoId,
+        revisaoPessoa: '1',
+        revisaoVinculo: '1',
         cadastro: {
-          nome, cpf: cpfSintetico(), nascimento: '1960-05-04', nomeMae: 'Mãe fictícia', nomePai: null,
-          pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-          matricula, numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: 'ESTATUTARIO', cargo: 'Cargo fictício', classe: null, nivel: null, referencia: 'UNICA',
-          setor: null, orgaoCodigo: null, orgao: 'Órgão fictício', admissao: estado.admissao, desligamento: null,
+          nome,
+          cpf: cpfSintetico(),
+          nascimento: '1960-05-04',
+          nomeMae: 'Mãe fictícia',
+          nomePai: null,
+          pisPasep: null,
+          rgNumero: null,
+          rgOrgao: null,
+          rgExpedicao: null,
+          tituloEleitor: null,
+          endereco: null,
+          matricula,
+          numeroVinculo: 1,
+          situacao: 'ATIVO',
+          regimeJuridico: 'ESTATUTARIO',
+          cargo: 'Cargo fictício',
+          classe: null,
+          nivel: null,
+          referencia: 'UNICA',
+          setor: null,
+          orgaoCodigo: null,
+          orgao: 'Órgão fictício',
+          admissao: estado.admissao,
+          desligamento: null,
         },
         pessoa: { Nome: nome },
-        registros: [{
-          id: '66666666-6666-4666-8666-666666666666',
-          campos: {
-            tipo: 'progressao', data_inicio: '2024-06-10', data_fim: null, portaria: 'Portaria 123/2024',
-            descricao: 'Progressão fictícia registrada', observacao: null,
+        registros: [
+          {
+            id: '66666666-6666-4666-8666-666666666666',
+            campos: {
+              tipo: 'progressao',
+              data_inicio: '2024-06-10',
+              data_fim: null,
+              portaria: 'Portaria 123/2024',
+              descricao: 'Progressão fictícia registrada',
+              observacao: null,
+            },
           },
-        }],
+        ],
         proximoCursor: null,
       });
     });
@@ -1337,8 +1996,11 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.locator('iframe[title="Prévia provisória da DOF"]').getAttribute('sandbox')).toBe('');
     expect(await quadro.locator('script').count()).toBe(0);
     expect(await quadro.locator('img').count()).toBe(1);
-    expect(await quadro.locator('img[alt="Brasão de São Luís"]').evaluate((imagem: HTMLImageElement) =>
-      imagem.complete && imagem.naturalWidth > 0)).toBe(true);
+    expect(
+      await quadro
+        .locator('img[alt="Brasão de São Luís"]')
+        .evaluate((imagem: HTMLImageElement) => imagem.complete && imagem.naturalWidth > 0),
+    ).toBe(true);
     expect(await quadro.locator('img[src="x"]').count()).toBe(0);
     expect(await quadro.getByText('Cargo fictício', { exact: false }).count()).toBeGreaterThan(0);
     expect(await quadro.getByText('Pessoa Ficticia', { exact: false }).count()).toBeGreaterThan(0);
@@ -1349,7 +2011,7 @@ describe('interface de rascunhos com API sintética', () => {
       const inicio = await pagina.evaluate(() => performance.now());
       await pagina.getByLabel('Texto do bloco 1').fill(`${'X'.repeat(7900)} MARCADOR-PREVIA-${indice}`);
       await quadro.getByText(`MARCADOR-PREVIA-${indice}`, { exact: false }).waitFor();
-      duracoes.push(await pagina.evaluate(() => performance.now()) - inicio);
+      duracoes.push((await pagina.evaluate(() => performance.now())) - inicio);
     }
     const maiorDuracao = Math.max(...duracoes);
     expect(maiorDuracao).toBeLessThan(limiteTempo(200));
@@ -1367,7 +2029,8 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByText('Rascunho salvo na revisão 2.', { exact: false }).waitFor();
     expect(estado.rascunho?.blocos.map((bloco) => [bloco.codigo, bloco.ativo])).toEqual([
-      ['progressao', true], ['contratacao', false],
+      ['progressao', true],
+      ['contratacao', false],
     ]);
     // Só a seção alterada vai na gravação única, com o motivo único.
     expect(Object.keys(estado.gravacoes.at(-1) ?? {}).sort()).toEqual(['blocos', 'motivo', 'revisao']);
@@ -1377,18 +2040,26 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByLabel('Motivo da alteração').fill('Tentativa fictícia');
     estado.conflito = true;
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
-    await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/O rascunho foi alterado/)
+      .waitFor();
     expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('Alteração que deve ser preservada');
     estado.conflito = false;
     estado.falhaRede = true;
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
-    await pagina.getByRole('alert').getByText(/Não foi possível confirmar a gravação/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/Não foi possível confirmar a gravação/)
+      .waitFor();
     expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('Alteração que deve ser preservada');
-    expect(await pagina.evaluate(() => {
-      const evento = new Event('beforeunload', { cancelable: true });
-      window.dispatchEvent(evento);
-      return evento.defaultPrevented;
-    })).toBe(true);
+    expect(
+      await pagina.evaluate(() => {
+        const evento = new Event('beforeunload', { cancelable: true });
+        window.dispatchEvent(evento);
+        return evento.defaultPrevented;
+      }),
+    ).toBe(true);
     estado.falhaRede = false;
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
     await pagina.getByText('Rascunho salvo na revisão 3.', { exact: false }).waitFor();
@@ -1399,8 +2070,10 @@ describe('interface de rascunhos com API sintética', () => {
 
     await pagina.setViewportSize({ width: 375, height: 812 });
     const medidas = await pagina.evaluate(() => ({
-      tela: document.documentElement.clientWidth, conteudo: document.documentElement.scrollWidth,
-      local: Object.keys(localStorage).filter((chave) => !chave.startsWith('sisdoc:recentes:')).length, sessao: sessionStorage.length,
+      tela: document.documentElement.clientWidth,
+      conteudo: document.documentElement.scrollWidth,
+      local: Object.keys(localStorage).filter((chave) => !chave.startsWith('sisdoc:recentes:')).length,
+      sessao: sessionStorage.length,
     }));
     expect(medidas.conteudo).toBeLessThanOrEqual(medidas.tela);
     expect(medidas.local).toBe(0);
@@ -1426,25 +2099,41 @@ describe('interface de rascunhos com API sintética', () => {
     liberar?.();
     await selecionarAba(pagina, 'Concluir');
     // A resposta da revisão 1 chegou depois: não vira erro nem pendência; a da revisão 2 é a que vale.
-    await expect.poll(() => pagina.getByText('Nenhuma pendência encontrada nesta verificação.').count(), { timeout: 10000 }).toBe(1);
+    await expect
+      .poll(() => pagina.getByText('Nenhuma pendência encontrada nesta verificação.').count(), { timeout: 10000 })
+      .toBe(1);
     expect(await pagina.getByRole('alert').count()).toBe(0);
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText('1234/5678', { exact: true }).waitFor();
+    await pagina
+      .frameLocator('iframe[title="Prévia provisória da DOF"]')
+      .getByText('1234/5678', { exact: true })
+      .waitFor();
   });
 
   it('confere a fonte mostrada na prévia antes de conferir: dados do servidor alterados interrompem o gesto', async () => {
     semearRascunho(usuarioId);
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
-    await pagina.frameLocator('iframe[title="Prévia provisória da DOF"]').getByText(/Mãe fictícia/).first().waitFor();
+    await pagina
+      .frameLocator('iframe[title="Prévia provisória da DOF"]')
+      .getByText(/Mãe fictícia/)
+      .first()
+      .waitFor();
     await selecionarAba(pagina, 'Concluir');
     await pagina.getByText('Nenhuma pendência encontrada nesta verificação.').waitFor();
     // A fonte mudou depois de a prévia ser mostrada: o nome da mãe na API já é outro.
-    await pagina.route(`**/api/v1/documentos/${documentoId}/dados-previa`, (rota) => responder(rota, 200, {
-      ...fonteSintetica(estado.rascunho as RascunhoDof, estado.admissao, estado.revisaoFonte), nomeMae: 'Outra mãe fictícia' }));
+    await pagina.route(`**/api/v1/documentos/${documentoId}/dados-previa`, (rota) =>
+      responder(rota, 200, {
+        ...fonteSintetica(estado.rascunho as RascunhoDof, estado.admissao, estado.revisaoFonte),
+        nomeMae: 'Outra mãe fictícia',
+      }),
+    );
     await pagina.getByRole('radio', { name: 'Conferir eu mesmo, sem emitir' }).check();
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await pagina.getByRole('button', { name: 'Conferir', exact: true }).click();
-    await pagina.getByRole('alert').getByText(/Os dados do servidor mudaram desde a prévia/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/Os dados do servidor mudaram desde a prévia/)
+      .waitFor();
     expect(estado.conferido).toBeNull();
     await pagina.unroute(`**/api/v1/documentos/${documentoId}/dados-previa`);
     // Prévia e fonte iguais de novo: a conferência do autor acontece (R14).
@@ -1467,22 +2156,33 @@ describe('interface de rascunhos com API sintética', () => {
     await quadro.getByText('Nome ajustado na declaração', { exact: true }).waitFor();
     expect(estado.escritas).toBe(escritas);
     expect(await pagina.getByText(`Referência: ${nome}`, { exact: false }).isVisible()).toBe(true);
-    for (const [width, height] of [[1366, 768], [1920, 1080], [390, 844]]) {
+    for (const [width, height] of [
+      [1366, 768],
+      [1920, 1080],
+      [390, 844],
+    ]) {
       await pagina.setViewportSize({ width, height });
       expect(await pagina.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
       if (width >= 1600) {
         // Em tela larga a prévia fica ao lado e para antes do rodapé fixo (sem querySelector global: o rodapé vem por ref).
         await pagina.getByRole('button', { name: 'Página inteira', exact: true }).click();
-        await expect.poll(async () => {
-          const caixa = await pagina.locator('.janela-previa').boundingBox();
-          const rodape = await pagina.locator('.barra-totais').boundingBox();
-          if (!caixa || !rodape) throw new Error('Prévia e rodapé devem estar disponíveis.');
-          return caixa.y + caixa.height - rodape.y;
-        }, { timeout: 10000 }).toBeLessThanOrEqual(0);
+        await expect
+          .poll(
+            async () => {
+              const caixa = await pagina.locator('.janela-previa').boundingBox();
+              const rodape = await pagina.locator('.barra-totais').boundingBox();
+              if (!caixa || !rodape) throw new Error('Prévia e rodapé devem estar disponíveis.');
+              return caixa.y + caixa.height - rodape.y;
+            },
+            { timeout: 10000 },
+          )
+          .toBeLessThanOrEqual(0);
       }
-      if (process.env.SISDOC_TEST_CAPTURAS) await pagina.screenshot({
-        path: path.join(process.env.SISDOC_TEST_CAPTURAS, `sisdoc-previa-${width}.png`), fullPage: false,
-      });
+      if (process.env.SISDOC_TEST_CAPTURAS)
+        await pagina.screenshot({
+          path: path.join(process.env.SISDOC_TEST_CAPTURAS, `sisdoc-previa-${width}.png`),
+          fullPage: false,
+        });
     }
     await pagina.setViewportSize({ width: 1366, height: 900 });
     await pagina.getByLabel('Motivo da alteração').fill('Nome ajustado somente na declaração fictícia');
@@ -1508,7 +2208,9 @@ describe('interface de rascunhos com API sintética', () => {
       ...estado.rascunho,
       blocos: Array.from({ length: 200 }, (_, indice) => ({
         id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(indice + 1).padStart(12, '0')}`,
-        codigo: 'complementares', ativo: true, texto: `BLOCO-${indice + 1}-`.padEnd(100, 'x'),
+        codigo: 'complementares',
+        ativo: true,
+        texto: `BLOCO-${indice + 1}-`.padEnd(100, 'x'),
       })),
     };
     await abrirRascunho(pagina);
@@ -1521,7 +2223,7 @@ describe('interface de rascunhos com API sintética', () => {
       const inicio = await pagina.evaluate(() => performance.now());
       await pagina.getByLabel('Texto do bloco 200').fill(`LIMITE-${indice}-`.padEnd(100, 'x'));
       await quadro.getByText(`LIMITE-${indice}-`, { exact: false }).waitFor();
-      duracoes.push(await pagina.evaluate(() => performance.now()) - inicio);
+      duracoes.push((await pagina.evaluate(() => performance.now())) - inicio);
     }
     const maiorDuracao = Math.max(...duracoes);
     expect(maiorDuracao).toBeLessThan(limiteTempo(200));
@@ -1541,7 +2243,9 @@ describe('interface de rascunhos com API sintética', () => {
       ...estado.rascunho,
       blocos: Array.from({ length: 200 }, (_, indice) => ({
         id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(indice + 1).padStart(12, '0')}`,
-        codigo: 'complementares', ativo: true, texto: `${'}}X'.repeat(33)}Z`,
+        codigo: 'complementares',
+        ativo: true,
+        texto: `${'}}X'.repeat(33)}Z`,
       })),
     };
     await abrirRascunho(pagina);
@@ -1554,7 +2258,7 @@ describe('interface de rascunhos com API sintética', () => {
       const inicio = await pagina.evaluate(() => performance.now());
       await pagina.getByLabel('Texto do bloco 200').fill(`MARCADOR-MALFORMADO-${indice}`.padEnd(100, '}'));
       await quadro.getByText(`MARCADOR-MALFORMADO-${indice}`, { exact: false }).waitFor();
-      duracoes.push(await pagina.evaluate(() => performance.now()) - inicio);
+      duracoes.push((await pagina.evaluate(() => performance.now())) - inicio);
     }
     const maiorDuracao = Math.max(...duracoes);
     expect(maiorDuracao).toBeLessThan(limiteTempo(1000));
@@ -1576,7 +2280,10 @@ describe('interface de rascunhos com API sintética', () => {
     // Processo e texto mudam juntos; o bloco continua editável (sem trava entre seções).
     expect(await pagina.getByRole('button', { name: 'Adicionar bloco' }).isDisabled()).toBe(false);
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
-    await pagina.getByRole('alert').getByText('O número do processo não corresponde às máscaras configuradas.').waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText('O número do processo não corresponde às máscaras configuradas.')
+      .waitFor();
     expect(estado.escritas).toBe(1);
     await pagina.getByLabel('Número do processo').fill('1234/5678');
     await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
@@ -1592,12 +2299,18 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByLabel('Motivo da alteração').fill('Correção fictícia');
     estado.conflito = true;
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
-    await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/O rascunho foi alterado/)
+      .waitFor();
     expect(await pagina.getByLabel('Número do processo').inputValue()).toBe('9999/9999');
     estado.conflito = false;
     estado.falhaRede = true;
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
-    await pagina.getByRole('alert').getByText(/Não foi possível confirmar a gravação/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/Não foi possível confirmar a gravação/)
+      .waitFor();
     expect(await pagina.getByLabel('Número do processo').inputValue()).toBe('9999/9999');
     estado.falhaRede = false;
     await pagina.getByRole('button', { name: 'Salvar alterações' }).click();
@@ -1619,7 +2332,10 @@ describe('interface de rascunhos com API sintética', () => {
 
   it('"Enviar para conferência" grava e encaminha num gesto; a falha da 2ª chamada é dita; o autor retira com motivo', async () => {
     const nativos: string[] = [];
-    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    pagina.on('dialog', (dialogo) => {
+      nativos.push(dialogo.message());
+      void dialogo.dismiss();
+    });
     await pagina.goto(endereco);
     await iniciarCalculo(pagina);
     await calcularTabela(pagina);
@@ -1640,7 +2356,10 @@ describe('interface de rascunhos com API sintética', () => {
     // A gravação acontece; o encaminhamento falha: a tela diz o que ficou feito e o que falta (§4).
     await pagina.route(`**/api/v1/documentos/${documentoId}/encaminhar`, (rota) => rota.abort('failed'), { times: 1 });
     await encaminhar.click();
-    await pagina.getByRole('alert').getByText(/^Rascunho salvo; o encaminhamento não foi feito: /).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/^Rascunho salvo; o encaminhamento não foi feito: /)
+      .waitFor();
     expect(estado.rascunho).toMatchObject({ revisao: 2, processo: '1234/5678', encaminhamento: null });
     expect(estado.gravacoes).toHaveLength(1);
     // Já salvo: o botão passa a "Encaminhar", sem gravar de novo.
@@ -1669,7 +2388,9 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.getByLabel('Faltas em 1980').count()).toBe(0);
     await expect.poll(() => estado.previas, { timeout: 10000 }).toBeGreaterThan(0);
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
-    await expect.poll(() => decisao.getByRole('button', { name: 'Conferir', exact: true }).isEnabled(), { timeout: 10000 }).toBe(true);
+    await expect
+      .poll(() => decisao.getByRole('button', { name: 'Conferir', exact: true }).isEnabled(), { timeout: 10000 })
+      .toBe(true);
 
     // O autor retira o encaminhamento enquanto o coordenador não agir: diálogo único com motivo.
     estado.papel = 'analista';
@@ -1681,7 +2402,10 @@ describe('interface de rascunhos com API sintética', () => {
     await dialogo.getByLabel('Motivo da retirada').fill('Correção fictícia necessária');
     estado.falhaRede = true;
     await dialogo.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).click();
-    await pagina.getByRole('alert').getByText(/Não foi possível confirmar a operação/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/Não foi possível confirmar a operação/)
+      .waitFor();
     expect(estado.rascunho?.encaminhamento).not.toBeNull();
     estado.falhaRede = false;
     await pagina.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).click();
@@ -1725,11 +2449,17 @@ describe('interface de rascunhos com API sintética', () => {
     };
     estado.conflito = true;
     await devolverNoDialogo('');
-    await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/O rascunho foi alterado/)
+      .waitFor();
     estado.conflito = false;
     estado.falhaRede = true;
     await devolverNoDialogo(motivo);
-    await pagina.getByRole('alert').getByText(/Não foi possível confirmar a devolução/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/Não foi possível confirmar a devolução/)
+      .waitFor();
     expect(estado.rascunho?.encaminhamento).not.toBeNull();
     estado.falhaRede = false;
     await devolverNoDialogo(motivo);
@@ -1801,7 +2531,10 @@ describe('interface de rascunhos com API sintética', () => {
     estado.revisaoFonte += 1;
     const previas = estado.previas;
     await conferir.click();
-    await pagina.getByRole('alert').getByText(/A fonte ou as pendências mudaram/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/A fonte ou as pendências mudaram/)
+      .waitFor();
     expect(estado.conferido).toBeNull();
     await expect.poll(() => estado.previas, { timeout: 10000 }).toBeGreaterThan(previas);
     // Prévia nova (outra prova da fonte): a marcação da anterior não vale; "Conferir" só volta depois de revisar de novo.
@@ -1827,7 +2560,10 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('alert').getByText('Não foi possível carregar a prévia.').waitFor();
     await pagina.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
     // Revisão da prévia diferente da do item: um 409 local; a revisão relê o documento uma vez e mostra o erro.
-    await pagina.locator('.estado-conteudo.erro').getByText('O documento mudou desde que a lista foi carregada.', { exact: false }).waitFor();
+    await pagina
+      .locator('.estado-conteudo.erro')
+      .getByText('O documento mudou desde que a lista foi carregada.', { exact: false })
+      .waitFor();
     estado.revisaoPreviaInvalida = false;
     await pagina.getByRole('button', { name: 'Tentar de novo', exact: true }).click();
     const quadroConferido = pagina.frameLocator('iframe[title="Prévia da DOF"]');
@@ -1836,8 +2572,9 @@ describe('interface de rascunhos com API sintética', () => {
     await quadroConferido.getByText(/Mãe fictícia <img src=x>/).waitFor();
     expect(await quadroConferido.locator('img[src="x"]').count()).toBe(0);
     expect(await pagina.locator('iframe[title="Prévia da DOF"]').getAttribute('sandbox')).toBe('');
-    expect(await quadroConferido.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'))
-      .toContain("default-src 'none'");
+    expect(
+      await quadroConferido.locator('meta[http-equiv="Content-Security-Policy"]').getAttribute('content'),
+    ).toContain("default-src 'none'");
     await pagina.reload();
     await quadroConferido.getByText(/PRÉVIA PROVISÓRIA/).waitFor();
     const trilha = pagina.getByRole('navigation', { name: 'Trilha', exact: true });
@@ -1872,18 +2609,33 @@ describe('interface de rascunhos com API sintética', () => {
     // Sem salvar: pendências locais, cada uma com "Corrigir" (FR-013).
     await selecionarAba(pagina, 'Concluir');
     const pendencias = pagina.locator('.pendencias-dof');
-    await pendencias.getByText('Lançamentos: 360 campo(s) vazio(s) na tabela anual, sem a confirmação para tratá-los como zero.').waitFor();
+    await pendencias
+      .getByText('Lançamentos: 360 campo(s) vazio(s) na tabela anual, sem a confirmação para tratá-los como zero.')
+      .waitFor();
     await pendencias.getByText('Texto e processo: Informe o número do processo.').waitFor();
-    await pendencias.locator('li', { hasText: '360 campo' }).getByRole('button', { name: 'Corrigir', exact: true }).click();
-    await expect.poll(() => pagina.getByRole('tab', { name: '1. Lançamentos', exact: true }).getAttribute('aria-selected')).toBe('true');
+    await pendencias
+      .locator('li', { hasText: '360 campo' })
+      .getByRole('button', { name: 'Corrigir', exact: true })
+      .click();
+    await expect
+      .poll(() => pagina.getByRole('tab', { name: '1. Lançamentos', exact: true }).getAttribute('aria-selected'))
+      .toBe('true');
     // O "Corrigir" leva o foco à confirmação dos vazios, que nunca é marcada sozinha (FR-012).
-    await expect.poll(() => pagina.evaluate(() => document.activeElement?.closest('label')?.textContent ?? ''))
+    await expect
+      .poll(() => pagina.evaluate(() => document.activeElement?.closest('label')?.textContent ?? ''))
       .toBe('Tratar estes 360 campos vazios como zero');
-    expect(await pagina.getByRole('checkbox', { name: 'Tratar estes 360 campos vazios como zero' }).isChecked()).toBe(false);
+    expect(await pagina.getByRole('checkbox', { name: 'Tratar estes 360 campos vazios como zero' }).isChecked()).toBe(
+      false,
+    );
     await calcularTabela(pagina);
     await selecionarAba(pagina, 'Concluir');
-    await pendencias.locator('li', { hasText: 'Informe o número do processo.' }).getByRole('button', { name: 'Corrigir', exact: true }).click();
-    await expect.poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? '')).toMatch(/-processo$/);
+    await pendencias
+      .locator('li', { hasText: 'Informe o número do processo.' })
+      .getByRole('button', { name: 'Corrigir', exact: true })
+      .click();
+    await expect
+      .poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? ''))
+      .toMatch(/-processo$/);
     await pagina.getByRole('button', { name: 'Adicionar bloco' }).click();
     await pagina.getByLabel('Texto do bloco 1').fill('Teste {{nome}} {{inexistente}} {{malformada');
     await pagina.keyboard.press('Control+S');
@@ -1895,7 +2647,9 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pendencias.getByText('Informe o número do processo.').count()).toBe(1);
     // "Emitir agora" e "Conferir" exigem a lista vazia; enviar para conferência não.
     await pagina.getByRole('radio', { name: 'Conferir eu mesmo, sem emitir' }).check();
-    expect(await motivoDe(pagina.getByRole('button', { name: 'Conferir', exact: true }))).toBe('Resolva as pendências acima para conferir.');
+    expect(await motivoDe(pagina.getByRole('button', { name: 'Conferir', exact: true }))).toBe(
+      'Resolva as pendências acima para conferir.',
+    );
   });
 
   it('exige confirmação explícita do início ajustado sem conferir o rascunho', async () => {
@@ -1912,11 +2666,17 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.locator('.pendencias-dof').getByText('Concluir: Confirme o ajuste do início.').waitFor();
     const botao = pagina.getByRole('button', { name: 'Confirmar ajuste do início' });
     expect(await botao.isDisabled()).toBe(true);
-    await pagina.getByRole('checkbox', { name: 'Confirmei que o início efetivo deve ser ajustado à admissão informada.' }).check();
+    await pagina
+      .getByRole('checkbox', { name: 'Confirmei que o início efetivo deve ser ajustado à admissão informada.' })
+      .check();
     await botao.click();
     await pagina.getByText('O autor confirmou o ajuste para este cálculo.', { exact: false }).waitFor();
     expect(estado.rascunho).toMatchObject({ revisao: 2, inicioAjustadoConfirmado: true, status: 'rascunho' });
-    await expect.poll(() => pagina.locator('.pendencias-dof').getByText('Confirme o ajuste do início.').count(), { timeout: 10000 }).toBe(0);
+    await expect
+      .poll(() => pagina.locator('.pendencias-dof').getByText('Confirme o ajuste do início.').count(), {
+        timeout: 10000,
+      })
+      .toBe(0);
     expect(estado.conferido).toBeNull();
   });
 
@@ -1957,20 +2717,47 @@ describe('interface de rascunhos com API sintética', () => {
   /** Rascunho salvo direto na API simulada (45 anos, com processo), para as telas por perfil da fatia 2. */
   function semearRascunho(autorId: string, extras: Partial<RascunhoDof> = {}) {
     const calculo = solicitarCalculoDofSchema.parse({
-      pessoaId, vinculoId, inicio: '1980-01-01', fim: '2024-12-31', confirmacaoDados: true,
+      pessoaId,
+      vinculoId,
+      inicio: '1980-01-01',
+      fim: '2024-12-31',
+      confirmacaoDados: true,
       anos: Array.from({ length: 45 }, (_, indice) => ({
-        ano: 1980 + indice, abrangencia: 'intervalo_declarado', faltas: 0, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0,
+        ano: 1980 + indice,
+        abrangencia: 'intervalo_declarado',
+        faltas: 0,
+        ts: 0,
+        pf: 0,
+        ip: 0,
+        outros: 0,
+        pb: 0,
+        pv: 0,
+        licencaPremio: 0,
       })),
     });
     const agora = new Date().toISOString();
     estado.rascunho = {
-      id: documentoId, pessoaId, vinculoId, nome, matricula, admissao: '1980-01-01', revisao: 2, criadoEm: agora, atualizadoEm: agora,
-      status: 'rascunho', entrada: calculo, resultado: resultadoSintetico(calculo, '1980-01-01'), inicioAjustadoConfirmado: false,
-      blocos: [], processo: '1234/5678', mascarasProcesso: ['####/####'], encaminhamento: null, ...extras,
+      id: documentoId,
+      pessoaId,
+      vinculoId,
+      nome,
+      matricula,
+      admissao: '1980-01-01',
+      revisao: 2,
+      criadoEm: agora,
+      atualizadoEm: agora,
+      status: 'rascunho',
+      entrada: calculo,
+      resultado: resultadoSintetico(calculo, '1980-01-01'),
+      inicioAjustadoConfirmado: false,
+      blocos: [],
+      processo: '1234/5678',
+      mascarasProcesso: ['####/####'],
+      encaminhamento: null,
+      ...extras,
     };
     estado.autorId = autorId;
   }
-
 
   it('cria a DOF sem campo de motivo e envia a criação sem motivo', async () => {
     await pagina.goto(endereco);
@@ -1988,16 +2775,31 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'admin';
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
-    const ausentes = ['Salvar alterações', 'Salvar rascunho', 'Verificar pendências para conferência', 'Conferir DOF provisória',
-      'Emitir agora', 'Salvar e encaminhar', 'Encaminhar', 'Retirar encaminhamento', 'Devolver rascunho', 'Conferir'];
+    const ausentes = [
+      'Salvar alterações',
+      'Salvar rascunho',
+      'Verificar pendências para conferência',
+      'Conferir DOF provisória',
+      'Emitir agora',
+      'Salvar e encaminhar',
+      'Encaminhar',
+      'Retirar encaminhamento',
+      'Devolver rascunho',
+      'Conferir',
+    ];
     const desabilitados = ['Confirmar ajuste do início', 'Adicionar bloco'];
     const contar = async () => {
       for (const rotulo of ausentes) {
-        expect(await pagina.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).count(), rotulo).toBe(0);
+        expect(
+          await pagina.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).count(),
+          rotulo,
+        ).toBe(0);
       }
       expect(await pagina.getByRole('radio', { includeHidden: true }).count()).toBe(0);
       for (const rotulo of desabilitados) {
-        for (const botao of await pagina.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).all()) {
+        for (const botao of await pagina
+          .getByRole('button', { name: rotulo, exact: true, includeHidden: true })
+          .all()) {
           expect(await botao.isDisabled(), rotulo).toBe(true);
         }
       }
@@ -2007,19 +2809,32 @@ describe('interface de rascunhos com API sintética', () => {
     await selecionarAba(pagina, 'Texto e processo');
     expect(await pagina.getByLabel('Número do processo').isDisabled()).toBe(true);
     await selecionarAba(pagina, 'Concluir');
-    await pagina.getByText('Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.').waitFor();
+    await pagina
+      .getByText('Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.')
+      .waitFor();
     // Encaminhada a um coordenador: o admin continua só lendo, sem devolver.
     semearRascunho(usuarioId, {
-      encaminhamento: { destinatarioId: coordenadorId, destinatarioNome: 'Coordenador Ficticio', destinatarioDisponivel: true, encaminhadoEm: new Date().toISOString() },
+      encaminhamento: {
+        destinatarioId: coordenadorId,
+        destinatarioNome: 'Coordenador Ficticio',
+        destinatarioDisponivel: true,
+        encaminhadoEm: new Date().toISOString(),
+      },
     });
     await pagina.reload();
     // Fatia 11: a encaminhada abre ao admin na revisão, só para leitura.
     await pagina.getByRole('heading', { name: 'DOF — Pessoa Ficticia', level: 2 }).waitFor();
-    await pagina.getByText('Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.').waitFor();
+    await pagina
+      .getByText('Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.')
+      .waitFor();
     await contar();
     // Conferida: o admin vê a prévia, sem "Emitir DOF" nem "Devolver ao autor"; a lista não oferece a fila.
     semearRascunho(usuarioId);
-    estado.conferido = { conferidoEm: new Date().toISOString(), conferidoPorNome: 'Analista Ficticio', revisaoFonte: estado.revisaoFonte };
+    estado.conferido = {
+      conferidoEm: new Date().toISOString(),
+      conferidoPorNome: 'Analista Ficticio',
+      revisaoFonte: estado.revisaoFonte,
+    };
     await pagina.reload();
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
@@ -2027,7 +2842,10 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.getByRole('button', { name: /^Revisar e emitir/ }).count()).toBe(0);
     expect(await pagina.getByRole('checkbox', { name: /^Selecionar/ }).count()).toBe(0);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    await pagina
+      .frameLocator('iframe[title="Prévia da DOF"]')
+      .getByText(/PRÉVIA PROVISÓRIA/)
+      .waitFor();
     for (const rotulo of ['Emitir DOF', 'Devolver ao autor', 'Emitir e abrir a próxima']) {
       expect(await pagina.getByRole('button', { name: rotulo, exact: true }).count(), rotulo).toBe(0);
     }
@@ -2041,8 +2859,11 @@ describe('interface de rascunhos com API sintética', () => {
     await selecionarAba(pagina, 'Concluir');
     const opcoes = pagina.getByRole('radio');
     await opcoes.first().waitFor();
-    expect(await opcoes.evaluateAll((itens) => itens.map((item) => item.closest('label')?.textContent ?? '')))
-      .toEqual(['Enviar para conferência', 'Emitir agora', 'Conferir eu mesmo, sem emitir']);
+    expect(await opcoes.evaluateAll((itens) => itens.map((item) => item.closest('label')?.textContent ?? ''))).toEqual([
+      'Enviar para conferência',
+      'Emitir agora',
+      'Conferir eu mesmo, sem emitir',
+    ]);
     expect(await pagina.getByText(/não autoriza emissão/).count()).toBe(0);
     // Outro analista: como na API, a lista não lhe oferece o rascunho de outro autor.
     estado.outroAnalista = true;
@@ -2059,7 +2880,9 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('radio', { name: 'Enviar para conferência' }).waitFor();
     expect(await pagina.getByRole('radio').count()).toBe(1);
     for (const rotulo of ['Verificar pendências para conferência', 'Conferir DOF provisória', 'Emitir agora']) {
-      expect(await pagina.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).count(), rotulo).toBe(0);
+      expect(await pagina.getByRole('button', { name: rotulo, exact: true, includeHidden: true }).count(), rotulo).toBe(
+        0,
+      );
     }
     expect(await pagina.getByLabel('Faltas em 1980').isEnabled()).toBe(true);
   });
@@ -2068,7 +2891,10 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'coordenador';
     semearRascunho(coordenadorId);
     const nativos: string[] = [];
-    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    pagina.on('dialog', (dialogo) => {
+      nativos.push(dialogo.message());
+      void dialogo.dismiss();
+    });
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     await selecionarAba(pagina, 'Concluir');
@@ -2082,11 +2908,23 @@ describe('interface de rascunhos com API sintética', () => {
     const dialogo = pagina.getByRole('dialog', { name: 'Emitir agora' });
     await dialogo.waitFor();
     const resumo = await dialogo.innerText();
-    for (const trecho of ['DOF', 'Declaração de Ocorrências Funcionais', nome, matricula, 'vínculo 1', 'Conferência', 'Revisão 2, salva.']) {
+    for (const trecho of [
+      'DOF',
+      'Declaração de Ocorrências Funcionais',
+      nome,
+      matricula,
+      'vínculo 1',
+      'Conferência',
+      'Revisão 2, salva.',
+    ]) {
       expect(resumo).toContain(trecho);
     }
     // O foco inicial nunca fica na ação irreversível: um Enter repetido não emite (FR-031/FR-034).
-    expect(await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((botao) => botao === document.activeElement)).toBe(true);
+    expect(
+      await dialogo
+        .getByRole('button', { name: 'Cancelar', exact: true })
+        .evaluate((botao) => botao === document.activeElement),
+    ).toBe(true);
     await pagina.keyboard.press('Escape');
     await expect.poll(() => dialogo.count()).toBe(0);
     expect(estado.emissoes).toEqual([]);
@@ -2108,8 +2946,10 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByText('Emitida sem conferência', { exact: true }).waitFor();
     expect(estado.emissoes).toHaveLength(1);
     expect(estado.emissoes[0].corpo).toEqual({
-      revisao: 2, provaFonte: fonteSintetica(estado.rascunho as RascunhoDof, estado.admissao, estado.revisaoFonte).provaFonte,
-      provaRelatorio: 'b'.repeat(63) + 'c', revisaoConfirmada: true,
+      revisao: 2,
+      provaFonte: fonteSintetica(estado.rascunho as RascunhoDof, estado.admissao, estado.revisaoFonte).provaFonte,
+      provaRelatorio: 'b'.repeat(63) + 'c',
+      revisaoConfirmada: true,
     });
     expect(estado.emissoes[0].chave).toMatch(/^[A-Za-z0-9._:-]{16,200}$/);
     // Nenhuma confirmação genérica do navegador (FR-031).
@@ -2123,16 +2963,26 @@ describe('interface de rascunhos com API sintética', () => {
   ] as const)('mostra a conferência literal na emissão (%s)', async (conferencia, texto) => {
     estado.papel = 'coordenador';
     semearRascunho(coordenadorId);
-    estado.conferido = { conferidoEm: new Date().toISOString(), conferidoPorNome: 'Operador Ficticio', revisaoFonte: estado.revisaoFonte };
+    estado.conferido = {
+      conferidoEm: new Date().toISOString(),
+      conferidoPorNome: 'Operador Ficticio',
+      revisaoFonte: estado.revisaoFonte,
+    };
     estado.conferenciaEmissao = conferencia;
     await pagina.goto(endereco);
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    await pagina
+      .frameLocator('iframe[title="Prévia da DOF"]')
+      .getByText(/PRÉVIA PROVISÓRIA/)
+      .waitFor();
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).click();
-    await pagina.getByRole('dialog', { name: 'Emitir DOF' }).getByRole('button', { name: 'Emitir DOF', exact: true }).click();
+    await pagina
+      .getByRole('dialog', { name: 'Emitir DOF' })
+      .getByRole('button', { name: 'Emitir DOF', exact: true })
+      .click();
     const tituloEmitida = pagina.getByRole('heading', { name: 'DOF emitida', exact: true });
     await tituloEmitida.waitFor();
     // O botão "Emitir DOF" saiu da tela: o foco vai ao título "DOF emitida", na revisão (WCAG 2.4.3).
@@ -2148,12 +2998,25 @@ describe('interface de rascunhos com API sintética', () => {
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
     const abas = pagina.getByRole('navigation', { name: 'Situações de DOFs' }).getByRole('button');
-    expect((await abas.allTextContents()).map((texto) => texto.replace(/\s*\d+$/, ''))).toEqual(['Rascunhos', 'Encaminhadas', 'Devolvidas', 'Conferidas']);
+    expect((await abas.allTextContents()).map((texto) => texto.replace(/\s*\d+$/, ''))).toEqual([
+      'Rascunhos',
+      'Encaminhadas',
+      'Devolvidas',
+      'Conferidas',
+    ]);
     // A coluna "Situação" repetiria o nome da aba; a situação vem num selo único, no feminino.
-    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Atualizado ↓']);
+    expect(await pagina.locator('thead th').allTextContents()).toEqual([
+      'Servidor',
+      'Matrícula',
+      'Autor',
+      'Atualizado ↓',
+    ]);
     expect(await pagina.locator('.selo-situacao').innerText()).toBe('Rascunho — prévia sem validade');
-    for (const [aba, selo] of [['Encaminhadas', 'Encaminhada — para conferir'], ['Devolvidas', 'Devolvida — para ajustes'],
-      ['Conferidas', 'Conferida — aguardando emissão']] as const) {
+    for (const [aba, selo] of [
+      ['Encaminhadas', 'Encaminhada — para conferir'],
+      ['Devolvidas', 'Devolvida — para ajustes'],
+      ['Conferidas', 'Conferida — aguardando emissão'],
+    ] as const) {
       await abas.filter({ hasText: new RegExp(`^${aba}`) }).click();
       await expect.poll(() => pagina.locator('.selo-situacao').innerText()).toBe(selo);
     }
@@ -2164,17 +3027,37 @@ describe('interface de rascunhos com API sintética', () => {
     const legenda = pagina.getByRole('region', { name: 'Legenda das siglas' }).filter({ visible: true }).first();
     await legenda.waitFor();
     const textoLegenda = await legenda.innerText();
-    for (const trecho of ['T/S', 'Licença para tratamento de saúde', 'P/F', 'Licença por doença em pessoa da família',
-      'I/P', 'Licença para interesse particular', 'PB', 'Incorporação de tempo público', 'PV', 'Incorporação de tempo privado',
-      'Licença-prêmio', 'Incorporação de licença-prêmio']) expect(textoLegenda).toContain(trecho);
+    for (const trecho of [
+      'T/S',
+      'Licença para tratamento de saúde',
+      'P/F',
+      'Licença por doença em pessoa da família',
+      'I/P',
+      'Licença para interesse particular',
+      'PB',
+      'Incorporação de tempo público',
+      'PV',
+      'Incorporação de tempo privado',
+      'Licença-prêmio',
+      'Incorporação de licença-prêmio',
+    ])
+      expect(textoLegenda).toContain(trecho);
   });
 
   it('mostra "Emissão indisponível: modelo aguardando aprovação" antes da revisão e "PDF falhou; nova tentativa automática" no Histórico', async () => {
     estado.papel = 'coordenador';
     semearRascunho(coordenadorId);
-    estado.conferido = { conferidoEm: new Date().toISOString(), conferidoPorNome: 'Operador Ficticio', revisaoFonte: estado.revisaoFonte };
-    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) => responder(rota, 409, {
-      detail: 'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.' }));
+    estado.conferido = {
+      conferidoEm: new Date().toISOString(),
+      conferidoPorNome: 'Operador Ficticio',
+      revisaoFonte: estado.revisaoFonte,
+    };
+    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) =>
+      responder(rota, 409, {
+        detail:
+          'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.',
+      }),
+    );
     await pagina.goto(endereco);
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
@@ -2184,17 +3067,29 @@ describe('interface de rascunhos com API sintética', () => {
     await identificador.waitFor();
     expect(await identificador.innerText()).toMatch(/Conferida — aguardando emissão/i);
     expect(await identificador.getAttribute('role')).toBeNull();
-    await pagina.frameLocator('iframe[title="Prévia da DOF"]').getByText(/PRÉVIA PROVISÓRIA/).waitFor();
+    await pagina
+      .frameLocator('iframe[title="Prévia da DOF"]')
+      .getByText(/PRÉVIA PROVISÓRIA/)
+      .waitFor();
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).click();
-    await pagina.getByRole('dialog', { name: 'Emitir DOF' }).getByRole('button', { name: 'Emitir DOF', exact: true }).click();
-    const indisponivel = pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' });
+    await pagina
+      .getByRole('dialog', { name: 'Emitir DOF' })
+      .getByRole('button', { name: 'Emitir DOF', exact: true })
+      .click();
+    const indisponivel = pagina
+      .locator('.aviso-situacao')
+      .filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' });
     await indisponivel.waitFor();
     // O estado aparece antes da revisão (acima da confirmação) e explica o botão bloqueado (FR-032).
-    expect(await indisponivel.evaluate((elemento) => {
-      const caixa = [...document.querySelectorAll('label')].find((rotulo) => rotulo.textContent === 'Revisei a prévia');
-      return Boolean(caixa && (elemento.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING));
-    })).toBe(true);
+    expect(
+      await indisponivel.evaluate((elemento) => {
+        const caixa = [...document.querySelectorAll('label')].find(
+          (rotulo) => rotulo.textContent === 'Revisei a prévia',
+        );
+        return Boolean(caixa && elemento.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }),
+    ).toBe(true);
     // Depois da recusa, o estado é anunciado (região viva); ao abrir, ele seria estático.
     expect(await indisponivel.getAttribute('role')).toBe('status');
     const emitir = pagina.getByRole('button', { name: 'Emitir DOF', exact: true });
@@ -2203,12 +3098,38 @@ describe('interface de rascunhos com API sintética', () => {
     // Nada de termo técnico da recusa do serviço.
     expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template|Emissão operacional bloqueada/);
 
-    await pagina.route((url) => url.pathname === '/api/v1/emissoes', (rota) => responder(rota, 200, {
-      proximoCursor: null, itens: [{ exclusaoEmAndamento: false, emissaoId: emissaoOrigemId, documentoId: documentoOrigemId, tipo: 'DOF',
-        numero: 'DOF/2026/7', emitidoEm: '2026-01-02T12:00:00.000Z', emitidoPorNome: 'Coordenador Ficticio', autorNome: 'Autor fictício',
-        conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z',
-        status: 'emitido', canceladoEm: null, pdf: { status: 'falhou', tentativas: 1, erro: 'Erro fictício.', disponivel: false },
-        nome, matricula, revisao: 3, podeCopiar: false, podeCancelar: false, podeBaixar: true, podeExcluir: false }] }));
+    await pagina.route(
+      (url) => url.pathname === '/api/v1/emissoes',
+      (rota) =>
+        responder(rota, 200, {
+          proximoCursor: null,
+          itens: [
+            {
+              exclusaoEmAndamento: false,
+              emissaoId: emissaoOrigemId,
+              documentoId: documentoOrigemId,
+              tipo: 'DOF',
+              numero: 'DOF/2026/7',
+              emitidoEm: '2026-01-02T12:00:00.000Z',
+              emitidoPorNome: 'Coordenador Ficticio',
+              autorNome: 'Autor fictício',
+              conferencia: 'coordenador',
+              conferidoPorNome: 'Conferente fictício',
+              conferidoEm: '2026-01-02T11:00:00.000Z',
+              status: 'emitido',
+              canceladoEm: null,
+              pdf: { status: 'falhou', tentativas: 1, erro: 'Erro fictício.', disponivel: false },
+              nome,
+              matricula,
+              revisao: 3,
+              podeCopiar: false,
+              podeCancelar: false,
+              podeBaixar: true,
+              podeExcluir: false,
+            },
+          ],
+        }),
+    );
     pagina.once('dialog', (dialogo) => void dialogo.accept());
     await pagina.getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
     const linha = pagina.getByRole('row').filter({ hasText: 'DOF/2026/7' });
@@ -2219,8 +3140,12 @@ describe('interface de rascunhos com API sintética', () => {
   it('"Emitir agora" da DOF recusado por modelo sem aprovação mostra o mesmo estado da DTC: aviso antes da revisão e botão bloqueado', async () => {
     estado.papel = 'coordenador';
     semearRascunho(coordenadorId);
-    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) => responder(rota, 409, {
-      detail: 'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.' }));
+    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) =>
+      responder(rota, 409, {
+        detail:
+          'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.',
+      }),
+    );
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     await selecionarAba(pagina, 'Concluir');
@@ -2229,14 +3154,23 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     const emitirAgora = pagina.getByRole('button', { name: 'Emitir agora', exact: true });
     await emitirAgora.click();
-    await pagina.getByRole('dialog', { name: 'Emitir agora' }).getByRole('button', { name: 'Emitir agora', exact: true }).click();
-    const indisponivel = pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' });
+    await pagina
+      .getByRole('dialog', { name: 'Emitir agora' })
+      .getByRole('button', { name: 'Emitir agora', exact: true })
+      .click();
+    const indisponivel = pagina
+      .locator('.aviso-situacao')
+      .filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' });
     await indisponivel.waitFor();
     expect(await indisponivel.innerText()).toContain('O modelo de DOF ainda não tem aprovação formal');
-    expect(await indisponivel.evaluate((elemento) => {
-      const caixa = [...document.querySelectorAll('label')].find((rotulo) => rotulo.textContent === 'Revisei a prévia');
-      return Boolean(caixa && (elemento.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING));
-    })).toBe(true);
+    expect(
+      await indisponivel.evaluate((elemento) => {
+        const caixa = [...document.querySelectorAll('label')].find(
+          (rotulo) => rotulo.textContent === 'Revisei a prévia',
+        );
+        return Boolean(caixa && elemento.compareDocumentPosition(caixa) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }),
+    ).toBe(true);
     expect(await emitirAgora.isDisabled()).toBe(true);
     expect(await motivoDe(emitirAgora)).toBe('Emissão indisponível: modelo aguardando aprovação.');
     expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template|Emissão operacional bloqueada/);
@@ -2277,8 +3211,13 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await pagina.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Faltas em 1982');
     // Avançar com vazios: destaca as células, leva à confirmação e não marca nada sozinho (US2 cena 2; FR-012).
     await pagina.getByRole('button', { name: 'Próximo: Texto e processo', exact: true }).click();
-    expect(await pagina.getByRole('tab', { name: '1. Lançamentos', exact: true }).getAttribute('aria-selected')).toBe('true');
-    await pagina.getByRole('alert').getByText('20 campo(s) vazio(s) na tabela, destacados.', { exact: false }).waitFor();
+    expect(await pagina.getByRole('tab', { name: '1. Lançamentos', exact: true }).getAttribute('aria-selected')).toBe(
+      'true',
+    );
+    await pagina
+      .getByRole('alert')
+      .getByText('20 campo(s) vazio(s) na tabela, destacados.', { exact: false })
+      .waitFor();
     expect(await pagina.locator('input.dias-anuais.vazio').count()).toBe(20);
     expect(await pagina.getByLabel('PB em 1982').getAttribute('aria-invalid')).toBe('true');
     const confirmar = pagina.getByRole('checkbox', { name: 'Tratar estes 20 campos vazios como zero' });
@@ -2296,7 +3235,7 @@ describe('interface de rascunhos com API sintética', () => {
       const inicio = await pagina.evaluate(() => performance.now());
       await pagina.getByLabel('Faltas em 1982').fill(valor);
       await expect.poll(() => pagina.locator('.barra-totais dd').nth(2).textContent()).not.toBe(antes);
-      duracoes.push(await pagina.evaluate(() => performance.now()) - inicio);
+      duracoes.push((await pagina.evaluate(() => performance.now())) - inicio);
       expect(indice).toBeGreaterThanOrEqual(0);
     }
     expect(Math.max(...duracoes)).toBeLessThan(limiteTempo(200));
@@ -2304,7 +3243,9 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByText('Alterações não salvas', { exact: true }).waitFor();
     // Uma célula esvaziada depois da confirmação volta a exigir a confirmação.
     await pagina.getByLabel('Faltas em 1980').fill('');
-    expect(await pagina.getByRole('checkbox', { name: 'Tratar estes 20 campos vazios como zero' }).isChecked()).toBe(false);
+    expect(await pagina.getByRole('checkbox', { name: 'Tratar estes 20 campos vazios como zero' }).isChecked()).toBe(
+      false,
+    );
     await pagina.getByRole('checkbox', { name: 'Tratar estes 20 campos vazios como zero' }).check();
     // Ctrl+S: a primeira gravação cria o rascunho sem motivo (D4) e leva o endereço ao documento, por replaceState.
     const entradas = await pagina.evaluate(() => history.length);
@@ -2320,7 +3261,9 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByRole('button', { name: 'Próximo: Texto e processo', exact: true }).click();
     await expect.poll(() => new URL(pagina.url()).hash).toBe(`#/dofs/${documentoId}?etapa=texto`);
     expect(await pagina.evaluate(() => history.length)).toBe(entradas);
-    await expect.poll(() => pagina.evaluate(() => document.activeElement?.textContent ?? '')).toBe('2. Texto e processo');
+    await expect
+      .poll(() => pagina.evaluate(() => document.activeElement?.textContent ?? ''))
+      .toBe('2. Texto e processo');
     expect(decodeURIComponent(pagina.url())).not.toContain(nome);
     expect(await pagina.title()).not.toContain(nome);
   });
@@ -2338,13 +3281,18 @@ describe('interface de rascunhos com API sintética', () => {
     // Sem motivo, Ctrl+S não grava: o foco vai ao motivo único.
     await pagina.keyboard.press('Control+S');
     await pagina.getByRole('alert').getByText('Informe o motivo da alteração.').waitFor();
-    await expect.poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? '')).toMatch(/-motivo$/);
+    await expect
+      .poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? ''))
+      .toMatch(/-motivo$/);
     expect(estado.escritas).toBe(0);
     await pagina.getByLabel('Motivo da alteração').fill('Lançamentos, processo e texto revisados');
     // Outra aba gravou antes: o 409 é avisado e nada da tela se perde.
     estado.conflito = true;
     await pagina.keyboard.press('Control+S');
-    await pagina.getByRole('alert').getByText(/O rascunho foi alterado/).waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText(/O rascunho foi alterado/)
+      .waitFor();
     expect(await pagina.getByLabel('Texto do bloco 1').inputValue()).toBe('Texto fictício da declaração');
     expect(await pagina.getByLabel('Motivo da alteração').inputValue()).toBe('Lançamentos, processo e texto revisados');
     estado.conflito = false;
@@ -2353,8 +3301,19 @@ describe('interface de rascunhos com API sintética', () => {
     // Uma gravação, um motivo, três seções.
     expect(estado.escritas).toBe(1);
     expect(estado.gravacoes).toHaveLength(1);
-    expect(estado.gravacoes[0]).toMatchObject({ revisao: 2, motivo: 'Lançamentos, processo e texto revisados', processo: '1234/5678' });
-    expect(Object.keys(estado.gravacoes[0]).sort()).toEqual(['admissaoEsperada', 'blocos', 'calculo', 'motivo', 'processo', 'revisao']);
+    expect(estado.gravacoes[0]).toMatchObject({
+      revisao: 2,
+      motivo: 'Lançamentos, processo e texto revisados',
+      processo: '1234/5678',
+    });
+    expect(Object.keys(estado.gravacoes[0]).sort()).toEqual([
+      'admissaoEsperada',
+      'blocos',
+      'calculo',
+      'motivo',
+      'processo',
+      'revisao',
+    ]);
     expect(estado.rascunho?.entrada.anos.find((ano) => ano.ano === 2000)?.faltas).toBe(3);
     expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
     await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
@@ -2369,10 +3328,16 @@ describe('interface de rascunhos com API sintética', () => {
     await pagina.getByLabel('Texto do bloco 1').fill('ABC');
     await pagina.getByLabel('Motivo da alteração').fill('Texto fictício');
     let liberar: (() => void) | null = null;
-    await pagina.route(`**/api/v1/documentos/${documentoId}/completo`, async (rota) => {
-      await new Promise<void>((resolve) => { liberar = resolve; });
-      return rota.fallback();
-    }, { times: 1 });
+    await pagina.route(
+      `**/api/v1/documentos/${documentoId}/completo`,
+      async (rota) => {
+        await new Promise<void>((resolve) => {
+          liberar = resolve;
+        });
+        return rota.fallback();
+      },
+      { times: 1 },
+    );
     await pagina.keyboard.press('Control+S');
     await expect.poll(() => liberar !== null, { timeout: 10000 }).toBe(true);
     // Durante a gravação, o operador continua digitando no bloco e no processo.
@@ -2406,15 +3371,35 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await motivoDe(salvar)).toBe('Informe o número do processo ou confirme a remoção.');
     await salvar.click();
     await pagina.getByRole('alert').getByText('Informe o número do processo ou confirme a remoção.').waitFor();
-    await expect.poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? ''), { timeout: 10000 }).toMatch(/-processo$/);
+    await expect
+      .poll(() => pagina.evaluate(() => (document.activeElement as HTMLInputElement | null)?.id ?? ''), {
+        timeout: 10000,
+      })
+      .toMatch(/-processo$/);
     expect(estado.gravacoes).toHaveLength(0);
     expect(estado.rascunho?.processo).toBe('1234/5678');
     // Com a remoção confirmada, o campo fica desabilitado: o "Corrigir" da pendência leva o foco ao título da etapa.
     await pagina.getByRole('checkbox', { name: 'Confirmo a remoção do número de processo.' }).check();
     await selecionarAba(pagina, 'Concluir');
-    await pagina.locator('.pendencias-dof li', { hasText: 'Informe o número do processo.' }).getByRole('button', { name: 'Corrigir', exact: true }).click();
-    await expect.poll(() => pagina.getByRole('tab', { name: '2. Texto e processo', exact: true }).getAttribute('aria-selected'), { timeout: 10000 }).toBe('true');
-    await expect.poll(() => pagina.evaluate(() => document.activeElement?.tagName === 'H3' ? document.activeElement.textContent : document.activeElement?.tagName), { timeout: 10000 })
+    await pagina
+      .locator('.pendencias-dof li', { hasText: 'Informe o número do processo.' })
+      .getByRole('button', { name: 'Corrigir', exact: true })
+      .click();
+    await expect
+      .poll(() => pagina.getByRole('tab', { name: '2. Texto e processo', exact: true }).getAttribute('aria-selected'), {
+        timeout: 10000,
+      })
+      .toBe('true');
+    await expect
+      .poll(
+        () =>
+          pagina.evaluate(() =>
+            document.activeElement?.tagName === 'H3'
+              ? document.activeElement.textContent
+              : document.activeElement?.tagName,
+          ),
+        { timeout: 10000 },
+      )
       .toBe('2. Texto e processo');
     await salvar.click();
     await pagina.getByText('Rascunho salvo na revisão 3.', { exact: false }).waitFor();
@@ -2449,13 +3434,17 @@ describe('interface de rascunhos com API sintética', () => {
 
   it('revisão da fatia 10: "Revisei a prévia" vale só para o conteúdo revisado; o coordenador escolhido não é trocado', async () => {
     semearRascunho(usuarioId);
-    await pagina.route((url) => url.pathname === '/api/v1/documentos/coordenadores', (rota) => responder(rota, 200, {
-      itens: [
-        { id: coordenadorId, nome: 'Coordenador Ficticio', matricula: 'COORD-FICTICIO' },
-        { id: outroCoordenadorId, nome: 'Outro Coordenador Ficticio', matricula: 'COORD-OUTRO' },
-      ],
-      proximoCursor: null,
-    }));
+    await pagina.route(
+      (url) => url.pathname === '/api/v1/documentos/coordenadores',
+      (rota) =>
+        responder(rota, 200, {
+          itens: [
+            { id: coordenadorId, nome: 'Coordenador Ficticio', matricula: 'COORD-FICTICIO' },
+            { id: outroCoordenadorId, nome: 'Outro Coordenador Ficticio', matricula: 'COORD-OUTRO' },
+          ],
+          proximoCursor: null,
+        }),
+    );
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     await selecionarAba(pagina, 'Concluir');
@@ -2481,13 +3470,17 @@ describe('interface de rascunhos com API sintética', () => {
     expect(await motivoDe(salvarEncaminhar)).toBe('Marque "Revisei a prévia" para concluir.');
     // "Emitir agora" também.
     await pagina.getByRole('radio', { name: 'Emitir agora' }).check();
-    expect(await motivoDe(pagina.getByRole('button', { name: 'Emitir agora', exact: true }))).toBe('Marque "Revisei a prévia" para concluir.');
+    expect(await motivoDe(pagina.getByRole('button', { name: 'Emitir agora', exact: true }))).toBe(
+      'Marque "Revisei a prévia" para concluir.',
+    );
     await pagina.getByRole('radio', { name: 'Enviar para conferência' }).check();
     expect(await coordenador.inputValue()).toBe(outroCoordenadorId);
     // Revisada de novo, encaminha ao coordenador escolhido, sem gravar o que não foi revisado antes.
     await revisei.check();
     await salvarEncaminhar.click();
-    await pagina.getByText('DOF encaminhada a Outro Coordenador Ficticio para conferência.', { exact: false }).waitFor();
+    await pagina
+      .getByText('DOF encaminhada a Outro Coordenador Ficticio para conferência.', { exact: false })
+      .waitFor();
     expect(estado.rascunho?.encaminhamento?.destinatarioId).toBe(outroCoordenadorId);
     expect(estado.rascunho?.entrada.anos.find((ano) => ano.ano === 2005)?.faltas).toBe(30);
   });
@@ -2504,11 +3497,14 @@ describe('interface de rascunhos com API sintética', () => {
     await bloqueio.waitFor();
     const medidas = await rodape.evaluate((elemento) => {
       const rotulos = [...elemento.querySelectorAll('dt')].map((dt) => dt.getBoundingClientRect());
-      const sobrepostos = rotulos.some((a, i) => rotulos.some((b, j) => i < j
-        && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom));
+      const sobrepostos = rotulos.some((a, i) =>
+        rotulos.some((b, j) => i < j && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom),
+      );
       const motivo = elemento.querySelector('.motivo-bloqueio')?.getBoundingClientRect();
       return {
-        altura: elemento.getBoundingClientRect().height, sobrepostos, larguraMotivo: motivo?.width ?? 0,
+        altura: elemento.getBoundingClientRect().height,
+        sobrepostos,
+        larguraMotivo: motivo?.width ?? 0,
         scrollPadding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
       };
     });
@@ -2531,23 +3527,81 @@ describe('interface de rascunhos com API sintética', () => {
   it('painel "Histórico funcional no período" só leitura: consulta só ao abrir, filtra pelas datas e não preenche nada', async () => {
     semearRascunho(usuarioId);
     const consultas: string[] = [];
-    await pagina.route((url) => url.pathname === `/api/v1/servidores/${pessoaId}/referencias` && url.searchParams.get('limite') === '50', (rota) => {
-      consultas.push(rota.request().url());
-      return responder(rota, 200, {
-        pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
-        cadastro: { nome, cpf: cpfSintetico(), nascimento: '1960-05-04', nomeMae: null, nomePai: null, pisPasep: null, rgNumero: null,
-          rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null, matricula, numeroVinculo: 1, situacao: 'ATIVO',
-          regimeJuridico: null, cargo: null, classe: null, nivel: null, referencia: null, setor: null, orgaoCodigo: null, orgao: null,
-          admissao: '1980-01-01', desligamento: null },
-        pessoa: { Nome: nome },
-        registros: [
-          { id: '1', campos: { tipo: 'FERIAS', data_inicio: '2001-02-01', data_fim: '2001-03-02', dias: '30', portaria: 'P 1/2001', descricao: 'Férias fictícias' } },
-          { id: '2', campos: { tipo: 'FALTA', data_inicio: '2030-01-10', data_fim: '2030-01-10', dias: '1', portaria: null, descricao: 'Fora do período' } },
-          { id: '3', campos: { tipo: 'EVENTO', data_inicio: null, data_fim: null, dias: null, portaria: null, descricao: 'Sem data' } },
-        ],
-        proximoCursor: null,
-      });
-    });
+    await pagina.route(
+      (url) => url.pathname === `/api/v1/servidores/${pessoaId}/referencias` && url.searchParams.get('limite') === '50',
+      (rota) => {
+        consultas.push(rota.request().url());
+        return responder(rota, 200, {
+          pessoaId,
+          vinculoId,
+          revisaoPessoa: '1',
+          revisaoVinculo: '1',
+          cadastro: {
+            nome,
+            cpf: cpfSintetico(),
+            nascimento: '1960-05-04',
+            nomeMae: null,
+            nomePai: null,
+            pisPasep: null,
+            rgNumero: null,
+            rgOrgao: null,
+            rgExpedicao: null,
+            tituloEleitor: null,
+            endereco: null,
+            matricula,
+            numeroVinculo: 1,
+            situacao: 'ATIVO',
+            regimeJuridico: null,
+            cargo: null,
+            classe: null,
+            nivel: null,
+            referencia: null,
+            setor: null,
+            orgaoCodigo: null,
+            orgao: null,
+            admissao: '1980-01-01',
+            desligamento: null,
+          },
+          pessoa: { Nome: nome },
+          registros: [
+            {
+              id: '1',
+              campos: {
+                tipo: 'FERIAS',
+                data_inicio: '2001-02-01',
+                data_fim: '2001-03-02',
+                dias: '30',
+                portaria: 'P 1/2001',
+                descricao: 'Férias fictícias',
+              },
+            },
+            {
+              id: '2',
+              campos: {
+                tipo: 'FALTA',
+                data_inicio: '2030-01-10',
+                data_fim: '2030-01-10',
+                dias: '1',
+                portaria: null,
+                descricao: 'Fora do período',
+              },
+            },
+            {
+              id: '3',
+              campos: {
+                tipo: 'EVENTO',
+                data_inicio: null,
+                data_fim: null,
+                dias: null,
+                portaria: null,
+                descricao: 'Sem data',
+              },
+            },
+          ],
+          proximoCursor: null,
+        });
+      },
+    );
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     const painel = pagina.locator('details.historico-periodo');
@@ -2605,7 +3659,10 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'coordenador';
     semearRascunho(coordenadorId, { processo: null });
     const nativos: string[] = [];
-    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    pagina.on('dialog', (dialogo) => {
+      nativos.push(dialogo.message());
+      void dialogo.dismiss();
+    });
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     await selecionarAba(pagina, 'Texto e processo');
@@ -2620,10 +3677,15 @@ describe('interface de rascunhos com API sintética', () => {
     // Cancelar no diálogo: nada é gravado.
     await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
     expect(estado.escritas).toBe(0);
-    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) => responder(rota, 409, { detail: 'A revisão da DOF mudou.' }));
+    await pagina.route(`**/api/v1/documentos/${documentoId}/emitir`, (rota) =>
+      responder(rota, 409, { detail: 'A revisão da DOF mudou.' }),
+    );
     await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).click();
     await dialogo.getByRole('button', { name: 'Emitir agora', exact: true }).click();
-    await pagina.getByRole('alert').getByText('Rascunho salvo; a emissão não foi feita: A revisão da DOF mudou.').waitFor();
+    await pagina
+      .getByRole('alert')
+      .getByText('Rascunho salvo; a emissão não foi feita: A revisão da DOF mudou.')
+      .waitFor();
     expect(estado.rascunho).toMatchObject({ revisao: 3, processo: '1234/5678' });
     expect(estado.gravacoes).toHaveLength(1);
     expect(nativos).toEqual([]);
@@ -2632,15 +3694,38 @@ describe('interface de rascunhos com API sintética', () => {
   // Fatia 10 (T154; US2 cena 5; FR-014): rascunho criado na versão anterior abre no assistente sem perda.
   it('abre sem perda um rascunho antigo com ano civil, acumulado anterior, ajustes do cadastro, textos e processo', async () => {
     const calculo = solicitarCalculoDofSchema.parse({
-      pessoaId, vinculoId, inicio: '1990-01-01', fim: '1992-12-31', confirmacaoDados: true,
+      pessoaId,
+      vinculoId,
+      inicio: '1990-01-01',
+      fim: '1992-12-31',
+      confirmacaoDados: true,
       acumuladoAnterior: { ts: 12, pf: 3, origem: 'DOF/2018/4' },
       ajustesCadastro: { nome: 'Nome ajustado antigo' },
       anos: [1990, 1991, 1992].map((ano, indice) => ({
-        ano, abrangencia: 'ano_civil', faltas: indice + 1, ts: 2, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: indice,
+        ano,
+        abrangencia: 'ano_civil',
+        faltas: indice + 1,
+        ts: 2,
+        pf: 0,
+        ip: 0,
+        outros: 0,
+        pb: 0,
+        pv: 0,
+        licencaPremio: indice,
       })),
     });
-    const bloco = { id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', codigo: 'complementares' as const, ativo: false, texto: 'Texto antigo preservado' };
-    semearRascunho(usuarioId, { entrada: calculo, resultado: resultadoSintetico(calculo, '1980-01-01'), blocos: [bloco], processo: '4321/8765' });
+    const bloco = {
+      id: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      codigo: 'complementares' as const,
+      ativo: false,
+      texto: 'Texto antigo preservado',
+    };
+    semearRascunho(usuarioId, {
+      entrada: calculo,
+      resultado: resultadoSintetico(calculo, '1980-01-01'),
+      blocos: [bloco],
+      processo: '4321/8765',
+    });
     await pagina.goto(endereco);
     await abrirRascunho(pagina);
     expect(await pagina.getByLabel('Início do período').inputValue()).toBe('1990-01-01');
@@ -2659,7 +3744,9 @@ describe('interface de rascunhos com API sintética', () => {
     // Nada mudou: sem "não salvo", sem motivo e sem gravação; os totais saem do mesmo pedido salvo.
     expect(await pagina.getByText('Tudo salvo', { exact: true }).isVisible()).toBe(true);
     expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
-    expect(await pagina.locator('.barra-totais dd').first().textContent()).toBe(estado.rascunho?.resultado.totais.diasBrutos.toLocaleString('pt-BR'));
+    expect(await pagina.locator('.barra-totais dd').first().textContent()).toBe(
+      estado.rascunho?.resultado.totais.diasBrutos.toLocaleString('pt-BR'),
+    );
     // Uma alteração só nos textos não reenvia o cálculo: o pedido antigo continua idêntico.
     await pagina.getByLabel('Texto do bloco 1').fill('Texto antigo revisado');
     await pagina.getByLabel('Motivo da alteração').fill('Revisão do texto');
@@ -2673,29 +3760,62 @@ describe('interface de rascunhos com API sintética', () => {
   it('nomeia a DOF por extenso com "Declaração de Ocorrências Funcionais" vindo de uma constante única', async () => {
     const raiz = path.join(process.cwd(), 'apps', 'web', 'src');
     const ler = (arquivo: string) => readFileSync(path.join(raiz, arquivo), 'utf8');
-    const listar = (pasta: string): string[] => readdirSync(path.join(raiz, pasta), { withFileTypes: true }).flatMap((item) =>
-      item.isDirectory() ? listar(path.join(pasta, item.name)) : /\.tsx?$/.test(item.name) ? [path.join(pasta, item.name)] : []);
+    const listar = (pasta: string): string[] =>
+      readdirSync(path.join(raiz, pasta), { withFileTypes: true }).flatMap((item) =>
+        item.isDirectory()
+          ? listar(path.join(pasta, item.name))
+          : /\.tsx?$/.test(item.name)
+            ? [path.join(pasta, item.name)]
+            : [],
+      );
     const glossario = ler('compartilhado/glossario.ts');
     expect(glossario).toContain("export const NOME_DOF = 'Declaração de Ocorrências Funcionais';");
-    const comLiteral = listar('').filter((arquivo) => ler(arquivo).includes('Declaração de Ocorrências Funcionais'))
+    const comLiteral = listar('')
+      .filter((arquivo) => ler(arquivo).includes('Declaração de Ocorrências Funcionais'))
       .map((arquivo) => arquivo.replaceAll('\\', '/'));
     expect(comLiteral).toEqual(['compartilhado/glossario.ts']);
     expect(listar('').filter((arquivo) => /Ocupação Funcional|ocorrências funcionais/.test(ler(arquivo)))).toEqual([]);
-    for (const arquivo of ['dof/assistente-dof.tsx', 'documentos/lista-documentos.tsx', 'revisao/painel-decisao.tsx', 'cadastro/documentos-servidor.tsx']) {
+    for (const arquivo of [
+      'dof/assistente-dof.tsx',
+      'documentos/lista-documentos.tsx',
+      'revisao/painel-decisao.tsx',
+      'cadastro/documentos-servidor.tsx',
+    ]) {
       expect(ler(arquivo), arquivo).toContain('NOME_DOF');
     }
     estado.papel = 'analista';
     semearRascunho(usuarioId);
-    await pagina.route((url) => url.pathname === `/api/v1/servidores/${pessoaId}/documentos`, (rota) => responder(rota, 200, { itens: [{
-      id: documentoId, vinculoId, matricula, numeroVinculo: 1, tipo: 'DOF', situacao: 'emitido', atualizadoEm: '2026-01-02T12:00:00.000Z',
-      numero: 'DOF/2026/7', emissaoId: emissaoOrigemId, abrivel: true, falhaPdf: null }], proximoCursor: null }));
+    await pagina.route(
+      (url) => url.pathname === `/api/v1/servidores/${pessoaId}/documentos`,
+      (rota) =>
+        responder(rota, 200, {
+          itens: [
+            {
+              id: documentoId,
+              vinculoId,
+              matricula,
+              numeroVinculo: 1,
+              tipo: 'DOF',
+              situacao: 'emitido',
+              atualizadoEm: '2026-01-02T12:00:00.000Z',
+              numero: 'DOF/2026/7',
+              emissaoId: emissaoOrigemId,
+              abrivel: true,
+              falhaPdf: null,
+            },
+          ],
+          proximoCursor: null,
+        }),
+    );
     await pagina.goto(endereco);
     await menu(pagina, 'DOFs').click();
     await pagina.getByRole('heading', { name: 'DOFs', exact: true }).waitFor();
     expect(await pagina.locator('.subtitulo-lista').innerText()).toBe('Declaração de Ocorrências Funcionais');
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
     await pagina.getByRole('tablist', { name: 'Etapas da DOF', exact: true }).waitFor();
-    expect(await pagina.locator('.editor-dof .identificador-documento').first().textContent()).toBe('DOF · Declaração de Ocorrências Funcionais');
+    expect(await pagina.locator('.editor-dof .identificador-documento').first().textContent()).toBe(
+      'DOF · Declaração de Ocorrências Funcionais',
+    );
     await pagina.getByRole('button', { name: 'Início', exact: true }).click();
     await pagina.getByLabel('Termo de busca').fill('Pessoa');
     await pagina.locator('.cabecalho').getByRole('button', { name: 'Buscar', exact: true }).click();
@@ -2712,11 +3832,20 @@ describe('interface de rascunhos com API sintética', () => {
     estado.papel = 'analista';
     estado.extras = 2;
     semearRascunho(usuarioId);
-    estado.devolucao = { coordenadorNome: 'Coordenador Revisor Ficticio', devolvidoEm: '2026-01-05T15:00:00.000Z',
-      motivo: 'Motivo fictício que a lista não mostra.' };
+    estado.devolucao = {
+      coordenadorNome: 'Coordenador Revisor Ficticio',
+      devolvidoEm: '2026-01-05T15:00:00.000Z',
+      motivo: 'Motivo fictício que a lista não mostra.',
+    };
     await pagina.goto(`${endereco}#/dofs/devolvidas`);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).waitFor();
-    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Devolvida por · em', 'Atualizado ↓']);
+    expect(await pagina.locator('thead th').allTextContents()).toEqual([
+      'Servidor',
+      'Matrícula',
+      'Autor',
+      'Devolvida por · em',
+      'Atualizado ↓',
+    ]);
     const linha = pagina.locator('tbody tr').filter({ hasText: 'Pessoa Ficticia' });
     expect(await linha.innerText()).toContain('Coordenador Revisor Ficticio · 05/01/2026');
     expect(await pagina.locator('main').innerText()).not.toContain('Motivo fictício que a lista não mostra.');
@@ -2724,17 +3853,30 @@ describe('interface de rascunhos com API sintética', () => {
     // Encaminhadas: a quem e desde quando.
     estado.devolucao = null;
     if (!estado.rascunho) throw new Error('Rascunho sintético ausente.');
-    estado.rascunho = { ...estado.rascunho, encaminhamento: { destinatarioId: coordenadorId, destinatarioNome: 'Coordenador Ficticio',
-      destinatarioDisponivel: true, encaminhadoEm: '2026-01-04T13:00:00.000Z' } };
+    estado.rascunho = {
+      ...estado.rascunho,
+      encaminhamento: {
+        destinatarioId: coordenadorId,
+        destinatarioNome: 'Coordenador Ficticio',
+        destinatarioDisponivel: true,
+        encaminhadoEm: '2026-01-04T13:00:00.000Z',
+      },
+    };
     await pagina.getByRole('button', { name: /^Encaminhadas/ }).click();
-    await expect.poll(() => pagina.locator('thead th').allTextContents())
+    await expect
+      .poll(() => pagina.locator('thead th').allTextContents())
       .toEqual(['Servidor', 'Matrícula', 'Autor', 'Encaminhada a · desde', 'Atualizado ↓']);
     expect(await linha.innerText()).toContain('Coordenador Ficticio · 04/01/2026');
 
     // Filtro nas filas: só os itens carregados; a contagem da aba não muda.
     await pagina.getByRole('button', { name: /^Rascunhos/ }).click();
     await expect.poll(() => pagina.locator('tbody tr').count()).toBe(2);
-    expect(await pagina.locator('thead th').allTextContents()).toEqual(['Servidor', 'Matrícula', 'Autor', 'Atualizado ↓']);
+    expect(await pagina.locator('thead th').allTextContents()).toEqual([
+      'Servidor',
+      'Matrícula',
+      'Autor',
+      'Atualizado ↓',
+    ]);
     await pagina.getByLabel('Filtrar lista carregada').fill('fictícia 02');
     await expect.poll(() => pagina.locator('tbody tr').count()).toBe(1);
     expect(await pagina.locator('tbody tr').first().innerText()).toContain('Pessoa fictícia 02');
@@ -2745,7 +3887,11 @@ describe('interface de rascunhos com API sintética', () => {
     // Conferidas: a fonte mudou depois da conferência. O selo aparece na linha e o item continua na seleção da
     // fila (fatia 11: na própria tabela), bloqueado, com o motivo ao lado (FR-017, FR-032).
     estado.rascunho = { ...estado.rascunho, encaminhamento: null };
-    estado.conferido = { conferidoEm: '2026-01-06T12:00:00.000Z', conferidoPorNome: 'Operador Ficticio', revisaoFonte: estado.revisaoFonte };
+    estado.conferido = {
+      conferidoEm: '2026-01-06T12:00:00.000Z',
+      conferidoPorNome: 'Operador Ficticio',
+      revisaoFonte: estado.revisaoFonte,
+    };
     estado.revisaoFonte += 1;
     await pagina.getByRole('button', { name: /^Conferidas/ }).click();
     await linha.waitFor();
@@ -2762,9 +3908,14 @@ describe('interface de rascunhos com API sintética', () => {
     await expect.poll(() => linha.innerText()).toContain('Emissão indisponível: modelo aguardando aprovação');
     expect(await marcador.isDisabled()).toBe(true);
     expect(await motivoDe(marcador)).toBe('Emissão indisponível: modelo aguardando aprovação');
-    expect(await pagina.getByRole('button', { name: 'Revisar e emitir selecionadas (0)', exact: true }).isDisabled()).toBe(true);
+    expect(
+      await pagina.getByRole('button', { name: 'Revisar e emitir selecionadas (0)', exact: true }).isDisabled(),
+    ).toBe(true);
     await pagina.getByRole('button', { name: /Abrir DOF de Pessoa Ficticia/ }).click();
-    await pagina.locator('.aviso-situacao').filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' }).waitFor();
+    await pagina
+      .locator('.aviso-situacao')
+      .filter({ hasText: 'Emissão indisponível: modelo aguardando aprovação' })
+      .waitFor();
     await pagina.getByRole('checkbox', { name: 'Revisei a prévia', exact: true }).check();
     expect(await pagina.getByRole('button', { name: 'Emitir DOF', exact: true }).isDisabled()).toBe(true);
     expect(estado.emissoes).toEqual([]);

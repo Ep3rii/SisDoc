@@ -11,7 +11,8 @@ function dataCivil(iso: string): string {
  */
 export function textoConferencia(situacao: SituacaoEmissao): string {
   const quando = situacao.conferidoEm ? ` em ${dataCivil(situacao.conferidoEm)}` : '';
-  if (situacao.conferencia === 'coordenador') return `Conferida por ${situacao.conferidoPorNome ?? 'coordenador'}${quando}`;
+  if (situacao.conferencia === 'coordenador')
+    return `Conferida por ${situacao.conferidoPorNome ?? 'coordenador'}${quando}`;
   if (situacao.conferencia === 'autor') return `Conferida pelo autor${quando}`;
   return 'Emitida sem conferência';
 }

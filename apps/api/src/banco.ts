@@ -20,7 +20,9 @@ export async function transacao<T>(banco: Pool, executar: (cliente: PoolClient) 
   } catch (erro) {
     if (commitIniciado) {
       erroLiberacao = new Error('Conexão descartada após falha ao confirmar a transação.');
-      throw new Error('Não foi possível confirmar a transação; verifique o resultado antes de tentar novamente.', { cause: erro });
+      throw new Error('Não foi possível confirmar a transação; verifique o resultado antes de tentar novamente.', {
+        cause: erro,
+      });
     }
     if (aberta) {
       try {

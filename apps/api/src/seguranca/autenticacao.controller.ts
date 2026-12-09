@@ -37,7 +37,10 @@ export class AutenticacaoController {
     const dados = loginSchema.safeParse(corpo);
     if (!dados.success) throw new UnauthorizedException('Matrícula ou senha inválida.');
     const resultado = await this.autenticacao.entrar(
-      dados.data.matricula, dados.data.senha, ipRequisicao(req), tokenDoCookie(req),
+      dados.data.matricula,
+      dados.data.senha,
+      ipRequisicao(req),
+      tokenDoCookie(req),
     );
     res.setHeader('Set-Cookie', cookieSessao(resultado.token));
     return { usuario: resultado.usuario, csrf: resultado.csrf };
@@ -72,7 +75,12 @@ export class AutenticacaoController {
   ): Promise<{ alterada: true }> {
     const dados = trocarSenhaSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe a senha atual e uma nova senha válida.');
-    await this.autenticacao.trocarSenha(exigirSessao(req), dados.data.senhaAtual, dados.data.senhaNova, ipRequisicao(req));
+    await this.autenticacao.trocarSenha(
+      exigirSessao(req),
+      dados.data.senhaAtual,
+      dados.data.senhaNova,
+      ipRequisicao(req),
+    );
     res.setHeader('Set-Cookie', cookieExpirado());
     return { alterada: true };
   }
