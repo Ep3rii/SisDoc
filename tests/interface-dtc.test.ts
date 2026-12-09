@@ -1389,8 +1389,11 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
     try {
       // Analista autor: confere, emite (matriz da fatia 3) e envia para conferência.
       await abrir();
+      // "Enviar para conferência" depende da leitura assíncrona dos coordenadores: espera cada botão antes de contar.
       for (const rotulo of ['Conferir', 'Emitir agora', 'Enviar para conferência']) {
-        expect(await pagina.getByRole('button', { name: rotulo, exact: true }).count(), rotulo).toBe(1);
+        const botao = pagina.getByRole('button', { name: rotulo, exact: true });
+        await botao.first().waitFor();
+        expect(await botao.count(), rotulo).toBe(1);
       }
       // Analista que não é o autor: edita o rascunho compartilhado, mas não confere, não emite nem encaminha.
       estado.autor = false;
