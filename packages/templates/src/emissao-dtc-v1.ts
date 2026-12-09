@@ -25,7 +25,20 @@ export type DadosDocumentoDtc = {
   rodape: string | null;
 };
 
-const MESES = ['JANEIRO', 'FEVEREIRO', 'MARÇO', 'ABRIL', 'MAIO', 'JUNHO', 'JULHO', 'AGOSTO', 'SETEMBRO', 'OUTUBRO', 'NOVEMBRO', 'DEZEMBRO'];
+const MESES = [
+  'JANEIRO',
+  'FEVEREIRO',
+  'MARÇO',
+  'ABRIL',
+  'MAIO',
+  'JUNHO',
+  'JULHO',
+  'AGOSTO',
+  'SETEMBRO',
+  'OUTUBRO',
+  'NOVEMBRO',
+  'DEZEMBRO',
+];
 
 /** Formata mês/ano em português para os períodos IPAM já validados pelo contrato. */
 function mesAno(dataIso: string): string {
@@ -69,7 +82,8 @@ const TITULOS: Readonly<Record<TipoDtc, { anexo: string | null; titulo: string; 
 function cabecalho(dados: DadosDocumentoDtc): string {
   const titulo = TITULOS[dados.tipo];
   const numero = dados.numeroFormatado
-    ? `DECLARAÇÃO ${escapar(dados.numeroFormatado)}` : 'DECLARAÇÃO SEM NÚMERO (PRÉVIA)';
+    ? `DECLARAÇÃO ${escapar(dados.numeroFormatado)}`
+    : 'DECLARAÇÃO SEM NÚMERO (PRÉVIA)';
   return `
 <header>
   ${dados.classificacao === 'previa' ? '<p class="marca">PRÉVIA — SEM VALIDADE OFICIAL</p>' : ''}
@@ -88,8 +102,7 @@ function cabecalho(dados: DadosDocumentoDtc): string {
 /** Monta dados completos do servidor; inclui nome do pai apenas no modelo INSS. */
 function dadosPessoais(dados: DadosDocumentoDtc): string {
   const { fonte } = dados;
-  const linhaPai = dados.tipo === 'DTC_INSS'
-    ? `<tr>${celula('Nome do pai', campo(fonte.nomePai), 6)}</tr>` : '';
+  const linhaPai = dados.tipo === 'DTC_INSS' ? `<tr>${celula('Nome do pai', campo(fonte.nomePai), 6)}</tr>` : '';
   return `
 <h2>Dados do servidor</h2>
 <table class="dados"><tbody>
@@ -107,25 +120,33 @@ ${linhaPai}
 /** Monta atos de nomeação/exoneração apenas para DTC de cargos comissionados. */
 function cargosComissionados(dados: DadosDocumentoDtc): string {
   if (dados.tipo !== 'DTC_COMISSIONADO') return '';
-  const blocos = dados.conteudo.cargos.map((cargo, indice) => `
+  const blocos = dados.conteudo.cargos
+    .map(
+      (cargo, indice) => `
 <table class="dados cargo"><tbody>
 <tr>${celula(`${indice + 1}º cargo em comissão exercido`, campo(cargo.cargo), 6)}</tr>
 <tr>${celula('Decreto de nomeação', campo(cargo.decretoNomeacao), 2)}${celula('Publicação no Diário Oficial', campo(cargo.publicacaoNomeacao), 2)}${celula('Data de entrada em exercício', dataCampo(cargo.dataEntradaExercicio), 2)}</tr>
 <tr>${celula('Decreto de exoneração', campo(cargo.decretoExoneracao), 2)}${celula('Publicação no Diário Oficial', campo(cargo.publicacaoExoneracao), 2)}${celula('Data de encerramento/afastamento', dataCampo(cargo.dataEncerramento), 2)}</tr>
-</tbody></table>`).join('');
+</tbody></table>`,
+    )
+    .join('');
   return `<h2>Cargos em comissão</h2>${blocos}`;
 }
 
 /** Renderiza períodos calculados e relaciona cargo/categoria INSS pela ordem validada. */
 function periodos(dados: DadosDocumentoDtc): string {
   const inss = dados.tipo === 'DTC_INSS';
-  const linhas = dados.resultado.periodos.map((periodo) => {
-    const informado = dados.conteudo.periodos[periodo.ordem - 1];
-    const categoria = inss && informado?.categoria ? ROTULOS_CATEGORIA_INSS[informado.categoria] : '';
-    return `<tr><td>${escapar(periodo.ordem)}º período</td><td>${escapar(data(periodo.inicioEfetivo))}</td><td>A</td><td>${escapar(data(periodo.fim))}</td>${
-      inss ? `<td class="texto-celula">${escapar(informado?.cargo ?? '')}</td><td class="texto-celula">${escapar(categoria)}</td>` : ''
-    }<td>${escapar(periodo.totais.diasBrutos)}</td><td>${escapar(periodo.totais.contribuicaoMunicipio)}</td><td>${escapar(periodo.totais.efetivoExercicio)}</td></tr>`;
-  }).join('');
+  const linhas = dados.resultado.periodos
+    .map((periodo) => {
+      const informado = dados.conteudo.periodos[periodo.ordem - 1];
+      const categoria = inss && informado?.categoria ? ROTULOS_CATEGORIA_INSS[informado.categoria] : '';
+      return `<tr><td>${escapar(periodo.ordem)}º período</td><td>${escapar(data(periodo.inicioEfetivo))}</td><td>A</td><td>${escapar(data(periodo.fim))}</td>${
+        inss
+          ? `<td class="texto-celula">${escapar(informado?.cargo ?? '')}</td><td class="texto-celula">${escapar(categoria)}</td>`
+          : ''
+      }<td>${escapar(periodo.totais.diasBrutos)}</td><td>${escapar(periodo.totais.contribuicaoMunicipio)}</td><td>${escapar(periodo.totais.efetivoExercicio)}</td></tr>`;
+    })
+    .join('');
   return `
 <h2>Períodos compreendidos nesta declaração</h2>
 <table class="periodos"><thead><tr><th>Período</th><th>Início</th><th></th><th>Fim</th>${inss ? '<th>Cargo/função</th><th>Categoria funcional</th>' : ''}<th>Dias</th><th>Contribuição</th><th>Efetivo exercício</th></tr></thead>
@@ -136,36 +157,66 @@ function periodos(dados: DadosDocumentoDtc): string {
 
 /** Monta demonstrativo de cada período com somas e excedentes, sem recalcular as regras do domínio. */
 function tabelasAnuais(dados: DadosDocumentoDtc): string {
-  return dados.resultado.periodos.map((periodo) => {
-    const linhas = periodo.linhas.map((linha) => `<tr>${[
-      linha.ano, linha.diasBrutos, linha.faltas, linha.ts, linha.pf, linha.ip, linha.outros,
-      linha.contribuicao, linha.efetivoExercicio,
-    ].map((valor) => `<td>${escapar(valor)}</td>`).join('')}</tr>`).join('');
-    /** Soma deduções anuais do resultado existente para a linha de total, sem alterar o cálculo. */
-    const soma = (chave: 'faltas' | 'ts' | 'pf' | 'ip' | 'outros') =>
-      periodo.linhas.reduce((total, linha) => total + linha[chave], 0);
-    const total = `<tr class="total"><th>TOTAL</th>${[
-      periodo.totais.diasBrutos, soma('faltas'), soma('ts'), soma('pf'), soma('ip'), soma('outros'),
-      periodo.totais.contribuicaoMunicipio, periodo.totais.efetivoExercicio,
-    ].map((valor) => `<td>${escapar(valor)}</td>`).join('')}</tr>`;
-    const excesso = periodo.excessoTs + periodo.excessoPf > 0
-      ? `<p class="nota">Excedentes deduzidos do efetivo exercício no período: T/S ${escapar(periodo.excessoTs)} dia(s); P/F ${escapar(periodo.excessoPf)} dia(s).</p>`
-      : '';
-    return `
+  return dados.resultado.periodos
+    .map((periodo) => {
+      const linhas = periodo.linhas
+        .map(
+          (linha) =>
+            `<tr>${[
+              linha.ano,
+              linha.diasBrutos,
+              linha.faltas,
+              linha.ts,
+              linha.pf,
+              linha.ip,
+              linha.outros,
+              linha.contribuicao,
+              linha.efetivoExercicio,
+            ]
+              .map((valor) => `<td>${escapar(valor)}</td>`)
+              .join('')}</tr>`,
+        )
+        .join('');
+      /** Soma deduções anuais do resultado existente para a linha de total, sem alterar o cálculo. */
+      const soma = (chave: 'faltas' | 'ts' | 'pf' | 'ip' | 'outros') =>
+        periodo.linhas.reduce((total, linha) => total + linha[chave], 0);
+      const total = `<tr class="total"><th>TOTAL</th>${[
+        periodo.totais.diasBrutos,
+        soma('faltas'),
+        soma('ts'),
+        soma('pf'),
+        soma('ip'),
+        soma('outros'),
+        periodo.totais.contribuicaoMunicipio,
+        periodo.totais.efetivoExercicio,
+      ]
+        .map((valor) => `<td>${escapar(valor)}</td>`)
+        .join('')}</tr>`;
+      const excesso =
+        periodo.excessoTs + periodo.excessoPf > 0
+          ? `<p class="nota">Excedentes deduzidos do efetivo exercício no período: T/S ${escapar(periodo.excessoTs)} dia(s); P/F ${escapar(periodo.excessoPf)} dia(s).</p>`
+          : '';
+      return `
 <section class="periodo-anual">
 <h3>${escapar(periodo.ordem)}º período — ${escapar(data(periodo.inicioEfetivo))} A ${escapar(data(periodo.fim))}</h3>
 <table class="anual"><thead><tr><th>Ano</th><th>Dias</th><th>Faltas</th><th>T/S</th><th>P/F</th><th>I/P</th><th>Outros</th><th>Contribuição</th><th>Efetivo exercício</th></tr></thead>
 <tbody>${linhas}${total}</tbody></table>${excesso}
 </section>`;
-  }).join('');
+    })
+    .join('');
 }
 
 /** Apresenta totais calculados e identifica linhas provisórias ou inferidas do modelo. */
 function totais(dados: DadosDocumentoDtc): string {
   const inferidas = dados.tipo !== 'DTC_IPAM';
-  const linhas = dados.resultado.linhasTotais.map((linha) => `<tr><th class="rotulo-total">${escapar(linha.rotulo)}${
-    linha.provisoria ? ' *' : ''
-  }</th><td>${escapar(linha.anos)}</td><td>${escapar(linha.meses)}</td><td>${escapar(linha.diasRestantes)}</td><td>${escapar(linha.dias)}</td></tr>`).join('');
+  const linhas = dados.resultado.linhasTotais
+    .map(
+      (linha) =>
+        `<tr><th class="rotulo-total">${escapar(linha.rotulo)}${
+          linha.provisoria ? ' *' : ''
+        }</th><td>${escapar(linha.anos)}</td><td>${escapar(linha.meses)}</td><td>${escapar(linha.diasRestantes)}</td><td>${escapar(linha.dias)}</td></tr>`,
+    )
+    .join('');
   return `
 <h2>Totais</h2>
 <table class="totais"><thead><tr><th>Tempo</th><th>Anos</th><th>Meses</th><th>Dias</th><th>Total em dias</th></tr></thead>
@@ -176,7 +227,9 @@ function totais(dados: DadosDocumentoDtc): string {
 /** Mostra contribuições IPAM nos tipos compatíveis, usando os períodos consultados da fonte. */
 function periodosIpam(dados: DadosDocumentoDtc): string {
   if (dados.tipo === 'DTC_INSS') return '';
-  const itens = dados.fonte.periodosIpam.map((periodo) => `<li>${escapar(mesAno(periodo.inicio))} A ${escapar(mesAno(periodo.fim))}</li>`).join('');
+  const itens = dados.fonte.periodosIpam
+    .map((periodo) => `<li>${escapar(mesAno(periodo.inicio))} A ${escapar(mesAno(periodo.fim))}</li>`)
+    .join('');
   return `
 <h2>Períodos no IPAM</h2>
 ${itens ? `<ul class="ipam">${itens}</ul>` : '<p>Não há períodos de contribuição ao IPAM registrados na fonte.</p>'}`;
@@ -258,9 +311,10 @@ thead{display:table-header-group}tr{break-inside:avoid;page-break-inside:avoid}
 /** Compõe HTML DTC sem scripts e com CSS fixo compartilhado entre prévia e emissão. */
 export function renderizarDocumentoDtc(dados: DadosDocumentoDtc): string {
   const titulo = `${TITULOS[dados.tipo].titulo} ${dados.numeroFormatado ?? '(prévia)'}`;
-  const avisos = dados.classificacao === 'previa' && dados.resultado.avisos.length > 0
-    ? `<section class="avisos"><h2>Avisos da prévia</h2><ul>${dados.resultado.avisos.map((aviso) => `<li>${escapar(aviso.mensagem)}</li>`).join('')}</ul></section>`
-    : '';
+  const avisos =
+    dados.classificacao === 'previa' && dados.resultado.avisos.length > 0
+      ? `<section class="avisos"><h2>Avisos da prévia</h2><ul>${dados.resultado.avisos.map((aviso) => `<li>${escapar(aviso.mensagem)}</li>`).join('')}</ul></section>`
+      : '';
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">

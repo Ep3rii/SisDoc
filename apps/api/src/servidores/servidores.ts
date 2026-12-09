@@ -2,9 +2,20 @@
 // correção de dado acontece na origem e chega por carga (princípio II, decisão R7).
 import { NotFoundException } from '@nestjs/common';
 import {
-  cpfSchema, detalheServidorSchema, documentosServidorSchema, fichaServidorSchema, mascararCpf, normalizarNomeBusca,
-  type BuscarServidoresQuery, type Configuracao, type DetalheServidor, type DocumentosServidor, type FichaServidor,
-  type PaginaBuscaServidores, type ReferenciaServidor, type ReferenciaServidorQuery,
+  cpfSchema,
+  detalheServidorSchema,
+  documentosServidorSchema,
+  fichaServidorSchema,
+  mascararCpf,
+  normalizarNomeBusca,
+  type BuscarServidoresQuery,
+  type Configuracao,
+  type DetalheServidor,
+  type DocumentosServidor,
+  type FichaServidor,
+  type PaginaBuscaServidores,
+  type ReferenciaServidor,
+  type ReferenciaServidorQuery,
 } from '@sisdoc/contratos';
 import type { Pool, PoolClient } from 'pg';
 import { transacao } from '../banco';
@@ -17,10 +28,25 @@ import { MAXIMO_TENTATIVAS_PDF } from '../documentos/processador-pdf-emissao';
 import { enderecoDe } from './endereco';
 
 type LinhaVinculo = {
-  id: string; matricula: string; matricula_2: string | null; numero_vinculo: number; situacao: string; categoria: string | null;
-  regime_juridico: string; tipo_vinculo: string | null; cargo_descricao: string; classe: string | null; nivel: string | null;
-  referencia: string | null; setor: string | null; orgao: string | null; unidade_exercicio: string | null; turno: string | null;
-  jornada_semanal: number | null; data_admissao: string; data_desligamento: string | null;
+  id: string;
+  matricula: string;
+  matricula_2: string | null;
+  numero_vinculo: number;
+  situacao: string;
+  categoria: string | null;
+  regime_juridico: string;
+  tipo_vinculo: string | null;
+  cargo_descricao: string;
+  classe: string | null;
+  nivel: string | null;
+  referencia: string | null;
+  setor: string | null;
+  orgao: string | null;
+  unidade_exercicio: string | null;
+  turno: string | null;
+  jornada_semanal: number | null;
+  data_admissao: string;
+  data_desligamento: string | null;
 };
 
 const COLUNAS_VINCULO = `v.id::text, v.matricula, m.matricula_2, v.numero_vinculo, v.situacao, v.categoria, v.regime_juridico,
@@ -31,12 +57,37 @@ const COLUNAS_VINCULO = `v.id::text, v.matricula, m.matricula_2, v.numero_vincul
 /** Campos exibidos de cada histórico, com os cifrados decifrados na resposta. */
 const HISTORICOS = {
   historico_funcional: {
-    campos: ['tipo', 'data_inicio', 'data_fim', 'dias', 'codigo_ocorrencia', 'portaria', 'aquisitivo_inicio', 'aquisitivo_fim',
-      'situacao', 'terco_constitucional', 'evento_setor', 'evento_cargo', 'evento_referencia', 'evento_jornada_semanal'],
+    campos: [
+      'tipo',
+      'data_inicio',
+      'data_fim',
+      'dias',
+      'codigo_ocorrencia',
+      'portaria',
+      'aquisitivo_inicio',
+      'aquisitivo_fim',
+      'situacao',
+      'terco_constitucional',
+      'evento_setor',
+      'evento_cargo',
+      'evento_referencia',
+      'evento_jornada_semanal',
+    ],
     cifrados: ['descricao_cifrada', 'observacao_cifrada'],
   },
   historico_financeiro: {
-    campos: ['tipo', 'data_inicio', 'data_fim', 'referencia', 'vigencia_tabela', 'codigo', 'simbolo', 'descricao', 'valor', 'observacao'],
+    campos: [
+      'tipo',
+      'data_inicio',
+      'data_fim',
+      'referencia',
+      'vigencia_tabela',
+      'codigo',
+      'simbolo',
+      'descricao',
+      'valor',
+      'observacao',
+    ],
     cifrados: [],
   },
 } as const;
@@ -44,7 +95,10 @@ const HISTORICOS = {
 export class ServidoresService {
   private readonly protetor: ProtetorDados;
 
-  constructor(private readonly banco: Pool, configuracao: Configuracao) {
+  constructor(
+    private readonly banco: Pool,
+    configuracao: Configuracao,
+  ) {
     this.protetor = new ProtetorDados(configuracao.chaves);
   }
 
@@ -60,15 +114,25 @@ export class ServidoresService {
     const termo = consulta.q;
     const nome = normalizarNomeBusca(termo);
     const cpf = cpfSchema.safeParse(consulta.q);
-    const padraoNome = (consulta.tipo === 'nome' || !consulta.tipo) && nome.length >= 3 ? `%${nome.replace(/[#%_]/g, '#$&')}%` : null;
-    const matricula = (consulta.tipo === 'matricula' || !consulta.tipo) && termo.length > 0 && termo.length <= 15 ? termo.trim() : null;
+    const padraoNome =
+      (consulta.tipo === 'nome' || !consulta.tipo) && nome.length >= 3 ? `%${nome.replace(/[#%_]/g, '#$&')}%` : null;
+    const matricula =
+      (consulta.tipo === 'matricula' || !consulta.tipo) && termo.length > 0 && termo.length <= 15 ? termo.trim() : null;
     const cpfHash = (consulta.tipo === 'cpf' || !consulta.tipo) && cpf.success ? this.protetor.hashCpf(cpf.data) : null;
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_pessoa'));
       const resultado = await cliente.query<{
-        pessoa_id: string; vinculo_id: string; nome: string; cpf_cifrado: Buffer; matricula: string; numero_vinculo: number;
-        situacao: string; cargo_descricao: string; orgao: string | null;
-      }>(`
+        pessoa_id: string;
+        vinculo_id: string;
+        nome: string;
+        cpf_cifrado: Buffer;
+        matricula: string;
+        numero_vinculo: number;
+        situacao: string;
+        cargo_descricao: string;
+        orgao: string | null;
+      }>(
+        `
         SELECT p.id::text AS pessoa_id, v.id::text AS vinculo_id, p.nome, p.cpf_cifrado, v.matricula, v.numero_vinculo,
           v.situacao, v.cargo_descricao, v.orgao
         FROM nucleo.vinculo v
@@ -80,14 +144,21 @@ export class ServidoresService {
             OR ($2::text IS NOT NULL AND (v.matricula = $2 OR m.matricula_2 = $2))
             OR ($3::bytea IS NOT NULL AND p.cpf_hash = $3))
         ORDER BY v.matricula, v.numero_vinculo LIMIT $5
-      `, [padraoNome, matricula, cpfHash, consulta.cursor ?? null, consulta.limite + 1]);
+      `,
+        [padraoNome, matricula, cpfHash, consulta.cursor ?? null, consulta.limite + 1],
+      );
       await auditarConsultaFuncional(cliente, sessao, 'servidores_pesquisados', 'busca', null, null, ip);
       const itens = resultado.rows.slice(0, consulta.limite);
       return {
         itens: itens.map((linha) => ({
-          pessoaId: linha.pessoa_id, vinculoId: linha.vinculo_id, nome: linha.nome,
+          pessoaId: linha.pessoa_id,
+          vinculoId: linha.vinculo_id,
+          nome: linha.nome,
           cpfMascarado: mascararCpf(this.cpf(linha.pessoa_id, linha.cpf_cifrado)),
-          matricula: linha.matricula, numeroVinculo: linha.numero_vinculo, situacao: linha.situacao, cargo: linha.cargo_descricao,
+          matricula: linha.matricula,
+          numeroVinculo: linha.numero_vinculo,
+          situacao: linha.situacao,
+          cargo: linha.cargo_descricao,
           orgao: linha.orgao,
         })),
         proximoCursor: resultado.rows.length > consulta.limite ? itens[itens.length - 1].vinculo_id : null,
@@ -97,24 +168,47 @@ export class ServidoresService {
 
   private async lerDetalhe(cliente: PoolClient, pessoaId: string): Promise<DetalheServidor> {
     const pessoas = await cliente.query<{ id: string; nome: string; cpf_cifrado: Buffer }>(
-      'SELECT id::text, nome, cpf_cifrado FROM nucleo.pessoa WHERE id = $1', [pessoaId]);
+      'SELECT id::text, nome, cpf_cifrado FROM nucleo.pessoa WHERE id = $1',
+      [pessoaId],
+    );
     const pessoa = pessoas.rows[0];
     if (!pessoa) throw new NotFoundException('Pessoa não encontrada.');
     const matriculas = await cliente.query<{ matricula: string; matricula_2: string | null }>(
-      'SELECT matricula, matricula_2 FROM nucleo.matricula WHERE pessoa_id = $1 ORDER BY matricula', [pessoaId]);
-    const vinculos = await cliente.query<LinhaVinculo>(`
+      'SELECT matricula, matricula_2 FROM nucleo.matricula WHERE pessoa_id = $1 ORDER BY matricula',
+      [pessoaId],
+    );
+    const vinculos = await cliente.query<LinhaVinculo>(
+      `
       SELECT ${COLUNAS_VINCULO} FROM nucleo.vinculo v JOIN nucleo.matricula m ON m.matricula = v.matricula
-      WHERE v.pessoa_id = $1 ORDER BY v.matricula, v.numero_vinculo`, [pessoaId]);
+      WHERE v.pessoa_id = $1 ORDER BY v.matricula, v.numero_vinculo`,
+      [pessoaId],
+    );
     return detalheServidorSchema.parse({
       pessoa: { id: pessoa.id, nome: pessoa.nome, cpf: this.cpf(pessoa.id, pessoa.cpf_cifrado) },
       matriculas: matriculas.rows.map((m) => ({
-        matricula: m.matricula, matricula2: m.matricula_2,
-        vinculos: vinculos.rows.filter((v) => v.matricula === m.matricula).map((v) => ({
-          id: v.id, numeroVinculo: v.numero_vinculo, situacao: v.situacao, categoria: v.categoria, regimeJuridico: v.regime_juridico,
-          tipoVinculo: v.tipo_vinculo, cargo: v.cargo_descricao, classe: v.classe, nivel: v.nivel, referencia: v.referencia,
-          setor: v.setor, orgao: v.orgao, unidadeExercicio: v.unidade_exercicio, turno: v.turno, jornadaSemanal: v.jornada_semanal,
-          admissao: v.data_admissao, desligamento: v.data_desligamento,
-        })),
+        matricula: m.matricula,
+        matricula2: m.matricula_2,
+        vinculos: vinculos.rows
+          .filter((v) => v.matricula === m.matricula)
+          .map((v) => ({
+            id: v.id,
+            numeroVinculo: v.numero_vinculo,
+            situacao: v.situacao,
+            categoria: v.categoria,
+            regimeJuridico: v.regime_juridico,
+            tipoVinculo: v.tipo_vinculo,
+            cargo: v.cargo_descricao,
+            classe: v.classe,
+            nivel: v.nivel,
+            referencia: v.referencia,
+            setor: v.setor,
+            orgao: v.orgao,
+            unidadeExercicio: v.unidade_exercicio,
+            turno: v.turno,
+            jornadaSemanal: v.jornada_semanal,
+            admissao: v.data_admissao,
+            desligamento: v.data_desligamento,
+          })),
       })),
     });
   }
@@ -134,23 +228,42 @@ export class ServidoresService {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_pessoa'));
       const detalhe = await this.lerDetalhe(cliente, pessoaId);
-      const dependentes = await cliente.query<{ seq: number; nome_cifrado: Buffer; cpf_dependente_cifrado: Buffer | null;
-        parentesco: string; data_nascimento: string }>(`
+      const dependentes = await cliente.query<{
+        seq: number;
+        nome_cifrado: Buffer;
+        cpf_dependente_cifrado: Buffer | null;
+        parentesco: string;
+        data_nascimento: string;
+      }>(
+        `
         SELECT seq, nome_cifrado, cpf_dependente_cifrado, parentesco, to_char(data_nascimento, 'YYYY-MM-DD') AS data_nascimento
-        FROM nucleo.dependente WHERE pessoa_id = $1 ORDER BY seq`, [pessoaId]);
-      const contagens = await cliente.query<{ vinculos: number; historico: number }>(`
+        FROM nucleo.dependente WHERE pessoa_id = $1 ORDER BY seq`,
+        [pessoaId],
+      );
+      const contagens = await cliente.query<{ vinculos: number; historico: number }>(
+        `
         SELECT (SELECT count(*)::int FROM nucleo.vinculo WHERE pessoa_id = $1) AS vinculos,
           (SELECT count(*)::int FROM nucleo.historico_funcional h JOIN nucleo.vinculo v
-            ON v.matricula = h.matricula AND v.numero_vinculo = h.numero_vinculo WHERE v.pessoa_id = $1) AS historico`, [pessoaId]);
+            ON v.matricula = h.matricula AND v.numero_vinculo = h.numero_vinculo WHERE v.pessoa_id = $1) AS historico`,
+        [pessoaId],
+      );
       await auditarConsultaFuncional(cliente, sessao, 'ficha_servidor_consultada', 'pessoa', pessoaId, pessoaId, ip);
       return fichaServidorSchema.parse({
         ...detalhe,
         dependentes: dependentes.rows.map((d) => {
           const registroId = `${pessoaId}/${d.seq}`;
           return {
-            seq: d.seq, parentesco: d.parentesco, dataNascimento: d.data_nascimento,
+            seq: d.seq,
+            parentesco: d.parentesco,
+            dataNascimento: d.data_nascimento,
             nome: decifrarTexto(this.protetor, registroId, 'dependente', 'nome_cifrado', d.nome_cifrado) ?? '',
-            cpf: decifrarTexto(this.protetor, registroId, 'dependente', 'cpf_dependente_cifrado', d.cpf_dependente_cifrado),
+            cpf: decifrarTexto(
+              this.protetor,
+              registroId,
+              'dependente',
+              'cpf_dependente_cifrado',
+              d.cpf_dependente_cifrado,
+            ),
           };
         }),
         totalVinculos: contagens.rows[0].vinculos,
@@ -160,19 +273,49 @@ export class ServidoresService {
   }
 
   /** Dados da fonte de um vínculo e uma página de históricos ou dependentes. */
-  async referencia(sessao: SessaoAutenticada, ip: string, pessoaId: string, consulta: ReferenciaServidorQuery): Promise<ReferenciaServidor> {
+  async referencia(
+    sessao: SessaoAutenticada,
+    ip: string,
+    pessoaId: string,
+    consulta: ReferenciaServidorQuery,
+  ): Promise<ReferenciaServidor> {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_pessoa'));
       const resultado = await cliente.query<{
-        id: string; revisao_pessoa: string; revisao_vinculo: string; nome: string; data_nascimento: string; rg_orgao_emissor: string | null;
-        rg_data_expedicao: string | null; matricula: string; numero_vinculo: number; situacao: string; regime_juridico: string;
-        cargo_descricao: string; classe: string | null; nivel: string | null; referencia: string | null; setor: string | null;
-        codigo_orgao: string | null; orgao: string | null; data_admissao: string; data_desligamento: string | null;
-        end_bairro: string | null; end_cidade: string | null; end_uf: string | null; cpf_cifrado: Buffer;
-        nome_mae_cifrado: Buffer | null; nome_pai_cifrado: Buffer | null; pis_pasep_cifrado: Buffer | null;
-        rg_numero_cifrado: Buffer | null; titulo_eleitor_cifrado: Buffer | null; end_logradouro_cifrado: Buffer | null;
-        end_numero_cifrado: Buffer | null; end_cep_cifrado: Buffer | null;
-      }>(`SELECT p.id::text, p.revisao_fonte::text AS revisao_pessoa, v.revisao_fonte::text AS revisao_vinculo, p.nome,
+        id: string;
+        revisao_pessoa: string;
+        revisao_vinculo: string;
+        nome: string;
+        data_nascimento: string;
+        rg_orgao_emissor: string | null;
+        rg_data_expedicao: string | null;
+        matricula: string;
+        numero_vinculo: number;
+        situacao: string;
+        regime_juridico: string;
+        cargo_descricao: string;
+        classe: string | null;
+        nivel: string | null;
+        referencia: string | null;
+        setor: string | null;
+        codigo_orgao: string | null;
+        orgao: string | null;
+        data_admissao: string;
+        data_desligamento: string | null;
+        end_bairro: string | null;
+        end_cidade: string | null;
+        end_uf: string | null;
+        cpf_cifrado: Buffer;
+        nome_mae_cifrado: Buffer | null;
+        nome_pai_cifrado: Buffer | null;
+        pis_pasep_cifrado: Buffer | null;
+        rg_numero_cifrado: Buffer | null;
+        titulo_eleitor_cifrado: Buffer | null;
+        end_logradouro_cifrado: Buffer | null;
+        end_numero_cifrado: Buffer | null;
+        end_cep_cifrado: Buffer | null;
+      }>(
+        `SELECT p.id::text, p.revisao_fonte::text AS revisao_pessoa, v.revisao_fonte::text AS revisao_vinculo, p.nome,
           to_char(p.data_nascimento, 'YYYY-MM-DD') AS data_nascimento, p.rg_orgao_emissor,
           to_char(p.rg_data_expedicao, 'YYYY-MM-DD') AS rg_data_expedicao, p.end_bairro, p.end_cidade, p.end_uf,
           p.cpf_cifrado, p.nome_mae_cifrado, p.nome_pai_cifrado, p.pis_pasep_cifrado, p.rg_numero_cifrado,
@@ -181,91 +324,186 @@ export class ServidoresService {
           v.setor, v.codigo_orgao, v.orgao, to_char(v.data_admissao, 'YYYY-MM-DD') AS data_admissao,
           to_char(v.data_desligamento, 'YYYY-MM-DD') AS data_desligamento
         FROM nucleo.pessoa p JOIN nucleo.vinculo v ON v.pessoa_id = p.id WHERE p.id = $1 AND v.id = $2`,
-      [pessoaId, consulta.vinculoId]);
+        [pessoaId, consulta.vinculoId],
+      );
       const p = resultado.rows[0];
       if (!p) throw new NotFoundException('Vínculo não encontrado para esta pessoa.');
-      const texto = (campo: keyof typeof p & `${string}_cifrado`) => decifrarTexto(this.protetor, p.id, 'pessoa', campo, p[campo] as Buffer | null);
+      const texto = (campo: keyof typeof p & `${string}_cifrado`) =>
+        decifrarTexto(this.protetor, p.id, 'pessoa', campo, p[campo] as Buffer | null);
       const endereco = enderecoDe({
-        logradouro: texto('end_logradouro_cifrado'), numero: texto('end_numero_cifrado'), bairro: p.end_bairro,
-        cidade: p.end_cidade, uf: p.end_uf, cep: texto('end_cep_cifrado'),
+        logradouro: texto('end_logradouro_cifrado'),
+        numero: texto('end_numero_cifrado'),
+        bairro: p.end_bairro,
+        cidade: p.end_cidade,
+        uf: p.end_uf,
+        cep: texto('end_cep_cifrado'),
       });
       const cadastro: ReferenciaServidor['cadastro'] = {
-        nome: p.nome, cpf: this.cpf(p.id, p.cpf_cifrado), nascimento: p.data_nascimento, nomeMae: texto('nome_mae_cifrado'),
-        nomePai: texto('nome_pai_cifrado'), pisPasep: texto('pis_pasep_cifrado'), rgNumero: texto('rg_numero_cifrado'),
-        rgOrgao: p.rg_orgao_emissor, rgExpedicao: p.rg_data_expedicao, tituloEleitor: texto('titulo_eleitor_cifrado'), endereco,
-        matricula: p.matricula, numeroVinculo: p.numero_vinculo, situacao: p.situacao, regimeJuridico: p.regime_juridico,
-        cargo: p.cargo_descricao, classe: p.classe, nivel: p.nivel, referencia: p.referencia, setor: p.setor,
-        orgaoCodigo: p.codigo_orgao, orgao: p.orgao, admissao: p.data_admissao, desligamento: p.data_desligamento,
+        nome: p.nome,
+        cpf: this.cpf(p.id, p.cpf_cifrado),
+        nascimento: p.data_nascimento,
+        nomeMae: texto('nome_mae_cifrado'),
+        nomePai: texto('nome_pai_cifrado'),
+        pisPasep: texto('pis_pasep_cifrado'),
+        rgNumero: texto('rg_numero_cifrado'),
+        rgOrgao: p.rg_orgao_emissor,
+        rgExpedicao: p.rg_data_expedicao,
+        tituloEleitor: texto('titulo_eleitor_cifrado'),
+        endereco,
+        matricula: p.matricula,
+        numeroVinculo: p.numero_vinculo,
+        situacao: p.situacao,
+        regimeJuridico: p.regime_juridico,
+        cargo: p.cargo_descricao,
+        classe: p.classe,
+        nivel: p.nivel,
+        referencia: p.referencia,
+        setor: p.setor,
+        orgaoCodigo: p.codigo_orgao,
+        orgao: p.orgao,
+        admissao: p.data_admissao,
+        desligamento: p.data_desligamento,
       };
       const pessoa: ReferenciaServidor['pessoa'] = {
-        Nome: p.nome, CPF: cadastro.cpf, Nascimento: p.data_nascimento, Mãe: cadastro.nomeMae, Pai: cadastro.nomePai,
-        'PIS/PASEP': cadastro.pisPasep, RG: cadastro.rgNumero, 'Órgão expedidor': p.rg_orgao_emissor, 'Expedição RG': p.rg_data_expedicao,
-        'Título de eleitor': cadastro.tituloEleitor, Endereço: endereco,
+        Nome: p.nome,
+        CPF: cadastro.cpf,
+        Nascimento: p.data_nascimento,
+        Mãe: cadastro.nomeMae,
+        Pai: cadastro.nomePai,
+        'PIS/PASEP': cadastro.pisPasep,
+        RG: cadastro.rgNumero,
+        'Órgão expedidor': p.rg_orgao_emissor,
+        'Expedição RG': p.rg_data_expedicao,
+        'Título de eleitor': cadastro.tituloEleitor,
+        Endereço: endereco,
       };
-      const { registros, proximoCursor } = consulta.tipo === 'dependentes'
-        ? await this.dependentes(cliente, pessoaId, consulta)
-        : await this.historico(cliente, consulta.tipo, p.matricula, p.numero_vinculo, consulta);
-      await auditarConsultaFuncional(cliente, sessao, 'referencias_consultadas', consulta.tipo, consulta.vinculoId, pessoaId, ip);
+      const { registros, proximoCursor } =
+        consulta.tipo === 'dependentes'
+          ? await this.dependentes(cliente, pessoaId, consulta)
+          : await this.historico(cliente, consulta.tipo, p.matricula, p.numero_vinculo, consulta);
+      await auditarConsultaFuncional(
+        cliente,
+        sessao,
+        'referencias_consultadas',
+        consulta.tipo,
+        consulta.vinculoId,
+        pessoaId,
+        ip,
+      );
       return {
-        pessoaId: p.id, vinculoId: consulta.vinculoId, revisaoPessoa: p.revisao_pessoa, revisaoVinculo: p.revisao_vinculo,
-        cadastro, pessoa, registros, proximoCursor,
+        pessoaId: p.id,
+        vinculoId: consulta.vinculoId,
+        revisaoPessoa: p.revisao_pessoa,
+        revisaoVinculo: p.revisao_vinculo,
+        cadastro,
+        pessoa,
+        registros,
+        proximoCursor,
       };
     });
   }
 
   /** Linha do tempo do vínculo, ordenada por data de início (e id). */
-  private async historico(cliente: PoolClient, tabela: 'historico_funcional' | 'historico_financeiro', matricula: string,
-    numero: number, consulta: ReferenciaServidorQuery) {
+  private async historico(
+    cliente: PoolClient,
+    tabela: 'historico_funcional' | 'historico_financeiro',
+    matricula: string,
+    numero: number,
+    consulta: ReferenciaServidorQuery,
+  ) {
     const definicao = HISTORICOS[tabela];
     const colunas = definicao.campos.map((campo) => `${campo}::text AS ${campo}`).concat([...definicao.cifrados]);
-    const resultado = await cliente.query<Record<string, string | Buffer | null>>(`
+    const resultado = await cliente.query<Record<string, string | Buffer | null>>(
+      `
       SELECT id::text, ${colunas.join(', ')} FROM nucleo.${tabela} h
       WHERE matricula = $1 AND numero_vinculo = $2 AND ($3::text IS NULL OR tipo = $3)
         AND ($4::int8 IS NULL OR (data_inicio, id) > (SELECT c.data_inicio, c.id FROM nucleo.${tabela} c WHERE c.id = $4::int8))
       ORDER BY data_inicio, id LIMIT $5`,
-    [matricula, numero, consulta.tipoRegistro ?? null, consulta.cursor ?? null, consulta.limite + 1]);
+      [matricula, numero, consulta.tipoRegistro ?? null, consulta.cursor ?? null, consulta.limite + 1],
+    );
     const registros = resultado.rows.slice(0, consulta.limite).map((registro) => {
       const id = String(registro.id);
       const campos: Record<string, string | null> = {};
       for (const campo of definicao.campos) campos[campo] = (registro[campo] as string | null) ?? null;
       for (const campo of definicao.cifrados) {
-        campos[campo.replace(/_cifrad[oa]$/, '')] = decifrarTexto(this.protetor, id, tabela, campo, registro[campo] as Buffer | null);
+        campos[campo.replace(/_cifrad[oa]$/, '')] = decifrarTexto(
+          this.protetor,
+          id,
+          tabela,
+          campo,
+          registro[campo] as Buffer | null,
+        );
       }
       return { id, campos };
     });
-    return { registros, proximoCursor: resultado.rows.length > consulta.limite ? registros[registros.length - 1].id : null };
+    return {
+      registros,
+      proximoCursor: resultado.rows.length > consulta.limite ? registros[registros.length - 1].id : null,
+    };
   }
 
   private async dependentes(cliente: PoolClient, pessoaId: string, consulta: ReferenciaServidorQuery) {
-    const resultado = await cliente.query<{ seq: number; nome_cifrado: Buffer; cpf_dependente_cifrado: Buffer | null;
-      parentesco: string; data_nascimento: string }>(`
+    const resultado = await cliente.query<{
+      seq: number;
+      nome_cifrado: Buffer;
+      cpf_dependente_cifrado: Buffer | null;
+      parentesco: string;
+      data_nascimento: string;
+    }>(
+      `
       SELECT seq, nome_cifrado, cpf_dependente_cifrado, parentesco, to_char(data_nascimento, 'YYYY-MM-DD') AS data_nascimento
       FROM nucleo.dependente WHERE pessoa_id = $1 AND ($2::int IS NULL OR seq > $2::int) ORDER BY seq LIMIT $3`,
-    [pessoaId, consulta.cursor ?? null, consulta.limite + 1]);
+      [pessoaId, consulta.cursor ?? null, consulta.limite + 1],
+    );
     const registros = resultado.rows.slice(0, consulta.limite).map((d) => {
       const registroId = `${pessoaId}/${d.seq}`;
       return {
         id: String(d.seq),
         campos: {
           nome: decifrarTexto(this.protetor, registroId, 'dependente', 'nome_cifrado', d.nome_cifrado),
-          cpf: decifrarTexto(this.protetor, registroId, 'dependente', 'cpf_dependente_cifrado', d.cpf_dependente_cifrado),
-          parentesco: d.parentesco, data_nascimento: d.data_nascimento,
+          cpf: decifrarTexto(
+            this.protetor,
+            registroId,
+            'dependente',
+            'cpf_dependente_cifrado',
+            d.cpf_dependente_cifrado,
+          ),
+          parentesco: d.parentesco,
+          data_nascimento: d.data_nascimento,
         },
       };
     });
-    return { registros, proximoCursor: resultado.rows.length > consulta.limite ? registros[registros.length - 1].id : null };
+    return {
+      registros,
+      proximoCursor: resultado.rows.length > consulta.limite ? registros[registros.length - 1].id : null,
+    };
   }
 
-  async documentos(sessao: SessaoAutenticada, ip: string, pessoaId: string, limite: number, cursor?: string): Promise<DocumentosServidor> {
+  async documentos(
+    sessao: SessaoAutenticada,
+    ip: string,
+    pessoaId: string,
+    limite: number,
+    cursor?: string,
+  ): Promise<DocumentosServidor> {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       const pessoa = await cliente.query('SELECT id FROM nucleo.pessoa WHERE id = $1', [pessoaId]);
       if (!pessoa.rowCount) throw new NotFoundException('Pessoa não encontrada.');
       const consulta = await cliente.query<{
-        id: string; vinculo_id: string; matricula: string; numero_vinculo: number; tipo: DocumentosServidor['itens'][number]['tipo'];
-        situacao: DocumentosServidor['itens'][number]['situacao']; atualizado_em: Date; numero: string | null; emissao_id: string | null;
-        abrivel: boolean; falha_pdf: DocumentosServidor['itens'][number]['falhaPdf'];
-      }>(`
+        id: string;
+        vinculo_id: string;
+        matricula: string;
+        numero_vinculo: number;
+        tipo: DocumentosServidor['itens'][number]['tipo'];
+        situacao: DocumentosServidor['itens'][number]['situacao'];
+        atualizado_em: Date;
+        numero: string | null;
+        emissao_id: string | null;
+        abrivel: boolean;
+        falha_pdf: DocumentosServidor['itens'][number]['falhaPdf'];
+      }>(
+        `
         WITH pagina AS (
         SELECT d.id, d.vinculo_id, v.matricula, v.numero_vinculo, d.tipo, d.atualizado_em, d.status, d.criado_por, d.revisao,
           CASE WHEN d.status = 'rascunho' AND EXISTS (
@@ -320,15 +558,40 @@ export class ServidoresService {
           AND c.revisao_documento = pagina.revisao
         LEFT JOIN documentos.job_pdf j ON j.emissao_id = pagina.emissao_id
         ORDER BY pagina.id
-      `, [pessoaId, cursor ?? null, sessao.usuario.id, sessao.usuario.papel === 'admin',
-        perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros'), limite + 1,
-        sessao.usuario.papel === 'coordenador', MAXIMO_TENTATIVAS_PDF]);
-      await auditarConsultaFuncional(cliente, sessao, 'documentos_servidor_consultados', 'pessoa', pessoaId, pessoaId, ip);
+      `,
+        [
+          pessoaId,
+          cursor ?? null,
+          sessao.usuario.id,
+          sessao.usuario.papel === 'admin',
+          perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros'),
+          limite + 1,
+          sessao.usuario.papel === 'coordenador',
+          MAXIMO_TENTATIVAS_PDF,
+        ],
+      );
+      await auditarConsultaFuncional(
+        cliente,
+        sessao,
+        'documentos_servidor_consultados',
+        'pessoa',
+        pessoaId,
+        pessoaId,
+        ip,
+      );
       return documentosServidorSchema.parse({
         itens: consulta.rows.slice(0, limite).map((linha) => ({
-          id: linha.id, vinculoId: linha.vinculo_id, matricula: linha.matricula, numeroVinculo: linha.numero_vinculo, tipo: linha.tipo,
-          situacao: linha.situacao, atualizadoEm: linha.atualizado_em.toISOString(), numero: linha.numero, emissaoId: linha.emissao_id,
-          abrivel: linha.abrivel, falhaPdf: linha.falha_pdf,
+          id: linha.id,
+          vinculoId: linha.vinculo_id,
+          matricula: linha.matricula,
+          numeroVinculo: linha.numero_vinculo,
+          tipo: linha.tipo,
+          situacao: linha.situacao,
+          atualizadoEm: linha.atualizado_em.toISOString(),
+          numero: linha.numero,
+          emissaoId: linha.emissao_id,
+          abrivel: linha.abrivel,
+          falhaPdf: linha.falha_pdf,
         })),
         proximoCursor: consulta.rows.length > limite ? consulta.rows[limite - 1].id : null,
       });

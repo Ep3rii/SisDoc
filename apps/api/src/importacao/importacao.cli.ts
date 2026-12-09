@@ -16,11 +16,16 @@ import { desfazerCarga } from './rollback-importacao';
 export function imprimirRelatorio(relatorio: RelatorioCarga, gravou: boolean): void {
   process.stdout.write(`Modo da carga: ${relatorio.modo} | ${gravou ? 'GRAVADA' : 'validação (nada foi gravado)'}\n`);
   for (const [tabela, c] of Object.entries(relatorio.contagens)) {
-    process.stdout.write(`  ${tabela}: linhas ${c.linhas} | incluir ${c.incluir} | alterar ${c.alterar} | inalteradas ${c.inalteradas}`
-      + ` | rejeitadas ${c.rejeitadas} | divergentes ${c.divergentes}\n`);
+    process.stdout.write(
+      `  ${tabela}: linhas ${c.linhas} | incluir ${c.incluir} | alterar ${c.alterar} | inalteradas ${c.inalteradas}` +
+        ` | rejeitadas ${c.rejeitadas} | divergentes ${c.divergentes}\n`,
+    );
   }
   const exibidas = relatorio.ocorrencias.slice(0, 50);
-  for (const item of exibidas) process.stdout.write(`  [${item.tipo}] ${item.tabela}${item.posicao ? ` linha ${item.posicao}` : ''}: ${item.motivo}\n`);
+  for (const item of exibidas)
+    process.stdout.write(
+      `  [${item.tipo}] ${item.tabela}${item.posicao ? ` linha ${item.posicao}` : ''}: ${item.motivo}\n`,
+    );
   const restantes = relatorio.ocorrencias.length - exibidas.length + relatorio.ocorrenciasOmitidas;
   if (restantes > 0) process.stdout.write(`  ... e mais ${restantes} ocorrência(s); use --relatorio <arquivo.json>.\n`);
 }
@@ -36,7 +41,9 @@ Sem --commit a carga apenas valida e nada é gravado.`;
 async function usuarioAdmin(cliente: Client, matricula: string | undefined): Promise<string> {
   if (!matricula) throw new Error('Informe --usuario com a matrícula de um administrador ativo.');
   const resultado = await cliente.query<{ id: string }>(
-    "SELECT id FROM seguranca.usuario WHERE upper(btrim(matricula)) = upper(btrim($1)) AND papel = 'admin' AND ativo", [matricula]);
+    "SELECT id FROM seguranca.usuario WHERE upper(btrim(matricula)) = upper(btrim($1)) AND papel = 'admin' AND ativo",
+    [matricula],
+  );
   if (!resultado.rows[0]) throw new Error('Usuário administrador ativo não encontrado para a matrícula informada.');
   return resultado.rows[0].id;
 }
@@ -57,11 +64,15 @@ async function executar(): Promise<void> {
       await cliente.query('BEGIN');
       try {
         const resultado = await desfazerCarga(cliente, protetor, carga.data);
-        await cliente.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id) VALUES ($1, 'carga_desfeita', 'carga', $2)`,
-          [usuarioId, carga.data]);
+        await cliente.query(
+          `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id) VALUES ($1, 'carga_desfeita', 'carga', $2)`,
+          [usuarioId, carga.data],
+        );
         await cliente.query('COMMIT');
         await atualizarEstatisticasNucleo(cliente);
-        process.stdout.write(`Carga ${resultado.cargaId} desfeita: ${resultado.removidos} removido(s), ${resultado.restaurados} restaurado(s).\n`);
+        process.stdout.write(
+          `Carga ${resultado.cargaId} desfeita: ${resultado.removidos} removido(s), ${resultado.restaurados} restaurado(s).\n`,
+        );
       } catch (erro) {
         await cliente.query('ROLLBACK');
         throw erro;
@@ -81,8 +92,13 @@ async function executar(): Promise<void> {
     let cargaId: string | null;
     try {
       ({ relatorio, cargaId } = await processarCarga(cliente, protetor, lido.pacote, {
-        canal: 'arquivo', modo, usuarioId, gravar, hashPacote: hashPacote(conteudo, modo, tabela, aba),
-        tabelas: lido.tabelas, ocorrenciasLeitura: lido.ocorrencias,
+        canal: 'arquivo',
+        modo,
+        usuarioId,
+        gravar,
+        hashPacote: hashPacote(conteudo, modo, tabela, aba),
+        tabelas: lido.tabelas,
+        ocorrenciasLeitura: lido.ocorrencias,
       }));
       await cliente.query(gravar ? 'COMMIT' : 'ROLLBACK');
     } catch (erro) {
@@ -102,8 +118,11 @@ async function executar(): Promise<void> {
 
 if (require.main === module) {
   executar().catch((erro: unknown) => {
-    const conhecido = erro instanceof ErroImportacao || erro instanceof ErroPacote || (erro instanceof Error && !('code' in erro));
-    process.stderr.write(`${conhecido && erro instanceof Error ? erro.message : 'Falha inesperada na importação; nada foi gravado.'}\n`);
+    const conhecido =
+      erro instanceof ErroImportacao || erro instanceof ErroPacote || (erro instanceof Error && !('code' in erro));
+    process.stderr.write(
+      `${conhecido && erro instanceof Error ? erro.message : 'Falha inesperada na importação; nada foi gravado.'}\n`,
+    );
     process.exitCode = 1;
   });
 }

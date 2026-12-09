@@ -69,7 +69,11 @@ export const COLUNAS: Readonly<Record<TabelaHistorico, ReadonlyArray<readonly [c
   ],
 };
 
-const SITUACOES_FERIAS: Readonly<Record<string, string>> = { GOZADAS: 'Gozadas', PARCIAL: 'Parcial', PROGRAMADA: 'Programada' };
+const SITUACOES_FERIAS: Readonly<Record<string, string>> = {
+  GOZADAS: 'Gozadas',
+  PARCIAL: 'Parcial',
+  PROGRAMADA: 'Programada',
+};
 const SIM_NAO: Readonly<Record<string, string>> = { S: 'Sim', N: 'Não' };
 const CAMPOS_DATA = new Set(['data_inicio', 'data_fim', 'aquisitivo_inicio', 'aquisitivo_fim', 'vigencia_tabela']);
 
@@ -103,7 +107,16 @@ export function valorExibicao(tabela: TabelaHistorico, campo: string, valor: str
 }
 
 /** Colunas com algum valor nos registros da página (a data de início sempre fica, como primeira coluna). */
-export function colunasComValor(tabela: TabelaHistorico, registros: ReadonlyArray<{ campos: Record<string, string | null> }>) {
-  return COLUNAS[tabela].filter(([campo]) => campo === 'data_inicio'
-    || registros.some((registro) => registro.campos[campo] !== null && registro.campos[campo] !== undefined && registro.campos[campo] !== ''));
+export function colunasComValor(
+  tabela: TabelaHistorico,
+  registros: ReadonlyArray<{ campos: Record<string, string | null> }>,
+) {
+  return COLUNAS[tabela].filter(
+    ([campo]) =>
+      campo === 'data_inicio' ||
+      registros.some(
+        (registro) =>
+          registro.campos[campo] !== null && registro.campos[campo] !== undefined && registro.campos[campo] !== '',
+      ),
+  );
 }

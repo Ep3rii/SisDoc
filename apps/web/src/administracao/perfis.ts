@@ -24,16 +24,39 @@ const DESCRICAO: Readonly<Record<Papel, readonly Grupo[]>> = {
     { trechos: [['emitir', true, 'emite os próprios documentos']] },
   ],
   coordenador: [
-    { prefixo: 'também', trechos: [['receber_encaminhamento', true, 'recebe encaminhamentos'], ['conferir', true, 'confere'],
-      ['receber_encaminhamento', true, 'devolve com motivo'], ['emitir', true, 'emite']] },
+    {
+      prefixo: 'também',
+      trechos: [
+        ['receber_encaminhamento', true, 'recebe encaminhamentos'],
+        ['conferir', true, 'confere'],
+        ['receber_encaminhamento', true, 'devolve com motivo'],
+        ['emitir', true, 'emite'],
+      ],
+    },
     { trechos: [['historico_terceiros', true, 'vê as emissões de todos']] },
   ],
   admin: [
     { trechos: [['consultar_documentos', true, 'consulta documentos']] },
-    { trechos: [['administrar_importacao', true, 'cuida de dados'], ['gerenciar_usuarios', true, 'usuários'],
-      ['consultar_auditoria', true, 'auditoria']] },
-    { trechos: [['cancelar_emitido', true, 'cancela'], ['administrar_documentos', true, 'exclui emissões']] },
-    { trechos: [['criar_rascunho', false, 'não prepara'], ['conferir', false, 'não confere'], ['emitir', false, 'não emite']] },
+    {
+      trechos: [
+        ['administrar_importacao', true, 'cuida de dados'],
+        ['gerenciar_usuarios', true, 'usuários'],
+        ['consultar_auditoria', true, 'auditoria'],
+      ],
+    },
+    {
+      trechos: [
+        ['cancelar_emitido', true, 'cancela'],
+        ['administrar_documentos', true, 'exclui emissões'],
+      ],
+    },
+    {
+      trechos: [
+        ['criar_rascunho', false, 'não prepara'],
+        ['conferir', false, 'não confere'],
+        ['emitir', false, 'não emite'],
+      ],
+    },
   ],
 };
 
@@ -42,10 +65,14 @@ function juntar(itens: readonly string[]): string {
 }
 
 export function descricaoPerfil(papel: Papel, permite: Permite = perfilPermiteAcao): string {
-  const grupos = DESCRICAO[papel].map((grupo) => {
-    const itens = grupo.trechos.filter(([acao, permitida]) => permite(papel, acao) === permitida).map(([, , texto]) => texto);
-    return itens.length ? `${grupo.prefixo ? `${grupo.prefixo} ` : ''}${juntar(itens)}` : '';
-  }).filter(Boolean);
+  const grupos = DESCRICAO[papel]
+    .map((grupo) => {
+      const itens = grupo.trechos
+        .filter(([acao, permitida]) => permite(papel, acao) === permitida)
+        .map(([, , texto]) => texto);
+      return itens.length ? `${grupo.prefixo ? `${grupo.prefixo} ` : ''}${juntar(itens)}` : '';
+    })
+    .filter(Boolean);
   const frase = grupos.join('; ');
   return frase ? `${frase.charAt(0).toLocaleUpperCase('pt-BR')}${frase.slice(1)}.` : '';
 }

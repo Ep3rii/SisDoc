@@ -1,10 +1,5 @@
 import type { OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-  ServiceUnavailableException,
-} from '@nestjs/common';
+import { BadRequestException, ConflictException, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import type { Configuracao } from '@sisdoc/contratos';
 import { DatabaseError, type Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
@@ -46,7 +41,8 @@ function erroBanco(erro: unknown): never {
     throw new ConflictException('O documento possui cópias dependentes. Remova essas cópias antes de excluí-lo.');
   }
   if (erro.code === '23505') throw new ConflictException('A exclusão deste documento já foi solicitada.');
-  if (erro.code === '40001') throw new ConflictException('A revisão do documento mudou. Atualize a lista antes de excluir.');
+  if (erro.code === '40001')
+    throw new ConflictException('A revisão do documento mudou. Atualize a lista antes de excluir.');
   if (erro.code === '42501') throw new ConflictException('A exclusão exige uma conta administradora ativa.');
   if (erro.code === '22023') throw new BadRequestException('Confira a confirmação, a revisão e o motivo da exclusão.');
   throw erro;
@@ -58,7 +54,10 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
   private execucao: Promise<void> | undefined;
   private encerrando = false;
 
-  constructor(private readonly banco: Pool, configuracao: Configuracao) {
+  constructor(
+    private readonly banco: Pool,
+    configuracao: Configuracao,
+  ) {
     this.armazenamento = configuracao.pdf ? new ArmazenamentoPdf(configuracao.pdf.diretorio) : null;
   }
 
@@ -88,19 +87,25 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
     const estado = concluida ? 'concluido' : 'pendente';
     const resultado = await transacao(this.banco, async (cliente) => {
       const consulta = await cliente.query<{ status: string; numero_formatado: string | null }>(
-        'SELECT * FROM documentos.consultar_exclusao_admin($1)', [solicitacaoId],
+        'SELECT * FROM documentos.consultar_exclusao_admin($1)',
+        [solicitacaoId],
       );
       return consulta.rows[0];
     });
-    return { solicitacaoId, estado: resultado?.status === 'concluido' ? 'concluido' : estado,
-      numero: resultado?.numero_formatado ?? null };
+    return {
+      solicitacaoId,
+      estado: resultado?.status === 'concluido' ? 'concluido' : estado,
+      numero: resultado?.numero_formatado ?? null,
+    };
   }
 
   onApplicationBootstrap(): void {
     if (process.env.SISDOC_WORKER_EXCLUSAO === 'desligado') return;
     this.temporizador = setInterval(() => {
       if (this.execucao || this.encerrando) return;
-      this.execucao = this.ciclo().finally(() => { this.execucao = undefined; });
+      this.execucao = this.ciclo().finally(() => {
+        this.execucao = undefined;
+      });
     }, INTERVALO_MS);
     this.temporizador.unref();
   }
@@ -115,7 +120,8 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
     try {
       const ids = await transacao(this.banco, async (cliente) => {
         const resultado = await cliente.query<{ id: string }>(
-          'SELECT * FROM documentos.listar_exclusoes_pendentes_admin($1)', [TENTATIVAS_CICLO],
+          'SELECT * FROM documentos.listar_exclusoes_pendentes_admin($1)',
+          [TENTATIVAS_CICLO],
         );
         return resultado.rows.map((linha) => linha.id);
       });
@@ -132,19 +138,18 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
     try {
       return await transacao(this.banco, async (cliente) => {
         const consulta = await cliente.query<Solicitacao>(
-          'SELECT * FROM documentos.reservar_exclusao_pendente_admin($1)', [id],
+          'SELECT * FROM documentos.reservar_exclusao_pendente_admin($1)',
+          [id],
         );
         const solicitacao = consulta.rows[0];
         if (!solicitacao) {
           const estado = await cliente.query<{ status: string }>(
-            'SELECT status FROM documentos.consultar_exclusao_admin($1)', [id],
+            'SELECT status FROM documentos.consultar_exclusao_admin($1)',
+            [id],
           );
           return estado.rows[0]?.status === 'concluido';
         }
-        await cliente.query(
-          'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-          [solicitacao.documento_id],
-        );
+        await cliente.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [solicitacao.documento_id]);
 
         let pdfRemovido = false;
         if (solicitacao.artefato_id) {
@@ -154,10 +159,10 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
           await this.armazenamento.remover(solicitacao.artefato_id, solicitacao.sha256_pdf.toString('hex'));
           pdfRemovido = true;
         }
-        await cliente.query(
-          'SELECT documentos.finalizar_exclusao_documento_admin($1, $2)',
-          [solicitacao.id, pdfRemovido],
-        );
+        await cliente.query('SELECT documentos.finalizar_exclusao_documento_admin($1, $2)', [
+          solicitacao.id,
+          pdfRemovido,
+        ]);
         return true;
       });
     } catch {

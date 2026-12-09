@@ -2,13 +2,29 @@
 // contracts/layout-carga.md). Converte as linhas dos arquivos nos registros lógicos do modelo e
 // valida cada linha; nada é corrigido, completado ou inferido (princípio II).
 import {
-  COLUNAS_CARGA, linhaCargaSchemas, TABELAS_CARGA, validarLinhaCarga, type OcorrenciaCarga, type TabelaCarga,
+  COLUNAS_CARGA,
+  linhaCargaSchemas,
+  TABELAS_CARGA,
+  validarLinhaCarga,
+  type OcorrenciaCarga,
+  type TabelaCarga,
 } from '@sisdoc/contratos';
 import type { z } from 'zod';
-import { ehZip, ErroPlanilha, lerArquivosZip, lerPlanilha, lerTodasAbasXlsx, zipEhXlsx, type Planilha } from './planilhas';
+import {
+  ehZip,
+  ErroPlanilha,
+  lerArquivosZip,
+  lerPlanilha,
+  lerTodasAbasXlsx,
+  zipEhXlsx,
+  type Planilha,
+} from './planilhas';
 
 /** Registro lógico validado, com a posição de origem (linha do arquivo ou item da API). */
-export type Registro<T extends TabelaCarga = TabelaCarga> = { posicao: number; dado: z.infer<(typeof linhaCargaSchemas)[T]> };
+export type Registro<T extends TabelaCarga = TabelaCarga> = {
+  posicao: number;
+  dado: z.infer<(typeof linhaCargaSchemas)[T]>;
+};
 
 /**
  * Chave (só as colunas que identificam o registro) de uma linha recusada na leitura — no pull, de todas
@@ -28,20 +44,44 @@ export type PacoteLido = { pacote: PacoteInterno; tabelas: TabelaCarga[]; ocorre
 /** Falha do pacote inteiro (formato, cabeçalho, tabela desconhecida): nada é gravado. */
 export class ErroPacote extends Error {}
 
-const COLUNAS_DATA = new Set(['data_nascimento', 'rg_data_expedicao', 'data_nomeacao', 'data_posse', 'data_exercicio', 'data_admissao',
-  'data_desligamento', 'data_inicio', 'data_fim', 'aquisitivo_inicio', 'aquisitivo_fim', 'vigencia_tabela']);
+const COLUNAS_DATA = new Set([
+  'data_nascimento',
+  'rg_data_expedicao',
+  'data_nomeacao',
+  'data_posse',
+  'data_exercicio',
+  'data_admissao',
+  'data_desligamento',
+  'data_inicio',
+  'data_fim',
+  'aquisitivo_inicio',
+  'aquisitivo_fim',
+  'vigencia_tabela',
+]);
 const COLUNAS_HORA = new Set(['horario_inicio', 'horario_fim']);
 const COLUNAS_INTEIRO = new Set(['numero_vinculo', 'jornada_semanal', 'seq', 'id', 'dias', 'evento_jornada_semanal']);
 const COLUNAS_VALOR = new Set(['valor']);
 
 export function pacoteVazio(): PacoteInterno {
-  return { pessoa: [], matricula: [], vinculo: [], dependente: [], historico_funcional: [], historico_financeiro: [], recusadas: [] };
+  return {
+    pessoa: [],
+    matricula: [],
+    vinculo: [],
+    dependente: [],
+    historico_funcional: [],
+    historico_financeiro: [],
+    recusadas: [],
+  };
 }
 
 /** Colunas que identificam o registro de cada tabela. */
 const COLUNAS_CHAVE: Record<TabelaCarga, readonly string[]> = {
-  pessoa: ['cpf'], matricula: ['matricula'], vinculo: ['matricula', 'numero_vinculo'], dependente: ['cpf_titular', 'seq'],
-  historico_funcional: ['id'], historico_financeiro: ['id'],
+  pessoa: ['cpf'],
+  matricula: ['matricula'],
+  vinculo: ['matricula', 'numero_vinculo'],
+  dependente: ['cpf_titular', 'seq'],
+  historico_funcional: ['id'],
+  historico_financeiro: ['id'],
 };
 
 /**
@@ -101,8 +141,12 @@ function converterCelula(coluna: string, bruto: string | undefined): unknown {
  * Valida um registro lógico de uma tabela; devolve o dado ou a ocorrência de rejeição. O motivo é em
  * português, com o rótulo legível da coluna e sem o valor recebido (evita dado pessoal no relatório).
  */
-export function validarRegistro<T extends TabelaCarga>(tabela: T, posicao: number, bruto: unknown, limite = 500):
-  { registro: Registro<T> } | { ocorrencia: OcorrenciaCarga } {
+export function validarRegistro<T extends TabelaCarga>(
+  tabela: T,
+  posicao: number,
+  bruto: unknown,
+  limite = 500,
+): { registro: Registro<T> } | { ocorrencia: OcorrenciaCarga } {
   const resultado = validarLinhaCarga(tabela, bruto, limite);
   if (!resultado.success) return { ocorrencia: { tabela, posicao, tipo: 'rejeitada', motivo: resultado.motivo } };
   return { registro: { posicao, dado: resultado.data as Registro<T>['dado'] } };
@@ -112,23 +156,33 @@ export function validarRegistro<T extends TabelaCarga>(tabela: T, posicao: numbe
  * Converte as linhas de uma planilha (com cabeçalho) nos registros de uma tabela. A posição de cada
  * registro é a linha real da planilha (o cabeçalho e as linhas em branco também contam).
  */
-export function lerTabela<T extends TabelaCarga>(tabela: T, planilha: Planilha, destino: PacoteInterno, ocorrencias: OcorrenciaCarga[]): void {
+export function lerTabela<T extends TabelaCarga>(
+  tabela: T,
+  planilha: Planilha,
+  destino: PacoteInterno,
+  ocorrencias: OcorrenciaCarga[],
+): void {
   const [cabecalho, ...linhas] = planilha.linhas;
   if (!cabecalho) throw new ErroPacote(`O arquivo da tabela ${tabela} está vazio.`);
   const nomes = cabecalho.map((coluna) => coluna.trim().toLowerCase());
   const aceitas = COLUNAS_CARGA[tabela];
   const desconhecidas = nomes.filter((nome) => nome !== '' && !aceitas.includes(nome));
   if (desconhecidas.length) {
-    throw new ErroPacote(`Coluna(s) desconhecida(s) em ${tabela}: ${desconhecidas.slice(0, 5).join(', ')}. Use os nomes do layout de carga.`);
+    throw new ErroPacote(
+      `Coluna(s) desconhecida(s) em ${tabela}: ${desconhecidas.slice(0, 5).join(', ')}. Use os nomes do layout de carga.`,
+    );
   }
-  if (new Set(nomes.filter(Boolean)).size !== nomes.filter(Boolean).length) throw new ErroPacote(`Coluna repetida no cabeçalho de ${tabela}.`);
+  if (new Set(nomes.filter(Boolean)).size !== nomes.filter(Boolean).length)
+    throw new ErroPacote(`Coluna repetida no cabeçalho de ${tabela}.`);
   const indices = new Map(nomes.map((nome, indice) => [nome, indice] as const));
   linhas.forEach((linha, indice) => {
     const posicao = planilha.numeros[indice + 1];
-    const bruto = Object.fromEntries(aceitas.map((coluna) => {
-      const posicaoColuna = indices.get(coluna);
-      return [coluna, posicaoColuna === undefined ? null : converterCelula(coluna, linha[posicaoColuna])];
-    }));
+    const bruto = Object.fromEntries(
+      aceitas.map((coluna) => {
+        const posicaoColuna = indices.get(coluna);
+        return [coluna, posicaoColuna === undefined ? null : converterCelula(coluna, linha[posicaoColuna])];
+      }),
+    );
     const validado = validarRegistro(tabela, posicao, bruto);
     if ('ocorrencia' in validado) {
       ocorrencias.push(validado.ocorrencia);
@@ -139,7 +193,7 @@ export function lerTabela<T extends TabelaCarga>(tabela: T, planilha: Planilha, 
 
 function tabelaDoNome(nome: string): TabelaCarga | null {
   const base = nome.toLowerCase().replace(/\.(csv|xlsx)$/, '');
-  return (TABELAS_CARGA as readonly string[]).includes(base) ? base as TabelaCarga : null;
+  return (TABELAS_CARGA as readonly string[]).includes(base) ? (base as TabelaCarga) : null;
 }
 
 /**
@@ -161,17 +215,21 @@ export function lerPacote(conteudo: Buffer, tabelaUnica?: TabelaCarga, aba?: str
     } else if (ehZip(conteudo) && zipEhXlsx(conteudo)) {
       for (const [nomeAba, planilha] of lerTodasAbasXlsx(conteudo)) {
         const tabela = tabelaDoNome(nomeAba);
-        if (!tabela) throw new ErroPacote(`A aba "${nomeAba.slice(0, 60)}" não corresponde a nenhuma tabela do layout de carga.`);
+        if (!tabela)
+          throw new ErroPacote(`A aba "${nomeAba.slice(0, 60)}" não corresponde a nenhuma tabela do layout de carga.`);
         registrar(tabela, planilha);
       }
     } else if (ehZip(conteudo)) {
       for (const [nome, bytes] of lerArquivosZip(conteudo)) {
         const tabela = tabelaDoNome(nome);
-        if (!tabela) throw new ErroPacote(`O arquivo "${nome.slice(0, 60)}" não corresponde a nenhuma tabela do layout de carga.`);
+        if (!tabela)
+          throw new ErroPacote(`O arquivo "${nome.slice(0, 60)}" não corresponde a nenhuma tabela do layout de carga.`);
         registrar(tabela, lerPlanilha(bytes));
       }
     } else {
-      throw new ErroPacote('Informe a tabela do arquivo, ou envie um XLSX com uma aba por tabela ou um ZIP com um arquivo por tabela.');
+      throw new ErroPacote(
+        'Informe a tabela do arquivo, ou envie um XLSX com uma aba por tabela ou um ZIP com um arquivo por tabela.',
+      );
     }
   } catch (erro) {
     if (erro instanceof ErroPlanilha) throw new ErroPacote(erro.message);

@@ -162,5 +162,8 @@ export const FRASES_AUDITORIA: Readonly<Record<string, string>> = Object.freeze(
 export function fraseAuditoria(codigo: string, alvo: string | null): string {
   const modelo = Object.hasOwn(FRASES_AUDITORIA, codigo) ? FRASES_AUDITORIA[codigo] : null;
   if (modelo === null) return `Ação registrada (${codigo})`;
-  return modelo.replace(/\{alvo\|([^}]*)\}/g, (_, padrao: string) => alvo ?? padrao).replace(/\s+/g, ' ').trim();
+  return modelo
+    .replace(/\{alvo\|([^}]*)\}/g, (_, padrao: string) => alvo ?? padrao)
+    .replace(/\s+/g, ' ')
+    .trim();
 }

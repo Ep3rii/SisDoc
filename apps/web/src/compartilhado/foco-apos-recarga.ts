@@ -16,5 +16,7 @@ export function useFocoAposRecarga(pronto: boolean, alvo: () => HTMLElement | nu
     const ativo = document.activeElement;
     if (!ativo || ativo === document.body) obterAlvo.current()?.focus();
   }, [pronto]);
-  return useCallback(() => { pendente.current = true; }, []);
+  return useCallback(() => {
+    pendente.current = true;
+  }, []);
 }

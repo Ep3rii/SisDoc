@@ -11,7 +11,12 @@ export const provaFonteDtcSchema = z.string().regex(/^[0-9a-f]{64}$/);
 const motivoSchema = z.string().trim().min(1, 'Informe o motivo da alteração.').max(2000);
 const semControle = /^[^\x00-\x1f\x7f]*$/;
 const textoCurto = z.string().trim().min(1).max(200).regex(semControle, 'Remova caracteres de controle.');
-const textoLongo = z.string().trim().min(1).max(2000).regex(/^[^\x00-\x09\x0b-\x1f\x7f]*$/, 'Remova caracteres de controle.');
+const textoLongo = z
+  .string()
+  .trim()
+  .min(1)
+  .max(2000)
+  .regex(/^[^\x00-\x09\x0b-\x1f\x7f]*$/, 'Remova caracteres de controle.');
 
 export const tipoDtcSchema = z.enum(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']);
 export type TipoDtc = z.infer<typeof tipoDtcSchema>;
@@ -25,7 +30,8 @@ export const ROTULOS_DTC: Readonly<Record<TipoDtc, string>> = Object.freeze({
 export const MAXIMO_PERIODOS_DTC = 4;
 export const MAXIMO_CARGOS_COMISSIONADOS = 3;
 /** Observação descrita no guia (§ DTC INSS); demais textos do INSS seguem provisórios (decisão 023). */
-export const OBSERVACAO_PADRAO_INSS = 'Contribuiu para o Instituto Nacional do Seguro Social — INSS, durante todo período contido nesta declaração.';
+export const OBSERVACAO_PADRAO_INSS =
+  'Contribuiu para o Instituto Nacional do Seguro Social — INSS, durante todo período contido nesta declaração.';
 
 export const categoriaFuncionalInssSchema = z.enum(['efetivo', 'comissionado', 'contratado', 'servico_prestado']);
 export type CategoriaFuncionalInss = z.infer<typeof categoriaFuncionalInssSchema>;
@@ -86,27 +92,43 @@ export type ConteudoDtc = z.infer<typeof conteudoDtcSchema>;
 /** Regras de forma por tipo, compartilhadas entre tela e servidor. */
 export function validarConteudoDtc(tipo: TipoDtc, conteudo: ConteudoDtc): Array<{ caminho: string; mensagem: string }> {
   const problemas: Array<{ caminho: string; mensagem: string }> = [];
-  const ordenados = conteudo.periodos.map((periodo, indice) => ({ ...periodo, indice }))
+  const ordenados = conteudo.periodos
+    .map((periodo, indice) => ({ ...periodo, indice }))
     .sort((a, b) => a.inicio.localeCompare(b.inicio));
   for (const [posicao, periodo] of ordenados.entries()) {
     if (periodo.fim < periodo.inicio) {
-      problemas.push({ caminho: `periodos.${periodo.indice}.fim`, mensagem: `O fim do ${periodo.indice + 1}º período é anterior ao início.` });
+      problemas.push({
+        caminho: `periodos.${periodo.indice}.fim`,
+        mensagem: `O fim do ${periodo.indice + 1}º período é anterior ao início.`,
+      });
     }
     const anterior = ordenados[posicao - 1];
     if (anterior && periodo.inicio <= anterior.fim) {
       problemas.push({ caminho: `periodos.${periodo.indice}.inicio`, mensagem: 'Os períodos não podem se sobrepor.' });
     }
     if (tipo === 'DTC_INSS' && periodo.categoria === null) {
-      problemas.push({ caminho: `periodos.${periodo.indice}.categoria`, mensagem: `Informe a categoria funcional do ${periodo.indice + 1}º período.` });
+      problemas.push({
+        caminho: `periodos.${periodo.indice}.categoria`,
+        mensagem: `Informe a categoria funcional do ${periodo.indice + 1}º período.`,
+      });
     }
     if (tipo !== 'DTC_INSS' && periodo.categoria !== null) {
-      problemas.push({ caminho: `periodos.${periodo.indice}.categoria`, mensagem: 'A categoria funcional só se aplica à DTC INSS.' });
+      problemas.push({
+        caminho: `periodos.${periodo.indice}.categoria`,
+        mensagem: 'A categoria funcional só se aplica à DTC INSS.',
+      });
     }
     if (tipo === 'DTC_INSS' && periodo.cargo === null) {
-      problemas.push({ caminho: `periodos.${periodo.indice}.cargo`, mensagem: `Informe o cargo/função do ${periodo.indice + 1}º período.` });
+      problemas.push({
+        caminho: `periodos.${periodo.indice}.cargo`,
+        mensagem: `Informe o cargo/função do ${periodo.indice + 1}º período.`,
+      });
     }
     if (tipo !== 'DTC_INSS' && periodo.cargo !== null) {
-      problemas.push({ caminho: `periodos.${periodo.indice}.cargo`, mensagem: 'O cargo/função por período só se aplica à DTC INSS.' });
+      problemas.push({
+        caminho: `periodos.${periodo.indice}.cargo`,
+        mensagem: 'O cargo/função por período só se aplica à DTC INSS.',
+      });
     }
   }
   if (tipo === 'DTC_COMISSIONADO' && conteudo.cargos.length < 1) {
@@ -124,7 +146,10 @@ export function validarConteudoDtc(tipo: TipoDtc, conteudo: ConteudoDtc): Array<
       });
     }
     if (cargo.dataEncerramento !== null && cargo.dataEncerramento < cargo.dataEntradaExercicio) {
-      problemas.push({ caminho: `cargos.${indice}.dataEncerramento`, mensagem: `No ${indice + 1}º cargo, o encerramento é anterior à entrada em exercício.` });
+      problemas.push({
+        caminho: `cargos.${indice}.dataEncerramento`,
+        mensagem: `No ${indice + 1}º cargo, o encerramento é anterior à entrada em exercício.`,
+      });
     }
   }
   if (tipo === 'DTC_INSS') {
@@ -132,13 +157,25 @@ export function validarConteudoDtc(tipo: TipoDtc, conteudo: ConteudoDtc): Array<
       problemas.push({ caminho: 'inss', mensagem: 'Informe licenças, documentação-base e observações da DTC INSS.' });
     } else {
       if (conteudo.inss.licencas.possui && !conteudo.inss.licencas.descricao) {
-        problemas.push({ caminho: 'inss.licencas.descricao', mensagem: 'Descreva as licenças/afastamentos (períodos e tipo).' });
+        problemas.push({
+          caminho: 'inss.licencas.descricao',
+          mensagem: 'Descreva as licenças/afastamentos (períodos e tipo).',
+        });
       }
       if (!conteudo.inss.licencas.possui && conteudo.inss.licencas.descricao) {
-        problemas.push({ caminho: 'inss.licencas.descricao', mensagem: 'Remova a descrição ou marque que há licenças.' });
+        problemas.push({
+          caminho: 'inss.licencas.descricao',
+          mensagem: 'Remova a descrição ou marque que há licenças.',
+        });
       }
       const documentacao = conteudo.inss.documentacao;
-      if (!documentacao.nomeacao && !documentacao.ctps && !documentacao.folha && !documentacao.frequencia && !documentacao.outros) {
+      if (
+        !documentacao.nomeacao &&
+        !documentacao.ctps &&
+        !documentacao.folha &&
+        !documentacao.frequencia &&
+        !documentacao.outros
+      ) {
         problemas.push({ caminho: 'inss.documentacao', mensagem: 'Indique ao menos uma documentação-base.' });
       }
     }
@@ -155,12 +192,14 @@ function refinarPorTipo(tipo: TipoDtc, conteudo: ConteudoDtc, contexto: z.Refine
   }
 }
 
-export const criarDtcSchema = conteudoDtcSchema.extend({
-  tipo: tipoDtcSchema,
-  pessoaId: z.uuid(),
-  vinculoId: z.uuid(),
-  confirmacaoDados: z.literal(true),
-}).superRefine((dados, contexto) => refinarPorTipo(dados.tipo, dados, contexto));
+export const criarDtcSchema = conteudoDtcSchema
+  .extend({
+    tipo: tipoDtcSchema,
+    pessoaId: z.uuid(),
+    vinculoId: z.uuid(),
+    confirmacaoDados: z.literal(true),
+  })
+  .superRefine((dados, contexto) => refinarPorTipo(dados.tipo, dados, contexto));
 
 export const atualizarDtcSchema = conteudoDtcSchema.extend({
   revisao: revisaoSchema,
@@ -180,7 +219,12 @@ const avisoSchema = z.strictObject({
 });
 
 export const codigoLinhaTotalDtcSchema = z.enum([
-  'total_contribuicao', 'efetivo_exercicio', 'incorporacao_pb', 'incorporacao_pv', 'incorporacao_pb_pv', 'licenca_premio',
+  'total_contribuicao',
+  'efetivo_exercicio',
+  'incorporacao_pb',
+  'incorporacao_pv',
+  'incorporacao_pb_pv',
+  'licenca_premio',
 ]);
 
 export const linhaTotalDtcSchema = z.strictObject({
@@ -276,7 +320,14 @@ export const documentoDtcSchema = z.strictObject({
 });
 
 export const resumoDtcSchema = documentoDtcSchema.pick({
-  id: true, tipo: true, nome: true, matricula: true, status: true, revisao: true, atualizadoEm: true, autorNome: true,
+  id: true,
+  tipo: true,
+  nome: true,
+  matricula: true,
+  status: true,
+  revisao: true,
+  atualizadoEm: true,
+  autorNome: true,
 });
 
 export const paginaDtcSchema = z.strictObject({
@@ -292,12 +343,14 @@ export const paginaDtcSchema = z.strictObject({
 export const ultimaDevolucaoDtcSchema = z.strictObject({
   documentoId: z.uuid(),
   revisao: revisaoSchema,
-  devolucao: z.strictObject({
-    devolvidoPorNome: z.string().min(1),
-    devolvidoEm: z.iso.datetime(),
-    origem: z.enum(['conferida', 'encaminhada']),
-    motivo: motivoSchema,
-  }).nullable(),
+  devolucao: z
+    .strictObject({
+      devolvidoPorNome: z.string().min(1),
+      devolvidoEm: z.iso.datetime(),
+      origem: z.enum(['conferida', 'encaminhada']),
+      motivo: motivoSchema,
+    })
+    .nullable(),
 });
 
 export const previaDtcSchema = z.strictObject({
@@ -332,44 +385,50 @@ export const resultadoTransicaoDtcSchema = z.strictObject({
 
 const assinaturaSchema = z.strictObject({ id: z.uuid(), nome: z.string().min(1) });
 
-export const snapshotEmissaoDtcSchema = z.strictObject({
-  classificacao: z.literal('emissao'),
-  tipo: tipoDtcSchema,
-  documentoId: z.uuid(),
-  emissaoId: z.uuid(),
-  revisao: revisaoSchema,
-  numero: z.number().int().min(1),
-  ano: z.number().int().min(1).max(9999),
-  numeroFormatado: z.string().min(1),
-  emitidoEm: z.iso.datetime(),
-  dataEmissao: z.iso.date(),
-  nome: z.string().min(1),
-  matricula: z.string().min(1),
-  fonte: fonteEmissaoDtcSchema,
-  conteudo: conteudoDtcSchema,
-  resultado: resultadoCalculoDtcSchema,
-  processo: numeroProcessoSchema,
-  regra: z.strictObject({ id: z.uuid(), codigo: z.string().min(1), versao: z.string().min(1) }),
-  template: z.strictObject({ id: z.uuid(), versao: z.string().min(1) }),
-  aprovacao: z.strictObject({
-    id: z.uuid(),
-    aprovadoPor: z.string().min(1),
-    referenciaDecisao: z.string().min(1),
-    aprovadoEm: z.iso.datetime(),
-  }),
-  assinaturas: z.strictObject({
-    autor: assinaturaSchema,
-    conferente: assinaturaSchema,
-    emitente: assinaturaSchema,
-  }),
-}).superRefine((dados, contexto) => {
-  if (dados.nome !== dados.fonte.nome || dados.matricula !== dados.fonte.matricula || dados.tipo !== dados.resultado.tipo) {
-    contexto.addIssue({ code: 'custom', message: 'A identidade do snapshot é inconsistente.' });
-  }
-  if (dados.conteudo.periodos.length !== dados.resultado.periodos.length) {
-    contexto.addIssue({ code: 'custom', message: 'Os períodos do snapshot são inconsistentes.' });
-  }
-});
+export const snapshotEmissaoDtcSchema = z
+  .strictObject({
+    classificacao: z.literal('emissao'),
+    tipo: tipoDtcSchema,
+    documentoId: z.uuid(),
+    emissaoId: z.uuid(),
+    revisao: revisaoSchema,
+    numero: z.number().int().min(1),
+    ano: z.number().int().min(1).max(9999),
+    numeroFormatado: z.string().min(1),
+    emitidoEm: z.iso.datetime(),
+    dataEmissao: z.iso.date(),
+    nome: z.string().min(1),
+    matricula: z.string().min(1),
+    fonte: fonteEmissaoDtcSchema,
+    conteudo: conteudoDtcSchema,
+    resultado: resultadoCalculoDtcSchema,
+    processo: numeroProcessoSchema,
+    regra: z.strictObject({ id: z.uuid(), codigo: z.string().min(1), versao: z.string().min(1) }),
+    template: z.strictObject({ id: z.uuid(), versao: z.string().min(1) }),
+    aprovacao: z.strictObject({
+      id: z.uuid(),
+      aprovadoPor: z.string().min(1),
+      referenciaDecisao: z.string().min(1),
+      aprovadoEm: z.iso.datetime(),
+    }),
+    assinaturas: z.strictObject({
+      autor: assinaturaSchema,
+      conferente: assinaturaSchema,
+      emitente: assinaturaSchema,
+    }),
+  })
+  .superRefine((dados, contexto) => {
+    if (
+      dados.nome !== dados.fonte.nome ||
+      dados.matricula !== dados.fonte.matricula ||
+      dados.tipo !== dados.resultado.tipo
+    ) {
+      contexto.addIssue({ code: 'custom', message: 'A identidade do snapshot é inconsistente.' });
+    }
+    if (dados.conteudo.periodos.length !== dados.resultado.periodos.length) {
+      contexto.addIssue({ code: 'custom', message: 'Os períodos do snapshot são inconsistentes.' });
+    }
+  });
 
 export type CriarDtc = z.infer<typeof criarDtcSchema>;
 export type AtualizarDtc = z.infer<typeof atualizarDtcSchema>;

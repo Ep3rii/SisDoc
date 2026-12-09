@@ -7,7 +7,7 @@ import {
   type FiltrosConsultaAuditoria,
   type PaginaAuditoria,
   type PaginaUsuarios,
-  type UsuarioAdministrativo
+  type UsuarioAdministrativo,
 } from '@sisdoc/contratos';
 import { confirmar, ErroApi, parametros, requisitar, validar } from './http';
 
@@ -49,7 +49,9 @@ export const administracaoApi = {
     let resposta: Response;
     try {
       resposta = await fetch(`/api/v1/admin/auditoria/exportacao?${filtrosAuditoria(filtros).toString()}`, {
-        credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'text/csv' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'text/csv' },
       });
     } catch {
       throw new ErroApi(0, 'Não foi possível conectar ao SisDoc. Verifique a conexão e tente novamente.');
@@ -58,7 +60,8 @@ export const administracaoApi = {
       let detalhe = 'Não foi possível exportar a auditoria. Tente novamente mais tarde.';
       try {
         const dados: unknown = await resposta.json();
-        if (typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string') detalhe = dados.detail;
+        if (typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string')
+          detalhe = dados.detail;
       } catch {
         // Mantém a mensagem genérica quando o corpo não é JSON.
       }

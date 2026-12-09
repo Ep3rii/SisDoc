@@ -16,9 +16,14 @@ import { type Falha } from './resultado-transacao';
  * "mesmo ato" (contracts/permissoes-e-emissao.md §6).
  */
 export async function registrarConferenciaDof(
-  cliente: PoolClient, sessao: SessaoAutenticada, ip: string,
+  cliente: PoolClient,
+  sessao: SessaoAutenticada,
+  ip: string,
   dependencias: { consulta: ConsultasDof; protetor: ProtetorDados },
-  atual: LinhaRascunho, revisoes: RevisoesFonte, provaFonte: string, provaRelatorio: string,
+  atual: LinhaRascunho,
+  revisoes: RevisoesFonte,
+  provaFonte: string,
+  provaRelatorio: string,
   acao: { prefixoAuditoria: string; verbo: 'conferir' | 'emitir' },
 ): Promise<{ falha: Falha } | { revisao: number; conferidoEm: Date }> {
   const id = atual.id;
@@ -27,35 +32,78 @@ export async function registrarConferenciaDof(
   const substantivo = verbo === 'emitir' ? 'a emissão' : 'a conferência';
   const rascunho = await dependencias.consulta.apresentar(cliente, atual);
   const relatorio = await verificarPreconferenciaDof(
-    cliente, sessao, ip, rascunho, atual.regra_atual, dependencias.protetor, provaFonte,
+    cliente,
+    sessao,
+    ip,
+    rascunho,
+    atual.regra_atual,
+    dependencias.protetor,
+    provaFonte,
   );
   if (!relatorio.provaRelatorio) throw new Error('Relatório vinculado à prévia não possui prova.');
   const recebida = Buffer.from(provaRelatorio, 'hex');
   const esperada = Buffer.from(relatorio.provaRelatorio, 'hex');
   if (recebida.length !== esperada.length || !timingSafeEqual(recebida, esperada)) {
-    await auditarConsultaFuncional(cliente, sessao, `${prefixoAuditoria}_relatorio_alterado`, 'documento', id, atual.pessoa_id, ip);
-    return { falha: { tipo: 'conflito', mensagem: `As pendências ou os avisos mudaram. Verifique-os novamente antes de ${verbo}.` } };
+    await auditarConsultaFuncional(
+      cliente,
+      sessao,
+      `${prefixoAuditoria}_relatorio_alterado`,
+      'documento',
+      id,
+      atual.pessoa_id,
+      ip,
+    );
+    return {
+      falha: {
+        tipo: 'conflito',
+        mensagem: `As pendências ou os avisos mudaram. Verifique-os novamente antes de ${verbo}.`,
+      },
+    };
   }
   if (relatorio.bloqueios.length > 0) {
-    await auditarConsultaFuncional(cliente, sessao, `${prefixoAuditoria}_com_pendencias`, 'documento', id, atual.pessoa_id, ip);
-    return { falha: { tipo: 'conflito', mensagem: `Há pendências que impedem ${substantivo}. Consulte o relatório e corrija-as.` } };
+    await auditarConsultaFuncional(
+      cliente,
+      sessao,
+      `${prefixoAuditoria}_com_pendencias`,
+      'documento',
+      id,
+      atual.pessoa_id,
+      ip,
+    );
+    return {
+      falha: {
+        tipo: 'conflito',
+        mensagem: `Há pendências que impedem ${substantivo}. Consulte o relatório e corrija-as.`,
+      },
+    };
   }
   const conferenciaId = randomUUID();
-  await cliente.query(`
+  await cliente.query(
+    `
     INSERT INTO documentos.conferencia_dof
       (id, documento_id, revisao_documento, revisao_pessoa, revisao_vinculo, conferido_por, avisos)
     VALUES ($1, $2, $3, $4, $5, $6, $7)
-  `, [
-    conferenciaId, id, atual.revisao + 1, revisoes.pessoa_revisao, revisoes.vinculo_revisao,
-    sessao.usuario.id, relatorio.avisos.map((aviso) => aviso.codigo),
-  ]);
-  const atualizado = await cliente.query<{ revisao: number; conferido_em: Date }>(`
+  `,
+    [
+      conferenciaId,
+      id,
+      atual.revisao + 1,
+      revisoes.pessoa_revisao,
+      revisoes.vinculo_revisao,
+      sessao.usuario.id,
+      relatorio.avisos.map((aviso) => aviso.codigo),
+    ],
+  );
+  const atualizado = await cliente.query<{ revisao: number; conferido_em: Date }>(
+    `
     UPDATE documentos.documento SET status = 'conferido', conferido_por = $2,
       conferido_em = (SELECT conferido_em FROM documentos.conferencia_dof WHERE id = $3),
       atualizado_por = $2, atualizado_em = now(), revisao = revisao + 1
     WHERE id = $1 AND status = 'rascunho' AND revisao = $4
     RETURNING revisao, conferido_em
-  `, [id, sessao.usuario.id, conferenciaId, atual.revisao]);
+  `,
+    [id, sessao.usuario.id, conferenciaId, atual.revisao],
+  );
   if (!atualizado.rows[0]) throw new Error('A transição para conferido não pôde ser registrada.');
   return { revisao: atualizado.rows[0].revisao, conferidoEm: atualizado.rows[0].conferido_em };
 }

@@ -1,6 +1,4 @@
-import {
-  buscarServidoresQuerySchema, cpfSchema
-} from '@sisdoc/contratos';
+import { buscarServidoresQuerySchema, cpfSchema } from '@sisdoc/contratos';
 import { useId, useLayoutEffect, useRef, type FormEvent } from 'react';
 import { ErroApi } from '../infraestrutura/api';
 import type { Consulta } from './contexto';
@@ -27,10 +25,19 @@ function inferirConsulta(q: string): Consulta {
  * Valida critério e termo antes de solicitar navegação para a busca local. `termoInicial` mantém no
  * campo o termo da busca atual (US1 cena 1), vindo só da memória da aba.
  */
-export function BuscaGlobal({ onBuscar, onErro, inicio = false, focar = inicio, termoInicial }: {
-  onBuscar: (consulta: Consulta) => void; onErro: (erro: unknown) => void;
+export function BuscaGlobal({
+  onBuscar,
+  onErro,
+  inicio = false,
+  focar = inicio,
+  termoInicial,
+}: {
+  onBuscar: (consulta: Consulta) => void;
+  onErro: (erro: unknown) => void;
   /** `focar`: foco no campo ao montar (no Início); nos resultados o foco vai para o título da tela. */
-  inicio?: boolean; focar?: boolean; termoInicial?: string;
+  inicio?: boolean;
+  focar?: boolean;
+  termoInicial?: string;
 }) {
   const orientacaoId = useId();
   const campo = useRef<HTMLInputElement>(null);
@@ -49,21 +56,49 @@ export function BuscaGlobal({ onBuscar, onErro, inicio = false, focar = inicio, 
     const consulta = inferirConsulta(digitado);
     const resultado = buscarServidoresQuerySchema.safeParse(consulta);
     if (!resultado.success || (consulta.tipo && !resultado.data.tipo) || !resultado.data.q) {
-      onErro(new ErroApi(400, consulta.tipo === 'cpf'
-        ? 'Informe um CPF válido: confira os dígitos verificadores.'
-        : 'Informe nome com ao menos três caracteres, CPF ou matrícula exata, como 15-1.'));
+      onErro(
+        new ErroApi(
+          400,
+          consulta.tipo === 'cpf'
+            ? 'Informe um CPF válido: confira os dígitos verificadores.'
+            : 'Informe nome com ao menos três caracteres, CPF ou matrícula exata, como 15-1.',
+        ),
+      );
       return;
     }
-    onBuscar(resultado.data.tipo ? { q: resultado.data.q, tipo: resultado.data.tipo, termo: digitado } : { q: resultado.data.q, termo: digitado });
+    onBuscar(
+      resultado.data.tipo
+        ? { q: resultado.data.q, tipo: resultado.data.tipo, termo: digitado }
+        : { q: resultado.data.q, termo: digitado },
+    );
   }
   return (
-    <form className={`busca-global${inicio ? ' busca-inicio' : ''}`} onSubmit={buscar} aria-label={inicio ? 'Busca de servidores no Início' : 'Busca de servidores no topo'}>
-      <label><span className="sr-only">{inicio ? 'Buscar servidor no Início' : 'Termo de busca'}</span>
-        <input ref={campo} name="q" maxLength={200} required autoComplete="off" defaultValue={termoInicial}
-          placeholder="Nome, CPF ou matrícula do servidor" aria-describedby={orientacaoId} aria-keyshortcuts="/" />
+    <form
+      className={`busca-global${inicio ? ' busca-inicio' : ''}`}
+      onSubmit={buscar}
+      aria-label={inicio ? 'Busca de servidores no Início' : 'Busca de servidores no topo'}
+    >
+      <label>
+        <span className="sr-only">{inicio ? 'Buscar servidor no Início' : 'Termo de busca'}</span>
+        <input
+          ref={campo}
+          name="q"
+          maxLength={200}
+          required
+          autoComplete="off"
+          defaultValue={termoInicial}
+          placeholder="Nome, CPF ou matrícula do servidor"
+          aria-describedby={orientacaoId}
+          aria-keyshortcuts="/"
+        />
       </label>
-      <button type="submit" className={inicio ? undefined : 'secundario'}>Buscar</button>
-      <span className="sr-only" id={orientacaoId}>Nome: mínimo de três caracteres. CPF: 11 dígitos, com ou sem pontuação. Números ou matrícula com sufixo, como 15-1: matrícula exata. Enter busca; barra foca a busca.</span>
+      <button type="submit" className={inicio ? undefined : 'secundario'}>
+        Buscar
+      </button>
+      <span className="sr-only" id={orientacaoId}>
+        Nome: mínimo de três caracteres. CPF: 11 dígitos, com ou sem pontuação. Números ou matrícula com sufixo, como
+        15-1: matrícula exata. Enter busca; barra foca a busca.
+      </span>
     </form>
   );
 }

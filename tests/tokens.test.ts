@@ -59,8 +59,14 @@ describe('tokens de sessão e CSRF', () => {
     req.headers.origin = 'https://localhost';
     expect(origemValida(req, config)).toBe(true);
     for (const origem of [
-      'http://localhost', 'http://127.0.0.1:8443', 'https://127.0.0.1:8443', 'https://sisdoc.local:8443',
-      'https://localhost/', 'https://localhost.evil', 'https://localhost:443', 'null',
+      'http://localhost',
+      'http://127.0.0.1:8443',
+      'https://127.0.0.1:8443',
+      'https://sisdoc.local:8443',
+      'https://localhost/',
+      'https://localhost.evil',
+      'https://localhost:443',
+      'null',
     ]) {
       req.headers.origin = origem;
       expect(origemValida(req, config)).toBe(false);

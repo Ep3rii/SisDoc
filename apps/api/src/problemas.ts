@@ -22,10 +22,14 @@ export function diagnosticoErro(erro: unknown, profundidade = 0): string[] {
   const codigo = (erro as { code?: unknown }).code;
   const codigoSeguro = typeof codigo === 'string' && /^([0-9A-Z]{5}|E[A-Z_]{2,30})$/.test(codigo) ? ` ${codigo}` : '';
   // Única mensagem conhecida e sem dados: o pool do pg esgota o tempo de espera por conexão.
-  const espera = erro.message.startsWith('timeout exceeded when trying to connect') ? ' (espera por conexão do pool)' : '';
+  const espera = erro.message.startsWith('timeout exceeded when trying to connect')
+    ? ' (espera por conexão do pool)'
+    : '';
   const internos = erro instanceof AggregateError ? erro.errors : [];
-  return [`${erro.constructor.name}${codigoSeguro}${espera}`,
-    ...[erro.cause, ...internos].flatMap((interno) => diagnosticoErro(interno, profundidade + 1))];
+  return [
+    `${erro.constructor.name}${codigoSeguro}${espera}`,
+    ...[erro.cause, ...internos].flatMap((interno) => diagnosticoErro(interno, profundidade + 1)),
+  ];
 }
 
 @Catch()
@@ -37,17 +41,20 @@ export class FiltroProblemas implements ExceptionFilter {
     const resposta = contexto.switchToHttp().getResponse<ServerResponse>();
     const status = erro instanceof HttpException ? erro.getStatus() : 500;
     if (status >= 500) {
-      this.logger.error(`Falha interna ou de infraestrutura [${diagnosticoErro(erro).join(' <- ') || 'desconhecida'}]; consulte o responsável.`);
+      this.logger.error(
+        `Falha interna ou de infraestrutura [${diagnosticoErro(erro).join(' <- ') || 'desconhecida'}]; consulte o responsável.`,
+      );
     }
     if (resposta.headersSent) {
       resposta.destroy();
       return;
     }
-    const detalhe = erro instanceof HttpException
-      ? erro.message
-      : 'Não foi possível concluir a operação. Contate o administrador.';
+    const detalhe =
+      erro instanceof HttpException ? erro.message : 'Não foi possível concluir a operação. Contate o administrador.';
     resposta.statusCode = status;
     resposta.setHeader('Content-Type', 'application/problem+json; charset=utf-8');
-    resposta.end(JSON.stringify({ type: 'about:blank', title: titulos[status] ?? 'Falha na requisição', status, detail: detalhe }));
+    resposta.end(
+      JSON.stringify({ type: 'about:blank', title: titulos[status] ?? 'Falha na requisição', status, detail: detalhe }),
+    );
   }
 }

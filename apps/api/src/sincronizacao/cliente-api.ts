@@ -1,9 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import {
-  paginaApiPullSchema,
-  type ConfiguracaoSincronizacao,
-  type PaginaApiPull,
-} from '@sisdoc/contratos';
+import { paginaApiPullSchema, type ConfiguracaoSincronizacao, type PaginaApiPull } from '@sisdoc/contratos';
 
 export const MAXIMO_REPETICOES_API = 3;
 const LIMITE_RETRY_AFTER_MS = 60000;
@@ -11,7 +7,11 @@ const LIMITE_CORPO_BYTES = 10 * 1024 * 1024;
 
 // Mensagens fixas e sanitizadas: nunca repetem corpo, cabeçalhos ou dados pessoais vindos da API.
 export class ErroApiExterna extends Error {
-  constructor(message: string, readonly repetivel: boolean, readonly esperaSugeridaMs?: number) {
+  constructor(
+    message: string,
+    readonly repetivel: boolean,
+    readonly esperaSugeridaMs?: number,
+  ) {
     super(message);
     this.name = 'ErroApiExterna';
   }
@@ -61,7 +61,10 @@ export class ClienteApiSincronizacao {
   private readonly lerCredencial: (arquivo: string) => Promise<string>;
   private token: string | null | undefined;
 
-  constructor(private readonly configuracao: ConfiguracaoSincronizacao, opcoes: OpcoesClienteApi = {}) {
+  constructor(
+    private readonly configuracao: ConfiguracaoSincronizacao,
+    opcoes: OpcoesClienteApi = {},
+  ) {
     this.esperar = opcoes.esperar ?? esperarPadrao;
     this.lerCredencial = opcoes.lerCredencial ?? ((arquivo) => readFile(arquivo, 'utf8'));
   }
@@ -102,7 +105,10 @@ export class ClienteApiSincronizacao {
     let corpo: string;
     try {
       const resposta = await fetch(this.endereco(pedido), {
-        method: 'GET', headers: cabecalhos, redirect: 'error', signal: AbortSignal.timeout(this.configuracao.timeoutMs),
+        method: 'GET',
+        headers: cabecalhos,
+        redirect: 'error',
+        signal: AbortSignal.timeout(this.configuracao.timeoutMs),
       });
       if (resposta.status !== 200) {
         await resposta.body?.cancel().catch(() => undefined);
@@ -147,9 +153,10 @@ export class ClienteApiSincronizacao {
       try {
         return await this.tentar(pedido);
       } catch (erro) {
-        const falha = erro instanceof ErroApiExterna
-          ? erro
-          : new ErroApiExterna('Falha inesperada ao consultar a API externa.', false);
+        const falha =
+          erro instanceof ErroApiExterna
+            ? erro
+            : new ErroApiExterna('Falha inesperada ao consultar a API externa.', false);
         if (!falha.repetivel || tentativa >= MAXIMO_REPETICOES_API) throw falha;
         const espera = falha.esperaSugeridaMs ?? this.configuracao.esperaRepeticaoMs * 2 ** tentativa;
         if (espera > LIMITE_RETRY_AFTER_MS) {

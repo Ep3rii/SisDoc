@@ -7,10 +7,12 @@ import { CalculosController } from './calculos.controller';
 /** Expõe cálculo pela API; o motor puro compartilhado permanece em @sisdoc/calculo. */
 @Module({
   controllers: [CalculosController],
-  providers: [{
-    provide: CalculosService,
-    useFactory: (banco: Pool) => new CalculosService(banco),
-    inject: [BANCO],
-  }],
+  providers: [
+    {
+      provide: CalculosService,
+      useFactory: (banco: Pool) => new CalculosService(banco),
+      inject: [BANCO],
+    },
+  ],
 })
 export class CalculosModule {}

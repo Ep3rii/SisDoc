@@ -3,8 +3,14 @@
 // com o rótulo legível da coluna e nunca com o valor recebido (LGPD).
 import { createRequire } from 'node:module';
 import {
-  COLUNAS_CARGA, descreverProblemas, linhaCargaSchemas, mapaErrosValidacao, ROTULOS_COLUNAS_CARGA, rotuloColunaCarga,
-  TABELAS_CARGA, type TabelaCarga,
+  COLUNAS_CARGA,
+  descreverProblemas,
+  linhaCargaSchemas,
+  mapaErrosValidacao,
+  ROTULOS_COLUNAS_CARGA,
+  rotuloColunaCarga,
+  TABELAS_CARGA,
+  type TabelaCarga,
 } from '@sisdoc/contratos';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
@@ -15,7 +21,9 @@ import { csvDaTabela, zipDe } from './apoio/pacote-arquivos';
 
 // O build da API é CommonJS; um único loader mantém a identidade das classes de erro.
 const carregar = createRequire(import.meta.url);
-const { lerPacote, validarRegistro } = carregar('../apps/api/dist/importacao/pacote.js') as typeof import('../apps/api/dist/importacao/pacote.js');
+const { lerPacote, validarRegistro } = carregar(
+  '../apps/api/dist/importacao/pacote.js',
+) as typeof import('../apps/api/dist/importacao/pacote.js');
 
 /** Restos das mensagens padrão do Zod (inglês ou técnicas) que não podem chegar ao relatório. */
 const TECNICO = /invalid|expected|received|too (big|small)|unrecognized|pattern|\bnull\b|\bundefined\b|\bNaN\b|>=|<=/i;
@@ -36,10 +44,18 @@ function motivoDe(tabela: TabelaCarga, bruto: Record<string, unknown>): string {
 function xlsxComFolha(sheetData: string): Buffer {
   const texto = (valor: string) => Buffer.from(valor, 'utf8');
   return zipDe({
-    '[Content_Types].xml': texto('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>'),
-    'xl/workbook.xml': texto('<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="pessoa" sheetId="1" r:id="rId1"/></sheets></workbook>'),
-    'xl/_rels/workbook.xml.rels': texto('<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'),
-    'xl/worksheets/sheet1.xml': texto(`<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetData}</sheetData></worksheet>`),
+    '[Content_Types].xml': texto(
+      '<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/></Types>',
+    ),
+    'xl/workbook.xml': texto(
+      '<?xml version="1.0" encoding="UTF-8"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="pessoa" sheetId="1" r:id="rId1"/></sheets></workbook>',
+    ),
+    'xl/_rels/workbook.xml.rels': texto(
+      '<?xml version="1.0" encoding="UTF-8"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    ),
+    'xl/worksheets/sheet1.xml': texto(
+      `<?xml version="1.0" encoding="UTF-8"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${sheetData}</sheetData></worksheet>`,
+    ),
   });
 }
 
@@ -57,7 +73,11 @@ describe('posição da ocorrência = linha real da planilha', () => {
 
   it('CSV com linhas em branco intermediárias conta as linhas em branco', () => {
     const { pessoa } = pacoteBase();
-    const [cabecalho, valida, invalida, outra] = linhasCsv('pessoa', [pessoa[0], { ...pessoa[1], data_nascimento: null }, pessoa[2]]);
+    const [cabecalho, valida, invalida, outra] = linhasCsv('pessoa', [
+      pessoa[0],
+      { ...pessoa[1], data_nascimento: null },
+      pessoa[2],
+    ]);
     // 1 cabeçalho, 2 válida, 3 e 4 em branco, 5 só separadores (vazia), 6 inválida, 7 em branco (CRLF), 8 válida.
     const csv = [cabecalho, valida, '', '', ';;;', invalida, '\r', outra].join('\n');
     const lido = lerPacote(Buffer.from(`${csv}\n\n`, 'utf8'), 'pessoa');
@@ -69,8 +89,13 @@ describe('posição da ocorrência = linha real da planilha', () => {
   it('CSV com linhas em branco antes do cabeçalho e com quebra de linha dentro de campo entre aspas', () => {
     const { pessoa } = pacoteBase();
     const comQuebra = { ...pessoa[0], end_logradouro: 'RUA FICTICIA\nBLOCO B' };
-    const [cabecalho, primeira, segunda, terceira] = linhasCsv('pessoa', [comQuebra, { ...pessoa[1], end_uf: 'xx' }, pessoa[2]])
-      .join('\n').split(/\n(?=\d{11};)/);
+    const [cabecalho, primeira, segunda, terceira] = linhasCsv('pessoa', [
+      comQuebra,
+      { ...pessoa[1], end_uf: 'xx' },
+      pessoa[2],
+    ])
+      .join('\n')
+      .split(/\n(?=\d{11};)/);
     // O registro com a quebra dentro das aspas é UMA linha da planilha (como o Excel o mostra); a
     // quebra é caractere de controle e recusa a linha, como sempre.
     const csv = ['', '', cabecalho, primeira, segunda, terceira].join('\r\n');
@@ -85,9 +110,15 @@ describe('posição da ocorrência = linha real da planilha', () => {
   it('XLSX com linha em branco intermediária (gravada como células vazias)', () => {
     const { pessoa } = pacoteBase();
     const colunas = COLUNAS_CARGA.pessoa;
-    const linha = (registro: Record<string, unknown>) => colunas.map((coluna) => (registro[coluna] === null ? '' : String(registro[coluna])));
+    const linha = (registro: Record<string, unknown>) =>
+      colunas.map((coluna) => (registro[coluna] === null ? '' : String(registro[coluna])));
     const xlsx = escreverXlsx([
-      [...colunas], linha(pessoa[0]), colunas.map(() => ''), colunas.map(() => ' '), linha({ ...pessoa[1], nome: null }), linha(pessoa[2]),
+      [...colunas],
+      linha(pessoa[0]),
+      colunas.map(() => ''),
+      colunas.map(() => ' '),
+      linha({ ...pessoa[1], nome: null }),
+      linha(pessoa[2]),
     ]);
     const lido = lerPacote(xlsx, 'pessoa');
     expect(lido.ocorrencias.map((o) => o.posicao)).toEqual([5]);
@@ -96,14 +127,16 @@ describe('posição da ocorrência = linha real da planilha', () => {
 
   it('XLSX com linhas ausentes no XML usa o número da linha (atributo r), e segue a contagem sem ele', () => {
     const cpfs = [cpfSintetico(41), cpfSintetico(42), cpfSintetico(43), cpfSintetico(44)];
-    const xlsx = xlsxComFolha([
-      `<row r="2">${celulas(['cpf', 'nome', 'data_nascimento'])}</row>`,
-      `<row r="3">${celulas([cpfs[0], 'PESSOA FICTICIA A', '1980-01-01'])}</row>`,
-      `<row r="7">${celulas([cpfs[1], 'PESSOA FICTICIA B', '1980-13-01'])}</row>`,
-      `<row r="8"/>`,
-      `<row r="10" spans="1:3"><c r="A10" t="inlineStr"><is><t>${cpfs[2]}</t></is></c><c r="C10" t="inlineStr"><is><t>1980-01-01</t></is></c></row>`,
-      `<row>${celulas([cpfs[3], 'PESSOA FICTICIA D', '1980-01-01'])}</row>`,
-    ].join(''));
+    const xlsx = xlsxComFolha(
+      [
+        `<row r="2">${celulas(['cpf', 'nome', 'data_nascimento'])}</row>`,
+        `<row r="3">${celulas([cpfs[0], 'PESSOA FICTICIA A', '1980-01-01'])}</row>`,
+        `<row r="7">${celulas([cpfs[1], 'PESSOA FICTICIA B', '1980-13-01'])}</row>`,
+        `<row r="8"/>`,
+        `<row r="10" spans="1:3"><c r="A10" t="inlineStr"><is><t>${cpfs[2]}</t></is></c><c r="C10" t="inlineStr"><is><t>1980-01-01</t></is></c></row>`,
+        `<row>${celulas([cpfs[3], 'PESSOA FICTICIA D', '1980-01-01'])}</row>`,
+      ].join(''),
+    );
     const lido = lerPacote(xlsx, 'pessoa');
     expect(lido.ocorrencias.map((o) => o.posicao)).toEqual([7, 10]);
     expect(lido.pacote.pessoa.map((r) => r.posicao)).toEqual([3, 11]);
@@ -117,11 +150,20 @@ describe('posição da ocorrência = linha real da planilha', () => {
     ];
     const aba = (nome: TabelaCarga, linhas: string[][]) => escreverXlsx(linhas, nome);
     const linhasPessoa = tabela('pessoa', [pessoa[0], pessoa[1]]);
-    linhasPessoa.splice(2, 0, linhasPessoa[0].map(() => ''));
+    linhasPessoa.splice(
+      2,
+      0,
+      linhasPessoa[0].map(() => ''),
+    );
     linhasPessoa[3][COLUNAS_CARGA.pessoa.indexOf('sexo')] = 'X';
     expect(lerPacote(aba('pessoa', linhasPessoa), 'pessoa').ocorrencias.map((o) => o.posicao)).toEqual([4]);
     const linhasMatricula = tabela('matricula', [matricula[0]]);
-    linhasMatricula.splice(1, 0, linhasMatricula[0].map(() => ''), linhasMatricula[0].map(() => ''));
+    linhasMatricula.splice(
+      1,
+      0,
+      linhasMatricula[0].map(() => ''),
+      linhasMatricula[0].map(() => ''),
+    );
     expect(lerPacote(aba('matricula', linhasMatricula), 'matricula').pacote.matricula[0].posicao).toBe(4);
   });
 });
@@ -148,61 +190,211 @@ describe('motivo da recusa em português, com rótulo e sem o valor recebido', (
   const vinculo = base.vinculo[0] as Record<string, unknown>;
   const funcional = base.historico_funcional[0] as Record<string, unknown>;
   const financeiro = base.historico_financeiro[0] as Record<string, unknown>;
-  const dependente = { cpf_titular: base.pessoa[0].cpf, seq: 1, nome: 'DEPENDENTE FICTICIO', cpf_dependente: null, parentesco: 'FILHO', data_nascimento: '2010-05-05' };
+  const dependente = {
+    cpf_titular: base.pessoa[0].cpf,
+    seq: 1,
+    nome: 'DEPENDENTE FICTICIO',
+    cpf_dependente: null,
+    parentesco: 'FILHO',
+    data_nascimento: '2010-05-05',
+  };
 
-  const casos: Array<{ nome: string; tabela: TabelaCarga; bruto: Record<string, unknown>; esperado: string; valores: unknown[] }> = [
-    { nome: 'obrigatório ausente (vazio)', tabela: 'vinculo', bruto: { ...vinculo, data_admissao: null },
-      esperado: 'Data de admissão: campo obrigatório não preenchido.', valores: [] },
-    { nome: 'obrigatório ausente (campo faltando no pull)', tabela: 'vinculo', bruto: Object.fromEntries(Object.entries(vinculo).filter(([c]) => c !== 'cargo_codigo')),
-      esperado: 'Código do cargo: campo obrigatório não preenchido.', valores: [] },
-    { nome: 'obrigatório só com espaços', tabela: 'pessoa', bruto: { ...pessoa, nome: '    ' },
-      esperado: 'Nome: campo obrigatório não preenchido.', valores: [] },
-    { nome: 'tipo errado: texto em coluna numérica', tabela: 'vinculo', bruto: { ...vinculo, numero_vinculo: 'PRIMEIRO' },
-      esperado: 'Número do vínculo: informe um número, só com algarismos.', valores: ['PRIMEIRO'] },
-    { nome: 'tipo errado: número com casas decimais em coluna de inteiro', tabela: 'vinculo', bruto: { ...vinculo, jornada_semanal: 20.5 },
-      esperado: 'Jornada semanal (horas): informe um número inteiro, sem casas decimais.', valores: ['20.5', '20,5'] },
-    { nome: 'tipo errado: número em coluna de texto', tabela: 'pessoa', bruto: { ...pessoa, nome: 98765 },
-      esperado: 'Nome: informe um texto.', valores: ['98765'] },
-    { nome: 'tipo errado: lista em coluna de texto', tabela: 'pessoa', bruto: { ...pessoa, estado_civil: ['CASADO'] },
-      esperado: 'Estado civil: informe um texto.', valores: ['CASADO'] },
-    { nome: 'enum', tabela: 'historico_funcional', bruto: { ...funcional, situacao: 'ADIADA' },
-      esperado: 'Situação das férias: valor não aceito (use um destes: GOZADAS, PARCIAL, PROGRAMADA).', valores: ['ADIADA'] },
-    { nome: 'enum de uma letra', tabela: 'pessoa', bruto: { ...pessoa, sexo: 'X' },
-      esperado: 'Sexo: valor não aceito (use um destes: F, M).', valores: [] },
-    { nome: 'data em formato errado', tabela: 'pessoa', bruto: { ...pessoa, data_nascimento: '05/03/1971' },
-      esperado: 'Data de nascimento: informe a data no formato AAAA-MM-DD.', valores: ['05/03/1971'] },
-    { nome: 'data inexistente', tabela: 'vinculo', bruto: { ...vinculo, data_posse: '1999-02-30' },
-      esperado: 'Data de posse: informe uma data válida.', valores: ['1999-02-30'] },
-    { nome: 'tamanho máximo', tabela: 'pessoa', bruto: { ...pessoa, nome_mae: 'MAE FICTICIA '.repeat(10) },
-      esperado: 'Nome da mãe: tamanho máximo de 120 caracteres.', valores: ['MAE FICTICIA'] },
-    { nome: 'formato (regex com mensagem própria)', tabela: 'pessoa', bruto: { ...pessoa, end_cep: '65000-000' },
-      esperado: 'CEP: informe o CEP com 8 dígitos.', valores: ['65000-000', '65000000'] },
-    { nome: 'caractere de controle', tabela: 'vinculo', bruto: { ...vinculo, orgao: 'ORGAO\u0007FICTICIO' },
-      esperado: 'Órgão: remova caracteres de controle.', valores: ['ORGAO', 'FICTICIO'] },
-    { nome: 'CPF com pontuação', tabela: 'dependente', bruto: { ...dependente, cpf_dependente: '529.982.247-25' },
-      esperado: 'CPF do dependente: informe o CPF com 11 dígitos, sem pontuação.', valores: ['529.982.247-25', '52998224725'] },
-    { nome: 'CPF com dígito verificador errado', tabela: 'matricula', bruto: { matricula: 'M0001', cpf: '52998224724', matricula_2: null },
-      esperado: 'CPF: informe um CPF com dígitos verificadores válidos.', valores: ['52998224724'] },
-    { nome: 'hora', tabela: 'vinculo', bruto: { ...vinculo, horario_fim: '25:00' },
-      esperado: 'Horário de término: informe a hora no formato HH:MM.', valores: ['25:00'] },
-    { nome: 'valor monetário', tabela: 'historico_financeiro', bruto: { ...financeiro, valor: '1.234,56' },
-      esperado: 'Valor: use ponto decimal e duas casas (ex.: 1234.50).', valores: ['1.234,56'] },
-    { nome: 'número acima do máximo', tabela: 'vinculo', bruto: { ...vinculo, jornada_semanal: 169 },
-      esperado: 'Jornada semanal (horas): deve ser no máximo 168.', valores: ['169'] },
-    { nome: 'número abaixo do mínimo', tabela: 'vinculo', bruto: { ...vinculo, numero_vinculo: 0 },
-      esperado: 'Número do vínculo: deve ser no mínimo 1.', valores: [] },
-    { nome: 'número negativo', tabela: 'historico_funcional', bruto: { ...funcional, dias: -3 },
-      esperado: 'Dias: deve ser no mínimo 0.', valores: ['-3'] },
-    { nome: 'número muito grande', tabela: 'historico_funcional', bruto: { ...funcional, id: 2 ** 60 },
-      esperado: 'Código do registro: deve ser no máximo 9.007.199.254.740.991.', valores: [String(2 ** 60)] },
-    { nome: 'regra entre colunas (mensagem própria)', tabela: 'vinculo', bruto: { ...vinculo, data_admissao: '2000-01-10', data_desligamento: '2000-01-09' },
-      esperado: 'Data de desligamento: o desligamento não pode ser anterior à admissão.', valores: ['2000-01-09', '2000-01-10'] },
-    { nome: 'regra entre colunas com CPF', tabela: 'dependente', bruto: { ...dependente, cpf_dependente: base.pessoa[0].cpf },
-      esperado: 'CPF do dependente: o CPF do dependente não pode ser o CPF do titular.', valores: [base.pessoa[0].cpf] },
-    { nome: 'regra de tipo do histórico (mensagem própria)', tabela: 'historico_funcional', bruto: { ...funcional, tipo: 'FALTA', situacao: 'GOZADAS', aquisitivo_inicio: null, aquisitivo_fim: null, terco_constitucional: null },
-      esperado: 'Tipo de registro: período aquisitivo, situação e terço só valem para FERIAS.', valores: [] },
-    { nome: 'campo não reconhecido (pull)', tabela: 'pessoa', bruto: { ...pessoa, apelido: 'APELIDO FICTICIO' },
-      esperado: 'Campo não reconhecido: apelido.', valores: ['APELIDO FICTICIO'] },
+  const casos: Array<{
+    nome: string;
+    tabela: TabelaCarga;
+    bruto: Record<string, unknown>;
+    esperado: string;
+    valores: unknown[];
+  }> = [
+    {
+      nome: 'obrigatório ausente (vazio)',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, data_admissao: null },
+      esperado: 'Data de admissão: campo obrigatório não preenchido.',
+      valores: [],
+    },
+    {
+      nome: 'obrigatório ausente (campo faltando no pull)',
+      tabela: 'vinculo',
+      bruto: Object.fromEntries(Object.entries(vinculo).filter(([c]) => c !== 'cargo_codigo')),
+      esperado: 'Código do cargo: campo obrigatório não preenchido.',
+      valores: [],
+    },
+    {
+      nome: 'obrigatório só com espaços',
+      tabela: 'pessoa',
+      bruto: { ...pessoa, nome: '    ' },
+      esperado: 'Nome: campo obrigatório não preenchido.',
+      valores: [],
+    },
+    {
+      nome: 'tipo errado: texto em coluna numérica',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, numero_vinculo: 'PRIMEIRO' },
+      esperado: 'Número do vínculo: informe um número, só com algarismos.',
+      valores: ['PRIMEIRO'],
+    },
+    {
+      nome: 'tipo errado: número com casas decimais em coluna de inteiro',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, jornada_semanal: 20.5 },
+      esperado: 'Jornada semanal (horas): informe um número inteiro, sem casas decimais.',
+      valores: ['20.5', '20,5'],
+    },
+    {
+      nome: 'tipo errado: número em coluna de texto',
+      tabela: 'pessoa',
+      bruto: { ...pessoa, nome: 98765 },
+      esperado: 'Nome: informe um texto.',
+      valores: ['98765'],
+    },
+    {
+      nome: 'tipo errado: lista em coluna de texto',
+      tabela: 'pessoa',
+      bruto: { ...pessoa, estado_civil: ['CASADO'] },
+      esperado: 'Estado civil: informe um texto.',
+      valores: ['CASADO'],
+    },
+    {
+      nome: 'enum',
+      tabela: 'historico_funcional',
+      bruto: { ...funcional, situacao: 'ADIADA' },
+      esperado: 'Situação das férias: valor não aceito (use um destes: GOZADAS, PARCIAL, PROGRAMADA).',
+      valores: ['ADIADA'],
+    },
+    {
+      nome: 'enum de uma letra',
+      tabela: 'pessoa',
+      bruto: { ...pessoa, sexo: 'X' },
+      esperado: 'Sexo: valor não aceito (use um destes: F, M).',
+      valores: [],
+    },
+    {
+      nome: 'data em formato errado',
+      tabela: 'pessoa',
+      bruto: { ...pessoa, data_nascimento: '05/03/1971' },
+      esperado: 'Data de nascimento: informe a data no formato AAAA-MM-DD.',
+      valores: ['05/03/1971'],
+    },
+    {
+      nome: 'data inexistente',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, data_posse: '1999-02-30' },
+      esperado: 'Data de posse: informe uma data válida.',
+      valores: ['1999-02-30'],
+    },
+    {
+      nome: 'tamanho máximo',
+      tabela: 'pessoa',
+      bruto: { ...pessoa, nome_mae: 'MAE FICTICIA '.repeat(10) },
+      esperado: 'Nome da mãe: tamanho máximo de 120 caracteres.',
+      valores: ['MAE FICTICIA'],
+    },
+    {
+      nome: 'formato (regex com mensagem própria)',
+      tabela: 'pessoa',
+      bruto: { ...pessoa, end_cep: '65000-000' },
+      esperado: 'CEP: informe o CEP com 8 dígitos.',
+      valores: ['65000-000', '65000000'],
+    },
+    {
+      nome: 'caractere de controle',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, orgao: 'ORGAO\u0007FICTICIO' },
+      esperado: 'Órgão: remova caracteres de controle.',
+      valores: ['ORGAO', 'FICTICIO'],
+    },
+    {
+      nome: 'CPF com pontuação',
+      tabela: 'dependente',
+      bruto: { ...dependente, cpf_dependente: '529.982.247-25' },
+      esperado: 'CPF do dependente: informe o CPF com 11 dígitos, sem pontuação.',
+      valores: ['529.982.247-25', '52998224725'],
+    },
+    {
+      nome: 'CPF com dígito verificador errado',
+      tabela: 'matricula',
+      bruto: { matricula: 'M0001', cpf: '52998224724', matricula_2: null },
+      esperado: 'CPF: informe um CPF com dígitos verificadores válidos.',
+      valores: ['52998224724'],
+    },
+    {
+      nome: 'hora',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, horario_fim: '25:00' },
+      esperado: 'Horário de término: informe a hora no formato HH:MM.',
+      valores: ['25:00'],
+    },
+    {
+      nome: 'valor monetário',
+      tabela: 'historico_financeiro',
+      bruto: { ...financeiro, valor: '1.234,56' },
+      esperado: 'Valor: use ponto decimal e duas casas (ex.: 1234.50).',
+      valores: ['1.234,56'],
+    },
+    {
+      nome: 'número acima do máximo',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, jornada_semanal: 169 },
+      esperado: 'Jornada semanal (horas): deve ser no máximo 168.',
+      valores: ['169'],
+    },
+    {
+      nome: 'número abaixo do mínimo',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, numero_vinculo: 0 },
+      esperado: 'Número do vínculo: deve ser no mínimo 1.',
+      valores: [],
+    },
+    {
+      nome: 'número negativo',
+      tabela: 'historico_funcional',
+      bruto: { ...funcional, dias: -3 },
+      esperado: 'Dias: deve ser no mínimo 0.',
+      valores: ['-3'],
+    },
+    {
+      nome: 'número muito grande',
+      tabela: 'historico_funcional',
+      bruto: { ...funcional, id: 2 ** 60 },
+      esperado: 'Código do registro: deve ser no máximo 9.007.199.254.740.991.',
+      valores: [String(2 ** 60)],
+    },
+    {
+      nome: 'regra entre colunas (mensagem própria)',
+      tabela: 'vinculo',
+      bruto: { ...vinculo, data_admissao: '2000-01-10', data_desligamento: '2000-01-09' },
+      esperado: 'Data de desligamento: o desligamento não pode ser anterior à admissão.',
+      valores: ['2000-01-09', '2000-01-10'],
+    },
+    {
+      nome: 'regra entre colunas com CPF',
+      tabela: 'dependente',
+      bruto: { ...dependente, cpf_dependente: base.pessoa[0].cpf },
+      esperado: 'CPF do dependente: o CPF do dependente não pode ser o CPF do titular.',
+      valores: [base.pessoa[0].cpf],
+    },
+    {
+      nome: 'regra de tipo do histórico (mensagem própria)',
+      tabela: 'historico_funcional',
+      bruto: {
+        ...funcional,
+        tipo: 'FALTA',
+        situacao: 'GOZADAS',
+        aquisitivo_inicio: null,
+        aquisitivo_fim: null,
+        terco_constitucional: null,
+      },
+      esperado: 'Tipo de registro: período aquisitivo, situação e terço só valem para FERIAS.',
+      valores: [],
+    },
+    {
+      nome: 'campo não reconhecido (pull)',
+      tabela: 'pessoa',
+      bruto: { ...pessoa, apelido: 'APELIDO FICTICIO' },
+      esperado: 'Campo não reconhecido: apelido.',
+      valores: ['APELIDO FICTICIO'],
+    },
   ];
 
   for (const caso of casos) {
@@ -216,8 +408,10 @@ describe('motivo da recusa em português, com rótulo e sem o valor recebido', (
 
   it('vários problemas na linha: um por coluna, na ordem das colunas, sem valores', () => {
     const motivo = motivoDe('pessoa', { ...pessoa, cpf: '11111111111', nome: null, end_uf: 'maranhão', sexo: 'Z' });
-    expect(motivo).toBe('CPF: informe um CPF com dígitos verificadores válidos. Nome: campo obrigatório não preenchido. '
-      + 'Sexo: valor não aceito (use um destes: F, M). UF do endereço: informe a UF com duas letras maiúsculas.');
+    expect(motivo).toBe(
+      'CPF: informe um CPF com dígitos verificadores válidos. Nome: campo obrigatório não preenchido. ' +
+        'Sexo: valor não aceito (use um destes: F, M). UF do endereço: informe a UF com duas letras maiúsculas.',
+    );
     expect(motivo).not.toContain('11111111111');
     expect(motivo).not.toContain('maranhão');
   });
@@ -234,7 +428,14 @@ describe('motivo da recusa em português, com rótulo e sem o valor recebido', (
     const { vinculo: vinculos } = pacoteBase();
     const [cabecalho, primeira] = linhasCsv('vinculo', [{ ...vinculos[0], data_admissao: null }]);
     const lido = lerPacote(Buffer.from([cabecalho, '', primeira].join('\n'), 'utf8'), 'vinculo');
-    expect(lido.ocorrencias).toEqual([{ tabela: 'vinculo', posicao: 3, tipo: 'rejeitada', motivo: 'Data de admissão: campo obrigatório não preenchido.' }]);
+    expect(lido.ocorrencias).toEqual([
+      {
+        tabela: 'vinculo',
+        posicao: 3,
+        tipo: 'rejeitada',
+        motivo: 'Data de admissão: campo obrigatório não preenchido.',
+      },
+    ]);
   });
 });
 
@@ -251,7 +452,11 @@ describe('mapa de mensagens do Zod reaproveitável (ficha e futuras planilhas)',
       [objeto(z.string()), { campo: undefined }, 'Campo de teste: campo obrigatório não preenchido.'],
       [objeto(z.string()), { campo: 7 }, 'Campo de teste: informe um texto.'],
       [objeto(z.number()), { campo: 'sete' }, 'Campo de teste: informe um número, só com algarismos.'],
-      [objeto(z.number()), { campo: Number.POSITIVE_INFINITY }, 'Campo de teste: informe um número, só com algarismos.'],
+      [
+        objeto(z.number()),
+        { campo: Number.POSITIVE_INFINITY },
+        'Campo de teste: informe um número, só com algarismos.',
+      ],
       [objeto(z.number().int()), { campo: 7.25 }, 'Campo de teste: informe um número inteiro, sem casas decimais.'],
       [objeto(z.boolean()), { campo: 'sim' }, 'Campo de teste: informe verdadeiro ou falso.'],
       [objeto(z.enum(['A', 'B'])), { campo: 'C' }, 'Campo de teste: valor não aceito (use um destes: A, B).'],
@@ -271,7 +476,11 @@ describe('mapa de mensagens do Zod reaproveitável (ficha e futuras planilhas)',
       [objeto(z.array(z.string()).min(2)), { campo: ['a'] }, 'Campo de teste: no mínimo 2 itens.'],
       [objeto(z.union([z.string(), z.number()])), { campo: true }, 'Campo de teste: valor não aceito.'],
       [objeto(z.string().refine(() => false)), { campo: 'abc' }, 'Campo de teste: valor não aceito.'],
-      [objeto(z.string().refine(() => false, 'Mensagem própria do contrato.')), { campo: 'abc' }, 'Campo de teste: mensagem própria do contrato.'],
+      [
+        objeto(z.string().refine(() => false, 'Mensagem própria do contrato.')),
+        { campo: 'abc' },
+        'Campo de teste: mensagem própria do contrato.',
+      ],
       [objeto(z.string()), { campo: 'a', outro: 1, mais: 2 }, 'Campos não reconhecidos: outro, mais.'],
       [z.string(), 12345, 'Informe um texto.'],
     ];
@@ -287,7 +496,13 @@ describe('mapa de mensagens do Zod reaproveitável (ficha e futuras planilhas)',
     for (const tabela of TABELAS_CARGA) {
       const forma = linhaCargaSchemas[tabela].shape as Record<string, z.ZodType>;
       for (const coluna of Object.keys(forma)) {
-        for (const valor of [marcador.repeat(30), `${marcador}\u0001`, { [marcador]: 1 }, [marcador], 4242424242424242]) {
+        for (const valor of [
+          marcador.repeat(30),
+          `${marcador}\u0001`,
+          { [marcador]: 1 },
+          [marcador],
+          4242424242424242,
+        ]) {
           const resultado = forma[coluna].safeParse(valor, { error: mapaErrosValidacao });
           if (resultado.success) continue;
           const texto = descreverProblemas(resultado.error.issues, () => rotuloColunaCarga(tabela, coluna));
@@ -302,10 +517,13 @@ describe('mapa de mensagens do Zod reaproveitável (ficha e futuras planilhas)',
 
 describe('contagem e limite do motivo', () => {
   const rotulo = (campo: string) => `Campo ${campo}`;
-  const problema = (campo: string, message: string) => ({ code: 'custom', path: [campo], message, input: undefined }) as z.core.$ZodIssue;
+  const problema = (campo: string, message: string) =>
+    ({ code: 'custom', path: [campo], message, input: undefined }) as z.core.$ZodIssue;
 
   it('respeita o limite pedido sem cortar o aviso de problemas omitidos', () => {
-    const problemas = Array.from({ length: 30 }, (_, indice) => problema(`c${indice}`, 'campo obrigatório não preenchido'));
+    const problemas = Array.from({ length: 30 }, (_, indice) =>
+      problema(`c${indice}`, 'campo obrigatório não preenchido'),
+    );
     const prefixo = 'Item 12345 do pull: ';
     const texto = `${prefixo}${descreverProblemas(problemas, rotulo, 500 - prefixo.length)}`;
     expect(texto.length).toBeLessThanOrEqual(500);

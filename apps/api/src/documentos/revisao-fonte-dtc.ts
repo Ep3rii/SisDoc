@@ -20,8 +20,10 @@ export function assinarFonteDtc(
   periodos: PeriodoFonteDtc[],
 ): Buffer {
   const chave = protetor.assinarRevisaoFonteDof(revisoes);
-  return createHmac('sha256', chave).update('sisdoc/dtc/revisao-fonte/v1\0', 'utf8')
-    .update(JSON.stringify(periodos), 'utf8').digest();
+  return createHmac('sha256', chave)
+    .update('sisdoc/dtc/revisao-fonte/v1\0', 'utf8')
+    .update(JSON.stringify(periodos), 'utf8')
+    .digest();
 }
 
 export function provasDtcIguais(recebida: string, esperada: Buffer): boolean {

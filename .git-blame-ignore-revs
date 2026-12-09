@@ -1,0 +1,4 @@
+# Commits só de formatação: use `git blame --ignore-revs-file .git-blame-ignore-revs` (o GitHub já lê este arquivo).
+# Formatação inicial com Prettier (política de Clean Code, 09/12/2026)
+2a68acdca85e4d14f42e2202d224e53038b09162
+bb973b7a1df332e64eb7a5dde6353ad8fcd73177

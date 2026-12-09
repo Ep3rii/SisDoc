@@ -21,18 +21,27 @@ export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps
     setResultado(null);
     setFalhou(false);
     setSemAcesso(false);
-    api.ultimaDevolucaoDof(id).then((resposta) => {
-      if (!ativa) return;
-      if (resposta.documentoId !== id || resposta.revisao !== revisao) {
-        throw new ErroApi(409, 'O rascunho mudou. Reabra-o antes de consultar a devolução.');
-      }
-      setResultado(resposta);
-    }).catch((erro: unknown) => {
-      if (!ativa) return;
-      if (erro instanceof ErroApi && erro.status === 403) { setSemAcesso(true); return; }
-      setFalhou(true); onErro(erro);
-    });
-    return () => { ativa = false; };
+    api
+      .ultimaDevolucaoDof(id)
+      .then((resposta) => {
+        if (!ativa) return;
+        if (resposta.documentoId !== id || resposta.revisao !== revisao) {
+          throw new ErroApi(409, 'O rascunho mudou. Reabra-o antes de consultar a devolução.');
+        }
+        setResultado(resposta);
+      })
+      .catch((erro: unknown) => {
+        if (!ativa) return;
+        if (erro instanceof ErroApi && erro.status === 403) {
+          setSemAcesso(true);
+          return;
+        }
+        setFalhou(true);
+        onErro(erro);
+      });
+    return () => {
+      ativa = false;
+    };
   }, [id, revisao, tentativa, onErro]);
 
   if (semAcesso) return null;
@@ -40,7 +49,14 @@ export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps
     return (
       <p className="aviso erro">
         Não foi possível consultar a última devolução.{' '}
-        <button type="button" className="secundario" onClick={() => { onLimpar(); setTentativa((atual) => atual + 1); }}>
+        <button
+          type="button"
+          className="secundario"
+          onClick={() => {
+            onLimpar();
+            setTentativa((atual) => atual + 1);
+          }}
+        >
           Tentar novamente
         </button>
       </p>
@@ -55,8 +71,8 @@ export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps
       <h4 id="ultima-devolucao-titulo">Última devolução para ajustes</h4>
       <p>
         Por {resultado.devolucao.coordenadorNome}, em{' '}
-        {new Date(resultado.devolucao.devolvidoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}.
-        O documento permanece não conferido.
+        {new Date(resultado.devolucao.devolvidoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. O
+        documento permanece não conferido.
       </p>
       <p className="texto-devolucao">{resultado.devolucao.motivo}</p>
     </section>

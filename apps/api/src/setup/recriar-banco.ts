@@ -4,7 +4,20 @@
 import { execFile as execFileCallback, spawn } from 'node:child_process';
 import { createHash, randomBytes } from 'node:crypto';
 import { createReadStream } from 'node:fs';
-import { appendFile, chmod, copyFile, mkdir, open, readFile, readdir, rename, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import {
+  appendFile,
+  chmod,
+  copyFile,
+  mkdir,
+  open,
+  readFile,
+  readdir,
+  rename,
+  rm,
+  stat,
+  statfs,
+  writeFile,
+} from 'node:fs/promises';
 import net from 'node:net';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -72,8 +85,11 @@ export interface ResultadoRecriacao {
 const configuracaoAnteriorSchema = z.object({
   porta: z.number().int().min(1).max(65535),
   banco: z.object({
-    host: z.string().min(1), porta: z.number().int().min(1).max(65535), nome: z.string().min(1),
-    usuario: z.string().min(1), senha: z.string().min(1),
+    host: z.string().min(1),
+    porta: z.number().int().min(1).max(65535),
+    nome: z.string().min(1),
+    usuario: z.string().min(1),
+    senha: z.string().min(1),
   }),
   proxy: z.object({ origemPublica: z.string().min(1) }),
   seguranca: z.object({ listaSenhas: z.string().min(1) }),
@@ -111,14 +127,19 @@ async function portaLivre(): Promise<number> {
     servidor.once('error', reject);
     servidor.listen(0, '127.0.0.1', () => {
       const endereco = servidor.address();
-      servidor.close(() => (endereco && typeof endereco === 'object' ? resolve(endereco.port) : reject(new Error('porta'))));
+      servidor.close(() =>
+        endereco && typeof endereco === 'object' ? resolve(endereco.port) : reject(new Error('porta')),
+      );
     });
   });
 }
 
 /** Ferramentas do PostgreSQL. A saída de erro vai para um arquivo da pasta da operação, nunca para o log. */
 class FerramentasPg {
-  constructor(private readonly binarios: string, private readonly pastaErros: () => string) {}
+  constructor(
+    private readonly binarios: string,
+    private readonly pastaErros: () => string,
+  ) {}
 
   executavel(programa: string): string {
     return path.join(this.binarios, windows ? `${programa}.exe` : programa);
@@ -130,7 +151,8 @@ class FerramentasPg {
     try {
       const { stdout } = await execFile(comando, todos, {
         env: { ...process.env, ...(senha ? { PGPASSWORD: senha } : {}), PGCONNECT_TIMEOUT: '10' },
-        windowsHide: true, maxBuffer: 256 * 1024 * 1024,
+        windowsHide: true,
+        maxBuffer: 256 * 1024 * 1024,
       });
       return stdout;
     } catch (erro) {
@@ -153,7 +175,8 @@ class FerramentasPg {
       filho.once('error', () => resolve(-1));
       filho.once('exit', (valor) => resolve(valor));
     });
-    if (codigo !== 0) throw new ErroRecriacao(`pg_ctl falhou (código ${codigo}); veja postgres.log na pasta da verificação.`);
+    if (codigo !== 0)
+      throw new ErroRecriacao(`pg_ctl falhou (código ${codigo}); veja postgres.log na pasta da verificação.`);
   }
 
   async versao(programa: string): Promise<number> {
@@ -176,7 +199,8 @@ export async function contarLinhas(cliente: Client): Promise<Map<string, number>
   const contagens = new Map<string, number>();
   for (const { esquema, tabela } of tabelas.rows) {
     const resultado = await cliente.query<{ total: string }>(
-      `SELECT count(*) AS total FROM ${identificadorSql(esquema)}.${identificadorSql(tabela)}`);
+      `SELECT count(*) AS total FROM ${identificadorSql(esquema)}.${identificadorSql(tabela)}`,
+    );
     contagens.set(`${esquema}.${tabela}`, Number(resultado.rows[0].total));
   }
   return contagens;
@@ -213,7 +237,8 @@ export async function esvaziarBanco(cliente: Client): Promise<void> {
     ) AND NOT EXISTS (
       SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public'
     ) AS vazio`);
-  if (!vazio.rows[0].vazio) throw new ErroRecriacao('O banco ainda tem esquemas ou objetos de outro dono; nada mais foi alterado.');
+  if (!vazio.rows[0].vazio)
+    throw new ErroRecriacao('O banco ainda tem esquemas ou objetos de outro dono; nada mais foi alterado.');
 }
 
 /** Tabelas declaradas no esquema consolidado; a verificação final exige exatamente estas. */
@@ -223,14 +248,20 @@ async function tabelasDoEsquema(): Promise<Set<string>> {
 }
 
 /** Health em loopback (obrigatório) e no endereço HTTPS público (ou confirmação do operador no navegador). */
-export async function verificarSaudePadrao(porta: number, origemPublica: string, interacao: InteracaoTroca): Promise<void> {
+export async function verificarSaudePadrao(
+  porta: number,
+  origemPublica: string,
+  interacao: InteracaoTroca,
+): Promise<void> {
   await aguardarSaude(`http://127.0.0.1:${porta}/api/v1/health`);
   try {
     await aguardarSaude(`${origemPublica}/api/v1/health`, 15000);
   } catch {
     const confirmado = await interacao.confirmar(
       `O Node não validou ${origemPublica} (o certificado interno pode não estar no repositório do Node).\n` +
-      `Abra ${origemPublica}/api/v1/health no navegador de um operador e digite OK se respondeu normalmente: `, 'OK');
+        `Abra ${origemPublica}/api/v1/health no navegador de um operador e digite OK se respondeu normalmente: `,
+      'OK',
+    );
     if (!confirmado) throw new ErroRecriacao('O endereço HTTPS não foi confirmado.');
   }
 }
@@ -263,9 +294,17 @@ async function protegerCopia(dump: string): Promise<string> {
     '[System.IO.File]::WriteAllBytes($env:SISDOC_DPAPI_DESTINO, $cifrado)',
   ].join('; ');
   try {
-    await execFile(path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    await execFile(
+      path.win32.join(
+        process.env.SystemRoot ?? 'C:\\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      ),
       ['-NoProfile', '-NonInteractive', '-Command', script],
-      { env: { ...process.env, SISDOC_DPAPI_ORIGEM: dump, SISDOC_DPAPI_DESTINO: destino }, windowsHide: true });
+      { env: { ...process.env, SISDOC_DPAPI_ORIGEM: dump, SISDOC_DPAPI_DESTINO: destino }, windowsHide: true },
+    );
   } catch {
     throw new ErroRecriacao('Não foi possível gravar a cópia cifrada (DPAPI) do backup.');
   }
@@ -277,7 +316,12 @@ async function protegerCopia(dump: string): Promise<string> {
  * e compara a contagem de linhas de cada tabela com a do banco de origem. O cluster é apagado em seguida.
  */
 async function verificarRestauracao(
-  pg: FerramentasPg, dump: string, pasta: string, nomeBanco: string, papeis: string[], esperado: Map<string, number>,
+  pg: FerramentasPg,
+  dump: string,
+  pasta: string,
+  nomeBanco: string,
+  papeis: string[],
+  esperado: Map<string, number>,
 ): Promise<void> {
   const raizCluster = path.join(pasta, 'verificacao-restauracao');
   const dados = path.join(raizCluster, 'dados');
@@ -291,14 +335,49 @@ async function verificarRestauracao(
   const porta = await portaLivre();
   let iniciado = false;
   try {
-    await pg.executar('initdb', ['-D', dados, '-U', 'postgres', `--pwfile=${arquivoSenha}`, '-A', 'scram-sha-256',
-      '-E', 'UTF8', '--locale=C', '--no-instructions'], undefined, prefixo);
+    await pg.executar(
+      'initdb',
+      [
+        '-D',
+        dados,
+        '-U',
+        'postgres',
+        `--pwfile=${arquivoSenha}`,
+        '-A',
+        'scram-sha-256',
+        '-E',
+        'UTF8',
+        '--locale=C',
+        '--no-instructions',
+      ],
+      undefined,
+      prefixo,
+    );
     await rm(arquivoSenha, { force: true });
     iniciado = true;
-    await pg.controlar(['-D', dados, '-w', '-t', '60', '-l', path.join(raizCluster, 'postgres.log'),
-      // Só TCP em loopback: sem socket Unix (o diretório padrão dos pacotes pode não ser gravável).
-      '-o', `-p ${porta} -c listen_addresses=127.0.0.1${windows ? '' : " -c unix_socket_directories=''"}`, 'start'], prefixo);
-    const administrador = new Client({ host: '127.0.0.1', port: porta, database: 'postgres', user: 'postgres', password: senha });
+    await pg.controlar(
+      [
+        '-D',
+        dados,
+        '-w',
+        '-t',
+        '60',
+        '-l',
+        path.join(raizCluster, 'postgres.log'),
+        // Só TCP em loopback: sem socket Unix (o diretório padrão dos pacotes pode não ser gravável).
+        '-o',
+        `-p ${porta} -c listen_addresses=127.0.0.1${windows ? '' : " -c unix_socket_directories=''"}`,
+        'start',
+      ],
+      prefixo,
+    );
+    const administrador = new Client({
+      host: '127.0.0.1',
+      port: porta,
+      database: 'postgres',
+      user: 'postgres',
+      password: senha,
+    });
     await administrador.connect();
     try {
       for (const papel of new Set(papeis)) await administrador.query(`CREATE ROLE ${identificadorSql(papel)} NOLOGIN`);
@@ -306,9 +385,30 @@ async function verificarRestauracao(
     } finally {
       await administrador.end();
     }
-    await pg.executar('pg_restore', ['-h', '127.0.0.1', '-p', String(porta), '-U', 'postgres', '-d', nomeBanco,
-      '--single-transaction', '--exit-on-error', dump], senha);
-    const restaurado = new Client({ host: '127.0.0.1', port: porta, database: nomeBanco, user: 'postgres', password: senha });
+    await pg.executar(
+      'pg_restore',
+      [
+        '-h',
+        '127.0.0.1',
+        '-p',
+        String(porta),
+        '-U',
+        'postgres',
+        '-d',
+        nomeBanco,
+        '--single-transaction',
+        '--exit-on-error',
+        dump,
+      ],
+      senha,
+    );
+    const restaurado = new Client({
+      host: '127.0.0.1',
+      port: porta,
+      database: nomeBanco,
+      user: 'postgres',
+      password: senha,
+    });
     await restaurado.connect();
     try {
       const divergente = compararContagens(esperado, await contarLinhas(restaurado));
@@ -318,7 +418,9 @@ async function verificarRestauracao(
     }
   } catch (erro) {
     // Mantém o log do servidor temporário para diagnóstico (pasta só do administrador).
-    await copyFile(path.join(raizCluster, 'postgres.log'), path.join(pasta, 'verificacao-postgres.log')).catch(() => undefined);
+    await copyFile(path.join(raizCluster, 'postgres.log'), path.join(pasta, 'verificacao-postgres.log')).catch(
+      () => undefined,
+    );
     throw erro;
   } finally {
     if (iniciado) await pg.controlar(['-D', dados, '-m', 'fast', '-w', 'stop'], prefixo).catch(() => undefined);
@@ -351,13 +453,19 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
     const linha = `${agora().toISOString()} ${texto}`;
     linhas.push(linha);
     interacao.informar(texto);
-    await appendFile(path.join(pastaOperacao, 'recriar-banco.log'), `${linha}\n`, { mode: 0o600 }).catch(() => undefined);
+    await appendFile(path.join(pastaOperacao, 'recriar-banco.log'), `${linha}\n`, { mode: 0o600 }).catch(
+      () => undefined,
+    );
   };
   const pg = new FerramentasPg(opcoes.binariosPg, () => pastaOperacao);
   const conectar = async () => {
     const cliente = new Client({
-      host: provisionamento.host, port: provisionamento.porta, database: provisionamento.nome,
-      user: provisionamento.proprietario.usuario, password: provisionamento.proprietario.senha, connectionTimeoutMillis: 5000,
+      host: provisionamento.host,
+      port: provisionamento.porta,
+      database: provisionamento.nome,
+      user: provisionamento.proprietario.usuario,
+      password: provisionamento.proprietario.senha,
+      connectionTimeoutMillis: 5000,
     });
     cliente.on('error', () => undefined);
     try {
@@ -378,25 +486,30 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
   let configuracao: ConfiguracaoAnterior;
   try {
     configuracao = configuracaoAnteriorSchema.parse(
-      JSON.parse((await readFile(path.join(raiz, 'config', 'aplicacao.json'), 'utf8')).replace(/^\uFEFF/, '')));
+      JSON.parse((await readFile(path.join(raiz, 'config', 'aplicacao.json'), 'utf8')).replace(/^\uFEFF/, '')),
+    );
   } catch {
     throw new ErroRecriacao('Não foi possível ler a configuração da instalação atual.');
   }
   if (configuracao.banco.nome !== provisionamento.nome || configuracao.banco.porta !== provisionamento.porta) {
     throw new ErroRecriacao('O provisionamento e a configuração da instalação apontam para bancos diferentes.');
   }
-  if (await existe(raizArquivada)) throw new ErroRecriacao('A pasta de arquivamento já existe; aguarde um segundo e tente de novo.');
+  if (await existe(raizArquivada))
+    throw new ErroRecriacao('A pasta de arquivamento já existe; aguarde um segundo e tente de novo.');
   if (!(await existe(opcoes.caddyfile))) throw new ErroRecriacao('Caddyfile não encontrado.');
   for (const programa of ['pg_dump', 'pg_restore', 'initdb', 'pg_ctl']) {
-    if (await pg.versao(programa) !== 16) throw new ErroRecriacao(`${programa} precisa ser do PostgreSQL 16.`);
+    if ((await pg.versao(programa)) !== 16) throw new ErroRecriacao(`${programa} precisa ser do PostgreSQL 16.`);
   }
   let tamanhoBanco: number;
   {
     const cliente = await conectar();
     try {
       const versao = await cliente.query<{ v: string }>("SELECT current_setting('server_version_num') AS v");
-      if (Math.floor(Number(versao.rows[0].v) / 10000) !== 16) throw new ErroRecriacao('O servidor não é PostgreSQL 16.');
-      tamanhoBanco = Number((await cliente.query<{ t: string }>('SELECT pg_database_size(current_database()) AS t')).rows[0].t);
+      if (Math.floor(Number(versao.rows[0].v) / 10000) !== 16)
+        throw new ErroRecriacao('O servidor não é PostgreSQL 16.');
+      tamanhoBanco = Number(
+        (await cliente.query<{ t: string }>('SELECT pg_database_size(current_database()) AS t')).rows[0].t,
+      );
     } finally {
       await cliente.end();
     }
@@ -406,7 +519,9 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
     throw new ErroRecriacao('Espaço livre em disco menor que 3 vezes o tamanho do banco atual.');
   }
   await mkdir(pastaOperacao, { mode: 0o700 });
-  await registrar(`Início da recriação do banco ${provisionamento.nome} (${(tamanhoBanco / 1048576).toFixed(1)} MB). Pasta: ${pastaOperacao}`);
+  await registrar(
+    `Início da recriação do banco ${provisionamento.nome} (${(tamanhoBanco / 1048576).toFixed(1)} MB). Pasta: ${pastaOperacao}`,
+  );
 
   // Passo 1: backup no mesmo instantâneo usado para contar as linhas, verificado por restauração completa.
   const dump = path.join(pastaOperacao, 'sisdoc.dump');
@@ -417,9 +532,24 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
       await cliente.query('BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY');
       const instantaneo = (await cliente.query<{ id: string }>('SELECT pg_export_snapshot() AS id')).rows[0].id;
       contagens = await contarLinhas(cliente);
-      await pg.executar('pg_dump', ['-Fc', '-h', provisionamento.host, '-p', String(provisionamento.porta),
-        '-U', provisionamento.proprietario.usuario, '-d', provisionamento.nome, `--snapshot=${instantaneo}`, '-f', dump],
-      provisionamento.proprietario.senha);
+      await pg.executar(
+        'pg_dump',
+        [
+          '-Fc',
+          '-h',
+          provisionamento.host,
+          '-p',
+          String(provisionamento.porta),
+          '-U',
+          provisionamento.proprietario.usuario,
+          '-d',
+          provisionamento.nome,
+          `--snapshot=${instantaneo}`,
+          '-f',
+          dump,
+        ],
+        provisionamento.proprietario.senha,
+      );
       await cliente.query('COMMIT');
     } finally {
       await cliente.end();
@@ -428,12 +558,20 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
   const hashDump = await hashArquivo(dump);
   const lista = await pg.executar('pg_restore', ['--list', dump]);
   if (!lista.includes('TABLE DATA')) throw new ErroRecriacao('O backup não lista dados de tabelas.');
-  await verificarRestauracao(pg, dump, pastaOperacao, provisionamento.nome,
-    [provisionamento.proprietario.usuario, configuracao.banco.usuario], contagens);
+  await verificarRestauracao(
+    pg,
+    dump,
+    pastaOperacao,
+    provisionamento.nome,
+    [provisionamento.proprietario.usuario, configuracao.banco.usuario],
+    contagens,
+  );
   const copia = await protegerCopia(dump);
   const totalLinhas = [...contagens.values()].reduce((soma, valor) => soma + valor, 0);
-  await registrar(`Passo 1 concluído: backup ${(await stat(dump)).size} bytes, SHA-256 ${hashDump}, ` +
-    `${contagens.size} tabelas e ${totalLinhas} linhas conferidas por restauração temporária; cópia protegida: ${path.basename(copia)}.`);
+  await registrar(
+    `Passo 1 concluído: backup ${(await stat(dump)).size} bytes, SHA-256 ${hashDump}, ` +
+      `${contagens.size} tabelas e ${totalLinhas} linhas conferidas por restauração temporária; cópia protegida: ${path.basename(copia)}.`,
+  );
   await concluir(1);
 
   // Passo 2: configuração e Caddyfile atuais.
@@ -460,7 +598,9 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
     try {
       await cliente.query('BEGIN READ ONLY');
       const usuarios = await lerUsuariosDoBanco(cliente);
-      const total = Number((await cliente.query<{ n: string }>('SELECT count(*) AS n FROM seguranca.usuario')).rows[0].n);
+      const total = Number(
+        (await cliente.query<{ n: string }>('SELECT count(*) AS n FROM seguranca.usuario')).rows[0].n,
+      );
       await cliente.query('COMMIT');
       if (usuarios.usuarios.length !== total) throw new ErroRecriacao('A exportação não trouxe todos os usuários.');
       const conteudo = `${JSON.stringify(usuarios, null, 2)}\n`;
@@ -479,12 +619,21 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
   let arquivada = false;
   let bancoAlterado = false;
   const resultadoBase = () => ({
-    pastaOperacao, arquivoLog: path.join(pastaOperacao, 'recriar-banco.log'), usuarios: totalUsuarios, hashDump, hashUsuarios,
+    pastaOperacao,
+    arquivoLog: path.join(pastaOperacao, 'recriar-banco.log'),
+    usuarios: totalUsuarios,
+    hashDump,
+    hashUsuarios,
     indisponibilidadeMs: inicioIndisponibilidade === null ? null : Date.now() - inicioIndisponibilidade,
   });
   try {
     // Passo 4: parada.
-    if (!(await interacao.confirmar('Passo 4: o SisDoc ficará indisponível. Digite PARAR para parar os serviços: ', 'PARAR'))) {
+    if (
+      !(await interacao.confirmar(
+        'Passo 4: o SisDoc ficará indisponível. Digite PARAR para parar os serviços: ',
+        'PARAR',
+      ))
+    ) {
       await registrar('Cancelado no passo 4 pelo administrador; nada foi alterado.');
       return { situacao: 'falhou', ...resultadoBase(), falha: 'Cancelado pelo administrador antes da parada.' };
     }
@@ -495,9 +644,13 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
 
     // Passo 5: esvaziar o banco (mesmo nome, dono e privilégios).
     passo = 5;
-    if (!(await interacao.confirmar(
-      `Passo 5: TODO o conteúdo do banco ${provisionamento.nome} será apagado (o backup já foi verificado). ` +
-      `Digite APAGAR ${provisionamento.nome} para continuar: `, `APAGAR ${provisionamento.nome}`))) {
+    if (
+      !(await interacao.confirmar(
+        `Passo 5: TODO o conteúdo do banco ${provisionamento.nome} será apagado (o backup já foi verificado). ` +
+          `Digite APAGAR ${provisionamento.nome} para continuar: `,
+        `APAGAR ${provisionamento.nome}`,
+      ))
+    ) {
       throw new ErroRecriacao('Cancelado pelo administrador no passo 5.');
     }
     bancoAlterado = true;
@@ -514,7 +667,12 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
 
     // Passo 6: arquivar a instalação atual (a pasta da operação vai junto).
     passo = 6;
-    if (!(await interacao.confirmar(`Passo 6: a pasta ${raiz} será renomeada para ${raizArquivada}. Digite ARQUIVAR: `, 'ARQUIVAR'))) {
+    if (
+      !(await interacao.confirmar(
+        `Passo 6: a pasta ${raiz} será renomeada para ${raizArquivada}. Digite ARQUIVAR: `,
+        'ARQUIVAR',
+      ))
+    ) {
       throw new ErroRecriacao('Cancelado pelo administrador no passo 6.');
     }
     await rename(raiz, raizArquivada);
@@ -529,9 +687,12 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
       raiz,
       porta: configuracao.porta,
       banco: {
-        porta: provisionamento.porta, nome: provisionamento.nome,
-        migrador: provisionamento.proprietario.usuario, senhaMigrador: provisionamento.proprietario.senha,
-        usuario: configuracao.banco.usuario, senha: configuracao.banco.senha,
+        porta: provisionamento.porta,
+        nome: provisionamento.nome,
+        migrador: provisionamento.proprietario.usuario,
+        senhaMigrador: provisionamento.proprietario.senha,
+        usuario: configuracao.banco.usuario,
+        senha: configuracao.banco.senha,
       },
       origemPublica: configuracao.proxy.origemPublica,
       contaServico: opcoes.contaServico,
@@ -545,9 +706,15 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
     // Passo 8: serviços de volta.
     passo = 8;
     await opcoes.servicos.iniciar();
-    await (opcoes.verificarSaude ?? verificarSaudePadrao)(configuracao.porta, configuracao.proxy.origemPublica, interacao);
+    await (opcoes.verificarSaude ?? verificarSaudePadrao)(
+      configuracao.porta,
+      configuracao.proxy.origemPublica,
+      interacao,
+    );
     const indisponibilidadeMs = Date.now() - inicioIndisponibilidade;
-    await registrar(`Passo 8 concluído: serviços no ar; indisponibilidade de ${Math.round(indisponibilidadeMs / 1000)} s.`);
+    await registrar(
+      `Passo 8 concluído: serviços no ar; indisponibilidade de ${Math.round(indisponibilidadeMs / 1000)} s.`,
+    );
     await concluir(8);
 
     // Passo 9: verificação final.
@@ -555,45 +722,82 @@ export async function recriarBanco(opcoes: OpcoesRecriacao): Promise<ResultadoRe
     {
       const cliente = await conectar();
       try {
-        const pessoas = Number((await cliente.query<{ n: string }>('SELECT count(*) AS n FROM nucleo.pessoa')).rows[0].n);
-        const usuarios = Number((await cliente.query<{ n: string }>('SELECT count(*) AS n FROM seguranca.usuario')).rows[0].n);
+        const pessoas = Number(
+          (await cliente.query<{ n: string }>('SELECT count(*) AS n FROM nucleo.pessoa')).rows[0].n,
+        );
+        const usuarios = Number(
+          (await cliente.query<{ n: string }>('SELECT count(*) AS n FROM seguranca.usuario')).rows[0].n,
+        );
         const esperadas = await tabelasDoEsquema();
-        const existentes = new Set((await cliente.query<{ nome: string }>(`
+        const existentes = new Set(
+          (
+            await cliente.query<{ nome: string }>(
+              `
           SELECT n.nspname || '.' || c.relname AS nome FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
            WHERE c.relkind IN ('r', 'p') AND n.nspname = ANY($1::text[])
              AND NOT EXISTS (SELECT 1 FROM pg_depend d WHERE d.objid = c.oid AND d.deptype = 'e')`,
-        [[...new Set([...esperadas].map((nome) => nome.split('.')[0]))]])).rows.map((linha) => linha.nome));
-        const diferenca = [...esperadas].filter((nome) => !existentes.has(nome))
+              [[...new Set([...esperadas].map((nome) => nome.split('.')[0]))]],
+            )
+          ).rows.map((linha) => linha.nome),
+        );
+        const diferenca = [...esperadas]
+          .filter((nome) => !existentes.has(nome))
           .concat([...existentes].filter((nome) => !esperadas.has(nome)));
         if (pessoas !== 0) throw new ErroRecriacao('O banco novo deveria começar sem servidores.');
         if (usuarios !== totalUsuarios) throw new ErroRecriacao('O banco novo não tem todos os usuários exportados.');
-        if (diferenca.length) throw new ErroRecriacao(`A estrutura não confere com o esquema: ${diferenca.slice(0, 5).join(', ')}.`);
+        if (diferenca.length)
+          throw new ErroRecriacao(`A estrutura não confere com o esquema: ${diferenca.slice(0, 5).join(', ')}.`);
       } finally {
         await cliente.end();
       }
     }
-    if (!(await interacao.confirmar(
-      `Entre no SisDoc (${configuracao.proxy.origemPublica}) com o seu usuário e a sua senha de sempre e digite OK se o login funcionou: `, 'OK'))) {
+    if (
+      !(await interacao.confirmar(
+        `Entre no SisDoc (${configuracao.proxy.origemPublica}) com o seu usuário e a sua senha de sempre e digite OK se o login funcionou: `,
+        'OK',
+      ))
+    ) {
       throw new ErroRecriacao('O login de teste do operador não foi confirmado.');
     }
-    await registrar(`Passo 9 concluído: 0 servidores, ${totalUsuarios} usuário(s), estrutura igual ao esquema, login confirmado.`);
+    await registrar(
+      `Passo 9 concluído: 0 servidores, ${totalUsuarios} usuário(s), estrutura igual ao esquema, login confirmado.`,
+    );
     await concluir(9);
-    await copyFile(path.join(pastaOperacao, 'recriar-banco.log'), path.join(raiz, 'logs', `recriar-banco-${marca}.log`)).catch(() => undefined);
+    await copyFile(
+      path.join(pastaOperacao, 'recriar-banco.log'),
+      path.join(raiz, 'logs', `recriar-banco-${marca}.log`),
+    ).catch(() => undefined);
     return { situacao: 'concluida', ...resultadoBase(), indisponibilidadeMs };
   } catch (erro) {
     const falha = erro instanceof ErroRecriacao ? erro.message : `Falha inesperada no passo ${passo}.`;
     await registrar(`Falha no passo ${passo}: ${falha}`);
     const reverter = await interacao.confirmar(
-      'Digite REVERTER para restaurar o banco e a instalação anteriores (Enter sai sem reverter): ', 'REVERTER');
+      'Digite REVERTER para restaurar o banco e a instalação anteriores (Enter sai sem reverter): ',
+      'REVERTER',
+    );
     if (!reverter) {
       await registrar('Reversão recusada; siga a reversão manual de docs/OPERACAO.md.');
       return { situacao: 'falhou', ...resultadoBase(), falha };
     }
     try {
       await reverterTroca({
-        opcoes, raiz, raizArquivada, arquivada, bancoAlterado, dump, contagens, hashCaddy,
+        opcoes,
+        raiz,
+        raizArquivada,
+        arquivada,
+        bancoAlterado,
+        dump,
+        contagens,
+        hashCaddy,
         copiaCaddy: () => path.join(pastaOperacao, 'config-anterior', 'Caddyfile'),
-        conectar, pg, registrar, ajustarPasta: (nova) => { pastaOperacao = nova; }, nomeOperacao, marca,
+        conectar,
+        pg,
+        registrar,
+        ajustarPasta: (nova) => {
+          pastaOperacao = nova;
+        },
+        nomeOperacao,
+        marca,
       });
     } catch (erroReversao) {
       const motivo = erroReversao instanceof ErroRecriacao ? erroReversao.message : 'falha inesperada';
@@ -629,16 +833,32 @@ async function reverterTroca(contexto: ContextoReversao): Promise<void> {
   await contexto.registrar('Reversão: serviços parados.');
   if (contexto.bancoAlterado) {
     // O dump do passo 1 está na pasta da operação, que acompanha a instalação arquivada.
-    const dump = contexto.arquivada ? path.join(contexto.raizArquivada, 'backup', contexto.nomeOperacao, path.basename(contexto.dump)) : contexto.dump;
+    const dump = contexto.arquivada
+      ? path.join(contexto.raizArquivada, 'backup', contexto.nomeOperacao, path.basename(contexto.dump))
+      : contexto.dump;
     const cliente = await contexto.conectar();
     try {
       await esvaziarBanco(cliente);
     } finally {
       await cliente.end();
     }
-    await contexto.pg.executar('pg_restore', ['-h', provisionamento.host, '-p', String(provisionamento.porta),
-      '-U', provisionamento.proprietario.usuario, '-d', provisionamento.nome, '--single-transaction', '--exit-on-error', dump],
-    provisionamento.proprietario.senha);
+    await contexto.pg.executar(
+      'pg_restore',
+      [
+        '-h',
+        provisionamento.host,
+        '-p',
+        String(provisionamento.porta),
+        '-U',
+        provisionamento.proprietario.usuario,
+        '-d',
+        provisionamento.nome,
+        '--single-transaction',
+        '--exit-on-error',
+        dump,
+      ],
+      provisionamento.proprietario.senha,
+    );
     const conferencia = await contexto.conectar();
     try {
       const divergente = compararContagens(contexto.contagens, await contarLinhas(conferencia));
@@ -656,11 +876,12 @@ async function reverterTroca(contexto: ContextoReversao): Promise<void> {
     contexto.ajustarPasta(path.join(contexto.raiz, 'backup', contexto.nomeOperacao));
     await contexto.registrar('Reversão: instalação anterior de volta no lugar.');
   }
-  if (await hashArquivo(opcoes.caddyfile).catch(() => '') !== contexto.hashCaddy) {
+  if ((await hashArquivo(opcoes.caddyfile).catch(() => '')) !== contexto.hashCaddy) {
     await copyFile(contexto.copiaCaddy(), opcoes.caddyfile);
     await contexto.registrar('Reversão: Caddyfile anterior restaurado.');
   }
   await contexto.registrar(
     'Reversão concluída. Para religar: volte o código ao commit anterior' +
-    `${opcoes.commitAnterior ? ` (${opcoes.commitAnterior})` : ''}, rode npm ci e npm run build e suba os serviços (docs/OPERACAO.md).`);
+      `${opcoes.commitAnterior ? ` (${opcoes.commitAnterior})` : ''}, rode npm ci e npm run build e suba os serviços (docs/OPERACAO.md).`,
+  );
 }

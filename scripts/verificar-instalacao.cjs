@@ -8,27 +8,49 @@ class ErroVerificacao extends Error {}
 
 /** Tabelas que o esquema consolidado sempre cria; ausência indica banco não instalado pelo SisDoc. */
 const TABELAS_ESSENCIAIS = Object.freeze([
-  'seguranca.usuario', 'seguranca.sessao', 'seguranca.auditoria',
-  'nucleo.pessoa', 'nucleo.matricula', 'nucleo.vinculo', 'nucleo.historico_funcional', 'nucleo.historico_financeiro',
+  'seguranca.usuario',
+  'seguranca.sessao',
+  'seguranca.auditoria',
+  'nucleo.pessoa',
+  'nucleo.matricula',
+  'nucleo.vinculo',
+  'nucleo.historico_funcional',
+  'nucleo.historico_financeiro',
   'importacao.carga',
-  'documentos.documento', 'documentos.emissao', 'documentos.job_pdf',
-  'documentos.template_versao', 'documentos.aprovacao_modelo',
+  'documentos.documento',
+  'documentos.emissao',
+  'documentos.job_pdf',
+  'documentos.template_versao',
+  'documentos.aprovacao_modelo',
 ]);
 
 /** Recusa banco sem alguma tabela essencial, sem criar ou alterar estruturas. */
 function verificarEstrutura(existentes) {
   const ausentes = TABELAS_ESSENCIAIS.filter((tabela) => !existentes.includes(tabela));
   if (ausentes.length) {
-    throw new ErroVerificacao(`Esquema do SisDoc incompleto (${ausentes.length} tabela(s) essenciais ausentes); confira o banco configurado.`);
+    throw new ErroVerificacao(
+      `Esquema do SisDoc incompleto (${ausentes.length} tabela(s) essenciais ausentes); confira o banco configurado.`,
+    );
   }
   return TABELAS_ESSENCIAIS.length;
 }
 
 /** Confere os limites do login da aplicação, sem alterar papéis ou privilégios. */
 function verificarPapel(papel) {
-  if (!papel || !papel.rolcanlogin || papel.rolsuper || papel.rolcreatedb || papel.rolcreaterole
-      || papel.rolreplication || papel.rolbypassrls || papel.membro || papel.dono) {
-    throw new ErroVerificacao('O login da aplicação deve ser distinto do proprietário e sem privilégios administrativos ou associações.');
+  if (
+    !papel ||
+    !papel.rolcanlogin ||
+    papel.rolsuper ||
+    papel.rolcreatedb ||
+    papel.rolcreaterole ||
+    papel.rolreplication ||
+    papel.rolbypassrls ||
+    papel.membro ||
+    papel.dono
+  ) {
+    throw new ErroVerificacao(
+      'O login da aplicação deve ser distinto do proprietário e sem privilégios administrativos ou associações.',
+    );
   }
 }
 
@@ -59,8 +81,13 @@ async function verificarBanco(cliente) {
 
 /** Diagnostica pré-requisitos sem exportar dados, imprimir segredos, escrever arquivos ou iniciar a API. */
 async function executar() {
-  if (process.argv.length !== 2) throw new ErroVerificacao('Use npm run verificar-instalacao sem argumentos (SISDOC_CONFIG é opcional).');
-  if (!['win32', 'linux'].includes(process.platform) || process.arch !== 'x64' || Number(process.versions.node.split('.')[0]) !== 24) {
+  if (process.argv.length !== 2)
+    throw new ErroVerificacao('Use npm run verificar-instalacao sem argumentos (SISDOC_CONFIG é opcional).');
+  if (
+    !['win32', 'linux'].includes(process.platform) ||
+    process.arch !== 'x64' ||
+    Number(process.versions.node.split('.')[0]) !== 24
+  ) {
     throw new ErroVerificacao('Use Linux ou Windows x64 com Node.js 24.');
   }
   const raiz = path.resolve(__dirname, '..');
@@ -78,7 +105,8 @@ async function executar() {
   }
   etapa = 'pasta PDF e permissões de acesso';
   const pastaPdf = await fs.lstat(config.pdf.diretorio);
-  if (!pastaPdf.isDirectory() || pastaPdf.isSymbolicLink()) throw new ErroVerificacao('A pasta PDF deve ser regular e local.');
+  if (!pastaPdf.isDirectory() || pastaPdf.isSymbolicLink())
+    throw new ErroVerificacao('A pasta PDF deve ser regular e local.');
   await fs.access(config.pdf.diretorio, constants.R_OK | constants.W_OK);
   etapa = 'Chromium no contexto da conta executora';
   const navegador = await chromium.launch({ headless: true });
@@ -86,8 +114,12 @@ async function executar() {
   console.log('OK: configuração externa, origem pública do proxy, lista de senhas, pasta PDF acessível e Chromium.');
 
   const cliente = new Client({
-    host: config.banco.host, port: config.banco.porta, database: config.banco.nome,
-    user: config.banco.usuario, password: config.banco.senha, connectionTimeoutMillis: 5000,
+    host: config.banco.host,
+    port: config.banco.porta,
+    database: config.banco.nome,
+    user: config.banco.usuario,
+    password: config.banco.senha,
+    connectionTimeoutMillis: 5000,
   });
   etapa = 'conexão PostgreSQL, privilégios e estrutura';
   try {
@@ -96,26 +128,35 @@ async function executar() {
     await cliente.query("SET LOCAL statement_timeout = '10s'");
     const tabelas = await verificarBanco(cliente);
     etapa = 'templates vigentes e aprovações';
-    const modelos = await cliente.query(`
+    const modelos = await cliente.query(
+      `
       SELECT t.tipo, t.versao, count(a.id)::integer AS aprovacoes
       FROM documentos.template_versao t
       LEFT JOIN documentos.aprovacao_modelo a ON a.template_versao_id = t.id
       WHERE t.versao = ANY($1::text[]) GROUP BY t.tipo, t.versao
-    `, [Object.values(TEMPLATES_OFICIAIS)]);
+    `,
+      [Object.values(TEMPLATES_OFICIAIS)],
+    );
     for (const [tipo, versaoModelo] of Object.entries(TEMPLATES_OFICIAIS)) {
       const modelo = modelos.rows.find((item) => item.tipo === tipo && item.versao === versaoModelo);
       if (!modelo) throw new ErroVerificacao('Templates vigentes ausentes no banco; conferir a instalação.');
-      console.log(`${modelo.aprovacoes > 0 ? 'REGISTRADA' : 'PENDENTE'}: aprovação de template ${tipo} v2 (não substitui conferir a regra vigente).`);
+      console.log(
+        `${modelo.aprovacoes > 0 ? 'REGISTRADA' : 'PENDENTE'}: aprovação de template ${tipo} v2 (não substitui conferir a regra vigente).`,
+      );
     }
     await cliente.query('ROLLBACK');
     console.log(`OK: PostgreSQL 16 local, login restrito e ${tabelas} tabelas essenciais do esquema.`);
   } finally {
     await cliente.end();
   }
-  console.log(config.processos
-    ? `CONFIGURADO: ${config.processos.mascaras.length} formato(s) de processo; conferir padrão institucional.`
-    : 'PENDENTE: máscaras de processo compartilhadas por DOF/DTC.');
-  console.log('Verificação somente leitura concluída. Não certifica permissões de pastas, o certificado do proxy, integridade dos PDFs/dados ou confiança do navegador.');
+  console.log(
+    config.processos
+      ? `CONFIGURADO: ${config.processos.mascaras.length} formato(s) de processo; conferir padrão institucional.`
+      : 'PENDENTE: máscaras de processo compartilhadas por DOF/DTC.',
+  );
+  console.log(
+    'Verificação somente leitura concluída. Não certifica permissões de pastas, o certificado do proxy, integridade dos PDFs/dados ou confiança do navegador.',
+  );
 }
 
 module.exports = { TABELAS_ESSENCIAIS, verificarEstrutura, verificarPapel, verificarBanco };
@@ -123,7 +164,9 @@ if (require.main === module) {
   executar().catch((erro) => {
     console.error(`Verificação não concluída na etapa: ${etapa}.`);
     if (erro instanceof ErroVerificacao) console.error(erro.message);
-    console.error('Consulte docs/INSTALACAO.md. Nenhum dado foi exportado ou alterado; detalhes de erros externos omitidos para proteger segredos.');
+    console.error(
+      'Consulte docs/INSTALACAO.md. Nenhum dado foi exportado ou alterado; detalhes de erros externos omitidos para proteger segredos.',
+    );
     process.exitCode = 1;
   });
 }

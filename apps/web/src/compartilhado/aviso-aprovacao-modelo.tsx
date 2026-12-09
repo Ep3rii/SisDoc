@@ -28,7 +28,11 @@ export function AvisoDoTipo({ tipo }: { tipo: TipoDocumento }) {
   const titulo = TITULOS_TIPO[tipo];
   const trecho = TRECHOS_TIPO[tipo];
   if (!titulo || !trecho) return null;
-  return <p className="aviso-situacao aviso-tipo"><strong>{titulo}.</strong> {trecho}</p>;
+  return (
+    <p className="aviso-situacao aviso-tipo">
+      <strong>{titulo}.</strong> {trecho}
+    </p>
+  );
 }
 
 /**
@@ -39,13 +43,19 @@ export function AvisoDoTipo({ tipo }: { tipo: TipoDocumento }) {
  * tela abre.
  */
 export function AvisoSituacao({ selo }: { selo: string }) {
-  return <p className="aviso-situacao selo-documento"><strong>{selo}</strong></p>;
+  return (
+    <p className="aviso-situacao selo-documento">
+      <strong>{selo}</strong>
+    </p>
+  );
 }
 
 /** Estado que muda depois da tentativa de emissão: anunciado como status. */
 export function AvisoModeloSemAprovacao({ tipo, id }: { tipo: string; id?: string }) {
-  return <p id={id} className="aviso-situacao bloqueio-modelo" role="status">
-    <strong>{EMISSAO_INDISPONIVEL_MODELO}</strong>. O modelo de {tipo} ainda não tem aprovação formal registrada; a emissão
-    fica bloqueada até o responsável registrar a aprovação.
-  </p>;
+  return (
+    <p id={id} className="aviso-situacao bloqueio-modelo" role="status">
+      <strong>{EMISSAO_INDISPONIVEL_MODELO}</strong>. O modelo de {tipo} ainda não tem aprovação formal registrada; a
+      emissão fica bloqueada até o responsável registrar a aprovação.
+    </p>
+  );
 }

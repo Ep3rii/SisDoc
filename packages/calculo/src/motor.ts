@@ -1,9 +1,4 @@
-import {
-  acumuladoAnteriorSchema,
-  anoCalculoSchema,
-  dataFuncionalSchema,
-  tipoDocumentoSchema,
-} from '@sisdoc/contratos';
+import { acumuladoAnteriorSchema, anoCalculoSchema, dataFuncionalSchema, tipoDocumentoSchema } from '@sisdoc/contratos';
 import { z } from 'zod';
 import { diasEntre, dividirIntervaloPorAno } from './calendario';
 import { regrasVersaoSchema, type RegrasVersao } from './regras';
@@ -94,13 +89,27 @@ function somaSegura(...valores: number[]): number {
 }
 
 /** Produz falha discriminada com avisos já obtidos e localização do problema. */
-function erro(avisos: AvisoCalculo[], codigo: string, mensagem: string, periodo?: number, ano?: number): ResultadoCalculo {
+function erro(
+  avisos: AvisoCalculo[],
+  codigo: string,
+  mensagem: string,
+  periodo?: number,
+  ano?: number,
+): ResultadoCalculo {
   return { sucesso: false, avisos, erros: [{ codigo, mensagem, periodo, ano }] };
 }
 
 /** Cria acumulador independente para impedir compartilhamento entre períodos. */
 function totaisVazios(): TotaisCalculo {
-  return { diasBrutos: 0, contribuicaoMunicipio: 0, efetivoExercicio: 0, totalContribuicao: 0, pb: 0, pv: 0, licencaPremio: 0 };
+  return {
+    diasBrutos: 0,
+    contribuicaoMunicipio: 0,
+    efetivoExercicio: 0,
+    totalContribuicao: 0,
+    pb: 0,
+    pv: 0,
+    licencaPremio: 0,
+  };
 }
 
 /** Acumula todos os totais no destino com checagem de precisão em cada campo. */
@@ -129,18 +138,24 @@ export function calcular(entrada: unknown): ResultadoCalculo {
     };
   }
   const dados = validacao.data;
-  const avisos: AvisoCalculo[] = [{
-    codigo: 'regra_provisoria',
-    mensagem: 'Regra provisória de referência; a emissão depende de aprovação.',
-  }];
+  const avisos: AvisoCalculo[] = [
+    {
+      codigo: 'regra_provisoria',
+      mensagem: 'Regra provisória de referência; a emissão depende de aprovação.',
+    },
+  ];
   if (dados.tipo === 'DTC_COMISSIONADO' || dados.tipo === 'DTC_INSS') {
-    avisos.push({ codigo: 'perfil_inferido', mensagem: 'O perfil de cálculo deste documento é inferido e depende de aprovação.' });
+    avisos.push({
+      codigo: 'perfil_inferido',
+      mensagem: 'O perfil de cálculo deste documento é inferido e depende de aprovação.',
+    });
   }
   if (dados.tipo === 'DOF' && dados.periodos.length !== 1) {
     return erro(avisos, 'quantidade_periodos', 'A DOF exige exatamente um período.');
   }
-  const periodosOrdenados = dados.periodos.map((periodo, indice) => ({ ...periodo, ordem: indice + 1 }))
-    .sort((a, b) => a.inicio < b.inicio ? -1 : a.inicio > b.inicio ? 1 : 0);
+  const periodosOrdenados = dados.periodos
+    .map((periodo, indice) => ({ ...periodo, ordem: indice + 1 }))
+    .sort((a, b) => (a.inicio < b.inicio ? -1 : a.inicio > b.inicio ? 1 : 0));
   for (let indice = 0; indice < periodosOrdenados.length; indice += 1) {
     const periodo = periodosOrdenados[indice];
     if (periodo.fim < periodo.inicio || periodo.fim > dados.dataReferencia) {
@@ -170,31 +185,59 @@ export function calcular(entrada: unknown): ResultadoCalculo {
       }
       const escopo = dados.regras.escopoPorTipo[dados.tipo];
       if (escopo === 'vinculo' && inicio > dados.posse && !periodo.acumuladoAnterior) {
-        return erro(avisos, 'acumulado_anterior_necessario', 'Informe o acumulado anterior ao período e sua origem.', periodo.ordem);
+        return erro(
+          avisos,
+          'acumulado_anterior_necessario',
+          'Informe o acumulado anterior ao período e sua origem.',
+          periodo.ordem,
+        );
       }
       if (escopo === 'periodo' && periodo.acumuladoAnterior) {
-        return erro(avisos, 'acumulado_incompativel', 'O perfil por período não usa acumulado anterior.', periodo.ordem);
+        return erro(
+          avisos,
+          'acumulado_incompativel',
+          'O perfil por período não usa acumulado anterior.',
+          periodo.ordem,
+        );
       }
       let acumuladoTs = periodo.acumuladoAnterior?.ts ?? 0;
       let acumuladoPf = periodo.acumuladoAnterior?.pf ?? 0;
-      if (escopo === 'vinculo' && (
-        (inicio === dados.posse && (acumuladoTs !== 0 || acumuladoPf !== 0))
-        || acumuladoTs < anteriorTs || acumuladoPf < anteriorPf
-        || somaSegura(acumuladoTs, acumuladoPf) > diasEntre(dados.posse, inicio)
-      )) {
-        return erro(avisos, 'acumulado_inconsistente', 'O acumulado anterior é incompatível com o vínculo ou período anterior.', periodo.ordem);
+      if (
+        escopo === 'vinculo' &&
+        ((inicio === dados.posse && (acumuladoTs !== 0 || acumuladoPf !== 0)) ||
+          acumuladoTs < anteriorTs ||
+          acumuladoPf < anteriorPf ||
+          somaSegura(acumuladoTs, acumuladoPf) > diasEntre(dados.posse, inicio))
+      ) {
+        return erro(
+          avisos,
+          'acumulado_inconsistente',
+          'O acumulado anterior é incompatível com o vínculo ou período anterior.',
+          periodo.ordem,
+        );
       }
       const inicioAno = Number(inicio.slice(0, 4));
       const fimAno = Number(periodo.fim.slice(0, 4));
       const porAno = new Map<number, z.infer<typeof anoCalculoSchema>>();
       for (const item of periodo.anos) {
         if (item.ano < inicioAno || item.ano > fimAno || porAno.has(item.ano)) {
-          return erro(avisos, 'anos_inconsistentes', 'Cada ano do período deve constar uma única vez.', periodo.ordem, item.ano);
+          return erro(
+            avisos,
+            'anos_inconsistentes',
+            'Cada ano do período deve constar uma única vez.',
+            periodo.ordem,
+            item.ano,
+          );
         }
         porAno.set(item.ano, item);
       }
       if (porAno.size !== fimAno - inicioAno + 1) {
-        return erro(avisos, 'anos_incompletos', 'Informe explicitamente os valores de todos os anos do período.', periodo.ordem);
+        return erro(
+          avisos,
+          'anos_incompletos',
+          'Informe explicitamente os valores de todos os anos do período.',
+          periodo.ordem,
+        );
       }
       const linhas: LinhaAnual[] = [];
       const totais = totaisVazios();
@@ -211,21 +254,44 @@ export function calcular(entrada: unknown): ResultadoCalculo {
         const fimAnoEfetivo = segmento.fim;
         const bruto = segmento.dias;
         const informados = somaSegura(
-          entradaAno.faltas, entradaAno.ts, entradaAno.pf, entradaAno.ip, entradaAno.outros,
-          entradaAno.pb, entradaAno.pv, entradaAno.licencaPremio,
+          entradaAno.faltas,
+          entradaAno.ts,
+          entradaAno.pf,
+          entradaAno.ip,
+          entradaAno.outros,
+          entradaAno.pb,
+          entradaAno.pv,
+          entradaAno.licencaPremio,
         );
-        if ((inicioAnoEfetivo !== primeiroDia || fimAnoEfetivo !== ultimoDia)
-          && entradaAno.abrangencia === 'ano_civil' && informados > 0) {
-          return erro(avisos, 'ano_parcial_nao_confirmado', 'Confirme os valores referentes ao intervalo parcial, sem rateio automático.', periodo.ordem, ano);
+        if (
+          (inicioAnoEfetivo !== primeiroDia || fimAnoEfetivo !== ultimoDia) &&
+          entradaAno.abrangencia === 'ano_civil' &&
+          informados > 0
+        ) {
+          return erro(
+            avisos,
+            'ano_parcial_nao_confirmado',
+            'Confirme os valores referentes ao intervalo parcial, sem rateio automático.',
+            periodo.ordem,
+            ano,
+          );
         }
         if (dados.tipo !== 'DOF' && (entradaAno.pb > 0 || entradaAno.pv > 0 || entradaAno.licencaPremio > 0)) {
           avisos.push({
             codigo: 'incorporacao_dtc_provisoria',
-            mensagem: 'Incorporações anuais informadas na DTC são provisórias e exigem validação documental e aprovação do modelo.',
-            periodo: periodo.ordem, ano,
+            mensagem:
+              'Incorporações anuais informadas na DTC são provisórias e exigem validação documental e aprovação do modelo.',
+            periodo: periodo.ordem,
+            ano,
           });
         }
-        const afastamentos = somaSegura(entradaAno.faltas, entradaAno.ts, entradaAno.pf, entradaAno.ip, entradaAno.outros);
+        const afastamentos = somaSegura(
+          entradaAno.faltas,
+          entradaAno.ts,
+          entradaAno.pf,
+          entradaAno.ip,
+          entradaAno.outros,
+        );
         if (afastamentos > bruto) {
           avisos.push({
             codigo: 'deducoes_excedem_dias',
@@ -233,18 +299,26 @@ export function calcular(entrada: unknown): ResultadoCalculo {
             periodo: periodo.ordem,
             ano,
           });
-          return erro(avisos, 'afastamentos_excedem_dias', 'Revise os afastamentos antes de calcular.', periodo.ordem, ano);
+          return erro(
+            avisos,
+            'afastamentos_excedem_dias',
+            'Revise os afastamentos antes de calcular.',
+            periodo.ordem,
+            ano,
+          );
         }
         const anteriorAnoTs = acumuladoTs;
         const anteriorAnoPf = acumuladoPf;
         acumuladoTs = somaSegura(acumuladoTs, entradaAno.ts);
         acumuladoPf = somaSegura(acumuladoPf, entradaAno.pf);
-        const excessoTs = escopo === 'vinculo'
-          ? Math.max(0, acumuladoTs - dados.regras.limiteTs) - Math.max(0, anteriorAnoTs - dados.regras.limiteTs)
-          : 0;
-        const excessoPf = escopo === 'vinculo' && dados.regras.pfEntraNaSoma
-          ? Math.max(0, acumuladoPf - dados.regras.limitePf) - Math.max(0, anteriorAnoPf - dados.regras.limitePf)
-          : 0;
+        const excessoTs =
+          escopo === 'vinculo'
+            ? Math.max(0, acumuladoTs - dados.regras.limiteTs) - Math.max(0, anteriorAnoTs - dados.regras.limiteTs)
+            : 0;
+        const excessoPf =
+          escopo === 'vinculo' && dados.regras.pfEntraNaSoma
+            ? Math.max(0, acumuladoPf - dados.regras.limitePf) - Math.max(0, anteriorAnoPf - dados.regras.limitePf)
+            : 0;
         excessoTsPeriodo = somaSegura(excessoTsPeriodo, excessoTs);
         excessoPfPeriodo = somaSegura(excessoPfPeriodo, excessoPf);
         const deducaoContribuicao = somaSegura(entradaAno.faltas, entradaAno.ip, entradaAno.outros);
@@ -252,10 +326,24 @@ export function calcular(entrada: unknown): ResultadoCalculo {
         const contribuicao = bruto - deducaoContribuicao;
         const efetivoExercicio = bruto - deducaoExercicio;
         const linha: LinhaAnual = {
-          ano, inicio: inicioAnoEfetivo, fim: fimAnoEfetivo, diasBrutos: bruto,
-          faltas: entradaAno.faltas, ts: entradaAno.ts, pf: entradaAno.pf, ip: entradaAno.ip, outros: entradaAno.outros,
-          excessoTs, excessoPf, deducaoContribuicao, deducaoExercicio, contribuicao, efetivoExercicio,
-          pb: entradaAno.pb, pv: entradaAno.pv, licencaPremio: entradaAno.licencaPremio,
+          ano,
+          inicio: inicioAnoEfetivo,
+          fim: fimAnoEfetivo,
+          diasBrutos: bruto,
+          faltas: entradaAno.faltas,
+          ts: entradaAno.ts,
+          pf: entradaAno.pf,
+          ip: entradaAno.ip,
+          outros: entradaAno.outros,
+          excessoTs,
+          excessoPf,
+          deducaoContribuicao,
+          deducaoExercicio,
+          contribuicao,
+          efetivoExercicio,
+          pb: entradaAno.pb,
+          pv: entradaAno.pv,
+          licencaPremio: entradaAno.licencaPremio,
         };
         linhas.push(linha);
         somarTotais(totais, {
@@ -274,13 +362,25 @@ export function calcular(entrada: unknown): ResultadoCalculo {
         totais.efetivoExercicio -= somaSegura(excessoTsPeriodo, excessoPfPeriodo);
       }
       if (acumuladoTs > dados.regras.limiteTs) {
-        avisos.push({ codigo: 'limite_ts_excedido', mensagem: 'O limite provisório de T/S foi ultrapassado.', periodo: periodo.ordem });
+        avisos.push({
+          codigo: 'limite_ts_excedido',
+          mensagem: 'O limite provisório de T/S foi ultrapassado.',
+          periodo: periodo.ordem,
+        });
       }
       if (acumuladoPf > dados.regras.limitePf) {
-        avisos.push({ codigo: 'limite_pf_excedido', mensagem: 'O limite provisório de P/F foi ultrapassado.', periodo: periodo.ordem });
+        avisos.push({
+          codigo: 'limite_pf_excedido',
+          mensagem: 'O limite provisório de P/F foi ultrapassado.',
+          periodo: periodo.ordem,
+        });
       }
       if (totais.efetivoExercicio < 0) {
-        avisos.push({ codigo: 'deducoes_excedem_dias', mensagem: 'As deduções excedem os dias disponíveis.', periodo: periodo.ordem });
+        avisos.push({
+          codigo: 'deducoes_excedem_dias',
+          mensagem: 'As deduções excedem os dias disponíveis.',
+          periodo: periodo.ordem,
+        });
         return erro(avisos, 'deducoes_excedem_periodo', 'Revise as deduções antes de calcular.', periodo.ordem);
       }
       totais.totalContribuicao = somaSegura(totais.contribuicaoMunicipio, totais.pb, totais.pv, totais.licencaPremio);

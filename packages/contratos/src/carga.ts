@@ -2,14 +2,25 @@
 // Contratos: specs/000-baseline/contracts/layout-carga.md e api-pull.md.
 import { z } from 'zod';
 import {
-  dependenteModeloSchema, historicoFinanceiroModeloSchema, historicoFuncionalModeloSchema, matriculaModeloSchema,
-  pessoaModeloSchema, vinculoModeloSchema,
+  dependenteModeloSchema,
+  historicoFinanceiroModeloSchema,
+  historicoFuncionalModeloSchema,
+  matriculaModeloSchema,
+  pessoaModeloSchema,
+  vinculoModeloSchema,
 } from './modelo';
 import { descreverProblemas, mapaErrosValidacao } from './mensagens-validacao';
 import { rotuloColunaCarga } from './rotulos-carga';
 
 /** Tabelas na ordem fixa de aplicação dentro de um pacote. */
-export const TABELAS_CARGA = ['pessoa', 'matricula', 'vinculo', 'dependente', 'historico_funcional', 'historico_financeiro'] as const;
+export const TABELAS_CARGA = [
+  'pessoa',
+  'matricula',
+  'vinculo',
+  'dependente',
+  'historico_funcional',
+  'historico_financeiro',
+] as const;
 export const tabelaCargaSchema = z.enum(TABELAS_CARGA);
 export type TabelaCarga = z.infer<typeof tabelaCargaSchema>;
 
@@ -28,11 +39,17 @@ export const linhaCargaSchemas = {
  * rótulo legível de cada coluna com problema e sem o valor recebido (ex.: "Data de admissão: campo
  * obrigatório não preenchido."), cabendo nos 500 caracteres da ocorrência.
  */
-export function validarLinhaCarga<T extends TabelaCarga>(tabela: T, bruto: unknown, limite = 500):
-  { success: true; data: z.infer<(typeof linhaCargaSchemas)[T]> } | { success: false; motivo: string } {
+export function validarLinhaCarga<T extends TabelaCarga>(
+  tabela: T,
+  bruto: unknown,
+  limite = 500,
+): { success: true; data: z.infer<(typeof linhaCargaSchemas)[T]> } | { success: false; motivo: string } {
   const resultado = linhaCargaSchemas[tabela].safeParse(bruto, { error: mapaErrosValidacao });
   if (resultado.success) return { success: true, data: resultado.data as z.infer<(typeof linhaCargaSchemas)[T]> };
-  return { success: false, motivo: descreverProblemas(resultado.error.issues, (coluna) => rotuloColunaCarga(tabela, coluna), limite) };
+  return {
+    success: false,
+    motivo: descreverProblemas(resultado.error.issues, (coluna) => rotuloColunaCarga(tabela, coluna), limite),
+  };
 }
 
 /** Colunas aceitas no cabeçalho de cada arquivo, na ordem do dicionário. */

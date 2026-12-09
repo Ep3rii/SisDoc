@@ -1,7 +1,24 @@
 import type { ServerResponse } from 'node:http';
-import { BadRequestException, Body, Controller, Get, Headers, HttpCode, Param, Post, Query, Req, Res } from '@nestjs/common';
 import {
-  cancelarEmitidoSchema, chaveIdempotenciaSchema, consultaEmissoesSchema, consultaHistoricoSchema, copiarEmitidoSchema, emitirDofSchema,
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  Headers,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+} from '@nestjs/common';
+import {
+  cancelarEmitidoSchema,
+  chaveIdempotenciaSchema,
+  consultaEmissoesSchema,
+  consultaHistoricoSchema,
+  copiarEmitidoSchema,
+  emitirDofSchema,
 } from '@sisdoc/contratos';
 import { z } from 'zod';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
@@ -16,13 +33,18 @@ function identificador(valor: string, mensagem: string): string {
 
 @Controller()
 export class EmissoesController {
-  constructor(private readonly rascunhos: RascunhosService, private readonly emissoes: EmissoesService) {}
+  constructor(
+    private readonly rascunhos: RascunhosService,
+    private readonly emissoes: EmissoesService,
+  ) {}
 
   @ExigirAcao('emitir')
   @Post('documentos/:id/emitir')
   @HttpCode(200)
   emitir(
-    @Param('id') id: string, @Headers('idempotency-key') chave: unknown, @Body() corpo: unknown,
+    @Param('id') id: string,
+    @Headers('idempotency-key') chave: unknown,
+    @Body() corpo: unknown,
     @Req() req: RequisicaoAutenticada,
   ) {
     const documentoId = identificador(id, 'Identificador de documento inválido.');
@@ -62,8 +84,12 @@ export class EmissoesController {
     const dados = consultaEmissoesSchema.safeParse(consulta);
     if (!dados.success) {
       // Só mensagens do contrato (regras e formato do número), nunca o valor recebido.
-      const propria = dados.error.issues.find((problema) => problema.code === 'custom' || problema.path[0] === 'numero');
-      throw new BadRequestException(propria?.message ?? 'Confira os filtros da busca: número, termo, período, tipo e situação.');
+      const propria = dados.error.issues.find(
+        (problema) => problema.code === 'custom' || problema.path[0] === 'numero',
+      );
+      throw new BadRequestException(
+        propria?.message ?? 'Confira os filtros da busca: número, termo, período, tipo e situação.',
+      );
     }
     return this.emissoes.buscar(exigirSessao(req), ipRequisicao(req), dados.data);
   }
@@ -71,14 +97,20 @@ export class EmissoesController {
   @ExigirAcao('consultar_emissoes')
   @Get('emissoes/:id')
   situacao(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
-    return this.emissoes.situacao(exigirSessao(req), ipRequisicao(req), identificador(id, 'Identificador de emissão inválido.'));
+    return this.emissoes.situacao(
+      exigirSessao(req),
+      ipRequisicao(req),
+      identificador(id, 'Identificador de emissão inválido.'),
+    );
   }
 
   @ExigirAcao('consultar_emissoes')
   @Get('emissoes/:id/pdf')
   async pdf(@Param('id') id: string, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
     const arquivo = await this.emissoes.pdf(
-      exigirSessao(req), ipRequisicao(req), identificador(id, 'Identificador de emissão inválido.'),
+      exigirSessao(req),
+      ipRequisicao(req),
+      identificador(id, 'Identificador de emissão inválido.'),
     );
     resposta.setHeader('Content-Type', 'application/pdf');
     resposta.setHeader('Content-Disposition', `attachment; filename="${arquivo.nome}"`);

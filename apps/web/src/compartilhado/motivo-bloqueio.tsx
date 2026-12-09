@@ -4,5 +4,9 @@
  * operação em andamento ("Salvando...") o motivo é `null` e nada aparece.
  */
 export function MotivoBloqueio({ id, motivo }: { id: string; motivo: string | null }) {
-  return motivo ? <span id={id} className="motivo-bloqueio">{motivo}</span> : null;
+  return motivo ? (
+    <span id={id} className="motivo-bloqueio">
+      {motivo}
+    </span>
+  ) : null;
 }

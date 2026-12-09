@@ -4,7 +4,10 @@ import { Client } from 'pg';
 import { z } from 'zod';
 
 /** Local padrão do arquivo com as credenciais do banco, fora do repositório, por sistema operacional. */
-export function provisionamentoPadrao(plataforma: NodeJS.Platform = process.platform, ambiente: NodeJS.ProcessEnv = process.env): string {
+export function provisionamentoPadrao(
+  plataforma: NodeJS.Platform = process.platform,
+  ambiente: NodeJS.ProcessEnv = process.env,
+): string {
   if (plataforma === 'win32') {
     return path.win32.join(ambiente.ProgramData ?? 'C:\\ProgramData', 'SisDoc', 'provisionamento', 'banco.json');
   }
@@ -20,19 +23,22 @@ const credencialSchema = z.object({
  * Credenciais do papel proprietário (usado pela aprovação de modelos e pela troca do banco, `recriar-banco`)
  * e do papel do aplicativo. A chave `migracao` dos arquivos existentes continua aceita.
  */
-export const provisionamentoSchema = z.preprocess((dados) => {
-  if (dados && typeof dados === 'object' && !('proprietario' in dados) && 'migracao' in dados) {
-    const { migracao, ...resto } = dados as Record<string, unknown>;
-    return { ...resto, proprietario: migracao };
-  }
-  return dados;
-}, z.object({
-  host: z.string().min(1).default('127.0.0.1'),
-  porta: z.number().int().min(1).max(65535),
-  nome: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/),
-  proprietario: credencialSchema,
-  aplicativo: credencialSchema,
-}));
+export const provisionamentoSchema = z.preprocess(
+  (dados) => {
+    if (dados && typeof dados === 'object' && !('proprietario' in dados) && 'migracao' in dados) {
+      const { migracao, ...resto } = dados as Record<string, unknown>;
+      return { ...resto, proprietario: migracao };
+    }
+    return dados;
+  },
+  z.object({
+    host: z.string().min(1).default('127.0.0.1'),
+    porta: z.number().int().min(1).max(65535),
+    nome: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,62}$/),
+    proprietario: credencialSchema,
+    aplicativo: credencialSchema,
+  }),
+);
 export type Provisionamento = z.infer<typeof provisionamentoSchema>;
 
 /** Usa SISDOC_PROVISIONAMENTO quando definido; caso contrário, o local padrão do sistema. */
@@ -58,7 +64,9 @@ export async function lerProvisionamento(arquivo: string): Promise<Provisionamen
   }
   const resultado = provisionamentoSchema.safeParse(dados);
   if (!resultado.success) {
-    throw new Error('O arquivo de provisionamento deve conter host, porta, nome, proprietario{usuario,senha} e aplicativo{usuario,senha}.');
+    throw new Error(
+      'O arquivo de provisionamento deve conter host, porta, nome, proprietario{usuario,senha} e aplicativo{usuario,senha}.',
+    );
   }
   return resultado.data;
 }

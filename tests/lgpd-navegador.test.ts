@@ -17,9 +17,26 @@ const cpfPontuado = `${cpf.slice(0, 3)}.${cpf.slice(3, 6)}.${cpf.slice(6, 9)}-${
 const cpfDependente = cpfSintetico(920000099);
 const cpfDependentePontuado = `${cpfDependente.slice(0, 3)}.${cpfDependente.slice(3, 6)}.${cpfDependente.slice(6, 9)}-${cpfDependente.slice(9)}`;
 /** Nomes da massa fictícia (fixtures da auditoria visual) e os termos digitados nas buscas. */
-const proibidos = [cpf, cpfPontuado, mascararCpf(cpf), 'Servidor fictício visual', 'Servidor fictício', 'Autor fictício',
-  'Coordenador fictício', 'Conferente fictício', 'Emitente fictício', 'Mãe fictícia', 'Servidor ficticio', 'Servidor%20fict',
-  'Dependente fictício', cpfDependente, cpfDependentePontuado, mascararCpf(cpfDependente), '1234.56', '1.234,56'];
+const proibidos = [
+  cpf,
+  cpfPontuado,
+  mascararCpf(cpf),
+  'Servidor fictício visual',
+  'Servidor fictício',
+  'Autor fictício',
+  'Coordenador fictício',
+  'Conferente fictício',
+  'Emitente fictício',
+  'Mãe fictícia',
+  'Servidor ficticio',
+  'Servidor%20fict',
+  'Dependente fictício',
+  cpfDependente,
+  cpfDependentePontuado,
+  mascararCpf(cpfDependente),
+  '1234.56',
+  '1.234,56',
+];
 
 type Rastro = { onde: string; href: string; titulo: string; local: string; sessao: string; estado: string };
 
@@ -28,8 +45,12 @@ let servidor: PreviewServer;
 let endereco: string;
 
 beforeAll(async () => {
-  servidor = await preview({ configFile: false, root: path.join(process.cwd(), 'apps', 'web'), logLevel: 'silent',
-    preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } } });
+  servidor = await preview({
+    configFile: false,
+    root: path.join(process.cwd(), 'apps', 'web'),
+    logLevel: 'silent',
+    preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
+  });
   const porta = servidor.httpServer.address();
   if (!porta || typeof porta === 'string') throw new Error('Prévia fictícia não iniciou.');
   endereco = `http://127.0.0.1:${porta.port}/`;
@@ -37,21 +58,40 @@ beforeAll(async () => {
 });
 afterAll(async () => {
   await navegador?.close();
-  if (servidor) await new Promise<void>((resolve, reject) => servidor.httpServer.close((erro) => erro ? reject(erro) : resolve()));
+  if (servidor)
+    await new Promise<void>((resolve, reject) =>
+      servidor.httpServer.close((erro) => (erro ? reject(erro) : resolve())),
+    );
 });
 
 /** Lê tudo o que o navegador guarda ou mostra fora da página. */
 async function rastro(pagina: Page, onde: string): Promise<Rastro> {
-  return { onde, ...await pagina.evaluate(() => {
-    const despejar = (armazenamento: Storage) => {
-      try {
-        return JSON.stringify(Object.fromEntries(Array.from({ length: armazenamento.length },
-          (_, i) => [armazenamento.key(i), armazenamento.getItem(armazenamento.key(i) ?? '')])));
-      } catch { return ''; }
-    };
-    return { href: decodeURIComponent(location.href), titulo: document.title, local: despejar(localStorage),
-      sessao: despejar(sessionStorage), estado: JSON.stringify(history.state ?? null) };
-  }) };
+  return {
+    onde,
+    ...(await pagina.evaluate(() => {
+      const despejar = (armazenamento: Storage) => {
+        try {
+          return JSON.stringify(
+            Object.fromEntries(
+              Array.from({ length: armazenamento.length }, (_, i) => [
+                armazenamento.key(i),
+                armazenamento.getItem(armazenamento.key(i) ?? ''),
+              ]),
+            ),
+          );
+        } catch {
+          return '';
+        }
+      };
+      return {
+        href: decodeURIComponent(location.href),
+        titulo: document.title,
+        local: despejar(localStorage),
+        sessao: despejar(sessionStorage),
+        estado: JSON.stringify(history.state ?? null),
+      };
+    })),
+  };
 }
 
 function conferir(rastros: Rastro[]) {
@@ -70,7 +110,8 @@ function conferir(rastros: Rastro[]) {
     expect(item.titulo, `${item.onde}: título`).toMatch(/ · SisDoc$/);
     expect(new URL(item.href).hash, `${item.onde}: matrícula`).not.toMatch(/15-\d/);
     // Matrícula com vínculo (a da massa e a digitada nos filtros da auditoria) também fora do título e do armazenamento.
-    for (const campo of ['titulo', 'local', 'sessao', 'estado'] as const) expect(item[campo], `${item.onde}: ${campo}`).not.toMatch(/15-\d/);
+    for (const campo of ['titulo', 'local', 'sessao', 'estado'] as const)
+      expect(item[campo], `${item.onde}: ${campo}`).not.toMatch(/15-\d/);
   }
 }
 
@@ -93,24 +134,40 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
       rastros.push(await rastro(pagina, 'resultados por nome'));
 
       // Ficha aberta pela linha: só UUIDs no endereço.
-      await pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
+      await pagina
+        .getByRole('button', { name: /^Abrir ficha de / })
+        .first()
+        .click();
       await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
       expect(new URL(pagina.url()).hash.startsWith(`#/servidor/${pessoaId}`)).toBe(true);
       rastros.push(await rastro(pagina, 'ficha'));
       // Fatia 7: o vínculo escolhido na faixa e a aba vão ao endereço por replaceState, só como identificadores.
-      await pagina.locator('.faixa-ficha').getByRole('combobox', { name: 'Vínculo', exact: true }).selectOption({ index: 2 });
+      await pagina
+        .locator('.faixa-ficha')
+        .getByRole('combobox', { name: 'Vínculo', exact: true })
+        .selectOption({ index: 2 });
       await expect.poll(() => new URL(pagina.url()).hash).toContain(`vinculo=${uuid(1)}`);
       rastros.push(await rastro(pagina, 'ficha com vínculo'));
       await pagina.getByRole('tab', { name: 'Histórico funcional', exact: true }).click();
       await expect.poll(() => new URL(pagina.url()).hash).toContain('aba=funcional');
-      await pagina.getByRole('tabpanel', { name: 'Histórico funcional', exact: true }).locator('tbody tr').first().waitFor();
+      await pagina
+        .getByRole('tabpanel', { name: 'Histórico funcional', exact: true })
+        .locator('tbody tr')
+        .first()
+        .waitFor();
       rastros.push(await rastro(pagina, 'ficha na aba do histórico funcional'));
       // Fatia 7: as demais abas e o cadastro completo (CPF completo na tela) também não deixam rastro fora da página.
       await pagina.getByRole('tab', { name: 'Histórico financeiro', exact: true }).click();
       for (const grupo of ['salário', 'comissão', 'vantagem']) {
-        await pagina.getByRole('region', { name: `Tabela de ${grupo}` }).locator('tbody tr').first().waitFor();
+        await pagina
+          .getByRole('region', { name: `Tabela de ${grupo}` })
+          .locator('tbody tr')
+          .first()
+          .waitFor();
       }
-      expect(await pagina.getByRole('tabpanel', { name: 'Histórico financeiro', exact: true }).innerText()).toContain('R$ 1.234,56');
+      expect(await pagina.getByRole('tabpanel', { name: 'Histórico financeiro', exact: true }).innerText()).toContain(
+        'R$ 1.234,56',
+      );
       rastros.push(await rastro(pagina, 'ficha na aba do histórico financeiro'));
       await pagina.getByRole('tab', { name: 'Dependentes', exact: true }).click();
       const painelDependentes = pagina.getByRole('tabpanel', { name: 'Dependentes', exact: true });
@@ -135,7 +192,10 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
       rastros.push(await rastro(pagina, 'ficha pela busca por CPF'));
 
       // Listas e documento aberto pela lista.
-      await pagina.getByRole('navigation', { name: 'Navegação', exact: true }).getByRole('button', { name: 'DOFs', exact: true }).click();
+      await pagina
+        .getByRole('navigation', { name: 'Navegação', exact: true })
+        .getByRole('button', { name: 'DOFs', exact: true })
+        .click();
       await pagina.locator('.linha-documento').first().waitFor();
       rastros.push(await rastro(pagina, 'lista de DOFs'));
       await pagina.locator('.linha-documento').first().click();
@@ -145,25 +205,34 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
       await pagina.getByRole('heading', { name: /^DOF —/ }).waitFor();
       rastros.push(await rastro(pagina, 'DOF depois do F5'));
 
-      await pagina.getByRole('navigation', { name: 'Navegação', exact: true }).getByRole('button', { name: 'DTCs', exact: true }).click();
+      await pagina
+        .getByRole('navigation', { name: 'Navegação', exact: true })
+        .getByRole('button', { name: 'DTCs', exact: true })
+        .click();
       await pagina.locator('.linha-documento').first().waitFor();
       rastros.push(await rastro(pagina, 'lista de DTCs'));
-      await pagina.getByRole('navigation', { name: 'Navegação', exact: true })
-        .getByRole('button', { name: 'Documentos emitidos', exact: true }).click();
+      await pagina
+        .getByRole('navigation', { name: 'Navegação', exact: true })
+        .getByRole('button', { name: 'Documentos emitidos', exact: true })
+        .click();
       await pagina.locator('#emitidos-titulo').waitFor();
       rastros.push(await rastro(pagina, 'documentos emitidos'));
       // Fatia 9: busca por CPF pontuado e por nome em Documentos emitidos; o termo fica só na memória da tela.
       for (const termo of [cpfPontuado, 'Servidor fictício visual']) {
         await pagina.getByLabel('Nome, CPF ou matrícula', { exact: true }).fill(termo);
-        await pagina.getByRole('search', { name: 'Busca de documentos emitidos', exact: true })
-          .getByRole('button', { name: 'Buscar', exact: true }).click();
+        await pagina
+          .getByRole('search', { name: 'Busca de documentos emitidos', exact: true })
+          .getByRole('button', { name: 'Buscar', exact: true })
+          .click();
         await pagina.locator('.tabela-emitidos tbody tr').first().waitFor();
         rastros.push(await rastro(pagina, `documentos emitidos por ${termo === cpfPontuado ? 'CPF' : 'nome'}`));
       }
       // Os outros valores que memoria-filtros.ts mantém fora do endereço: a matrícula no termo e o número sem ano.
       const buscaEmitidos = pagina.getByRole('search', { name: 'Busca de documentos emitidos', exact: true });
-      for (const [campo, valor, outro, onde] of [['Nome, CPF ou matrícula', '15', 'Número', 'matrícula'],
-        ['Número', '12P', 'Nome, CPF ou matrícula', 'número sem ano']] as const) {
+      for (const [campo, valor, outro, onde] of [
+        ['Nome, CPF ou matrícula', '15', 'Número', 'matrícula'],
+        ['Número', '12P', 'Nome, CPF ou matrícula', 'número sem ano'],
+      ] as const) {
         await pagina.getByLabel(outro, { exact: true }).fill('');
         await pagina.getByLabel(campo, { exact: true }).fill(valor);
         await buscaEmitidos.getByRole('button', { name: 'Buscar', exact: true }).click();
@@ -174,7 +243,13 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
       }
 
       if (perfil === 'admin') {
-        for (const hash of ['#/dados/importar', '#/dados/importacoes', '#/dados/atualizacao', '#/admin/usuarios', '#/admin/auditoria']) {
+        for (const hash of [
+          '#/dados/importar',
+          '#/dados/importacoes',
+          '#/dados/atualizacao',
+          '#/admin/usuarios',
+          '#/admin/auditoria',
+        ]) {
           await pagina.goto(`${endereco}${hash}`);
           await pagina.locator('.conteudo h2').first().waitFor();
           rastros.push(await rastro(pagina, hash));
@@ -184,7 +259,11 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
         await pagina.getByLabel('Usuário (matrícula)', { exact: true }).fill('15-1');
         await pagina.getByLabel('Matrícula do servidor', { exact: true }).fill('15-1');
         await pagina.getByRole('button', { name: 'Filtrar', exact: true }).click();
-        await pagina.getByRole('region', { name: 'Eventos de auditoria', exact: true }).locator('tbody tr').first().waitFor();
+        await pagina
+          .getByRole('region', { name: 'Eventos de auditoria', exact: true })
+          .locator('tbody tr')
+          .first()
+          .waitFor();
         const hashAuditoria = decodeURIComponent(new URL(pagina.url()).hash);
         expect(hashAuditoria.startsWith('#/admin/auditoria')).toBe(true);
         expect(hashAuditoria).not.toMatch(/15-1|usuario=|matricula=/);
@@ -196,7 +275,11 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
         await pagina.getByLabel('Usuário (matrícula)', { exact: true }).fill('15-1');
         await pagina.getByLabel('Matrícula do servidor', { exact: true }).fill('15-1');
         await pagina.getByRole('button', { name: 'Filtrar', exact: true }).click();
-        await pagina.getByRole('region', { name: 'Eventos de auditoria', exact: true }).locator('tbody tr').first().waitFor();
+        await pagina
+          .getByRole('region', { name: 'Eventos de auditoria', exact: true })
+          .locator('tbody tr')
+          .first()
+          .waitFor();
         await pagina.reload();
         await pagina.getByRole('heading', { name: 'Auditoria', exact: true }).waitFor();
         expect(await pagina.getByLabel('Usuário (matrícula)', { exact: true }).inputValue()).toBe('');
@@ -214,8 +297,12 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
       // memória da tela); nada disso vai ao endereço, ao título, ao history.state ou ao armazenamento, nem ao abrir um recente.
       await pagina.goto(`${endereco}#/inicio`);
       const recentes = pagina.getByRole('region', { name: 'Continuar de onde parei', exact: true });
-      const recenteDof = recentes.getByRole('button', { name: /^DOF · Servidor fictício visual · matrícula 15 · vínculo 1/ });
-      const recenteServidor = recentes.getByRole('button', { name: /^Servidor fictício visual · matrícula 15 · vínculo 1/ });
+      const recenteDof = recentes.getByRole('button', {
+        name: /^DOF · Servidor fictício visual · matrícula 15 · vínculo 1/,
+      });
+      const recenteServidor = recentes.getByRole('button', {
+        name: /^Servidor fictício visual · matrícula 15 · vínculo 1/,
+      });
       await recenteDof.waitFor();
       await recenteServidor.waitFor();
       rastros.push(await rastro(pagina, 'início com recentes'));
@@ -231,6 +318,9 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
 
       conferir(rastros);
       expect(mock.inesperadas).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); mock.liberar(); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+      mock.liberar();
+    }
   });
 });

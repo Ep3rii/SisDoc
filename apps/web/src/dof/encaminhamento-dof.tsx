@@ -52,40 +52,72 @@ export function EscolhaCoordenadorDof({ id, destinatario, desabilitado, onEscolh
   }
   useEffect(() => {
     void carregar();
-    return () => { requisicao.current += 1; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- carrega a primeira página uma vez
+    return () => {
+      requisicao.current += 1;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carrega a primeira página uma vez
   }, []);
 
   const termo = busca.trim().toLocaleLowerCase('pt-BR');
-  const itens = (pagina?.itens ?? []).filter((item) => !termo
-    || `${item.nome} ${item.matricula}`.toLocaleLowerCase('pt-BR').includes(termo) || item.id === destinatarioId);
+  const itens = (pagina?.itens ?? []).filter(
+    (item) =>
+      !termo ||
+      `${item.nome} ${item.matricula}`.toLocaleLowerCase('pt-BR').includes(termo) ||
+      item.id === destinatarioId,
+  );
   const sugerido = memoriaFiltros.ultimoCoordenador();
   return (
     <fieldset className="separado" disabled={desabilitado}>
       <legend>Coordenador que vai conferir</legend>
       {carregando && !pagina && <p role="status">Carregando coordenadores...</p>}
       {pagina && pagina.itens.length === 0 && <p>Nenhum coordenador ativo disponível nesta página.</p>}
-      {pagina && pagina.itens.length > 0 && <>
-        <label>Coordenador destinatário
-          <select id={`${id}-coordenador`} value={destinatarioId} required onChange={(evento) => {
-            const item = pagina.itens.find((atual) => atual.id === evento.target.value);
-            if (item) onEscolher({ id: item.id, nome: item.nome });
-            else if (evento.target.value === '') onEscolher(null);
-          }}>
-            <option value="">Selecione</option>
-            {destinatario && !pagina.itens.some((item) => item.id === destinatario.id)
-              && <option value={destinatario.id}>{destinatario.nome} (escolhido em outra página)</option>}
-            {itens.map((item) => <option key={item.id} value={item.id}>
-              {item.nome} — {item.matricula}{item.id === sugerido ? ' (último escolhido)' : ''}</option>)}
-          </select>
-        </label>
-        <label>Buscar outro coordenador nesta página<input type="search" value={busca} onChange={(evento) => setBusca(evento.target.value)} /></label>
-      </>}
-      {pagina && (cursor || pagina.proximoCursor) && <div className="acoes">
-        <button type="button" className="secundario" disabled={!cursor || carregando} onClick={() => void carregar()}>Primeira página de coordenadores</button>
-        <button type="button" className="secundario" disabled={!pagina.proximoCursor || carregando}
-          onClick={() => void carregar(pagina.proximoCursor ?? undefined)}>Próxima página de coordenadores</button>
-      </div>}
+      {pagina && pagina.itens.length > 0 && (
+        <>
+          <label>
+            Coordenador destinatário
+            <select
+              id={`${id}-coordenador`}
+              value={destinatarioId}
+              required
+              onChange={(evento) => {
+                const item = pagina.itens.find((atual) => atual.id === evento.target.value);
+                if (item) onEscolher({ id: item.id, nome: item.nome });
+                else if (evento.target.value === '') onEscolher(null);
+              }}
+            >
+              <option value="">Selecione</option>
+              {destinatario && !pagina.itens.some((item) => item.id === destinatario.id) && (
+                <option value={destinatario.id}>{destinatario.nome} (escolhido em outra página)</option>
+              )}
+              {itens.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.nome} — {item.matricula}
+                  {item.id === sugerido ? ' (último escolhido)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Buscar outro coordenador nesta página
+            <input type="search" value={busca} onChange={(evento) => setBusca(evento.target.value)} />
+          </label>
+        </>
+      )}
+      {pagina && (cursor || pagina.proximoCursor) && (
+        <div className="acoes">
+          <button type="button" className="secundario" disabled={!cursor || carregando} onClick={() => void carregar()}>
+            Primeira página de coordenadores
+          </button>
+          <button
+            type="button"
+            className="secundario"
+            disabled={!pagina.proximoCursor || carregando}
+            onClick={() => void carregar(pagina.proximoCursor ?? undefined)}
+          >
+            Próxima página de coordenadores
+          </button>
+        </div>
+      )}
     </fieldset>
   );
 }

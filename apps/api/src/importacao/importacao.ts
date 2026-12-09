@@ -24,15 +24,25 @@ export type EnvioCarga = {
 };
 
 type LinhaCarga = {
-  id: string; canal: 'arquivo' | 'api'; modo: 'incremental' | 'completa'; situacao: CargaResumo['situacao'];
-  usuario: string | null; contagens: CargaResumo['contagens']; iniciada_em: Date; concluida_em: Date | null; desfeita_em: Date | null;
+  id: string;
+  canal: 'arquivo' | 'api';
+  modo: 'incremental' | 'completa';
+  situacao: CargaResumo['situacao'];
+  usuario: string | null;
+  contagens: CargaResumo['contagens'];
+  iniciada_em: Date;
+  concluida_em: Date | null;
+  desfeita_em: Date | null;
   pode_desfazer: boolean;
 };
 
 export class ImportacaoService {
   private readonly protetor: ProtetorDados;
 
-  constructor(private readonly banco: Pool, configuracao: Configuracao) {
+  constructor(
+    private readonly banco: Pool,
+    configuracao: Configuracao,
+  ) {
     this.protetor = new ProtetorDados(configuracao.chaves);
   }
 
@@ -43,13 +53,22 @@ export class ImportacaoService {
   async abas(sessao: SessaoAutenticada, conteudo: Buffer): Promise<string[]> {
     return transacao(this.banco, async (cliente) => {
       await this.confirmar(cliente, sessao);
-      try { return listarAbasXlsx(conteudo); }
-      catch (erro) { if (erro instanceof ErroPlanilha) throw new UnprocessableEntityException(erro.message); throw erro; }
+      try {
+        return listarAbasXlsx(conteudo);
+      } catch (erro) {
+        if (erro instanceof ErroPlanilha) throw new UnprocessableEntityException(erro.message);
+        throw erro;
+      }
     });
   }
 
   /** Valida o pacote (nada é gravado) ou grava, se a validação apresentada corresponder ao mesmo pacote. */
-  async enviar(sessao: SessaoAutenticada, ip: string, envio: EnvioCarga, conteudo: Buffer): Promise<RelatorioCarga & { cargaId: string | null }> {
+  async enviar(
+    sessao: SessaoAutenticada,
+    ip: string,
+    envio: EnvioCarga,
+    conteudo: Buffer,
+  ): Promise<RelatorioCarga & { cargaId: string | null }> {
     if (conteudo.length === 0) throw new BadRequestException('Envie um arquivo CSV, XLSX ou ZIP com conteúdo.');
     const hash = hashPacote(conteudo, envio.modoCarga, envio.tabela, envio.aba);
     if (envio.modo === 'gravar' && envio.validacao !== hash) {
@@ -66,13 +85,25 @@ export class ImportacaoService {
       await this.confirmar(cliente, sessao);
       try {
         const { relatorio, cargaId } = await processarCarga(cliente, this.protetor, lido.pacote, {
-          canal: 'arquivo', modo: envio.modoCarga, usuarioId: sessao.usuario.id, gravar: envio.modo === 'gravar',
-          hashPacote: hash, tabelas: lido.tabelas, ocorrenciasLeitura: lido.ocorrencias,
+          canal: 'arquivo',
+          modo: envio.modoCarga,
+          usuarioId: sessao.usuario.id,
+          gravar: envio.modo === 'gravar',
+          hashPacote: hash,
+          tabelas: lido.tabelas,
+          ocorrenciasLeitura: lido.ocorrencias,
         });
-        await cliente.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, ip, detalhes)
+        await cliente.query(
+          `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, ip, detalhes)
           VALUES ($1, $2, 'carga', $3, $4, $5::jsonb)`,
-        [sessao.usuario.id, envio.modo === 'gravar' ? 'carga_gravada' : 'carga_validada', cargaId, ip,
-          JSON.stringify({ tabelas: lido.tabelas, modo: envio.modoCarga })]);
+          [
+            sessao.usuario.id,
+            envio.modo === 'gravar' ? 'carga_gravada' : 'carga_validada',
+            cargaId,
+            ip,
+            JSON.stringify({ tabelas: lido.tabelas, modo: envio.modoCarga }),
+          ],
+        );
         return { ...relatorio, cargaId };
       } catch (erro) {
         if (erro instanceof ErroImportacao) throw new UnprocessableEntityException(erro.message);
@@ -83,10 +114,16 @@ export class ImportacaoService {
     return resposta;
   }
 
-  async listar(sessao: SessaoAutenticada, ip: string, limite: number, cursor?: string): Promise<{ itens: CargaResumo[]; proximoCursor: string | null }> {
+  async listar(
+    sessao: SessaoAutenticada,
+    ip: string,
+    limite: number,
+    cursor?: string,
+  ): Promise<{ itens: CargaResumo[]; proximoCursor: string | null }> {
     return transacao(this.banco, async (cliente) => {
       await this.confirmar(cliente, sessao);
-      const resultado = await cliente.query<LinhaCarga & { cursor: string }>(`
+      const resultado = await cliente.query<LinhaCarga & { cursor: string }>(
+        `
         SELECT c.id::text, c.canal, c.modo, c.situacao, u.nome AS usuario, c.contagens, c.iniciada_em, c.concluida_em, c.desfeita_em,
           to_char(c.iniciada_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor,
           (c.situacao = 'gravada' AND NOT EXISTS (
@@ -97,16 +134,26 @@ export class ImportacaoService {
           )) AS pode_desfazer
         FROM importacao.carga c LEFT JOIN seguranca.usuario u ON u.id = c.usuario_id
         WHERE ($1::timestamptz IS NULL OR c.iniciada_em < $1::timestamptz)
-        ORDER BY c.iniciada_em DESC, c.id DESC LIMIT $2`, [cursor ?? null, limite + 1]);
-      await cliente.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, ip) VALUES ($1, 'cargas_consultadas', 'carga', $2)`,
-        [sessao.usuario.id, ip]);
+        ORDER BY c.iniciada_em DESC, c.id DESC LIMIT $2`,
+        [cursor ?? null, limite + 1],
+      );
+      await cliente.query(
+        `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, ip) VALUES ($1, 'cargas_consultadas', 'carga', $2)`,
+        [sessao.usuario.id, ip],
+      );
       const itens = resultado.rows.slice(0, limite);
       return {
         itens: itens.map((linha) => ({
-          id: linha.id, canal: linha.canal, modo: linha.modo, situacao: linha.situacao,
+          id: linha.id,
+          canal: linha.canal,
+          modo: linha.modo,
+          situacao: linha.situacao,
           usuario: linha.usuario ?? (linha.canal === 'api' ? 'Pull automático' : 'Usuário removido'),
-          iniciadaEm: linha.iniciada_em.toISOString(), concluidaEm: linha.concluida_em?.toISOString() ?? null,
-          desfeitaEm: linha.desfeita_em?.toISOString() ?? null, contagens: linha.contagens ?? {}, podeDesfazer: linha.pode_desfazer,
+          iniciadaEm: linha.iniciada_em.toISOString(),
+          concluidaEm: linha.concluida_em?.toISOString() ?? null,
+          desfeitaEm: linha.desfeita_em?.toISOString() ?? null,
+          contagens: linha.contagens ?? {},
+          podeDesfazer: linha.pode_desfazer,
         })),
         proximoCursor: resultado.rows.length > limite ? itens[itens.length - 1].cursor : null,
       };
@@ -116,8 +163,15 @@ export class ImportacaoService {
   async ocorrencias(sessao: SessaoAutenticada, cargaId: string) {
     return transacao(this.banco, async (cliente) => {
       await this.confirmar(cliente, sessao);
-      const resultado = await cliente.query<{ tabela: TabelaCarga; posicao: number | null; tipo: 'rejeitada' | 'divergente' | 'removida'; motivo: string }>(
-        'SELECT tabela, posicao, tipo, motivo FROM importacao.carga_ocorrencia WHERE carga_id = $1 ORDER BY id LIMIT 5000', [cargaId]);
+      const resultado = await cliente.query<{
+        tabela: TabelaCarga;
+        posicao: number | null;
+        tipo: 'rejeitada' | 'divergente' | 'removida';
+        motivo: string;
+      }>(
+        'SELECT tabela, posicao, tipo, motivo FROM importacao.carga_ocorrencia WHERE carga_id = $1 ORDER BY id LIMIT 5000',
+        [cargaId],
+      );
       return resultado.rows;
     });
   }
@@ -127,9 +181,16 @@ export class ImportacaoService {
       await this.confirmar(cliente, sessao);
       try {
         const resultado = await desfazerCarga(cliente, this.protetor, cargaId);
-        await cliente.query(`INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, ip, detalhes)
+        await cliente.query(
+          `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, ip, detalhes)
           VALUES ($1, 'carga_desfeita', 'carga', $2, $3, $4::jsonb)`,
-        [sessao.usuario.id, cargaId, ip, JSON.stringify({ removidos: resultado.removidos, restaurados: resultado.restaurados })]);
+          [
+            sessao.usuario.id,
+            cargaId,
+            ip,
+            JSON.stringify({ removidos: resultado.removidos, restaurados: resultado.restaurados }),
+          ],
+        );
         return resultado;
       } catch (erro) {
         if (erro instanceof ErroImportacao) throw new ConflictException(erro.message);

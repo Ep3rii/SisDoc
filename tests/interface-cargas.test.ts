@@ -11,17 +11,44 @@ import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 
 const csrf = 'a'.repeat(43);
 const cargaId = '33333333-3333-4333-8333-333333333333';
-const situacaoConfigurada = { configurada: true, intervaloMinutos: 60, horarios: null, emAndamento: false,
-  ultimoSucessoEm: '2026-11-28T11:00:00.000Z', ultimaTentativaEm: '2026-11-28T11:00:00.000Z', proximoPrevistoEm: '2026-11-28T12:00:00.000Z',
-  ultimoResultado: 'sem mudanças', ultimaCargaId: null, falhasConsecutivas: 0, suspensoAte: null, avisoAtraso: false };
-const relatorio = { canal: 'arquivo', modo: 'incremental', hashPacote: 'f'.repeat(64),
+const situacaoConfigurada = {
+  configurada: true,
+  intervaloMinutos: 60,
+  horarios: null,
+  emAndamento: false,
+  ultimoSucessoEm: '2026-11-28T11:00:00.000Z',
+  ultimaTentativaEm: '2026-11-28T11:00:00.000Z',
+  proximoPrevistoEm: '2026-11-28T12:00:00.000Z',
+  ultimoResultado: 'sem mudanças',
+  ultimaCargaId: null,
+  falhasConsecutivas: 0,
+  suspensoAte: null,
+  avisoAtraso: false,
+};
+const relatorio = {
+  canal: 'arquivo',
+  modo: 'incremental',
+  hashPacote: 'f'.repeat(64),
   contagens: { pessoa: { linhas: 10, incluir: 3, alterar: 2, inalteradas: 3, rejeitadas: 1, divergentes: 1 } },
-  ocorrencias: [{ tabela: 'pessoa', posicao: 4, tipo: 'rejeitada', motivo: 'CPF inválido na linha fictícia.' },
-    { tabela: 'pessoa', posicao: 7, tipo: 'divergente', motivo: 'Nome diferente do cadastro na linha fictícia.' }],
-  ocorrenciasOmitidas: 0, podeGravar: true };
-const cargaGravada = { id: cargaId, canal: 'arquivo', modo: 'completa', situacao: 'gravada', usuario: 'Administrador fictício',
-  iniciadaEm: '2026-11-28T10:00:00.000Z', concluidaEm: '2026-11-28T10:01:00.000Z', desfeitaEm: null,
-  contagens: { pessoa: { linhas: 10, incluir: 3, alterar: 2, inalteradas: 5, rejeitadas: 0, divergentes: 0 } }, podeDesfazer: true };
+  ocorrencias: [
+    { tabela: 'pessoa', posicao: 4, tipo: 'rejeitada', motivo: 'CPF inválido na linha fictícia.' },
+    { tabela: 'pessoa', posicao: 7, tipo: 'divergente', motivo: 'Nome diferente do cadastro na linha fictícia.' },
+  ],
+  ocorrenciasOmitidas: 0,
+  podeGravar: true,
+};
+const cargaGravada = {
+  id: cargaId,
+  canal: 'arquivo',
+  modo: 'completa',
+  situacao: 'gravada',
+  usuario: 'Administrador fictício',
+  iniciadaEm: '2026-11-28T10:00:00.000Z',
+  concluidaEm: '2026-11-28T10:01:00.000Z',
+  desfeitaEm: null,
+  contagens: { pessoa: { linhas: 10, incluir: 3, alterar: 2, inalteradas: 5, rejeitadas: 0, divergentes: 0 } },
+  podeDesfazer: true,
+};
 
 describe('importações realizadas, importação de arquivo e atualização automática', () => {
   let navegador: Browser;
@@ -42,7 +69,9 @@ describe('importações realizadas, importação de arquivo e atualização auto
 
   beforeAll(async () => {
     servidor = await preview({
-      configFile: false, root: path.join(process.cwd(), 'apps', 'web'), logLevel: 'silent',
+      configFile: false,
+      root: path.join(process.cwd(), 'apps', 'web'),
+      logLevel: 'silent',
       preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
     });
     const porta = servidor.httpServer.address();
@@ -52,30 +81,56 @@ describe('importações realizadas, importação de arquivo e atualização auto
   });
   afterAll(async () => {
     if (navegador) await navegador.close();
-    if (servidor) await new Promise<void>((resolve, reject) =>
-      servidor.httpServer.close((erro) => erro ? reject(erro) : resolve()));
+    if (servidor)
+      await new Promise<void>((resolve, reject) =>
+        servidor.httpServer.close((erro) => (erro ? reject(erro) : resolve())),
+      );
   });
   beforeEach(async () => {
     pagina = await navegador.newPage({ viewport: { width: 1366, height: 900 } });
-    erros = []; nativos = []; falhar = true; consultas = 0; cargas = []; envios = []; desfeitas = 0; atualizacoes = [];
-    situacao = situacaoConfigurada; recusaAtualizacao = null; semConexaoEnvio = false;
+    erros = [];
+    nativos = [];
+    falhar = true;
+    consultas = 0;
+    cargas = [];
+    envios = [];
+    desfeitas = 0;
+    atualizacoes = [];
+    situacao = situacaoConfigurada;
+    recusaAtualizacao = null;
+    semConexaoEnvio = false;
     pagina.on('pageerror', (erro) => erros.push(erro.message));
-    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    pagina.on('dialog', (dialogo) => {
+      nativos.push(dialogo.message());
+      void dialogo.dismiss();
+    });
     await pagina.route('**/api/v1/**', async (rota) => {
       const req = rota.request();
       const url = new URL(req.url());
       let resposta: unknown;
       if (url.pathname === '/api/v1/auth/me') {
-        resposta = { usuario: { id: '22222222-2222-4222-8222-222222222222', matricula: 'ADMIN-FICTICIO',
-          nome: 'Administrador fictício', papel: 'admin', trocaSenhaObrigatoria: false }, csrf };
+        resposta = {
+          usuario: {
+            id: '22222222-2222-4222-8222-222222222222',
+            matricula: 'ADMIN-FICTICIO',
+            nome: 'Administrador fictício',
+            papel: 'admin',
+            trocaSenhaObrigatoria: false,
+          },
+          csrf,
+        };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
         resposta = situacao;
       } else if (url.pathname === '/api/v1/admin/cargas' && req.method() === 'GET') {
         consultas += 1;
-        if (falhar) return rota.fulfill({ status: 503, contentType: 'application/json',
-          body: JSON.stringify({ detail: 'Serviço fictício indisponível.' }) });
+        if (falhar)
+          return rota.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            body: JSON.stringify({ detail: 'Serviço fictício indisponível.' }),
+          });
         resposta = { itens: cargas, proximoCursor: null };
       } else if (url.pathname === '/api/v1/admin/cargas' && req.method() === 'POST') {
         // Rede fora: a requisição não chega ao SisDoc (faixa global de sistema fora do ar).
@@ -86,13 +141,21 @@ describe('importações realizadas, importação de arquivo e atualização auto
         desfeitas += 1;
         resposta = { desfeita: true };
       } else if (url.pathname === '/api/v1/admin/sincronizacoes' && req.method() === 'POST') {
-        if (recusaAtualizacao) return rota.fulfill({ status: 409, contentType: 'application/json',
-          body: JSON.stringify({ detail: recusaAtualizacao }) });
+        if (recusaAtualizacao)
+          return rota.fulfill({
+            status: 409,
+            contentType: 'application/json',
+            body: JSON.stringify({ detail: recusaAtualizacao }),
+          });
         atualizacoes.push(req.postDataJSON());
         resposta = { ...situacaoConfigurada, emAndamento: true };
       } else {
         erros.push(`${req.method()} ${url.pathname}`);
-        return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Rota fictícia ausente"}' });
+        return rota.fulfill({
+          status: 404,
+          contentType: 'application/json',
+          body: '{"detail":"Rota fictícia ausente"}',
+        });
       }
       return rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resposta) });
     });
@@ -112,7 +175,9 @@ describe('importações realizadas, importação de arquivo e atualização auto
   async function conferirArquivo() {
     await pagina.goto(`${endereco}#/dados/importar`);
     const painel = pagina.getByRole('tabpanel').filter({ visible: true });
-    await painel.getByLabel('Arquivo CSV, XLSX ou ZIP').setInputFiles({ name: 'pessoa.csv', mimeType: 'text/csv', buffer: Buffer.from('cpf;nome\n') });
+    await painel
+      .getByLabel('Arquivo CSV, XLSX ou ZIP')
+      .setInputFiles({ name: 'pessoa.csv', mimeType: 'text/csv', buffer: Buffer.from('cpf;nome\n') });
     await painel.getByLabel(/^Planilha do arquivo/).selectOption('pessoa');
     await painel.getByRole('button', { name: 'Conferir arquivo', exact: true }).click();
     await painel.getByRole('heading', { name: 'Conferência concluída — nada foi gravado', exact: true }).waitFor();
@@ -163,8 +228,20 @@ describe('importações realizadas, importação de arquivo e atualização auto
     expect(await inicial.getByRole('checkbox', { name: /^Conferir ausências/ }).count()).toBe(1);
     expect(await inicial.getByRole('button', { name: 'Gravar importação', exact: true }).isDisabled()).toBe(true);
     const painel = await conferirArquivo();
-    const cabecalhos = await painel.locator('.relatorio-importacao table').first().locator('thead th').allTextContents();
-    expect(cabecalhos).toEqual(['Planilha', 'Linhas', 'Incluir', 'Alterar', 'Inalteradas', 'Não gravadas', 'Para conferir']);
+    const cabecalhos = await painel
+      .locator('.relatorio-importacao table')
+      .first()
+      .locator('thead th')
+      .allTextContents();
+    expect(cabecalhos).toEqual([
+      'Planilha',
+      'Linhas',
+      'Incluir',
+      'Alterar',
+      'Inalteradas',
+      'Não gravadas',
+      'Para conferir',
+    ]);
     const ocorrencias = await painel.locator('.relatorio-importacao').innerText();
     expect(ocorrencias).toContain('Não gravada');
     expect(ocorrencias).toContain('Para conferir');
@@ -182,7 +259,8 @@ describe('importações realizadas, importação de arquivo e atualização auto
     await dialogo.waitFor();
     expect(await dialogo.getAttribute('data-dialogo')).toBe('confirmacao');
     const resumo = (await dialogo.innerText()).replace(/\s+/g, ' ');
-    for (const trecho of ['pessoa.csv', 'Incluir 3', 'Alterar 2', 'Não gravadas 1', 'Para conferir 1']) expect(resumo).toContain(trecho);
+    for (const trecho of ['pessoa.csv', 'Incluir 3', 'Alterar 2', 'Não gravadas 1', 'Para conferir 1'])
+      expect(resumo).toContain(trecho);
     await pagina.keyboard.press('Escape');
     await expect.poll(() => dialogo.count()).toBe(0);
     expect(envios).toEqual(['validar']);
@@ -214,7 +292,8 @@ describe('importações realizadas, importação de arquivo e atualização auto
     const desfazer = pagina.getByRole('dialog', { name: 'Desfazer importação', exact: true });
     await desfazer.waitFor();
     const textoDesfazer = (await desfazer.innerText()).replace(/\s+/g, ' ');
-    for (const trecho of ['Administrador fictício', 'Incluídos 3', 'Alterados 2']) expect(textoDesfazer).toContain(trecho);
+    for (const trecho of ['Administrador fictício', 'Incluídos 3', 'Alterados 2'])
+      expect(textoDesfazer).toContain(trecho);
     await desfazer.getByRole('button', { name: 'Cancelar', exact: true }).click();
     await expect.poll(() => desfazer.count()).toBe(0);
     expect(desfeitas).toBe(0);
@@ -244,11 +323,19 @@ describe('importações realizadas, importação de arquivo e atualização auto
     expect(await pagina.title()).toBe('Importar planilhas · SisDoc');
     // A seção Dados mostra as áreas do administrador, com a atual marcada.
     const secoes = pagina.getByRole('navigation', { name: 'Seções de Dados', exact: true });
-    expect(await secoes.getByRole('button').allTextContents()).toEqual(['Importar planilhas', 'Atualização automática']);
-    expect(await secoes.getByRole('button', { name: 'Importar planilhas', exact: true }).getAttribute('aria-current')).toBe('page');
+    expect(await secoes.getByRole('button').allTextContents()).toEqual([
+      'Importar planilhas',
+      'Atualização automática',
+    ]);
+    expect(
+      await secoes.getByRole('button', { name: 'Importar planilhas', exact: true }).getAttribute('aria-current'),
+    ).toBe('page');
     // Trocar de seção leva o foco ao título da seção aberta, não ao da área ("Dados").
     await secoes.getByRole('button', { name: 'Atualização automática', exact: true }).click();
-    await expect.poll(() => pagina.evaluate(() => document.activeElement?.tagName === 'H2' ? document.activeElement.textContent : ''))
+    await expect
+      .poll(() =>
+        pagina.evaluate(() => (document.activeElement?.tagName === 'H2' ? document.activeElement.textContent : '')),
+      )
       .toBe('Atualização automática');
     await pagina.goto(`${endereco}#/dados/atualizacao`);
     await pagina.reload();
@@ -258,12 +345,30 @@ describe('importações realizadas, importação de arquivo e atualização auto
 
   it('nomeia modo e ausência pelo canal: a atualização automática não tem arquivo', async () => {
     falhar = false;
-    const cargaApi = { ...cargaGravada, id: '44444444-4444-4444-8444-444444444444', canal: 'api', modo: 'incremental',
-      usuario: 'Atualização fictícia', podeDesfazer: false };
-    const cargaApiCompleta = { ...cargaApi, id: '55555555-5555-4555-8555-555555555555', modo: 'completa', usuario: 'Completa fictícia' };
+    const cargaApi = {
+      ...cargaGravada,
+      id: '44444444-4444-4444-8444-444444444444',
+      canal: 'api',
+      modo: 'incremental',
+      usuario: 'Atualização fictícia',
+      podeDesfazer: false,
+    };
+    const cargaApiCompleta = {
+      ...cargaApi,
+      id: '55555555-5555-4555-8555-555555555555',
+      modo: 'completa',
+      usuario: 'Completa fictícia',
+    };
     cargas = [cargaGravada, cargaApi, cargaApiCompleta];
-    await pagina.route(`**/api/v1/admin/cargas/${cargaApiCompleta.id}/ocorrencias`, (rota) => rota.fulfill({ status: 200,
-      contentType: 'application/json', body: JSON.stringify([{ tabela: 'pessoa', posicao: null, tipo: 'removida', motivo: 'Registro fictício ausente.' }]) }));
+    await pagina.route(`**/api/v1/admin/cargas/${cargaApiCompleta.id}/ocorrencias`, (rota) =>
+      rota.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify([
+          { tabela: 'pessoa', posicao: null, tipo: 'removida', motivo: 'Registro fictício ausente.' },
+        ]),
+      }),
+    );
     await abrirRealizadas();
     const linhaApi = pagina.getByRole('row').filter({ hasText: 'Atualização fictícia' });
     await linhaApi.waitFor();
@@ -299,8 +404,10 @@ describe('importações realizadas, importação de arquivo e atualização auto
 
   it('traduz os textos da API pelo glossário e explica os botões bloqueados durante a atualização em andamento', async () => {
     falhar = false;
-    situacao = { ...situacaoConfigurada,
-      ultimoResultado: 'Pull incremental: 3 itens lidos, 1 inclusões, 0 alterações, 0 ocorrências para conferência.' };
+    situacao = {
+      ...situacaoConfigurada,
+      ultimoResultado: 'Pull incremental: 3 itens lidos, 1 inclusões, 0 alterações, 0 ocorrências para conferência.',
+    };
     recusaAtualizacao = 'Já existe um pull em andamento; aguarde a conclusão.';
     await pagina.goto(`${endereco}#/dados/atualizacao`);
     await pagina.getByRole('heading', { name: 'Atualização automática', exact: true }).waitFor();
@@ -324,7 +431,9 @@ describe('importações realizadas, importação de arquivo e atualização auto
     for (const botao of [agora, completa]) {
       const descricao = await botao.getAttribute('aria-describedby');
       expect(descricao).toBe('motivo-atualizar');
-      expect(await pagina.locator(`[id="${descricao}"]`).innerText()).toBe('Há uma atualização em andamento; aguarde e recarregue a situação.');
+      expect(await pagina.locator(`[id="${descricao}"]`).innerText()).toBe(
+        'Há uma atualização em andamento; aguarde e recarregue a situação.',
+      );
     }
   });
 });

@@ -41,14 +41,20 @@ describe('caminhos padrão por sistema operacional', () => {
   it('encontra a configuração sem SISDOC_CONFIG e respeita a variável quando definida', () => {
     expect(raizInstalacaoPadrao('win32', { ProgramData: 'D:\\Dados' })).toBe('D:\\Dados\\SisDoc\\instalacao');
     expect(raizInstalacaoPadrao('linux', {})).toBe('/var/lib/sisdoc');
-    expect(arquivoConfiguracao({ ProgramData: 'C:\\ProgramData' }, 'win32')).toBe('C:\\ProgramData\\SisDoc\\instalacao\\config\\aplicacao.json');
+    expect(arquivoConfiguracao({ ProgramData: 'C:\\ProgramData' }, 'win32')).toBe(
+      'C:\\ProgramData\\SisDoc\\instalacao\\config\\aplicacao.json',
+    );
     expect(arquivoConfiguracao({}, 'linux')).toBe('/var/lib/sisdoc/config/aplicacao.json');
-    expect(arquivoConfiguracao({ SISDOC_CONFIG: '/srv/outra/aplicacao.json' }, 'linux')).toBe('/srv/outra/aplicacao.json');
+    expect(arquivoConfiguracao({ SISDOC_CONFIG: '/srv/outra/aplicacao.json' }, 'linux')).toBe(
+      '/srv/outra/aplicacao.json',
+    );
     expect(arquivoConfiguracao({ SISDOC_CONFIG: '' }, 'linux')).toBe('/var/lib/sisdoc/config/aplicacao.json');
   });
 
   it('localiza o provisionamento por sistema e aceita a chave antiga "migracao"', () => {
-    expect(provisionamentoPadrao('win32', { ProgramData: 'C:\\ProgramData' })).toBe('C:\\ProgramData\\SisDoc\\provisionamento\\banco.json');
+    expect(provisionamentoPadrao('win32', { ProgramData: 'C:\\ProgramData' })).toBe(
+      'C:\\ProgramData\\SisDoc\\provisionamento\\banco.json',
+    );
     expect(provisionamentoPadrao('linux', {})).toBe('/etc/sisdoc/provisionamento/banco.json');
     const credencial = { usuario: 'dono_ficticio', senha: 'ficticia' };
     const base = { porta: 5432, nome: 'sisdoc', aplicativo: { usuario: 'app_ficticio', senha: 'ficticia' } };

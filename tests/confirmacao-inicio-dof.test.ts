@@ -10,6 +10,7 @@ describe('contrato de confirmação do início da DOF', () => {
       { revisao: 1, confirmar: false },
       { revisao: 1 },
       { revisao: 1, confirmar: true, status: 'conferido' },
-    ]) expect(confirmarInicioDofSchema.safeParse(invalido).success).toBe(false);
+    ])
+      expect(confirmarInicioDofSchema.safeParse(invalido).success).toBe(false);
   });
 });

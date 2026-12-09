@@ -12,7 +12,8 @@ import { FiltroProblemas } from './problemas';
 
 /** Autoriza apenas os estilos fixos dos templates; srcDoc herda esta política, sem liberar CSS arbitrário. */
 export const CSP_APLICACAO = `default-src 'self'; style-src 'self' ${[ESTILO_PREVIA_DOF, ESTILO_DOCUMENTO_DTC]
-  .map((estilo) => `'sha256-${createHash('sha256').update(estilo).digest('base64')}'`).join(' ')}; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`;
+  .map((estilo) => `'sha256-${createHash('sha256').update(estilo).digest('base64')}'`)
+  .join(' ')}; img-src 'self' data:; base-uri 'none'; object-src 'none'; frame-ancestors 'none'; form-action 'self'`;
 
 /**
  * Compõe a API e os assets locais sem abrir outro pool. Serve HTTP somente para o proxy em loopback:
@@ -35,9 +36,12 @@ export async function criarAplicacao(configuracao: Configuracao, banco: Pool): P
   });
   const rotasAntigas: Readonly<Record<string, string>> = {
     '/rascunhos': '/#/dofs/rascunhos',
-    '/dofs-conferidas': '/#/dofs/conferidas', '/conferidos': '/#/dofs/conferidas',
-    '/todos-os-encaminhados': '/#/dofs/encaminhadas', '/encaminhados': '/#/dofs/encaminhadas',
-    '/retornos-para-ajustes': '/#/dofs/devolvidas', '/retornos': '/#/dofs/devolvidas',
+    '/dofs-conferidas': '/#/dofs/conferidas',
+    '/conferidos': '/#/dofs/conferidas',
+    '/todos-os-encaminhados': '/#/dofs/encaminhadas',
+    '/encaminhados': '/#/dofs/encaminhadas',
+    '/retornos-para-ajustes': '/#/dofs/devolvidas',
+    '/retornos': '/#/dofs/devolvidas',
   };
   app.use((req: IncomingMessage, res: ServerResponse, next: () => void) => {
     const destino = rotasAntigas[(req.url ?? '').split('?')[0]];

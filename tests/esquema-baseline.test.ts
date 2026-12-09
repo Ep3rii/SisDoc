@@ -12,8 +12,17 @@ import { aplicarEsquema } from '../apps/api/dist/esquema/esquema.js';
 import { iniciarPostgres } from './apoio/ambiente-servico';
 import { COLUNAS_DE_APOIO, colunasEsperadas } from './apoio/dicionario-dados';
 
-const COLUNAS_DE_ORIGEM = ['sistema_origem', 'id_origem', 'fonte', 'origem', 'hash_conteudo', 'sincronizado_em',
-  'removido_na_fonte_em', 'lote_importacao_id', 'importado_em'];
+const COLUNAS_DE_ORIGEM = [
+  'sistema_origem',
+  'id_origem',
+  'fonte',
+  'origem',
+  'hash_conteudo',
+  'sincronizado_em',
+  'removido_na_fonte_em',
+  'lote_importacao_id',
+  'importado_em',
+];
 
 async function portaLivre(): Promise<number> {
   const servidor = net.createServer();
@@ -36,9 +45,15 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     const porta = await portaLivre();
     const senha = randomBytes(18).toString('base64url');
     postgres = new EmbeddedPostgres({
-      databaseDir: path.join(temporario, 'postgres'), user: 'postgres', password: senha, port: porta,
-      persistent: true, authMethod: 'scram-sha-256', initdbFlags: ['--encoding=UTF8'],
-      postgresFlags: ['-c', 'listen_addresses=127.0.0.1'], onLog: () => {},
+      databaseDir: path.join(temporario, 'postgres'),
+      user: 'postgres',
+      password: senha,
+      port: porta,
+      persistent: true,
+      authMethod: 'scram-sha-256',
+      initdbFlags: ['--encoding=UTF8'],
+      postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
+      onLog: () => {},
     });
     await postgres.initialise();
     parar = await iniciarPostgres(postgres, path.join(temporario, 'postgres'), porta);
@@ -47,7 +62,13 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     await administrador.query('CREATE ROLE sisdoc_aplicativo LOGIN');
     await administrador.query('CREATE DATABASE sisdoc_esquema');
     await administrador.end();
-    cliente = new Client({ host: '127.0.0.1', port: porta, database: 'sisdoc_esquema', user: 'postgres', password: senha });
+    cliente = new Client({
+      host: '127.0.0.1',
+      port: porta,
+      database: 'sisdoc_esquema',
+      user: 'postgres',
+      password: senha,
+    });
     await cliente.connect();
     await cliente.query('BEGIN');
     await aplicarEsquema(cliente, 'sisdoc_aplicativo');
@@ -64,12 +85,15 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     const resultado = await cliente!.query<{ tabela: string; coluna: string; tipo: string; nulavel: string }>(`
       SELECT table_schema || '.' || table_name AS tabela, column_name AS coluna, data_type AS tipo, is_nullable AS nulavel
       FROM information_schema.columns WHERE table_schema IN ('nucleo', 'importacao')`);
-    return new Map(resultado.rows.map((r) => [`${r.tabela}.${r.coluna}`, { tipo: r.tipo, obrigatoria: r.nulavel === 'NO' }]));
+    return new Map(
+      resultado.rows.map((r) => [`${r.tabela}.${r.coluna}`, { tipo: r.tipo, obrigatoria: r.nulavel === 'NO' }]),
+    );
   }
 
   it('cria exatamente os esquemas esperados, sem o esquema legado', async () => {
     const resultado = await cliente!.query<{ nome: string }>(
-      "SELECT nspname AS nome FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' AND nspname NOT IN ('information_schema', 'public') ORDER BY 1");
+      "SELECT nspname AS nome FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' AND nspname NOT IN ('information_schema', 'public') ORDER BY 1",
+    );
     expect(resultado.rows.map((r) => r.nome)).toEqual(['documentos', 'extensoes', 'importacao', 'nucleo', 'seguranca']);
   });
 
@@ -80,9 +104,14 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     const problemas: string[] = [];
     for (const esperada of esperadas) {
       const real = reais.get(`${esperada.tabela}.${esperada.coluna}`);
-      if (!real) { problemas.push(`ausente: ${esperada.tabela}.${esperada.coluna}`); continue; }
-      if (!esperada.tipos.includes(real.tipo)) problemas.push(`tipo: ${esperada.tabela}.${esperada.coluna} = ${real.tipo}`);
-      if (real.obrigatoria !== esperada.obrigatoria) problemas.push(`obrigatoriedade: ${esperada.tabela}.${esperada.coluna}`);
+      if (!real) {
+        problemas.push(`ausente: ${esperada.tabela}.${esperada.coluna}`);
+        continue;
+      }
+      if (!esperada.tipos.includes(real.tipo))
+        problemas.push(`tipo: ${esperada.tabela}.${esperada.coluna} = ${real.tipo}`);
+      if (real.obrigatoria !== esperada.obrigatoria)
+        problemas.push(`obrigatoriedade: ${esperada.tabela}.${esperada.coluna}`);
     }
     expect(problemas).toEqual([]);
   });
@@ -90,14 +119,18 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
   it('não tem colunas fora do dicionário', async () => {
     const reais = await colunasReais();
     const esperadas = new Set(colunasEsperadas().map((c) => `${c.tabela}.${c.coluna}`));
-    for (const [tabela, extras] of Object.entries(COLUNAS_DE_APOIO)) for (const extra of extras) esperadas.add(`${tabela}.${extra}`);
+    for (const [tabela, extras] of Object.entries(COLUNAS_DE_APOIO))
+      for (const extra of extras) esperadas.add(`${tabela}.${extra}`);
     expect([...reais.keys()].filter((chave) => !esperadas.has(chave)).sort()).toEqual([]);
   });
 
   it('não tem nenhuma coluna de origem em nenhum esquema', async () => {
-    const resultado = await cliente!.query<{ coluna: string }>(`
+    const resultado = await cliente!.query<{ coluna: string }>(
+      `
       SELECT table_schema || '.' || table_name || '.' || column_name AS coluna FROM information_schema.columns
-      WHERE table_schema IN ('documentos', 'importacao', 'nucleo', 'seguranca') AND column_name = ANY($1)`, [COLUNAS_DE_ORIGEM]);
+      WHERE table_schema IN ('documentos', 'importacao', 'nucleo', 'seguranca') AND column_name = ANY($1)`,
+      [COLUNAS_DE_ORIGEM],
+    );
     expect(resultado.rows.map((r) => r.coluna)).toEqual([]);
   });
 
@@ -111,29 +144,45 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
       ORDER BY event_manipulation`);
     expect(resultado.rows.map((linha) => linha.evento)).toEqual(['DELETE', 'INSERT', 'UPDATE']);
     expect(new Set(resultado.rows.map((linha) => linha.momento))).toEqual(new Set(['BEFORE']));
-    expect(new Set(resultado.rows.map((linha) => linha.acao)))
-      .toEqual(new Set(['EXECUTE FUNCTION documentos.proteger_filho_encaminhado()']));
+    expect(new Set(resultado.rows.map((linha) => linha.acao))).toEqual(
+      new Set(['EXECUTE FUNCTION documentos.proteger_filho_encaminhado()']),
+    );
   });
 
   it('rejeita CPF do dependente igual ao do titular e campos de férias fora de FERIAS', async () => {
     const hash = randomBytes(32);
     await cliente!.query('BEGIN');
     try {
-      const pessoa = await cliente!.query<{ id: string }>(`
+      const pessoa = await cliente!.query<{ id: string }>(
+        `
         INSERT INTO nucleo.pessoa (cpf_cifrado, cpf_hash, nome, nome_busca, data_nascimento)
-        VALUES ('\\x01', $1, 'PESSOA FICTICIA', 'pessoa ficticia', '1980-01-01') RETURNING id`, [hash]);
+        VALUES ('\\x01', $1, 'PESSOA FICTICIA', 'pessoa ficticia', '1980-01-01') RETURNING id`,
+        [hash],
+      );
       await cliente!.query('SAVEPOINT s');
-      await expect(cliente!.query(`
+      await expect(
+        cliente!.query(
+          `
         INSERT INTO nucleo.dependente (pessoa_id, seq, nome_cifrado, cpf_dependente_cifrado, cpf_dependente_hash, parentesco, data_nascimento)
-        VALUES ($1, 1, '\\x01', '\\x01', $2, 'FILHO', '2010-01-01')`, [pessoa.rows[0].id, hash])).rejects.toThrow(/titular/);
+        VALUES ($1, 1, '\\x01', '\\x01', $2, 'FILHO', '2010-01-01')`,
+          [pessoa.rows[0].id, hash],
+        ),
+      ).rejects.toThrow(/titular/);
       await cliente!.query('ROLLBACK TO SAVEPOINT s');
-      await cliente!.query("INSERT INTO nucleo.matricula (matricula, pessoa_id) VALUES ('1001', $1)", [pessoa.rows[0].id]);
-      await cliente!.query(`
+      await cliente!.query("INSERT INTO nucleo.matricula (matricula, pessoa_id) VALUES ('1001', $1)", [
+        pessoa.rows[0].id,
+      ]);
+      await cliente!.query(
+        `
         INSERT INTO nucleo.vinculo (matricula, numero_vinculo, pessoa_id, situacao, regime_juridico, data_admissao, cargo_codigo, cargo_descricao)
-        VALUES ('1001', 1, $1, 'ATIVO', 'ESTATUTARIO', '2000-01-01', 'C1', 'CARGO FICTICIO')`, [pessoa.rows[0].id]);
-      await expect(cliente!.query(`
+        VALUES ('1001', 1, $1, 'ATIVO', 'ESTATUTARIO', '2000-01-01', 'C1', 'CARGO FICTICIO')`,
+        [pessoa.rows[0].id],
+      );
+      await expect(
+        cliente!.query(`
         INSERT INTO nucleo.historico_funcional (id, matricula, numero_vinculo, tipo, data_inicio, terco_constitucional)
-        VALUES (1, '1001', 1, 'FALTA', '2020-01-01', 'S')`)).rejects.toThrow(/historico_funcional_ferias_check/);
+        VALUES (1, '1001', 1, 'FALTA', '2020-01-01', 'S')`),
+      ).rejects.toThrow(/historico_funcional_ferias_check/);
     } finally {
       await cliente!.query('ROLLBACK');
     }
@@ -142,15 +191,27 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
   it('incrementa a revisão do vínculo quando um histórico dele muda', async () => {
     await cliente!.query('BEGIN');
     try {
-      const pessoa = await cliente!.query<{ id: string }>(`
+      const pessoa = await cliente!.query<{ id: string }>(
+        `
         INSERT INTO nucleo.pessoa (cpf_cifrado, cpf_hash, nome, nome_busca, data_nascimento)
-        VALUES ('\\x01', $1, 'PESSOA FICTICIA', 'pessoa ficticia', '1980-01-01') RETURNING id`, [randomBytes(32)]);
-      await cliente!.query("INSERT INTO nucleo.matricula (matricula, pessoa_id) VALUES ('2002', $1)", [pessoa.rows[0].id]);
-      await cliente!.query(`
+        VALUES ('\\x01', $1, 'PESSOA FICTICIA', 'pessoa ficticia', '1980-01-01') RETURNING id`,
+        [randomBytes(32)],
+      );
+      await cliente!.query("INSERT INTO nucleo.matricula (matricula, pessoa_id) VALUES ('2002', $1)", [
+        pessoa.rows[0].id,
+      ]);
+      await cliente!.query(
+        `
         INSERT INTO nucleo.vinculo (matricula, numero_vinculo, pessoa_id, situacao, regime_juridico, data_admissao, cargo_codigo, cargo_descricao)
-        VALUES ('2002', 1, $1, 'ATIVO', 'ESTATUTARIO', '2000-01-01', 'C1', 'CARGO FICTICIO')`, [pessoa.rows[0].id]);
-      const revisao = async () => (await cliente!.query<{ r: string }>(
-        "SELECT revisao_fonte::text AS r FROM nucleo.vinculo WHERE matricula = '2002'")).rows[0].r;
+        VALUES ('2002', 1, $1, 'ATIVO', 'ESTATUTARIO', '2000-01-01', 'C1', 'CARGO FICTICIO')`,
+        [pessoa.rows[0].id],
+      );
+      const revisao = async () =>
+        (
+          await cliente!.query<{ r: string }>(
+            "SELECT revisao_fonte::text AS r FROM nucleo.vinculo WHERE matricula = '2002'",
+          )
+        ).rows[0].r;
       expect(await revisao()).toBe('1');
       await cliente!.query(`
         INSERT INTO nucleo.historico_financeiro (id, matricula, numero_vinculo, tipo, data_inicio, valor)

@@ -5,7 +5,9 @@ import { instalar, type OpcoesInstalacao } from './instalador';
 
 /** Coleta configuração e segredos no terminal e exige confirmação explícita para instalar em banco/raiz novos. */
 async function executar(): Promise<void> {
-  const entrada = new EntradaInterativa('A instalação exige um terminal interativo; senhas não são aceitas por argumentos.');
+  const entrada = new EntradaInterativa(
+    'A instalação exige um terminal interativo; senhas não são aceitas por argumentos.',
+  );
   /** Encaminha configuração não secreta à entrada interativa, que é fechada no finally. */
   const perguntar = (texto: string) => entrada.perguntar(texto);
   /** Solicita segredo sem aceitar senha por argumento nem exibi-la no terminal. */
@@ -14,7 +16,7 @@ async function executar(): Promise<void> {
   try {
     process.stdout.write(
       'Inicialização de uma nova instalação: use um banco PostgreSQL 16 vazio e uma raiz ainda inexistente.\n' +
-      'DOF/DTC e PDFs estão implementados; a emissão exige autorização e aprovação formal por tipo da regra/template vigente.\n',
+        'DOF/DTC e PDFs estão implementados; a emissão exige autorização e aprovação formal por tipo da regra/template vigente.\n',
     );
     const raizPadrao = raizInstalacaoPadrao();
     const raiz = (await perguntar(`Caminho absoluto da nova raiz [${raizPadrao}]: `)).trim() || raizPadrao;
@@ -26,14 +28,20 @@ async function executar(): Promise<void> {
     const usuarioBanco = await perguntar('Papel sem privilégios do aplicativo: ');
     const senhaBanco = await segredo('Senha do aplicativo: ');
     const origemPublica = await perguntar('Endereço HTTPS público atendido pelo proxy (ex.: https://sisdoc.local): ');
-    const contaServico = await perguntar(process.platform === 'win32'
-      ? 'SID da conta Windows de serviço sem privilégios: '
-      : 'Usuário do sistema que executará o serviço (sem privilégios): ');
+    const contaServico = await perguntar(
+      process.platform === 'win32'
+        ? 'SID da conta Windows de serviço sem privilégios: '
+        : 'Usuário do sistema que executará o serviço (sem privilégios): ',
+    );
     const listaSenhas = await perguntar('Caminho absoluto da lista local de senhas comuns: ');
-    const mascarasProcesso = await perguntar('Máscaras de processo separadas por vírgula (vazio para não configurar): ');
-    const arquivoUsuarios = (await perguntar(
-      'Arquivo de usuários exportado (npm run exportar-usuarios) — caminho absoluto, ou vazio para criar o administrador: ',
-    )).trim();
+    const mascarasProcesso = await perguntar(
+      'Máscaras de processo separadas por vírgula (vazio para não configurar): ',
+    );
+    const arquivoUsuarios = (
+      await perguntar(
+        'Arquivo de usuários exportado (npm run exportar-usuarios) — caminho absoluto, ou vazio para criar o administrador: ',
+      )
+    ).trim();
     let usuariosOuAdministrador: Pick<OpcoesInstalacao, 'administrador' | 'usuarios'>;
     if (arquivoUsuarios) {
       const sha256 = await perguntar('SHA-256 do arquivo de usuários (impresso na exportação): ');
@@ -56,14 +64,18 @@ async function executar(): Promise<void> {
       origemPublica,
       contaServico,
       listaSenhas,
-      ...(mascarasProcesso.trim() ? { processos: { mascaras: mascarasProcesso.split(',').map((item) => item.trim()) } } : {}),
+      ...(mascarasProcesso.trim()
+        ? { processos: { mascaras: mascarasProcesso.split(',').map((item) => item.trim()) } }
+        : {}),
       ...usuariosOuAdministrador,
     };
     const arquivo = await instalar(opcoes);
     process.stdout.write(`Configuração criada em: ${arquivo}\n`);
-    process.stdout.write(path.resolve(raiz) === path.resolve(raizPadrao)
-      ? 'npm start encontrará esta configuração automaticamente.\n'
-      : 'Raiz fora do padrão: defina SISDOC_CONFIG com esse caminho antes de executar npm start.\n');
+    process.stdout.write(
+      path.resolve(raiz) === path.resolve(raizPadrao)
+        ? 'npm start encontrará esta configuração automaticamente.\n'
+        : 'Raiz fora do padrão: defina SISDOC_CONFIG com esse caminho antes de executar npm start.\n',
+    );
     process.stdout.write('Configure o proxy HTTPS (ops/Caddyfile) para encaminhar a esta porta.\n');
     process.stdout.write('A instalação ainda não está autorizada para uso operacional.\n');
   } finally {

@@ -8,10 +8,12 @@ import { ServidoresController } from './servidores.controller';
 /** Consulta do cadastro local (pessoa, matrícula, vínculo); correção de dado acontece na origem (R7). */
 @Module({
   controllers: [ServidoresController],
-  providers: [{
-    provide: ServidoresService,
-    useFactory: (banco: Pool, configuracao: Configuracao) => new ServidoresService(banco, configuracao),
-    inject: [BANCO, CONFIGURACAO],
-  }],
+  providers: [
+    {
+      provide: ServidoresService,
+      useFactory: (banco: Pool, configuracao: Configuracao) => new ServidoresService(banco, configuracao),
+      inject: [BANCO, CONFIGURACAO],
+    },
+  ],
 })
 export class ServidoresModule {}

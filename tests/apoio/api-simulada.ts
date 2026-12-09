@@ -32,7 +32,12 @@ export interface ApiSimulada {
   encerrar(): Promise<void>;
 }
 
-function responderJson(resposta: ServerResponse, status: number, corpo: unknown, cabecalhos: Record<string, string> = {}) {
+function responderJson(
+  resposta: ServerResponse,
+  status: number,
+  corpo: unknown,
+  cabecalhos: Record<string, string> = {},
+) {
   resposta.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', ...cabecalhos });
   resposta.end(typeof corpo === 'string' ? corpo : JSON.stringify(corpo));
 }
@@ -43,7 +48,9 @@ function cpfDe(item: Record<string, unknown>): string {
   return pessoa.cpf;
 }
 
-export async function iniciarApiSimulada(opcoes: { token?: string; itens?: Record<string, unknown>[] } = {}): Promise<ApiSimulada> {
+export async function iniciarApiSimulada(
+  opcoes: { token?: string; itens?: Record<string, unknown>[] } = {},
+): Promise<ApiSimulada> {
   const registros = new Map<string, Registro>();
   let versao = 0;
   const api: ApiSimulada = {
@@ -82,20 +89,40 @@ export async function iniciarApiSimulada(opcoes: { token?: string; itens?: Recor
     api.requisicoes.push(pedido);
     const falha = api.filaFalhas.shift() ?? api.regraFalha?.(pedido) ?? null;
     if (falha?.tipo === 'travar') return;
-    if (falha?.tipo === 'reset') { requisicao.socket.destroy(); return; }
-    if (falha?.tipo === 'json_invalido') { responderJson(resposta, 200, '{"itens": ['); return; }
-    if (falha?.tipo === 'status') {
-      responderJson(resposta, falha.status, { erro: 'falha simulada' }, falha.retryAfter === undefined ? {} : { 'Retry-After': falha.retryAfter });
+    if (falha?.tipo === 'reset') {
+      requisicao.socket.destroy();
       return;
     }
-    if (!pedido.autorizado) { responderJson(resposta, 401, { erro: 'token ausente ou inválido' }); return; }
-    if (!Number.isInteger(limite) || limite < 1 || limite > 50) { responderJson(resposta, 400, { erro: 'limite entre 1 e 50' }); return; }
+    if (falha?.tipo === 'json_invalido') {
+      responderJson(resposta, 200, '{"itens": [');
+      return;
+    }
+    if (falha?.tipo === 'status') {
+      responderJson(
+        resposta,
+        falha.status,
+        { erro: 'falha simulada' },
+        falha.retryAfter === undefined ? {} : { 'Retry-After': falha.retryAfter },
+      );
+      return;
+    }
+    if (!pedido.autorizado) {
+      responderJson(resposta, 401, { erro: 'token ausente ou inválido' });
+      return;
+    }
+    if (!Number.isInteger(limite) || limite < 1 || limite > 50) {
+      responderJson(resposta, 400, { erro: 'limite entre 1 e 50' });
+      return;
+    }
     // Cursor: "c<versão>" continua uma busca completa; "s<versão>" é incremental (inclui removidos).
     let completa = true;
     let desde = 0;
     if (pedido.alteradoDesde) {
       const cursor = /^([cs])(\d{1,9})$/.exec(pedido.alteradoDesde);
-      if (!cursor) { responderJson(resposta, 400, { erro: 'cursor inválido' }); return; }
+      if (!cursor) {
+        responderJson(resposta, 400, { erro: 'cursor inválido' });
+        return;
+      }
       completa = cursor[1] === 'c';
       desde = Number(cursor[2]);
     }
@@ -105,9 +132,11 @@ export async function iniciarApiSimulada(opcoes: { token?: string; itens?: Recor
     const pagina = candidatos.slice(0, limite);
     const ultima = pagina[pagina.length - 1];
     responderJson(resposta, 200, {
-      itens: pagina.map((registro) => registro.removido
-        ? { pessoa: { cpf: cpfDe(registro.item) }, removido: true }
-        : { ...registro.item, removido: false }),
+      itens: pagina.map((registro) =>
+        registro.removido
+          ? { pessoa: { cpf: cpfDe(registro.item) }, removido: true }
+          : { ...registro.item, removido: false },
+      ),
       proximo_cursor: candidatos.length > limite && ultima ? `${completa ? 'c' : 's'}${ultima.versao}` : null,
       cursor_final: `s${versao}`,
     });
@@ -120,10 +149,11 @@ export async function iniciarApiSimulada(opcoes: { token?: string; itens?: Recor
   });
   const { port } = servidor.address() as AddressInfo;
   api.url = `http://127.0.0.1:${port}`;
-  api.encerrar = () => new Promise<void>((resolve) => {
-    servidor.closeAllConnections();
-    servidor.close(() => resolve());
-  });
+  api.encerrar = () =>
+    new Promise<void>((resolve) => {
+      servidor.closeAllConnections();
+      servidor.close(() => resolve());
+    });
   return api;
 }
 
@@ -138,7 +168,10 @@ export function cpfFicticioSimulado(indice: number): string {
 }
 
 /** Pessoa fictícia no contrato do pull: uma matrícula, um vínculo, um registro em cada histórico. */
-export function pessoaFicticia(indice: number, mudancas: { nome?: string; cargo?: string } = {}): Record<string, unknown> {
+export function pessoaFicticia(
+  indice: number,
+  mudancas: { nome?: string; cargo?: string } = {},
+): Record<string, unknown> {
   const numero = String(indice).padStart(4, '0');
   return {
     pessoa: {
@@ -148,15 +181,28 @@ export function pessoaFicticia(indice: number, mudancas: { nome?: string; cargo?
       nome_mae: `Mae Ficticia API ${numero}`,
       end_cidade: 'Cidade Ficticia',
     },
-    matriculas: [{
-      matricula: `A${numero}`,
-      vinculos: [{
-        numero_vinculo: 1, situacao: 'ATIVO', regime_juridico: 'ESTATUTARIO', data_admissao: '1990-01-01',
-        cargo_codigo: 'C1', cargo_descricao: mudancas.cargo ?? 'Cargo ficticio', orgao: 'Orgao ficticio',
-        historico_funcional: [{ id: 800000 + indice, tipo: 'FERIAS', data_inicio: '2020-01-02', data_fim: '2020-01-31', dias: 30 }],
-        historico_financeiro: [{ id: 900000 + indice, tipo: 'SALARIO', data_inicio: '2020-01-01', valor: '1234.50' }],
-      }],
-    }],
+    matriculas: [
+      {
+        matricula: `A${numero}`,
+        vinculos: [
+          {
+            numero_vinculo: 1,
+            situacao: 'ATIVO',
+            regime_juridico: 'ESTATUTARIO',
+            data_admissao: '1990-01-01',
+            cargo_codigo: 'C1',
+            cargo_descricao: mudancas.cargo ?? 'Cargo ficticio',
+            orgao: 'Orgao ficticio',
+            historico_funcional: [
+              { id: 800000 + indice, tipo: 'FERIAS', data_inicio: '2020-01-02', data_fim: '2020-01-31', dias: 30 },
+            ],
+            historico_financeiro: [
+              { id: 900000 + indice, tipo: 'SALARIO', data_inicio: '2020-01-01', valor: '1234.50' },
+            ],
+          },
+        ],
+      },
+    ],
     dependentes: [],
   };
 }

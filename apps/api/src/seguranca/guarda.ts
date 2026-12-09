@@ -73,19 +73,25 @@ export class GuardaAcesso implements CanActivate {
     if (!token) throw new UnauthorizedException('Sessão inválida ou expirada.');
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method ?? '')) {
       const cabecalho = req.headers['x-csrf-token'];
-      if (!origemValida(req, this.configuracao)
-          || !csrfValido(token, typeof cabecalho === 'string' ? cabecalho : undefined, this.configuracao.chaves.hmac)) {
+      if (
+        !origemValida(req, this.configuracao) ||
+        !csrfValido(token, typeof cabecalho === 'string' ? cabecalho : undefined, this.configuracao.chaves.hmac)
+      ) {
         throw new ForbiddenException('Origem ou token CSRF inválido.');
       }
     }
     const sessao = await this.autenticacao.obterSessao(token);
     const acaoSessao = acao === 'sessao' || acao === 'trocar_senha' || acao === 'sair';
-    const negado = (sessao.usuario.trocaSenhaObrigatoria && !acaoSessao)
-      || (!acaoSessao && !perfilPermiteAcao(sessao.usuario.papel, acao));
+    const negado =
+      (sessao.usuario.trocaSenhaObrigatoria && !acaoSessao) ||
+      (!acaoSessao && !perfilPermiteAcao(sessao.usuario.papel, acao));
     if (negado) {
       await this.autenticacao.registrarAcessoNegado(sessao.usuario.id, acao, ipRequisicao(req));
-      throw new ForbiddenException(sessao.usuario.trocaSenhaObrigatoria
-        ? 'Altere a senha inicial antes de continuar.' : 'Seu perfil não permite esta ação.');
+      throw new ForbiddenException(
+        sessao.usuario.trocaSenhaObrigatoria
+          ? 'Altere a senha inicial antes de continuar.'
+          : 'Seu perfil não permite esta ação.',
+      );
     }
     req.sessao = sessao;
     return true;

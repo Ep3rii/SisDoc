@@ -23,19 +23,21 @@ export const acumuladoAnteriorSchema = z.strictObject({
   origem: z.string().trim().min(1),
 });
 
-export const solicitarCalculoDofSchema = z.strictObject({
-  pessoaId: z.uuid(),
-  vinculoId: z.uuid(),
-  inicio: dataFuncionalSchema,
-  fim: dataFuncionalSchema,
-  anos: z.array(anoCalculoSchema).min(1).max(9999),
-  acumuladoAnterior: acumuladoAnteriorSchema.optional(),
-  confirmacaoDados: z.literal(true),
-  ajustesCadastro: ajustesCadastroSchema.optional(),
-}).refine((dados) => dados.fim >= dados.inicio, {
-  path: ['fim'],
-  message: 'A data final não pode ser anterior à inicial.',
-});
+export const solicitarCalculoDofSchema = z
+  .strictObject({
+    pessoaId: z.uuid(),
+    vinculoId: z.uuid(),
+    inicio: dataFuncionalSchema,
+    fim: dataFuncionalSchema,
+    anos: z.array(anoCalculoSchema).min(1).max(9999),
+    acumuladoAnterior: acumuladoAnteriorSchema.optional(),
+    confirmacaoDados: z.literal(true),
+    ajustesCadastro: ajustesCadastroSchema.optional(),
+  })
+  .refine((dados) => dados.fim >= dados.inicio, {
+    path: ['fim'],
+    message: 'A data final não pode ser anterior à inicial.',
+  });
 
 export const linhaAnualSchema = z.strictObject({
   ano: z.number().int().min(1).max(9999),
@@ -83,12 +85,14 @@ export const resultadoCalculoDofSchema = z.strictObject({
   }),
   totais: totaisCalculoSchema,
   declaracao: z.array(z.string()),
-  avisos: z.array(z.strictObject({
-    codigo: z.string(),
-    mensagem: z.string(),
-    periodo: z.number().int().optional(),
-    ano: z.number().int().optional(),
-  })),
+  avisos: z.array(
+    z.strictObject({
+      codigo: z.string(),
+      mensagem: z.string(),
+      periodo: z.number().int().optional(),
+      ano: z.number().int().optional(),
+    }),
+  ),
 });
 
 export type AnoCalculo = z.infer<typeof anoCalculoSchema>;

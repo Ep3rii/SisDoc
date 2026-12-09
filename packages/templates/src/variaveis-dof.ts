@@ -1,9 +1,22 @@
 import { data } from './html';
 import type { DadosFontePreviaDof, RascunhoDof } from '@sisdoc/contratos';
 
-type CamposFonteVariaveisDof = Omit<Pick<DadosFontePreviaDof,
-  'nome' | 'matricula' | 'cpf' | 'nascimento' | 'nomeMae' | 'regimeJuridico' | 'cargo' | 'nivel' | 'referencia' | 'orgao'
->, 'cpf'> & { cpf: string | null };
+type CamposFonteVariaveisDof = Omit<
+  Pick<
+    DadosFontePreviaDof,
+    | 'nome'
+    | 'matricula'
+    | 'cpf'
+    | 'nascimento'
+    | 'nomeMae'
+    | 'regimeJuridico'
+    | 'cargo'
+    | 'nivel'
+    | 'referencia'
+    | 'orgao'
+  >,
+  'cpf'
+> & { cpf: string | null };
 type DadosVariaveisDof = Pick<RascunhoDof, 'nome' | 'matricula' | 'resultado' | 'processo'> & {
   fonte?: CamposFonteVariaveisDof;
 };
@@ -78,9 +91,10 @@ export function analisarTextoDof(texto: string): ParteTextoDof[] {
 }
 
 /** Verifica apenas blocos ativos e retorna nomes indisponíveis ordenados e presença de expressões malformadas. */
-export function verificarVariaveisDof(
-  dados: DadosVariaveisDof & Pick<RascunhoDof, 'blocos'>,
-): { indisponiveis: string[]; malformadas: boolean } {
+export function verificarVariaveisDof(dados: DadosVariaveisDof & Pick<RascunhoDof, 'blocos'>): {
+  indisponiveis: string[];
+  malformadas: boolean;
+} {
   const valores = valoresVariaveisDof(dados);
   const indisponiveis = new Set<string>();
   let malformadas = false;

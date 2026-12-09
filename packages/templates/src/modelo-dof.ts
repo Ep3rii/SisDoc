@@ -4,7 +4,10 @@ import { campo, data, escapar } from './html';
 import { analisarTextoDof, valoresVariaveisDof } from './variaveis-dof';
 import { ESTILO_MODELOS_OFICIAIS } from './versoes';
 
-export type DadosModeloDof = Pick<RascunhoDof, 'nome' | 'matricula' | 'revisao' | 'resultado' | 'blocos' | 'processo'> & {
+export type DadosModeloDof = Pick<
+  RascunhoDof,
+  'nome' | 'matricula' | 'revisao' | 'resultado' | 'blocos' | 'processo'
+> & {
   classificacao: 'previa' | 'emissao';
   numeroFormatado?: string;
   dataEmissao?: string;
@@ -26,43 +29,80 @@ export function renderizarModeloDof(dados: DadosModeloDof): string {
   const ausentes = new Set<string>();
   let malformadas = false;
   /** Na prévia sinaliza variável inválida; na emissão recusa snapshot incompleto em vez de gerar documento aparente. */
-  const textoComVariaveis = (texto: string): string => analisarTextoDof(texto).map((parte) => {
-    if (parte.tipo === 'texto') return escapar(parte.conteudo);
-    if (parte.tipo === 'malformada') {
-      if (!previa) throw new Error('O snapshot contém variável indisponível ou malformada nos blocos ativos.');
-      malformadas = true;
-      return `<mark>Expressão malformada: ${escapar(parte.conteudo)}</mark>`;
-    }
-    const valor = variaveis.get(parte.nome);
-    if (valor?.trim()) return escapar(valor);
-    if (!previa) throw new Error('O snapshot contém variável indisponível ou malformada nos blocos ativos.');
-    ausentes.add(parte.nome);
-    return `<mark>Variável não disponível: ${escapar(parte.nome)}</mark>`;
-  }).join('');
-  const blocos = dados.blocos.filter((bloco) => bloco.ativo).map((bloco) =>
-    `<section><h3>${escapar(TITULOS_BLOCOS_DOF[bloco.codigo])}:</h3><p class="texto-modelo">${textoComVariaveis(bloco.texto)}</p></section>`
-  ).join('');
-  const linhas = resultado.periodo.linhas.map((linha) => `<tr>${[
-    linha.ano, linha.faltas, linha.ts, linha.pf, linha.ip, linha.outros, linha.deducaoContribuicao,
-    linha.pb, linha.pv, linha.licencaPremio, linha.efetivoExercicio, linha.contribuicao,
-  ].map((valor) => `<td>${escapar(valor)}</td>`).join('')}</tr>`).join('');
+  const textoComVariaveis = (texto: string): string =>
+    analisarTextoDof(texto)
+      .map((parte) => {
+        if (parte.tipo === 'texto') return escapar(parte.conteudo);
+        if (parte.tipo === 'malformada') {
+          if (!previa) throw new Error('O snapshot contém variável indisponível ou malformada nos blocos ativos.');
+          malformadas = true;
+          return `<mark>Expressão malformada: ${escapar(parte.conteudo)}</mark>`;
+        }
+        const valor = variaveis.get(parte.nome);
+        if (valor?.trim()) return escapar(valor);
+        if (!previa) throw new Error('O snapshot contém variável indisponível ou malformada nos blocos ativos.');
+        ausentes.add(parte.nome);
+        return `<mark>Variável não disponível: ${escapar(parte.nome)}</mark>`;
+      })
+      .join('');
+  const blocos = dados.blocos
+    .filter((bloco) => bloco.ativo)
+    .map(
+      (bloco) =>
+        `<section><h3>${escapar(TITULOS_BLOCOS_DOF[bloco.codigo])}:</h3><p class="texto-modelo">${textoComVariaveis(bloco.texto)}</p></section>`,
+    )
+    .join('');
+  const linhas = resultado.periodo.linhas
+    .map(
+      (linha) =>
+        `<tr>${[
+          linha.ano,
+          linha.faltas,
+          linha.ts,
+          linha.pf,
+          linha.ip,
+          linha.outros,
+          linha.deducaoContribuicao,
+          linha.pb,
+          linha.pv,
+          linha.licencaPremio,
+          linha.efetivoExercicio,
+          linha.contribuicao,
+        ]
+          .map((valor) => `<td>${escapar(valor)}</td>`)
+          .join('')}</tr>`,
+    )
+    .join('');
   /** Soma somente valores calculados por ano; não altera deduções nem incorporações da regra. */
   const soma = (chave: 'faltas' | 'ts' | 'pf' | 'ip' | 'outros' | 'deducaoContribuicao') =>
     resultado.periodo.linhas.reduce((total, linha) => total + linha[chave], 0);
-  const totais = [soma('faltas'), soma('ts'), soma('pf'), soma('ip'), soma('outros'), soma('deducaoContribuicao'),
-    resultado.totais.pb, resultado.totais.pv, resultado.totais.licencaPremio,
-    resultado.totais.efetivoExercicio, resultado.totais.contribuicaoMunicipio];
+  const totais = [
+    soma('faltas'),
+    soma('ts'),
+    soma('pf'),
+    soma('ip'),
+    soma('outros'),
+    soma('deducaoContribuicao'),
+    resultado.totais.pb,
+    resultado.totais.pv,
+    resultado.totais.licencaPremio,
+    resultado.totais.efetivoExercicio,
+    resultado.totais.contribuicaoMunicipio,
+  ];
   const local = dados.dataEmissao ? `São Luís - MA, ${data(dados.dataEmissao)}` : 'São Luís - MA, ____/____/______';
-  const avisos = previa ? [
-    ...resultado.avisos.map((aviso) => aviso.mensagem),
-    ...(!fonte ? ['Os demais dados da fonte não estão disponíveis nesta prévia.'] : []),
-    ...(fonte?.avisoNivel ? [fonte.avisoNivel] : []),
-    ...(dados.fonteSelecionadaAlterada ? ['A pessoa ou o vínculo mudou após a conferência.'] : []),
-    ...(fonte && fonte.admissao !== resultado.admissaoConsiderada
-      ? ['A admissão atual difere da utilizada no cálculo; reabra e confira o rascunho.'] : []),
-    ...(ausentes.size ? [`Variáveis não disponíveis nesta prévia: ${[...ausentes].join(', ')}.`] : []),
-    ...(malformadas ? ['Há expressões de variáveis malformadas nos blocos ativos.'] : []),
-  ] : [];
+  const avisos = previa
+    ? [
+        ...resultado.avisos.map((aviso) => aviso.mensagem),
+        ...(!fonte ? ['Os demais dados da fonte não estão disponíveis nesta prévia.'] : []),
+        ...(fonte?.avisoNivel ? [fonte.avisoNivel] : []),
+        ...(dados.fonteSelecionadaAlterada ? ['A pessoa ou o vínculo mudou após a conferência.'] : []),
+        ...(fonte && fonte.admissao !== resultado.admissaoConsiderada
+          ? ['A admissão atual difere da utilizada no cálculo; reabra e confira o rascunho.']
+          : []),
+        ...(ausentes.size ? [`Variáveis não disponíveis nesta prévia: ${[...ausentes].join(', ')}.`] : []),
+        ...(malformadas ? ['Há expressões de variáveis malformadas nos blocos ativos.'] : []),
+      ]
+    : [];
   return `<!doctype html>
 <html lang="pt-BR"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
