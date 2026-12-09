@@ -82,17 +82,22 @@ export class WorkerPdfEmissao implements OnApplicationBootstrap, OnModuleDestroy
     if (!this.processador) return;
     try {
       await this.processador.reagendarFalhos();
-      for (let indice = 0; indice < LOTE_MAXIMO && !this.encerrando; indice += 1) {
-        const resultado = await this.processador.processarUm();
-        if (resultado.estado === 'sem_trabalho') break;
-        if (resultado.estado === 'falhou') {
-          process.stderr.write(
-            `PDF da emissão ${resultado.emissaoId} falhou; nova tentativa será feita automaticamente.\n`,
-          );
-        }
-      }
+      await this.processarLote(this.processador);
     } catch {
       process.stderr.write('Falha no processamento de PDFs de emissão; nova tentativa no próximo ciclo.\n');
+    }
+  }
+
+  /** Até LOTE_MAXIMO PDFs por ciclo, parando quando a fila esvazia ou o módulo começa a encerrar. */
+  private async processarLote(processador: ProcessadorPdfEmissao): Promise<void> {
+    for (let indice = 0; indice < LOTE_MAXIMO && !this.encerrando; indice += 1) {
+      const resultado = await processador.processarUm();
+      if (resultado.estado === 'sem_trabalho') break;
+      if (resultado.estado === 'falhou') {
+        process.stderr.write(
+          `PDF da emissão ${resultado.emissaoId} falhou; nova tentativa será feita automaticamente.\n`,
+        );
+      }
     }
   }
 

@@ -84,7 +84,7 @@ Regras comuns a todas as fatias:
 
 | Fatia | Escopo | Observação |
 |-------|--------|------------|
-| R1 | `apps/api/src/documentos` (rascunhos.ts 1.118 linhas, dtcs.ts 1.055) | Maior concentração de dívida na regra de negócio |
+| R1 | `apps/api/src/documentos` (rascunhos.ts 1.118 linhas, dtcs.ts 1.055) | Maior concentração de dívida na regra de negócio. **Concluída na v0.14.2**: 162 → 0 violações; dívida total 881 → 719 |
 | R2 | `apps/web/src/dof` e `apps/web/src/dtc` (use-editor-dof.ts, assistente-dtc.tsx) | Telas mais usadas; auditoria visual |
 | R3 | Demais áreas da web (aplicacao/app.tsx 853 linhas, documentos, cadastro, revisao, transferencia, administracao, compartilhado) | Auditoria visual |
 | R4 | `apps/api/src/setup`, `seguranca`, `sincronizacao`, `servidores` e arquivos soltos da API | recriar-banco.ts e instalador.ts mexem na Produção: teste do ensaio da troca obrigatório |

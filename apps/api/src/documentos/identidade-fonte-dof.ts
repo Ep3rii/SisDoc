@@ -2,6 +2,9 @@ import { timingSafeEqual } from 'node:crypto';
 import { cpfSchema } from '@sisdoc/contratos';
 import type { ProtetorDados } from '../seguranca/protecao-dados';
 
+// eslint-disable-next-line no-control-regex -- o nome da mãe vem decifrado da fonte e não pode conter caracteres de controle
+const CARACTERES_DE_CONTROLE = /[\u0000-\u001f\u007f]/;
+
 type ErroCpfDof = 'cpf_indisponivel' | 'cpf_invalido' | 'cpf_hash_inconsistente';
 type ErroNomeMaeDof = 'nome_mae_indisponivel' | 'nome_mae_invalido';
 type Leitura<T, E extends string> = { valor: T } | { erro: E };
@@ -45,7 +48,7 @@ export function lerNomeMaeDof(
     !Buffer.from(nome, 'utf8').equals(protegido) ||
     !nome.trim() ||
     nome.length > 2000 ||
-    /[\u0000-\u001f\u007f]/.test(nome)
+    CARACTERES_DE_CONTROLE.test(nome)
   ) {
     return { erro: 'nome_mae_invalido' };
   }

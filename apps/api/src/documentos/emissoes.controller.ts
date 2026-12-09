@@ -19,11 +19,15 @@ import {
   consultaHistoricoSchema,
   copiarEmitidoSchema,
   emitirDofSchema,
+  type HistoricoEmissoes,
+  type PaginaEmissoes,
+  type ResultadoCopiaEmitido,
+  type SituacaoEmissao,
 } from '@sisdoc/contratos';
 import { z } from 'zod';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { EmissoesService } from './emissoes';
-import { RascunhosService } from './rascunhos';
+import { RascunhosService } from './rascunhos/rascunhos';
 
 function identificador(valor: string, mensagem: string): string {
   const resultado = z.uuid().safeParse(valor);
@@ -46,7 +50,7 @@ export class EmissoesController {
     @Headers('idempotency-key') chave: unknown,
     @Body() corpo: unknown,
     @Req() req: RequisicaoAutenticada,
-  ) {
+  ): Promise<SituacaoEmissao> {
     const documentoId = identificador(id, 'Identificador de documento inválido.');
     const chaveValida = chaveIdempotenciaSchema.safeParse(chave);
     if (!chaveValida.success) {
@@ -59,7 +63,11 @@ export class EmissoesController {
 
   @ExigirAcao('criar_rascunho')
   @Post('documentos/:id/copia')
-  copiar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  copiar(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<ResultadoCopiaEmitido> {
     const documentoId = identificador(id, 'Identificador de documento inválido.');
     if (!copiarEmitidoSchema.safeParse(corpo).success) {
       throw new BadRequestException('Confirme a criação do novo rascunho a partir da emissão.');
@@ -70,7 +78,11 @@ export class EmissoesController {
   @ExigirAcao('cancelar_emitido')
   @Post('documentos/:id/cancelar')
   @HttpCode(200)
-  cancelar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  cancelar(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<SituacaoEmissao> {
     const documentoId = identificador(id, 'Identificador de documento inválido.');
     const dados = cancelarEmitidoSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe o motivo e confirme o cancelamento.');
@@ -80,7 +92,7 @@ export class EmissoesController {
   /** Busca de emissões no servidor (fatia 9; contracts/emitidos-busca.md); 400 com a mensagem da validação. */
   @ExigirAcao('consultar_emissoes')
   @Get('emissoes')
-  buscar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  buscar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<PaginaEmissoes> {
     const dados = consultaEmissoesSchema.safeParse(consulta);
     if (!dados.success) {
       // Só mensagens do contrato (regras e formato do número), nunca o valor recebido.
@@ -96,7 +108,7 @@ export class EmissoesController {
 
   @ExigirAcao('consultar_emissoes')
   @Get('emissoes/:id')
-  situacao(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+  situacao(@Param('id') id: string, @Req() req: RequisicaoAutenticada): Promise<SituacaoEmissao> {
     return this.emissoes.situacao(
       exigirSessao(req),
       ipRequisicao(req),
@@ -106,7 +118,11 @@ export class EmissoesController {
 
   @ExigirAcao('consultar_emissoes')
   @Get('emissoes/:id/pdf')
-  async pdf(@Param('id') id: string, @Req() req: RequisicaoAutenticada, @Res() resposta: ServerResponse) {
+  async pdf(
+    @Param('id') id: string,
+    @Req() req: RequisicaoAutenticada,
+    @Res() resposta: ServerResponse,
+  ): Promise<void> {
     const arquivo = await this.emissoes.pdf(
       exigirSessao(req),
       ipRequisicao(req),
@@ -124,7 +140,7 @@ export class EmissoesController {
    */
   @ExigirAcao('consultar_emissoes')
   @Get('historico')
-  historico(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  historico(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<HistoricoEmissoes> {
     const dados = consultaHistoricoSchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Informe o grupo do histórico (DOF ou DTC) e o escopo.');
     return this.emissoes.historico(exigirSessao(req), ipRequisicao(req), dados.data);

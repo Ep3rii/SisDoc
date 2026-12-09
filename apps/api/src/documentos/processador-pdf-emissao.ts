@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { transacao } from '../banco';
 import { ProtetorDados } from '../seguranca/protecao-dados';
 import { ArmazenamentoPdf } from './armazenamento-pdf';
+import { decifrarSnapshotEmissao } from './snapshot-emissao';
 
 export type TipoEmissao = 'DOF' | 'DTC_IPAM' | 'DTC_COMISSIONADO' | 'DTC_INSS';
 export type RenderizadorEmissao = (
@@ -29,6 +30,66 @@ export const MAXIMO_TENTATIVAS_PDF = 5;
 const erroSanitizado = 'Falha ao gerar ou gravar o PDF da emissão; nova tentativa automática com o mesmo número.';
 const erroTentativasEsgotadas =
   'O processamento do PDF excedeu o tempo repetidamente; tentativas automáticas encerradas.';
+
+type LinhaTrabalho = {
+  id: string;
+  emissao_id: string;
+  documento_id: string;
+  tipo: TipoEmissao;
+  snapshot_cifrado: Buffer;
+  status: 'pendente' | 'processando';
+  posse: string | null;
+  posse_expira_em: Date | null;
+};
+/** Estado do advisory lock de sessão, compartilhado entre o processamento e a liberação no finally. */
+type EstadoTrava = { obtida: boolean; falha: unknown };
+
+// Posse expirada sem tentativas restantes: encerra como falha em vez de reivindicar sem fim.
+// O gatilho job_pdf_exclusao_pendente recusa alterar jobs de documento em exclusão: ficam de fora.
+const SQL_ENCERRAR_POSSES_ESGOTADAS = `
+        UPDATE documentos.job_pdf j SET status = 'falhou', posse = NULL, posse_expira_em = NULL,
+          erro_sanitizado = $2, atualizado_em = clock_timestamp()
+        FROM documentos.emissao e
+        WHERE e.id = j.emissao_id AND j.status = 'processando'
+          AND j.posse_expira_em <= clock_timestamp() AND j.tentativas >= $1
+          AND NOT EXISTS (
+            SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = e.documento_id AND x.status = 'pendente'
+          )
+      `;
+const SQL_PROXIMO_TRABALHO_PDF = `
+        SELECT j.id, j.emissao_id, e.documento_id, e.tipo, e.snapshot_cifrado, j.status, j.posse, j.posse_expira_em
+        FROM documentos.job_pdf j
+        JOIN documentos.emissao e ON e.id = j.emissao_id
+        JOIN documentos.emissao_aprovacao a ON a.emissao_id = e.id
+        JOIN documentos.documento d ON d.id = e.documento_id
+        WHERE e.tipo = ANY($1::text[]) AND d.status IN ('emitido', 'cancelado')
+          AND (j.status = 'pendente' OR
+            (j.status = 'processando' AND (j.posse IS NULL OR j.posse_expira_em <= clock_timestamp())))
+          -- Documento com exclusão administrativa pendente não é renderizado (o job seria só "posse perdida").
+          AND NOT EXISTS (
+            SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente'
+          )
+        ORDER BY j.criado_em, j.id
+        FOR UPDATE OF j SKIP LOCKED LIMIT 1
+      `;
+const SQL_REIVINDICAR_TRABALHO = `
+        UPDATE documentos.job_pdf SET status = 'processando', tentativas = tentativas + 1,
+          erro_sanitizado = NULL, posse = $2, posse_expira_em = clock_timestamp() + $3::bigint * interval '1 millisecond',
+          atualizado_em = clock_timestamp()
+        WHERE id = $1
+      `;
+const SQL_TRABALHO_ELEGIVEL = `
+          SELECT 1
+          FROM documentos.documento d
+          JOIN documentos.emissao e ON e.documento_id = d.id
+          JOIN documentos.job_pdf j ON j.emissao_id = e.id
+          WHERE d.id = $1 AND e.id = $2 AND j.id = $3
+            AND j.status = 'processando' AND j.posse = $4
+            AND NOT EXISTS (
+              SELECT 1 FROM documentos.exclusao_documento x
+              WHERE x.documento_id = d.id AND x.status = 'pendente'
+            )
+        `;
 
 // Processa apenas emissões oficiais (com aprovação formal vinculada); jobs provisórios ficam fora deste worker.
 export class ProcessadorPdfEmissao {
@@ -71,61 +132,12 @@ export class ProcessadorPdfEmissao {
     const tipos = this.tipos();
     if (tipos.length === 0) return null;
     return transacao(this.banco, async (cliente) => {
-      // Posse expirada sem tentativas restantes: encerra como falha em vez de reivindicar sem fim.
-      // O gatilho job_pdf_exclusao_pendente recusa alterar jobs de documento em exclusão: ficam de fora.
-      await cliente.query(
-        `
-        UPDATE documentos.job_pdf j SET status = 'falhou', posse = NULL, posse_expira_em = NULL,
-          erro_sanitizado = $2, atualizado_em = clock_timestamp()
-        FROM documentos.emissao e
-        WHERE e.id = j.emissao_id AND j.status = 'processando'
-          AND j.posse_expira_em <= clock_timestamp() AND j.tentativas >= $1
-          AND NOT EXISTS (
-            SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = e.documento_id AND x.status = 'pendente'
-          )
-      `,
-        [MAXIMO_TENTATIVAS_PDF, erroTentativasEsgotadas],
-      );
-      const consulta = await cliente.query<{
-        id: string;
-        emissao_id: string;
-        documento_id: string;
-        tipo: TipoEmissao;
-        snapshot_cifrado: Buffer;
-        status: 'pendente' | 'processando';
-        posse: string | null;
-        posse_expira_em: Date | null;
-      }>(
-        `
-        SELECT j.id, j.emissao_id, e.documento_id, e.tipo, e.snapshot_cifrado, j.status, j.posse, j.posse_expira_em
-        FROM documentos.job_pdf j
-        JOIN documentos.emissao e ON e.id = j.emissao_id
-        JOIN documentos.emissao_aprovacao a ON a.emissao_id = e.id
-        JOIN documentos.documento d ON d.id = e.documento_id
-        WHERE e.tipo = ANY($1::text[]) AND d.status IN ('emitido', 'cancelado')
-          AND (j.status = 'pendente' OR
-            (j.status = 'processando' AND (j.posse IS NULL OR j.posse_expira_em <= clock_timestamp())))
-          -- Documento com exclusão administrativa pendente não é renderizado (o job seria só "posse perdida").
-          AND NOT EXISTS (
-            SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente'
-          )
-        ORDER BY j.criado_em, j.id
-        FOR UPDATE OF j SKIP LOCKED LIMIT 1
-      `,
-        [tipos],
-      );
+      await cliente.query(SQL_ENCERRAR_POSSES_ESGOTADAS, [MAXIMO_TENTATIVAS_PDF, erroTentativasEsgotadas]);
+      const consulta = await cliente.query<LinhaTrabalho>(SQL_PROXIMO_TRABALHO_PDF, [tipos]);
       const linha = consulta.rows[0];
       if (!linha) return null;
       const posse = randomUUID();
-      const atualizacao = await cliente.query(
-        `
-        UPDATE documentos.job_pdf SET status = 'processando', tentativas = tentativas + 1,
-          erro_sanitizado = NULL, posse = $2, posse_expira_em = clock_timestamp() + $3::bigint * interval '1 millisecond',
-          atualizado_em = clock_timestamp()
-        WHERE id = $1
-      `,
-        [linha.id, posse, this.duracaoPosseMs],
-      );
+      const atualizacao = await cliente.query(SQL_REIVINDICAR_TRABALHO, [linha.id, posse, this.duracaoPosseMs]);
       if (atualizacao.rowCount !== 1) throw new Error('O job de PDF não pôde ser reivindicado.');
       return {
         id: linha.id,
@@ -184,73 +196,99 @@ export class ProcessadorPdfEmissao {
     });
   }
 
+  /**
+   * O advisory lock de sessão (compartilhado por documento) impede a exclusão administrativa durante a renderização.
+   * A liberação fica num finally à parte: um erro ao desbloquear substitui o resultado, somado à falha se houve.
+   */
   async processarUm(): Promise<ResultadoProcessamentoEmissao> {
     const trabalho = await this.reivindicar();
     if (!trabalho) return { estado: 'sem_trabalho' };
     const trava = await this.banco.connect();
-    let travaObtida = false;
-    let falha: unknown;
+    const estado: EstadoTrava = { obtida: false, falha: undefined };
+    let resultado: ResultadoProcessamentoEmissao;
+    try {
+      resultado = await this.processarComTrava(trabalho, trava, estado);
+    } finally {
+      await this.liberarTrava(trava, trabalho, estado);
+    }
+    return resultado;
+  }
+
+  private async processarComTrava(
+    trabalho: Trabalho,
+    trava: PoolClient,
+    estado: EstadoTrava,
+  ): Promise<ResultadoProcessamentoEmissao> {
     try {
       await trava.query('SELECT pg_advisory_lock_shared(hashtextextended($1, 0))', [trabalho.documentoId]);
-      travaObtida = true;
-      const elegivel = await transacao(this.banco, async (cliente) => {
-        const consulta = await cliente.query(
-          `
-          SELECT 1
-          FROM documentos.documento d
-          JOIN documentos.emissao e ON e.documento_id = d.id
-          JOIN documentos.job_pdf j ON j.emissao_id = e.id
-          WHERE d.id = $1 AND e.id = $2 AND j.id = $3
-            AND j.status = 'processando' AND j.posse = $4
-            AND NOT EXISTS (
-              SELECT 1 FROM documentos.exclusao_documento x
-              WHERE x.documento_id = d.id AND x.status = 'pendente'
-            )
-        `,
-          [trabalho.documentoId, trabalho.emissaoId, trabalho.id, trabalho.posse],
-        );
-        return consulta.rowCount === 1;
-      });
-      if (!elegivel) return { estado: 'posse_perdida', jobId: trabalho.id, emissaoId: trabalho.emissaoId };
-      const renderizar = this.renderizadores[trabalho.tipo];
-      if (!renderizar) throw new Error('Tipo de documento sem template de emissão.');
-      const protegido = this.protetor.decifrar(trabalho.snapshotCifrado, {
-        schema: 'documentos',
-        tabela: 'emissao',
-        registroId: trabalho.emissaoId,
-        campo: 'snapshot_cifrado',
-      });
-      const snapshot: unknown = JSON.parse(protegido.toString('utf8'));
-      const pdf = await renderizar(snapshot, { documentoId: trabalho.documentoId, emissaoId: trabalho.emissaoId });
-      const arquivo = await this.armazenamento.gravar(trabalho.posse, pdf);
-      if (arquivo.caminhoRelativo !== `${trabalho.posse}.pdf` || !/^[0-9a-f]{64}$/.test(arquivo.sha256)) {
-        throw new Error('Os metadados do artefato de PDF são inválidos.');
-      }
-      if (!(await this.concluir(trabalho, arquivo.caminhoRelativo, arquivo.sha256))) {
+      estado.obtida = true;
+      if (!(await this.confirmarElegibilidade(trabalho))) {
         return { estado: 'posse_perdida', jobId: trabalho.id, emissaoId: trabalho.emissaoId };
       }
-      return { estado: 'concluido', jobId: trabalho.id, emissaoId: trabalho.emissaoId, artefatoId: trabalho.posse };
+      return await this.renderizarEGravar(trabalho);
     } catch (erro) {
-      falha = erro;
-      let atualizado: boolean;
-      try {
-        atualizado = await this.falhar(trabalho);
-      } catch (erroAtualizacao) {
-        throw new AggregateError([erro, erroAtualizacao], 'Falha no PDF e na atualização do job; consulte seu estado.');
+      // Registrada antes de falhar(): se o desbloqueio também falhar, as duas falhas são relatadas juntas.
+      estado.falha = erro;
+      return this.registrarFalha(trabalho, erro);
+    }
+  }
+
+  /** Já com o lock, confirma que o job continua nosso e que o documento não entrou em exclusão. */
+  private confirmarElegibilidade(trabalho: Trabalho): Promise<boolean> {
+    return transacao(this.banco, async (cliente) => {
+      const consulta = await cliente.query(SQL_TRABALHO_ELEGIVEL, [
+        trabalho.documentoId,
+        trabalho.emissaoId,
+        trabalho.id,
+        trabalho.posse,
+      ]);
+      return consulta.rowCount === 1;
+    });
+  }
+
+  private async renderizarEGravar(trabalho: Trabalho): Promise<ResultadoProcessamentoEmissao> {
+    const renderizar = this.renderizadores[trabalho.tipo];
+    if (!renderizar) throw new Error('Tipo de documento sem template de emissão.');
+    const snapshot = decifrarSnapshotEmissao(this.protetor, trabalho.emissaoId, trabalho.snapshotCifrado);
+    const pdf = await renderizar(snapshot, { documentoId: trabalho.documentoId, emissaoId: trabalho.emissaoId });
+    const arquivo = await this.armazenamento.gravar(trabalho.posse, pdf);
+    if (arquivo.caminhoRelativo !== `${trabalho.posse}.pdf` || !/^[0-9a-f]{64}$/.test(arquivo.sha256)) {
+      throw new Error('Os metadados do artefato de PDF são inválidos.');
+    }
+    if (!(await this.concluir(trabalho, arquivo.caminhoRelativo, arquivo.sha256))) {
+      return { estado: 'posse_perdida', jobId: trabalho.id, emissaoId: trabalho.emissaoId };
+    }
+    return { estado: 'concluido', jobId: trabalho.id, emissaoId: trabalho.emissaoId, artefatoId: trabalho.posse };
+  }
+
+  private async registrarFalha(trabalho: Trabalho, erro: unknown): Promise<ResultadoProcessamentoEmissao> {
+    let atualizado: boolean;
+    try {
+      atualizado = await this.falhar(trabalho);
+    } catch (erroAtualizacao) {
+      throw new AggregateError([erro, erroAtualizacao], 'Falha no PDF e na atualização do job; consulte seu estado.', {
+        cause: erroAtualizacao,
+      });
+    }
+    if (!atualizado) return { estado: 'posse_perdida', jobId: trabalho.id, emissaoId: trabalho.emissaoId };
+    return { estado: 'falhou', jobId: trabalho.id, emissaoId: trabalho.emissaoId };
+  }
+
+  /** release(falha) destrói a conexão quando houve falha, para o lock não sobreviver numa conexão reaproveitada. */
+  private async liberarTrava(trava: PoolClient, trabalho: Trabalho, estado: EstadoTrava): Promise<void> {
+    try {
+      if (estado.obtida) {
+        await trava.query('SELECT pg_advisory_unlock_shared(hashtextextended($1, 0))', [trabalho.documentoId]);
       }
-      if (!atualizado) return { estado: 'posse_perdida', jobId: trabalho.id, emissaoId: trabalho.emissaoId };
-      return { estado: 'falhou', jobId: trabalho.id, emissaoId: trabalho.emissaoId };
+    } catch (erroDesbloqueio) {
+      if (estado.falha) {
+        throw new AggregateError([estado.falha, erroDesbloqueio], 'Falha ao liberar o bloqueio do PDF.', {
+          cause: erroDesbloqueio,
+        });
+      }
+      throw erroDesbloqueio;
     } finally {
-      try {
-        if (travaObtida) {
-          await trava.query('SELECT pg_advisory_unlock_shared(hashtextextended($1, 0))', [trabalho.documentoId]);
-        }
-      } catch (erroDesbloqueio) {
-        if (falha) throw new AggregateError([falha, erroDesbloqueio], 'Falha ao liberar o bloqueio do PDF.');
-        throw erroDesbloqueio;
-      } finally {
-        trava.release(falha instanceof Error ? falha : undefined);
-      }
+      trava.release(estado.falha instanceof Error ? estado.falha : undefined);
     }
   }
 }

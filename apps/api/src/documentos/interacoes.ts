@@ -1,10 +1,9 @@
-import { BadRequestException, Controller, Get, Query, Req } from '@nestjs/common';
-import { paginaUuidQuerySchema, notificacoesDeclaracoesSchema, retornosDeclaracoesSchema } from '@sisdoc/contratos';
+import { notificacoesDeclaracoesSchema, retornosDeclaracoesSchema } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
+import type { z } from 'zod';
 import { transacao } from '../banco';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { papeisPermitidos, perfilPermiteAcao } from '../seguranca/permissoes';
-import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 
@@ -18,10 +17,14 @@ const retornos = consultaRetornosDocumentos;
 const acessiveis = `d.status = 'rascunho' AND d.criado_por = $1
   AND NOT EXISTS (SELECT 1 FROM documentos.exclusao_documento x WHERE x.documento_id = d.id AND x.status = 'pendente')`;
 
+// O pacote de contratos exporta só os schemas destas respostas.
+export type NotificacoesDeclaracoes = z.infer<typeof notificacoesDeclaracoesSchema>;
+export type RetornosDeclaracoes = z.infer<typeof retornosDeclaracoesSchema>;
+
 export class InteracoesService {
   constructor(private readonly banco: Pool) {}
 
-  async notificacoes(sessao: SessaoAutenticada, ip: string) {
+  async notificacoes(sessao: SessaoAutenticada, ip: string): Promise<NotificacoesDeclaracoes> {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       // O admin só consulta documentos: não recebe encaminhamentos nem devoluções (fatia 2).
@@ -50,7 +53,7 @@ export class InteracoesService {
     });
   }
 
-  async retornos(sessao: SessaoAutenticada, ip: string, limite: number, cursor?: string) {
+  async retornos(sessao: SessaoAutenticada, ip: string, limite: number, cursor?: string): Promise<RetornosDeclaracoes> {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       const resultado = await cliente.query<{ id: string; tipo: string; nome: string; matricula: string; em: Date }>(
@@ -69,22 +72,5 @@ export class InteracoesService {
         proximoCursor: resultado.rows.length > limite ? resultado.rows[limite - 1].id : null,
       });
     });
-  }
-}
-
-@Controller()
-export class InteracoesController {
-  constructor(private readonly interacoes: InteracoesService) {}
-  @ExigirAcao('consultar_documentos')
-  @Get('notificacoes/declaracoes')
-  notificacoes(@Req() req: RequisicaoAutenticada) {
-    return this.interacoes.notificacoes(exigirSessao(req), ipRequisicao(req));
-  }
-  @ExigirAcao('consultar_documentos')
-  @Get('notificacoes/retornos')
-  retornos(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
-    const dados = paginaUuidQuerySchema.safeParse(consulta);
-    if (!dados.success) throw new BadRequestException('Paginação inválida.');
-    return this.interacoes.retornos(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
   }
 }

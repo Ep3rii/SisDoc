@@ -125,12 +125,17 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
         );
         return resultado.rows.map((linha) => linha.id);
       });
-      for (const id of ids) {
-        if (this.encerrando) break;
-        await this.processarSolicitacao(id);
-      }
+      await this.processarPendentes(ids);
     } catch {
       process.stderr.write('Falha ao processar exclusões administrativas; nova tentativa no próximo ciclo.\n');
+    }
+  }
+
+  /** Processa em sequência, parando no encerramento do módulo; o restante fica para o próximo ciclo. */
+  private async processarPendentes(ids: string[]): Promise<void> {
+    for (const id of ids) {
+      if (this.encerrando) break;
+      await this.processarSolicitacao(id);
     }
   }
 

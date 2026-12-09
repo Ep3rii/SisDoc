@@ -46,7 +46,8 @@ async function escreverCompleto(arquivo: FileHandle, pdf: Buffer): Promise<void>
   try {
     await arquivo.close();
   } catch (erro) {
-    if (falhou) throw new AggregateError([falha, erro], 'Falha ao gravar e ao fechar o PDF temporário.');
+    if (falhou)
+      throw new AggregateError([falha, erro], 'Falha ao gravar e ao fechar o PDF temporário.', { cause: erro });
     throw erro;
   }
   if (falhou) throw falha;
@@ -104,34 +105,57 @@ export class ArmazenamentoPdf {
       if (gravado.length !== pdf.length || hash(gravado) !== sha256) {
         throw new Error('A verificação do PDF temporário falhou.');
       }
-      try {
-        await this.arquivos.link(temporario, destino);
-        resultado = { caminhoRelativo, sha256, reutilizado: false };
-      } catch (erro) {
-        if (!temCodigo(erro, 'EEXIST')) throw erro;
-        const existente = await this.lerArquivo(destino);
-        if (existente.length !== pdf.length || hash(existente) !== sha256) {
-          throw new Error('Já existe um PDF diferente para este artefato; verifique o arquivo antes de continuar.');
-        }
-        resultado = { caminhoRelativo, sha256, reutilizado: true };
-      }
+      resultado = await this.publicarArquivo(temporario, destino, pdf, { caminhoRelativo, sha256 });
     } catch (erro) {
       falhou = true;
       falha = erro;
     }
-    if (criado) {
-      try {
-        await this.arquivos.unlink(temporario);
-      } catch (erro) {
-        if (falhou) throw new AggregateError([falha, erro], 'Falha ao gravar o PDF e ao limpar o arquivo temporário.');
-        throw new Error('O PDF pode ter sido gravado, mas não foi possível limpar o arquivo temporário.', {
-          cause: erro,
-        });
-      }
-    }
+    if (criado) await this.limparTemporario(temporario, { falhou, falha });
     if (falhou) throw falha;
     if (!resultado) throw new Error('Não foi possível confirmar a gravação do PDF.');
     return resultado;
+  }
+
+  /** Publica o temporário com link (sem sobrescrever); um destino já existente só vale se for o mesmo PDF. */
+  private async publicarArquivo(
+    temporario: string,
+    destino: string,
+    pdf: Buffer,
+    gravacao: { caminhoRelativo: string; sha256: string },
+  ): Promise<ResultadoArmazenamento> {
+    const { caminhoRelativo, sha256 } = gravacao;
+    try {
+      await this.arquivos.link(temporario, destino);
+      return { caminhoRelativo, sha256, reutilizado: false };
+    } catch (erro) {
+      if (!temCodigo(erro, 'EEXIST')) throw erro;
+      const existente = await this.lerArquivo(destino);
+      if (existente.length !== pdf.length || hash(existente) !== sha256) {
+        throw new Error('Já existe um PDF diferente para este artefato; verifique o arquivo antes de continuar.', {
+          cause: erro,
+        });
+      }
+      return { caminhoRelativo, sha256, reutilizado: true };
+    }
+  }
+
+  /**
+   * Remove o temporário. `falhou` é separado de `falha` porque a gravação pode ter lançado um valor falsy; nesse
+   * caso o erro da limpeza se soma à falha original em vez de escondê-la.
+   */
+  private async limparTemporario(temporario: string, gravacao: { falhou: boolean; falha: unknown }): Promise<void> {
+    try {
+      await this.arquivos.unlink(temporario);
+    } catch (erro) {
+      if (gravacao.falhou) {
+        throw new AggregateError([gravacao.falha, erro], 'Falha ao gravar o PDF e ao limpar o arquivo temporário.', {
+          cause: erro,
+        });
+      }
+      throw new Error('O PDF pode ter sido gravado, mas não foi possível limpar o arquivo temporário.', {
+        cause: erro,
+      });
+    }
   }
 
   async ler(artefatoId: string, sha256Esperado: string): Promise<Buffer> {

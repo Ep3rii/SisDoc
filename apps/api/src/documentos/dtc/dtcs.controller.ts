@@ -22,9 +22,16 @@ import {
   emitirDtcSchema,
   encaminharDocumentoSchema,
   recolherDocumentoSchema,
+  type DocumentoDtc,
+  type PaginaDtc,
+  type PreviaDtc,
+  type ResultadoCopiaEmitido,
+  type ResultadoTransicaoDtc,
+  type SituacaoEmissao,
+  type UltimaDevolucaoDtc,
 } from '@sisdoc/contratos';
 import { z } from 'zod';
-import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
+import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../../seguranca/guarda';
 import { DtcService } from './dtcs';
 
 function identificador(valor: string): string {
@@ -44,7 +51,7 @@ export class DtcController {
 
   @ExigirAcao('consultar_documentos')
   @Get()
-  listar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  listar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<PaginaDtc> {
     const dados = consultaDtcSchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Consulta de DTC inválida.');
     return this.dtc.listar(exigirSessao(req), ipRequisicao(req), dados.data);
@@ -52,7 +59,7 @@ export class DtcController {
 
   @ExigirAcao('criar_rascunho')
   @Post()
-  criar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  criar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada): Promise<DocumentoDtc> {
     const dados = criarDtcSchema.safeParse(corpo);
     if (!dados.success) {
       throw new BadRequestException(
@@ -64,13 +71,13 @@ export class DtcController {
 
   @ExigirAcao('consultar_documentos')
   @Get(':id')
-  obter(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+  obter(@Param('id') id: string, @Req() req: RequisicaoAutenticada): Promise<DocumentoDtc> {
     return this.dtc.obter(exigirSessao(req), ipRequisicao(req), identificador(id));
   }
 
   @ExigirAcao('editar_rascunho')
   @Patch(':id')
-  atualizar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  atualizar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada): Promise<DocumentoDtc> {
     const documentoId = identificador(id);
     const dados = atualizarDtcSchema.safeParse(corpo);
     if (!dados.success) {
@@ -83,21 +90,25 @@ export class DtcController {
 
   @ExigirAcao('consultar_documentos')
   @Get(':id/previa')
-  previa(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+  previa(@Param('id') id: string, @Req() req: RequisicaoAutenticada): Promise<PreviaDtc> {
     return this.dtc.previa(exigirSessao(req), ipRequisicao(req), identificador(id));
   }
 
   /** Motivo da última devolução, só para participantes e auditado (fatia 5; contracts/dtc-encaminhamento-e-devolucao.md §1). */
   @ExigirAcao('consultar_documentos')
   @Get(':id/ultima-devolucao')
-  ultimaDevolucao(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+  ultimaDevolucao(@Param('id') id: string, @Req() req: RequisicaoAutenticada): Promise<UltimaDevolucaoDtc> {
     return this.dtc.ultimaDevolucao(exigirSessao(req), ipRequisicao(req), identificador(id));
   }
 
   @ExigirAcao('conferir')
   @Post(':id/conferir')
   @HttpCode(200)
-  conferir(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  conferir(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<ResultadoTransicaoDtc> {
     const documentoId = identificador(id);
     const dados = conferirDtcSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Reabra a prévia e confirme a conferência.');
@@ -107,7 +118,11 @@ export class DtcController {
   @ExigirAcao('receber_encaminhamento')
   @Post(':id/devolver')
   @HttpCode(200)
-  devolver(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  devolver(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<ResultadoTransicaoDtc> {
     const documentoId = identificador(id);
     const dados = devolverDtcSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe a revisão e o motivo da devolução.');
@@ -122,7 +137,7 @@ export class DtcController {
     @Headers('idempotency-key') chave: unknown,
     @Body() corpo: unknown,
     @Req() req: RequisicaoAutenticada,
-  ) {
+  ): Promise<SituacaoEmissao> {
     const documentoId = identificador(id);
     const chaveValida = chaveIdempotenciaSchema.safeParse(chave);
     if (!chaveValida.success) {
@@ -137,7 +152,11 @@ export class DtcController {
   @ExigirAcao('editar_rascunho')
   @Post(':id/encaminhar')
   @HttpCode(200)
-  encaminhar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  encaminhar(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<DocumentoDtc> {
     const documentoId = identificador(id);
     const dados = encaminharDocumentoSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe a revisão e o coordenador destinatário.');
@@ -148,7 +167,7 @@ export class DtcController {
   @ExigirAcao('editar_rascunho')
   @Post(':id/recolher')
   @HttpCode(200)
-  recolher(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  recolher(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada): Promise<DocumentoDtc> {
     const documentoId = identificador(id);
     const dados = recolherDocumentoSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe a revisão e o motivo da retirada.');
@@ -159,7 +178,11 @@ export class DtcController {
   @ExigirAcao('receber_encaminhamento')
   @Post(':id/devolver-encaminhamento')
   @HttpCode(200)
-  devolverEncaminhamento(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  devolverEncaminhamento(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<DocumentoDtc> {
     const documentoId = identificador(id);
     const dados = recolherDocumentoSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe a revisão e o motivo da devolução.');
@@ -168,7 +191,11 @@ export class DtcController {
 
   @ExigirAcao('criar_rascunho')
   @Post(':id/copia')
-  copiar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  copiar(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<ResultadoCopiaEmitido> {
     const documentoId = identificador(id);
     if (!copiarEmitidoSchema.safeParse(corpo).success) {
       throw new BadRequestException('Confirme a criação do novo rascunho a partir da emissão.');

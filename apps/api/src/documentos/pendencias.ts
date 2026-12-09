@@ -1,6 +1,4 @@
-import { BadRequestException, Controller, Get, Query, Req } from '@nestjs/common';
 import {
-  consultaRecentesSchema,
   painelAdminSchema,
   pendenciasSchema,
   recentesSchema,
@@ -15,12 +13,12 @@ import type { Pool } from 'pg';
 import { transacao } from '../banco';
 import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
-import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { papeisPermitidos, perfilPermiteAcao } from '../seguranca/permissoes';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { periodoMinutos } from '../sincronizacao/sincronizacao';
 import { parametrosModelo } from './fila-documentos';
-import { regraLinhaEmitir, regraVisibilidade, sqlClassificados } from './lista-documentos';
+import { parametrosVisibilidade, regraLinhaEmitir, regraVisibilidade, sqlClassificados } from './lista-documentos';
+import { consultarAlvosRecentes, interpretarPedidosRecentes, resolverRecentes } from './recentes';
 
 /**
  * Pendências do Início, "Continuar de onde parei" e painel do admin (fatia 8; contracts/pendencias.md §1-§3; R8, R11).
@@ -52,13 +50,6 @@ const ACAO_DO_CARTAO = {
 } as const satisfies Record<Cartao, string>;
 
 const TIPOS_MODELO = ['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const;
-const NOMES_TIPO: Record<string, string> = {
-  DOF: 'DOF',
-  DTC_IPAM: 'DTC IPAM',
-  DTC_COMISSIONADO: 'DTC Comissionado',
-  DTC_INSS: 'DTC INSS',
-};
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 export class PendenciasService {
   constructor(
@@ -82,7 +73,7 @@ export class PendenciasService {
         WITH classificados AS (${sqlClassificados()}),
         visiveis AS (SELECT * FROM classificados WHERE ${regraVisibilidade('$1', '$2', '$3')})
         SELECT ${colunas} FROM visiveis`,
-        [sessao.usuario.id, sessao.usuario.papel === 'admin', sessao.usuario.papel === 'coordenador'],
+        parametrosVisibilidade(sessao),
       );
       const [templates, codigo, versao, configuracaoRegra] = parametrosModelo();
       // Aprovação formal do modelo vigente de cada tipo: a mesma condição da emissão (emissao-dof.ts, dtcs.ts).
@@ -125,93 +116,9 @@ export class PendenciasService {
   async recentes(sessao: SessaoAutenticada, ip: string, itens: string[]): Promise<Recentes> {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
-      const pedidos = itens.map((item) => {
-        const [tipo, id, vinculo] = item.split(':');
-        return { item, tipo, id, vinculo };
-      });
-      const pessoasPedidas = pedidos.filter((pedido) => pedido.tipo === 's').map((pedido) => pedido.id);
-      const vinculosPedidos = pedidos
-        .filter((pedido) => pedido.tipo === 's' && pedido.vinculo)
-        .map((pedido) => pedido.vinculo);
-      const documentosPedidos = pedidos.filter((pedido) => pedido.tipo !== 's').map((pedido) => pedido.id);
-      const pessoas = pessoasPedidas.length
-        ? (
-            await cliente.query<{ id: string; nome: string }>(
-              'SELECT id, nome FROM nucleo.pessoa WHERE id = ANY($1::uuid[])',
-              [pessoasPedidas],
-            )
-          ).rows
-        : [];
-      const vinculos = vinculosPedidos.length
-        ? (
-            await cliente.query<{ id: string; pessoa_id: string; matricula: string; numero_vinculo: number }>(
-              'SELECT id, pessoa_id, matricula, numero_vinculo FROM nucleo.vinculo WHERE id = ANY($1::uuid[])',
-              [vinculosPedidos],
-            )
-          ).rows
-        : [];
-      const documentos = documentosPedidos.length
-        ? (
-            await cliente.query<{
-              id: string;
-              tipo: string;
-              pessoa_id: string;
-              nome: string;
-              matricula: string;
-              numero_vinculo: number;
-              situacao: string;
-            }>(
-              `
-        WITH classificados AS (${sqlClassificados('AND d.id = ANY($4::uuid[])')})
-        SELECT id, tipo, pessoa_id, nome, matricula, numero_vinculo, situacao FROM classificados
-        WHERE ${regraVisibilidade('$1', '$2', '$3')}`,
-              [
-                sessao.usuario.id,
-                sessao.usuario.papel === 'admin',
-                sessao.usuario.papel === 'coordenador',
-                documentosPedidos,
-              ],
-            )
-          ).rows
-        : [];
-
-      const resolvidos: Recentes['itens'] = [];
-      const descartados: string[] = [];
-      const pessoasResolvidas = new Set<string>();
-      for (const pedido of pedidos) {
-        if (pedido.tipo === 's') {
-          const pessoa = pessoas.find((linha) => linha.id === pedido.id);
-          const vinculo = pedido.vinculo
-            ? vinculos.find((linha) => linha.id === pedido.vinculo && linha.pessoa_id === pedido.id)
-            : undefined;
-          if (!pessoa || (pedido.vinculo && !vinculo)) {
-            descartados.push(pedido.item);
-            continue;
-          }
-          pessoasResolvidas.add(pessoa.id);
-          resolvidos.push({
-            item: pedido.item,
-            situacao: null,
-            rotulo: vinculo
-              ? `${pessoa.nome} · matrícula ${vinculo.matricula} · vínculo ${vinculo.numero_vinculo}`
-              : pessoa.nome,
-          });
-          continue;
-        }
-        const documento = documentos.find(
-          (linha) => linha.id === pedido.id && (pedido.tipo === 'd') === (linha.tipo === 'DOF'),
-        );
-        if (!documento) {
-          descartados.push(pedido.item);
-          continue;
-        }
-        pessoasResolvidas.add(documento.pessoa_id);
-        resolvidos.push({
-          item: pedido.item,
-          situacao: documento.situacao,
-          rotulo: `${NOMES_TIPO[documento.tipo] ?? documento.tipo} · ${documento.nome} · matrícula ${documento.matricula} · vínculo ${documento.numero_vinculo}`,
-        });
-      }
+      const pedidos = interpretarPedidosRecentes(itens);
+      const alvos = await consultarAlvosRecentes(cliente, sessao, pedidos);
+      const { resolvidos, descartados, pessoasResolvidas } = resolverRecentes(pedidos, alvos);
       for (const pessoaId of pessoasResolvidas) {
         await auditarConsultaFuncional(cliente, sessao, 'recentes_consultados', 'pessoa', pessoaId, pessoaId, ip);
       }
@@ -290,46 +197,5 @@ export class PendenciasService {
     )
       situacao = 'atrasada';
     return { configurada: true, proximaEm: estado.proximo_previsto_em?.toISOString() ?? null, situacao };
-  }
-}
-
-/** `item` da consulta: ausente, um só (texto) ou repetido (lista); qualquer outra forma é recusada. */
-function itensDaConsulta(item: unknown): string[] {
-  const lista = item === undefined ? [] : Array.isArray(item) ? item : [item];
-  const dados = consultaRecentesSchema.safeParse(lista);
-  if (!dados.success) throw new BadRequestException('Informe até 5 itens recentes, só por identificadores.');
-  return [...new Set(dados.data)].filter((valor) =>
-    valor
-      .split(':')
-      .slice(1)
-      .every((parte) => UUID.test(parte)),
-  );
-}
-
-@Controller()
-export class PendenciasController {
-  constructor(private readonly pendencias: PendenciasService) {}
-
-  @ExigirAcao('consultar_documentos')
-  @Get('pendencias')
-  listar(@Req() req: RequisicaoAutenticada) {
-    return this.pendencias.pendencias(exigirSessao(req));
-  }
-
-  @ExigirAcao('consultar_documentos')
-  @Get('recentes')
-  recentes(@Query('item') item: unknown, @Req() req: RequisicaoAutenticada) {
-    const itens = itensDaConsulta(item);
-    if (!itens.length) {
-      exigirSessao(req);
-      return recentesSchema.parse({ itens: [], descartados: [] });
-    }
-    return this.pendencias.recentes(exigirSessao(req), ipRequisicao(req), itens);
-  }
-
-  @ExigirAcao('administrar_importacao')
-  @Get('admin/painel')
-  painel(@Req() req: RequisicaoAutenticada) {
-    return this.pendencias.painel(exigirSessao(req));
   }
 }

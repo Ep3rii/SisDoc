@@ -4,16 +4,18 @@ import type { Pool } from 'pg';
 import { BANCO, CONFIGURACAO } from '../injecao';
 import { AdminDocumentosService } from './admin-documentos';
 import { AdminDocumentosController } from './admin-documentos.controller';
-import { DtcService } from './dtcs';
-import { DtcController } from './dtcs.controller';
+import { DtcService } from './dtc/dtcs';
+import { DtcController } from './dtc/dtcs.controller';
 import { EmissoesService } from './emissoes';
 import { EmissoesController } from './emissoes.controller';
-import { RascunhosService } from './rascunhos';
-import { RascunhosController } from './rascunhos.controller';
+import { RascunhosService } from './rascunhos/rascunhos';
+import { RascunhosController } from './rascunhos/rascunhos.controller';
 import { WorkerPdfEmissao } from './worker-pdf-emissao';
-import { InteracoesController, InteracoesService } from './interacoes';
+import { InteracoesService } from './interacoes';
+import { InteracoesController } from './interacoes.controller';
 import { ListaDocumentosService } from './lista-documentos';
-import { PendenciasController, PendenciasService } from './pendencias';
+import { PendenciasService } from './pendencias';
+import { PendenciasController } from './pendencias.controller';
 
 /** Mantém rascunhos, DTC, emissões e worker no mesmo limite transacional e de ciclo de vida. */
 @Module({
