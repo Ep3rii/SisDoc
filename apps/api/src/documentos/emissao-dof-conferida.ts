@@ -1,10 +1,10 @@
 import type { RascunhoDof, SituacaoEmissao } from '@sisdoc/contratos';
-import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { LinhaRascunho, RevisoesFonte } from './contexto-dof';
 import type { ContextoEmissaoDof, DependenciasEmissaoDof } from './dependencias-emissao-dof';
 import { consultarAprovacaoDof, gravarEmissaoDof, type ConferenteDof } from './emissao-dof-gravacao';
 import { MENSAGEM_SEM_APROVACAO } from './emissoes';
 import { verificarPreconferenciaDof } from './preconferencia';
+import { alvoNoDocumento, recusarComAuditoria, type AcaoRecusa } from './recusa-auditada';
 import type { Falha, Tentativa } from './resultado-transacao';
 
 /** DOF conferida e travada que vai ser emitida; `direta` quando a conferência foi gravada nesta mesma transação. */
@@ -19,19 +19,15 @@ const SQL_CONFERENCIA_VIGENTE_DOF = `
       WHERE c.documento_id = $1 AND c.revisao_documento = $2
     `;
 
-async function recusarEmissao(
+/** Recusa da emissão da DOF conferida: sempre conflito, auditada no documento com a pessoa. */
+function recusarEmissao(
   contexto: ContextoEmissaoDof,
   dof: DofParaEmitir,
-  acao:
-    | 'emissao_dof_fonte_alterada'
-    | 'emissao_dof_com_pendencias'
-    | 'emissao_dof_fonte_invalida'
-    | 'emissao_dof_bloqueada_sem_aprovacao',
+  acao: AcaoRecusa,
   mensagem: string,
 ): Promise<{ falha: Falha }> {
-  const { cliente, sessao, ip } = contexto;
-  await auditarConsultaFuncional(cliente, sessao, acao, 'documento', dof.id, dof.atual.pessoa_id, ip);
-  return { falha: { tipo: 'conflito', mensagem } };
+  const falha: Falha = { tipo: 'conflito', mensagem };
+  return recusarComAuditoria(alvoNoDocumento(contexto, dof.id), acao, dof.atual.pessoa_id, falha);
 }
 
 /** A conferência da revisão atual tem de ter visto a mesma revisão da pessoa e do vínculo que a fonte tem agora. */

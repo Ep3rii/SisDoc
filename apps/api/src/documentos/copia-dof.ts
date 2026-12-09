@@ -17,6 +17,7 @@ import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { perfilPermiteAcao } from '../seguranca/permissoes';
 import { entradaOrdenada, mudancas, tentarBloqueioFonte } from './contexto-dof';
 import type { ContextoEmissaoDof, DependenciasEmissaoDof } from './dependencias-emissao-dof';
+import { alvoNoDocumento, recusarComAuditoria } from './recusa-auditada';
 import type { Falha, Tentativa } from './resultado-transacao';
 import { decifrarSnapshotEmissao } from './snapshot-emissao';
 
@@ -78,19 +79,6 @@ const SQL_GRAVAR_PROCESSO_COPIADO = `
         UPDATE documentos.documento SET processo_cifrado = $1, atualizado_por = $2, atualizado_em = now(),
           revisao = revisao + 1 WHERE id = $3
       `;
-
-/** Recusa auditada no documento de origem; a ausência vai sem pessoa, para não revelar a quem ele pertence. */
-async function recusarCopia(
-  contexto: ContextoEmissaoDof,
-  documentoId: string,
-  acao: 'copia_emissao_nao_encontrada' | 'copia_emissao_fonte_ocupada',
-  pessoaId: string | null,
-  falha: Falha,
-): Promise<{ falha: Falha }> {
-  const { cliente, sessao, ip } = contexto;
-  await auditarConsultaFuncional(cliente, sessao, acao, 'documento', documentoId, pessoaId, ip);
-  return { falha };
-}
 
 /** Autor ou emitente; os demais só com histórico de terceiros e permissão de criar rascunho. */
 function podeCopiarEmissao(
@@ -236,17 +224,22 @@ export async function copiarDofEmitida(
   const { cliente, sessao } = contexto;
   const origem = (await cliente.query<OrigemCopiaDof>(SQL_ORIGEM_COPIA_DOF, [documentoId])).rows[0];
   if (!origem || !podeCopiarEmissao(sessao, origem)) {
-    return recusarCopia(contexto, documentoId, 'copia_emissao_nao_encontrada', null, {
+    return recusarComAuditoria(alvoNoDocumento(contexto, documentoId), 'copia_emissao_nao_encontrada', null, {
       tipo: 'nao_encontrado',
       mensagem: 'DOF emitida não encontrada para cópia.',
     });
   }
   const snapshot = lerSnapshotDaOrigem(dependencias, documentoId, origem);
   if (!(await tentarBloqueioFonte(cliente))) {
-    return recusarCopia(contexto, documentoId, 'copia_emissao_fonte_ocupada', origem.pessoa_id, {
-      tipo: 'conflito',
-      mensagem: 'A fonte está sendo atualizada. Aguarde e tente copiar novamente.',
-    });
+    return recusarComAuditoria(
+      alvoNoDocumento(contexto, documentoId),
+      'copia_emissao_fonte_ocupada',
+      origem.pessoa_id,
+      {
+        tipo: 'conflito',
+        mensagem: 'A fonte está sendo atualizada. Aguarde e tente copiar novamente.',
+      },
+    );
   }
   const entrada = entradaOrdenada(snapshot.entrada);
   const calculo = await recalcularCopia(contexto, entrada, origem.admissao);

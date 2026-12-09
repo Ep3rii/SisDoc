@@ -13,6 +13,7 @@ import { type PoolClient } from 'pg';
 import type { SessaoAutenticada } from '../../seguranca/autenticacao';
 import { ProtetorDados } from '../../seguranca/protecao-dados';
 import { lerCpfDof, lerNomeMaeDof } from '../identidade-fonte-dof';
+import { MENSAGEM_PROCESSO_FORA_DA_MASCARA } from '../rascunhos/guardas-rascunho';
 import { consultarOrigemFonteDtc, lerTextosPessoa, montarFonteDtc } from './fonte-dtc';
 import {
   consultarLinhaDtc,
@@ -137,8 +138,7 @@ export class ConsultasDtc {
   ): string[] {
     const pendencias = validarConteudoDtc(linha.tipo, conteudo).map((problema) => problema.mensagem);
     if (!conteudo.processo) pendencias.push('Informe o número do processo.');
-    else if (!this.processoValido(conteudo.processo))
-      pendencias.push('O número do processo não corresponde às máscaras configuradas.');
+    else if (!this.processoValido(conteudo.processo)) pendencias.push(MENSAGEM_PROCESSO_FORA_DA_MASCARA);
     if (
       resultado.avisos.some((aviso) => aviso.codigo === 'inicio_ajustado_posse') &&
       !conteudo.confirmarInicioAjustado

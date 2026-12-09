@@ -123,25 +123,6 @@ export async function recolherRascunho(
   return concluir(tentativa);
 }
 
-/** Diferente do recolhimento, a devolução precisa da data gravada para a resposta e exige exatamente uma linha. */
-async function encerrarEncaminhamentoDevolvido(
-  cliente: PoolClient,
-  encaminhamentoId: string,
-  usuarioId: string,
-  motivoCifrado: Buffer,
-): Promise<Date> {
-  const encerrado = await cliente.query<{ recolhido_em: Date }>(
-    `
-        UPDATE documentos.encaminhamento_dof
-        SET recolhido_por = $1, recolhido_em = now(), motivo_cifrado = $2
-        WHERE id = $3 RETURNING recolhido_em
-      `,
-    [usuarioId, motivoCifrado, encaminhamentoId],
-  );
-  if (encerrado.rowCount !== 1) throw new Error('O encaminhamento não pôde ser devolvido.');
-  return encerrado.rows[0].recolhido_em;
-}
-
 /** Permite ao destinatário ou administrador devolver encaminhamento ativo com revisão e motivo. */
 export async function devolverRascunho(
   dependencias: DependenciasRascunho,
@@ -163,7 +144,13 @@ export async function devolverRascunho(
     }
     if (revisaoRecusada(linha, dados.revisao)) return falhaRevisaoRascunho(operacao, linha.pessoa_id);
     const motivoCifrado = escrita.cifrar('encaminhamento_dof', encaminhamento.id, 'motivo_cifrado', dados.motivo);
-    const devolvidoEm = await encerrarEncaminhamentoDevolvido(cliente, encaminhamento.id, usuarioId, motivoCifrado);
+    const { encerrados, recolhidoEm } = await encerrarEncaminhamento(
+      cliente,
+      encaminhamento.id,
+      usuarioId,
+      motivoCifrado,
+    );
+    if (encerrados !== 1 || !recolhidoEm) throw new Error('O encaminhamento não pôde ser devolvido.');
     await marcarRevisaoDocumento(cliente, usuarioId, id);
     const destinatarioId = encaminhamento.destinatario_id;
     await auditarDocumento(operacao, 'rascunho_devolvido', linha.pessoa_id, { destinatarioId });
@@ -171,7 +158,7 @@ export async function devolverRascunho(
       valor: resultadoDevolucaoDofSchema.parse({
         documentoId: id,
         revisao: linha.revisao + 1,
-        devolvidoEm: devolvidoEm.toISOString(),
+        devolvidoEm: recolhidoEm.toISOString(),
       }),
     };
   });

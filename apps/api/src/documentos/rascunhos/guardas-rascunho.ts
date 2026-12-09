@@ -12,7 +12,8 @@ export const MENSAGEM_FONTE_OCUPADA_SALVAR = 'A fonte está sendo atualizada. Ag
 export const MENSAGEM_FONTE_OCUPADA_VERIFICAR = 'A fonte está sendo atualizada. Aguarde e verifique novamente.';
 export const MENSAGEM_RECOLHA_ENCAMINHAMENTO_RASCUNHO = 'Recolha o encaminhamento antes de editar o rascunho.';
 export const MENSAGEM_NENHUMA_ALTERACAO_RASCUNHO = 'Nenhuma alteração foi identificada no rascunho.';
-const MENSAGEM_REVISAO_RASCUNHO =
+export const MENSAGEM_PROCESSO_FORA_DA_MASCARA = 'O número do processo não corresponde às máscaras configuradas.';
+export const MENSAGEM_REVISAO_RASCUNHO =
   'O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.';
 
 type DetalhesAuditoria = Parameters<typeof auditarConsultaFuncional>[7];
@@ -61,8 +62,9 @@ export async function exigirFonteLivre(
   recusa: RecusaFonteOcupada,
 ): Promise<{ falha: Falha } | null> {
   if (await tentarBloqueioFonte(cliente)) return null;
-  await auditarConsultaFuncional(cliente, sessao, recusa.evento, recusa.alvo, recusa.alvoId, recusa.pessoaId, ip);
-  return { falha: { tipo: 'conflito', mensagem: recusa.mensagem } };
+  const { evento, alvo, alvoId, pessoaId, mensagem } = recusa;
+  await auditarConsultaFuncional(cliente, sessao, evento, alvo, alvoId, pessoaId, ip);
+  return { falha: { tipo: 'conflito', mensagem } };
 }
 
 /** Máscara ausente é falha de configuração (503, desfaz a transação); processo fora da máscara é entrada inválida. */
@@ -74,7 +76,7 @@ export function validarProcessoContraMascaras(processo: string | null, mascaras:
     );
   }
   if (mascaras.some((mascara) => processoCorrespondeMascara(processo, mascara))) return null;
-  return { falha: { tipo: 'invalido', mensagem: 'O número do processo não corresponde às máscaras configuradas.' } };
+  return { falha: { tipo: 'invalido', mensagem: MENSAGEM_PROCESSO_FORA_DA_MASCARA } };
 }
 
 /** Lê o rascunho travado para alteração, aceitando a edição compartilhada (decisão 030). */

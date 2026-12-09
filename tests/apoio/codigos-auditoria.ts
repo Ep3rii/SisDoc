@@ -12,6 +12,7 @@ const AUXILIARES: Readonly<Record<string, number>> = {
   auditarConsultaFuncional: 2,
   registrarEvento: 2,
   registrarAuditoria: 2,
+  auditarDocumento: 1,
 };
 const INSERT = /INSERT INTO seguranca\.auditoria\s*\(([^)]*)\)\s*VALUES\s*\(/i;
 

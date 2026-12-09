@@ -22,7 +22,8 @@ import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { ArmazenamentoPdf } from './armazenamento-pdf';
 import { buscarPaginaEmissoes, filtrosUsados, tiposDaBusca } from './busca-emissoes';
 import { nomePdf } from './nome-pdf';
-import { concluir, type Falha, type Tentativa } from './resultado-transacao';
+import { alvoNoDocumento, recusarComAuditoria, type AlvoRecusa } from './recusa-auditada';
+import { concluir, type Tentativa } from './resultado-transacao';
 import {
   apresentarSituacao,
   consultarSituacaoEmissao,
@@ -42,30 +43,6 @@ type LinhaPdf = LinhaSituacao & { snapshot_cifrado: Buffer };
 
 // O nome é o único campo do snapshot usado aqui; vale para DOF e DTC.
 const nomeSnapshotSchema = z.looseObject({ nome: z.string().min(1) });
-
-/** Cliente da transação, sessão, IP e o alvo auditado (a emissão no PDF, o documento no cancelamento). */
-type AlvoRecusa = { cliente: PoolClient; sessao: SessaoAutenticada; ip: string; id: string };
-
-/** Recusa do download auditada na emissão; a ausência vai sem pessoa, para não revelar a quem ela pertence. */
-async function recusarPdf(
-  alvo: AlvoRecusa,
-  acao: 'pdf_nao_encontrado' | 'pdf_indisponivel' | 'pdf_integridade_falhou',
-  pessoaId: string | null,
-  falha: Falha,
-): Promise<{ falha: Falha }> {
-  await auditarConsultaFuncional(alvo.cliente, alvo.sessao, acao, 'emissao', alvo.id, pessoaId, alvo.ip);
-  return { falha };
-}
-
-async function recusarCancelamento(
-  alvo: AlvoRecusa,
-  acao: 'cancelamento_emitido_nao_encontrado' | 'cancelamento_emitido_recusado',
-  pessoaId: string | null,
-  falha: Falha,
-): Promise<{ falha: Falha }> {
-  await auditarConsultaFuncional(alvo.cliente, alvo.sessao, acao, 'documento', alvo.id, pessoaId, alvo.ip);
-  return { falha };
-}
 
 export class EmissoesService {
   private readonly protetor: ProtetorDados;
@@ -117,15 +94,15 @@ export class EmissoesService {
         [id],
       );
       const linha = consulta.rows[0];
-      const recusa = { cliente, sessao, ip, id };
+      const recusa: AlvoRecusa = { cliente, sessao, ip, entidade: 'emissao', id };
       if (!linha || !podeVerEmissao(sessao, linha)) {
-        return recusarPdf(recusa, 'pdf_nao_encontrado', null, {
+        return recusarComAuditoria(recusa, 'pdf_nao_encontrado', null, {
           tipo: 'nao_encontrado',
           mensagem: 'Emissão não encontrada.',
         });
       }
       if (linha.pdf_status !== 'concluido' || !linha.artefato_id || !linha.sha256) {
-        return recusarPdf(recusa, 'pdf_indisponivel', linha.pessoa_id, {
+        return recusarComAuditoria(recusa, 'pdf_indisponivel', linha.pessoa_id, {
           tipo: 'conflito',
           mensagem: 'O PDF ainda não está disponível. Aguarde a geração e tente novamente.',
         });
@@ -137,7 +114,7 @@ export class EmissoesService {
       try {
         conteudo = await armazenamento.ler(linha.artefato_id, linha.sha256.toString('hex'));
       } catch {
-        return recusarPdf(recusa, 'pdf_integridade_falhou', linha.pessoa_id, {
+        return recusarComAuditoria(recusa, 'pdf_integridade_falhou', linha.pessoa_id, {
           tipo: 'conflito',
           mensagem:
             'O arquivo PDF armazenado não pôde ser validado. Solicite ao administrador a verificação de integridade.',
@@ -246,15 +223,15 @@ export class EmissoesService {
         [documentoId],
       );
       const linha = documento.rows[0];
-      const recusa = { cliente, sessao, ip, id: documentoId };
+      const recusa = alvoNoDocumento({ cliente, sessao, ip }, documentoId);
       if (!linha || !linha.emissao_id) {
-        return recusarCancelamento(recusa, 'cancelamento_emitido_nao_encontrado', null, {
+        return recusarComAuditoria(recusa, 'cancelamento_emitido_nao_encontrado', null, {
           tipo: 'nao_encontrado',
           mensagem: 'Documento emitido não encontrado.',
         });
       }
       if (linha.status !== 'emitido') {
-        return recusarCancelamento(recusa, 'cancelamento_emitido_recusado', linha.pessoa_id, {
+        return recusarComAuditoria(recusa, 'cancelamento_emitido_recusado', linha.pessoa_id, {
           tipo: 'conflito',
           mensagem: 'O documento já está cancelado.',
         });

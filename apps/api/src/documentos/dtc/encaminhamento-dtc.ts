@@ -163,7 +163,7 @@ export async function devolverEncaminhamentoDtc(
     'motivo_cifrado',
     dados.motivo,
   );
-  const encerrados = await encerrarEncaminhamento(cliente, linha.encaminhamento_id, usuarioId, motivoCifrado);
+  const { encerrados } = await encerrarEncaminhamento(cliente, linha.encaminhamento_id, usuarioId, motivoCifrado);
   if (encerrados !== 1) throw new Error('O encaminhamento da DTC não pôde ser devolvido.');
   await marcarRevisaoDocumento(cliente, usuarioId, id);
   await auditarConsultaFuncional(

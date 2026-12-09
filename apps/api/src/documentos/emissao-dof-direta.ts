@@ -7,6 +7,7 @@ import { MENSAGEM_FONTE_INVALIDA_EMISSAO } from './emissao-dof-conferida';
 import { consultarAprovacaoDof } from './emissao-dof-gravacao';
 import { MENSAGEM_SEM_APROVACAO } from './emissoes';
 import { REVISAO_MAXIMA } from './encaminhamento-documento';
+import { alvoNoDocumento, recusarComAuditoria, type AcaoRecusa } from './recusa-auditada';
 import type { Falha, Tentativa } from './resultado-transacao';
 import { consultarSituacaoEmissao } from './situacao-emissao';
 
@@ -20,30 +21,6 @@ const SQL_EMISSAO_POR_CHAVE = `
         EXISTS (SELECT 1 FROM documentos.emissao_aprovacao a WHERE a.emissao_id = e.id) AS oficial
       FROM documentos.emissao e WHERE e.chave_idempotencia = $1
     `;
-
-/** Recusas da emissão, auditadas no documento; ausência e chave reutilizada vão sem pessoa. */
-async function recusarEmissaoDof(
-  contexto: ContextoEmissaoDof,
-  id: string,
-  pessoaId: string | null,
-  acao:
-    | 'emissao_dof_chave_reutilizada'
-    | 'emissao_dof_nao_encontrada'
-    | 'emissao_dof_direta_sem_revisao'
-    | 'emissao_dof_revisao_invalida'
-    | 'emissao_dof_direta_encaminhada'
-    | 'emissao_dof_fonte_ocupada'
-    | 'emissao_dof_fonte_alterada'
-    | 'emissao_dof_com_pendencias'
-    | 'emissao_dof_fonte_invalida'
-    | 'emissao_dof_bloqueada_sem_aprovacao',
-  falha: Falha,
-): Promise<{ falha: Falha }> {
-  const { cliente, sessao, ip } = contexto;
-  await auditarConsultaFuncional(cliente, sessao, acao, 'documento', id, pessoaId, ip);
-  return { falha };
-}
-type AcaoRecusaEmissaoDof = Parameters<typeof recusarEmissaoDof>[3];
 
 /** Reconhece repetição oficial do mesmo documento/emitente e audita reutilização incompatível. */
 export async function emissaoDofPorChave(
@@ -59,7 +36,7 @@ export async function emissaoDofPorChave(
   const existente = consulta.rows[0];
   if (!existente) return undefined;
   if (existente.documento_id !== id || existente.emitido_por !== sessao.usuario.id || !existente.oficial) {
-    return recusarEmissaoDof(contexto, id, null, 'emissao_dof_chave_reutilizada', {
+    return recusarComAuditoria(alvoNoDocumento(contexto, id), 'emissao_dof_chave_reutilizada', null, {
       tipo: 'conflito',
       mensagem: 'A chave de idempotência já foi usada em outra emissão. Reabra a DOF e tente novamente.',
     });
@@ -88,7 +65,7 @@ export async function localizarDofParaEmissao(
   const concorrente = await emissaoDofPorChave(contexto, id, chave);
   if (concorrente) return concorrente;
   // O analista emite só o próprio documento (fatia 3); fora do escopo, a resposta não revela a existência.
-  return recusarEmissaoDof(contexto, id, null, 'emissao_dof_nao_encontrada', {
+  return recusarComAuditoria(alvoNoDocumento(contexto, id), 'emissao_dof_nao_encontrada', null, {
     tipo: 'nao_encontrado',
     mensagem: 'Documento não encontrado.',
   });
@@ -104,8 +81,8 @@ export async function validarPedidoEmissaoDof(
 ): Promise<{ falha: Falha } | null> {
   const { cliente, sessao } = contexto;
   const { linha, direta } = localizada;
-  const recusar = (acao: AcaoRecusaEmissaoDof, falha: Falha): Promise<{ falha: Falha }> =>
-    recusarEmissaoDof(contexto, id, linha.pessoa_id, acao, falha);
+  const recusar = (acao: AcaoRecusa, falha: Falha): Promise<{ falha: Falha }> =>
+    recusarComAuditoria(alvoNoDocumento(contexto, id), acao, linha.pessoa_id, falha);
   if (direta && (!dados.provaRelatorio || dados.revisaoConfirmada !== true)) {
     return recusar('emissao_dof_direta_sem_revisao', {
       tipo: 'invalido',
@@ -150,7 +127,7 @@ export async function validarFonteDaPrevia(
   if (!atual) throw new Error('DOF não pôde ser recuperada durante a emissão.');
   const revisoesPrevia = await consulta.consultarRevisoesFonte(cliente, atual);
   if (!consulta.fonteCorresponde(atual, revisoesPrevia, dados.provaFonte)) {
-    return recusarEmissaoDof(contexto, id, atual.pessoa_id, 'emissao_dof_fonte_alterada', {
+    return recusarComAuditoria(alvoNoDocumento(contexto, id), 'emissao_dof_fonte_alterada', atual.pessoa_id, {
       tipo: 'conflito',
       mensagem: 'A fonte ou a revisão mudou desde a prévia. Reabra a prévia antes de emitir.',
     });
@@ -172,8 +149,8 @@ export async function conferirNaEmissaoDireta(
   const { cliente, sessao, ip } = contexto;
   const { consulta, protetor } = dependencias;
   const { atual, revisoesPrevia } = previa;
-  const recusar = (acao: AcaoRecusaEmissaoDof, mensagem: string): Promise<{ falha: Falha }> =>
-    recusarEmissaoDof(contexto, id, atual.pessoa_id, acao, { tipo: 'conflito', mensagem });
+  const recusar = (acao: AcaoRecusa, mensagem: string): Promise<{ falha: Falha }> =>
+    recusarComAuditoria(alvoNoDocumento(contexto, id), acao, atual.pessoa_id, { tipo: 'conflito', mensagem });
   const apresentada = await consulta.apresentar(cliente, atual);
   if (!apresentada.processo || !atual.regra_atual) {
     return recusar(

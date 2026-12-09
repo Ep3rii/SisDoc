@@ -9,16 +9,18 @@ import { auditarConsultaFuncional } from '../../seguranca/auditoria-funcional';
 import { calcularDtc } from '../../calculos/calculo-dtc';
 import { dataEmSaoPaulo } from '../../data';
 import { tentarBloqueioFonte } from '../contexto-dof';
-import { revisaoRecusada } from '../rascunhos/guardas-rascunho';
+import {
+  MENSAGEM_FONTE_OCUPADA_SALVAR,
+  MENSAGEM_PROCESSO_FORA_DA_MASCARA,
+  revisaoRecusada,
+} from '../rascunhos/guardas-rascunho';
 import type { Falha, Tentativa } from '../resultado-transacao';
 import type { ConsultasDtc, OpcoesLinhaDtc } from './consulta-dtc';
 import type { ContextoOperacaoDtc, DependenciasDtc } from './dependencias-dtc';
 import { consultarAdmissaoDoVinculo, gravarAtualizacaoDtc, inserirRascunhoDtc } from './gravacao-dtc';
 import {
   falhaDtc,
-  MENSAGEM_FONTE_OCUPADA_SALVAR,
   MENSAGEM_INFORME_ADMISSAO,
-  MENSAGEM_PROCESSO_FORA_DA_MASCARA,
   recusarRascunhoDtcNaoEncontrado,
   recusarRevisaoDoRascunhoDtc,
 } from './recusas-dtc';
