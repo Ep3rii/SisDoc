@@ -1,5 +1,5 @@
 import type { RascunhoDof, UltimaDevolucaoDof } from '@sisdoc/contratos';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
 
 type ConsultaProps = {
@@ -8,13 +8,26 @@ type ConsultaProps = {
   onLimpar: () => void;
 };
 
-export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps) {
+type ConsultaUltimaDevolucaoDof = {
+  resultado: UltimaDevolucaoDof | null;
+  falhou: boolean;
+  /** Fatia 5: quem vê o rascunho mas não participa recebe 403; a seção some, sem erro (menos dado exposto). */
+  semAcesso: boolean;
+  tentarDeNovo: () => void;
+};
+
+type Devolucao = NonNullable<UltimaDevolucaoDof['devolucao']>;
+
+/** Consulta a última devolução da revisão aberta; refaz a cada revisão nova ou nova tentativa. */
+function useUltimaDevolucaoDof(
+  id: string,
+  revisao: number,
+  onErro: (erro: unknown) => void,
+): ConsultaUltimaDevolucaoDof {
   const [resultado, setResultado] = useState<UltimaDevolucaoDof | null>(null);
   const [falhou, setFalhou] = useState(false);
-  /** Fatia 5: quem vê o rascunho mas não participa recebe 403; a seção some, sem erro (menos dado exposto). */
   const [semAcesso, setSemAcesso] = useState(false);
   const [tentativa, setTentativa] = useState(0);
-  const { id, revisao } = rascunho;
 
   useEffect(() => {
     let ativa = true;
@@ -44,6 +57,13 @@ export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps
     };
   }, [id, revisao, tentativa, onErro]);
 
+  return { resultado, falhou, semAcesso, tentarDeNovo: () => setTentativa((atual) => atual + 1) };
+}
+
+export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps): JSX.Element | null {
+  const { id, revisao } = rascunho;
+  const { resultado, falhou, semAcesso, tentarDeNovo } = useUltimaDevolucaoDof(id, revisao, onErro);
+
   if (semAcesso) return null;
   if (falhou) {
     return (
@@ -54,7 +74,7 @@ export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps
           className="secundario"
           onClick={() => {
             onLimpar();
-            setTentativa((atual) => atual + 1);
+            tentarDeNovo();
           }}
         >
           Tentar novamente
@@ -66,15 +86,19 @@ export function UltimaDevolucaoDof({ rascunho, onErro, onLimpar }: ConsultaProps
     return <p role="status">Consultando devoluções...</p>;
   }
   if (!resultado.devolucao) return null;
+  return <QuadroUltimaDevolucaoDof devolucao={resultado.devolucao} />;
+}
+
+function QuadroUltimaDevolucaoDof({ devolucao }: { devolucao: Devolucao }): JSX.Element {
   return (
     <section className="aviso" aria-labelledby="ultima-devolucao-titulo">
       <h4 id="ultima-devolucao-titulo">Última devolução para ajustes</h4>
       <p>
-        Por {resultado.devolucao.coordenadorNome}, em{' '}
-        {new Date(resultado.devolucao.devolvidoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. O
-        documento permanece não conferido.
+        Por {devolucao.coordenadorNome}, em{' '}
+        {new Date(devolucao.devolvidoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}. O documento
+        permanece não conferido.
       </p>
-      <p className="texto-devolucao">{resultado.devolucao.motivo}</p>
+      <p className="texto-devolucao">{devolucao.motivo}</p>
     </section>
   );
 }

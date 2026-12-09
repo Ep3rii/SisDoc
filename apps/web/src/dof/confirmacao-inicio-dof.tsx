@@ -1,8 +1,9 @@
 import type { RascunhoDof } from '@sisdoc/contratos';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState, type JSX } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { useTelaAtiva } from '../compartilhado/tela-ativa';
 
 type Props = {
   rascunho: RascunhoDof;
@@ -15,76 +16,74 @@ type Props = {
   onLimpar: () => void;
 };
 
-export function ConfirmacaoInicioDof({
-  rascunho,
-  csrf,
-  bloqueado,
-  somenteLeitura,
-  onAtualizar,
-  onOcupado,
-  onErro,
-  onLimpar,
-}: Props) {
-  const [confirmar, setConfirmar] = useState(false);
-  const [ocupado, setOcupado] = useState(false);
-  const ativa = useRef(true);
-  const idBase = useId();
+type GravacaoConfirmacaoInicio = { ocupado: boolean; confirmarAjuste: () => Promise<void> };
 
-  useEffect(() => {
-    ativa.current = true;
-    return () => {
-      ativa.current = false;
-    };
-  }, []);
+type SituacaoConfirmacao = { ocupado: boolean; fonteAlterada: boolean; bloqueado: boolean; confirmar: boolean };
+
+/** Falha de rede na confirmação: a gravação pode ter ocorrido, então o operador confere antes de repetir. */
+function erroConfirmacaoInicio(erro: unknown): unknown {
+  if (!(erro instanceof ErroApi) || erro.status !== 0) return erro;
+  return new ErroApi(
+    0,
+    'Não foi possível confirmar a gravação. Reabra o rascunho e confira antes de tentar novamente.',
+  );
+}
+
+/**
+ * Motivo do botão desabilitado (FR-032): fonte alterada e bloqueio já têm aviso logo acima, ao qual o botão se liga;
+ * falta de confirmação ganha texto ao lado. Nada durante a gravação.
+ */
+function descricaoConfirmarInicio(situacao: SituacaoConfirmacao, idBase: string): string | undefined {
+  if (situacao.ocupado) return undefined;
+  if (situacao.fonteAlterada) return `${idBase}-fonte`;
+  if (situacao.bloqueado) return `${idBase}-bloqueio`;
+  if (!situacao.confirmar) return `${idBase}-motivo`;
+  return undefined;
+}
+
+function motivoConfirmarInicio({ ocupado, fonteAlterada, bloqueado, confirmar }: SituacaoConfirmacao): string | null {
+  if (ocupado || fonteAlterada || bloqueado || confirmar) return null;
+  return 'Marque a confirmação acima para confirmar o ajuste.';
+}
+
+/** Gravação da confirmação: ocupa o assistente durante o pedido e ignora a resposta se a tela já fechou. */
+function useGravacaoConfirmacaoInicio(p: Omit<Props, 'bloqueado' | 'somenteLeitura'>): GravacaoConfirmacaoInicio {
+  const [ocupado, setOcupado] = useState(false);
+  const ativa = useTelaAtiva();
+  async function confirmarAjuste(): Promise<void> {
+    try {
+      p.onLimpar();
+      setOcupado(true);
+      p.onOcupado(true);
+      const atualizado = await api.confirmarInicioDof(p.csrf, p.rascunho.id, {
+        revisao: p.rascunho.revisao,
+        confirmar: true,
+      });
+      if (ativa.current) p.onAtualizar(atualizado);
+    } catch (erro) {
+      if (ativa.current) p.onErro(erroConfirmacaoInicio(erro));
+    } finally {
+      if (ativa.current) {
+        setOcupado(false);
+        p.onOcupado(false);
+      }
+    }
+  }
+  return { ocupado, confirmarAjuste };
+}
+
+export function ConfirmacaoInicioDof({ bloqueado, somenteLeitura, ...gravacao }: Props): JSX.Element | null {
+  const { rascunho } = gravacao;
+  const [confirmar, setConfirmar] = useState(false);
+  const { ocupado, confirmarAjuste } = useGravacaoConfirmacaoInicio(gravacao);
+  const idBase = useId();
 
   useEffect(() => {
     setConfirmar(false);
   }, [rascunho.id, rascunho.revisao]);
 
-  async function confirmarAjuste() {
-    try {
-      onLimpar();
-      setOcupado(true);
-      onOcupado(true);
-      const atualizado = await api.confirmarInicioDof(csrf, rascunho.id, {
-        revisao: rascunho.revisao,
-        confirmar: true,
-      });
-      if (ativa.current) onAtualizar(atualizado);
-    } catch (erro) {
-      if (ativa.current) {
-        onErro(
-          erro instanceof ErroApi && erro.status === 0
-            ? new ErroApi(
-                0,
-                'Não foi possível confirmar a gravação. Reabra o rascunho e confira antes de tentar novamente.',
-              )
-            : erro,
-        );
-      }
-    } finally {
-      if (ativa.current) {
-        setOcupado(false);
-        onOcupado(false);
-      }
-    }
-  }
-
   if (rascunho.entrada.inicio >= rascunho.resultado.admissaoConsiderada) return null;
   const fonteAlterada = rascunho.admissao !== rascunho.resultado.admissaoConsiderada;
-  /**
-   * Motivo do botão desabilitado (FR-032): fonte alterada e bloqueio já têm aviso logo acima, ao qual o
-   * botão se liga; falta de confirmação ganha texto ao lado. Nada durante a gravação.
-   */
-  const descricaoConfirmar = ocupado
-    ? undefined
-    : fonteAlterada
-      ? `${idBase}-fonte`
-      : bloqueado
-        ? `${idBase}-bloqueio`
-        : !confirmar
-          ? `${idBase}-motivo`
-          : undefined;
   return (
     <section className="separado" aria-labelledby="confirmacao-inicio-titulo">
       <h4 id="confirmacao-inicio-titulo">Início ajustado à admissão</h4>
@@ -104,44 +103,59 @@ export function ConfirmacaoInicioDof({
           {somenteLeitura ? (
             <p>A confirmação deve ser feita pelo autor antes do encaminhamento.</p>
           ) : (
-            <>
-              {bloqueado && !ocupado && (
-                <p id={`${idBase}-bloqueio`} className="aviso erro">
-                  Salve ou conclua as demais alterações antes de confirmar.
-                </p>
-              )}
-              <label className="marcador">
-                <input
-                  type="checkbox"
-                  checked={confirmar}
-                  disabled={bloqueado || ocupado || fonteAlterada}
-                  onChange={(evento) => setConfirmar(evento.target.checked)}
-                />
-                Confirmei que o início efetivo deve ser ajustado à admissão informada.
-              </label>
-              <div className="acoes">
-                <button
-                  type="button"
-                  className="secundario"
-                  disabled={!confirmar || bloqueado || ocupado || fonteAlterada}
-                  aria-describedby={descricaoConfirmar}
-                  onClick={() => void confirmarAjuste()}
-                >
-                  {ocupado ? 'Confirmando...' : 'Confirmar ajuste do início'}
-                </button>
-                <MotivoBloqueio
-                  id={`${idBase}-motivo`}
-                  motivo={
-                    !ocupado && !fonteAlterada && !bloqueado && !confirmar
-                      ? 'Marque a confirmação acima para confirmar o ajuste.'
-                      : null
-                  }
-                />
-              </div>
-            </>
+            <AcaoConfirmarInicioDof
+              idBase={idBase}
+              situacao={{ ocupado, fonteAlterada, bloqueado, confirmar }}
+              onConfirmar={setConfirmar}
+              onGravar={() => void confirmarAjuste()}
+            />
           )}
         </>
       )}
     </section>
+  );
+}
+
+function AcaoConfirmarInicioDof({
+  idBase,
+  situacao,
+  onConfirmar,
+  onGravar,
+}: {
+  idBase: string;
+  situacao: SituacaoConfirmacao;
+  onConfirmar: (confirmar: boolean) => void;
+  onGravar: () => void;
+}): JSX.Element {
+  const { ocupado, fonteAlterada, bloqueado, confirmar } = situacao;
+  return (
+    <>
+      {bloqueado && !ocupado && (
+        <p id={`${idBase}-bloqueio`} className="aviso erro">
+          Salve ou conclua as demais alterações antes de confirmar.
+        </p>
+      )}
+      <label className="marcador">
+        <input
+          type="checkbox"
+          checked={confirmar}
+          disabled={bloqueado || ocupado || fonteAlterada}
+          onChange={(evento) => onConfirmar(evento.target.checked)}
+        />
+        Confirmei que o início efetivo deve ser ajustado à admissão informada.
+      </label>
+      <div className="acoes">
+        <button
+          type="button"
+          className="secundario"
+          disabled={!confirmar || bloqueado || ocupado || fonteAlterada}
+          aria-describedby={descricaoConfirmarInicio(situacao, idBase)}
+          onClick={onGravar}
+        >
+          {ocupado ? 'Confirmando...' : 'Confirmar ajuste do início'}
+        </button>
+        <MotivoBloqueio id={`${idBase}-motivo`} motivo={motivoConfirmarInicio(situacao)} />
+      </div>
+    </>
   );
 }
