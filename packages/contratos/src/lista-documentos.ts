@@ -2,15 +2,17 @@ import { z } from 'zod';
 
 export const abaDocumentosSchema = z.enum(['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas']);
 export const ordemDocumentosSchema = z.enum(['nome', 'matricula', 'autor', 'situacao', 'atualizadoEm']);
-export const consultaListaDocumentosSchema = z.strictObject({
-  grupo: z.enum(['DOF', 'DTC']),
-  aba: abaDocumentosSchema.default('rascunhos'),
-  tipo: z.enum(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']).optional(),
-  ordem: ordemDocumentosSchema.default('atualizadoEm'),
-  direcao: z.enum(['asc', 'desc']).default('desc'),
-  limite: z.coerce.number().int().min(1).max(50).default(50),
-  pagina: z.coerce.number().int().min(1).max(1000000).default(1),
-}).refine((dados) => dados.grupo === 'DTC' || !dados.tipo, 'Tipo DTC só pode ser usado no grupo DTC.');
+export const consultaListaDocumentosSchema = z
+  .strictObject({
+    grupo: z.enum(['DOF', 'DTC']),
+    aba: abaDocumentosSchema.default('rascunhos'),
+    tipo: z.enum(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']).optional(),
+    ordem: ordemDocumentosSchema.default('atualizadoEm'),
+    direcao: z.enum(['asc', 'desc']).default('desc'),
+    limite: z.coerce.number().int().min(1).max(50).default(50),
+    pagina: z.coerce.number().int().min(1).max(1000000).default(1),
+  })
+  .refine((dados) => dados.grupo === 'DTC' || !dados.tipo, 'Tipo DTC só pode ser usado no grupo DTC.');
 
 /** O que o usuário da sessão pode fazer no item: matriz (perfilPermiteAcao) e regra de linha da API. */
 export const acoesDocumentoSchema = z.strictObject({
@@ -22,7 +24,12 @@ export const acoesDocumentoSchema = z.strictObject({
 });
 
 /** Motivo por que a emissão de um item não é possível agora (contracts/listas-documentos.md §1; FR-017). */
-export const motivoInelegibilidadeSchema = z.enum(['dados_mudaram', 'modelo_sem_aprovacao', 'encaminhamento_aberto', 'pendencias']);
+export const motivoInelegibilidadeSchema = z.enum([
+  'dados_mudaram',
+  'modelo_sem_aprovacao',
+  'encaminhamento_aberto',
+  'pendencias',
+]);
 
 /** Encaminhamento ativo do item: destinatário e data. */
 export const encaminhamentoItemListaSchema = z.strictObject({
@@ -58,22 +65,24 @@ export const camposFilaDocumentoSchema = z.strictObject({
 });
 
 export const listaDocumentosSchema = z.strictObject({
-  itens: z.array(z.strictObject({
-    id: z.uuid(),
-    pessoaId: z.uuid(),
-    vinculoId: z.uuid(),
-    tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),
-    nome: z.string(),
-    matricula: z.string(),
-    numeroVinculo: z.number().int().min(1),
-    autorNome: z.string(),
-    situacao: abaDocumentosSchema,
-    revisao: z.number().int().positive(),
-    atualizadoEm: z.iso.datetime(),
-    somenteLeitura: z.boolean(),
-    acoes: acoesDocumentoSchema,
-    ...camposFilaDocumentoSchema.shape,
-  })),
+  itens: z.array(
+    z.strictObject({
+      id: z.uuid(),
+      pessoaId: z.uuid(),
+      vinculoId: z.uuid(),
+      tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),
+      nome: z.string(),
+      matricula: z.string(),
+      numeroVinculo: z.number().int().min(1),
+      autorNome: z.string(),
+      situacao: abaDocumentosSchema,
+      revisao: z.number().int().positive(),
+      atualizadoEm: z.iso.datetime(),
+      somenteLeitura: z.boolean(),
+      acoes: acoesDocumentoSchema,
+      ...camposFilaDocumentoSchema.shape,
+    }),
+  ),
   contagens: z.strictObject({
     rascunhos: z.number().int().nonnegative(),
     encaminhadas: z.number().int().nonnegative(),

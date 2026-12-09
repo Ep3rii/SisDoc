@@ -13,39 +13,53 @@ import { ErroPoliticaSenha, gerarHashSenha, verificarSenha } from '../seguranca/
 import { type ArquivoUsuarios, ErroArquivoUsuarios, gravarUsuarios, lerArquivoUsuarios } from './arquivo-usuarios';
 
 const execFile = promisify(execFileCallback);
-const identificador = z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(63);
+const identificador = z
+  .string()
+  .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+  .max(63);
 const porta = z.number().int().min(1).max(65535);
 const caminho = z.string().min(1);
-const opcoesSchema = z.strictObject({
-  raiz: caminho,
-  porta,
-  banco: z.strictObject({
+const opcoesSchema = z
+  .strictObject({
+    raiz: caminho,
     porta,
-    nome: identificador,
-    migrador: identificador,
-    senhaMigrador: z.string().min(12),
-    usuario: identificador,
-    senha: z.string().min(12),
-  }),
-  /** Endereço HTTPS atendido pelo proxy (ex.: https://sisdoc.local); a API não termina TLS. */
-  origemPublica: configuracaoSchema.shape.proxy.shape.origemPublica,
-  /** Windows: SID da conta do serviço. Linux: nome do usuário do sistema que executa o serviço. */
-  contaServico: z.string().trim().min(1).max(256),
-  listaSenhas: caminho,
-  processos: configuracaoProcessosSchema.optional(),
-  /** Primeiro administrador; ausente quando os usuários vêm de um arquivo exportado. */
-  administrador: z.strictObject({
-    matricula: z.string().trim().min(1).max(100),
-    nome: z.string().trim().min(3).max(200),
-    senha: z.string().min(10).max(1024),
-  }).optional(),
-  /** Usuários preservados de outra instalação (``npm run exportar-usuarios``), com o SHA-256 conferido. */
-  usuarios: z.strictObject({
-    arquivo: caminho,
-    sha256: z.string().trim().regex(/^[0-9a-fA-F]{64}$/),
-  }).optional(),
-}).refine((opcoes) => (opcoes.administrador === undefined) !== (opcoes.usuarios === undefined),
-  'Informe o administrador ou o arquivo de usuários, e não os dois.');
+    banco: z.strictObject({
+      porta,
+      nome: identificador,
+      migrador: identificador,
+      senhaMigrador: z.string().min(12),
+      usuario: identificador,
+      senha: z.string().min(12),
+    }),
+    /** Endereço HTTPS atendido pelo proxy (ex.: https://sisdoc.local); a API não termina TLS. */
+    origemPublica: configuracaoSchema.shape.proxy.shape.origemPublica,
+    /** Windows: SID da conta do serviço. Linux: nome do usuário do sistema que executa o serviço. */
+    contaServico: z.string().trim().min(1).max(256),
+    listaSenhas: caminho,
+    processos: configuracaoProcessosSchema.optional(),
+    /** Primeiro administrador; ausente quando os usuários vêm de um arquivo exportado. */
+    administrador: z
+      .strictObject({
+        matricula: z.string().trim().min(1).max(100),
+        nome: z.string().trim().min(3).max(200),
+        senha: z.string().min(10).max(1024),
+      })
+      .optional(),
+    /** Usuários preservados de outra instalação (``npm run exportar-usuarios``), com o SHA-256 conferido. */
+    usuarios: z
+      .strictObject({
+        arquivo: caminho,
+        sha256: z
+          .string()
+          .trim()
+          .regex(/^[0-9a-fA-F]{64}$/),
+      })
+      .optional(),
+  })
+  .refine(
+    (opcoes) => (opcoes.administrador === undefined) !== (opcoes.usuarios === undefined),
+    'Informe o administrador ou o arquivo de usuários, e não os dois.',
+  );
 
 export type OpcoesInstalacao = z.input<typeof opcoesSchema>;
 
@@ -120,7 +134,8 @@ type Permissoes = {
 };
 
 /** Ferramentas do Windows por caminho absoluto: o PATH pode trazer homônimos (ex.: whoami do Git). */
-const sistemaWindows = (programa: string) => path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', programa);
+const sistemaWindows = (programa: string) =>
+  path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', programa);
 
 const SUBDIRETORIOS = ['config', 'pdf', 'logs', 'backup', 'chromium'] as const;
 const GRAVAVEIS_PELO_SERVICO = new Set<string>(['pdf', 'logs']);
@@ -128,7 +143,9 @@ const GRAVAVEIS_PELO_SERVICO = new Set<string>(['pdf', 'logs']);
 async function sidAtual(): Promise<string> {
   let saida: string;
   try {
-    ({ stdout: saida } = await execFile(sistemaWindows('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], { windowsHide: true }));
+    ({ stdout: saida } = await execFile(sistemaWindows('whoami.exe'), ['/user', '/fo', 'csv', '/nh'], {
+      windowsHide: true,
+    }));
   } catch {
     throw new ErroInstalacao('Não foi possível identificar a conta Windows que executa a instalação.');
   }
@@ -152,15 +169,25 @@ async function permissoesWindows(contaServico: string): Promise<Permissoes> {
   }
   const sidInstalador = await sidAtual();
   if ([sidInstalador.toUpperCase(), 'S-1-5-18', 'S-1-5-32-544'].includes(contaServico.toUpperCase())) {
-    throw new ErroInstalacao('Informe um SID de serviço distinto da conta instaladora e sem privilégios administrativos.');
+    throw new ErroInstalacao(
+      'Informe um SID de serviço distinto da conta instaladora e sem privilégios administrativos.',
+    );
   }
   return {
-    raiz: (diretorio) => aplicarAcl(diretorio, [
-      '/inheritance:r', '/grant:r', `*${sidInstalador}:(OI)(CI)F`, '*S-1-5-18:(OI)(CI)F', `*${contaServico}:RX`,
-    ]),
+    raiz: (diretorio) =>
+      aplicarAcl(diretorio, [
+        '/inheritance:r',
+        '/grant:r',
+        `*${sidInstalador}:(OI)(CI)F`,
+        '*S-1-5-18:(OI)(CI)F',
+        `*${contaServico}:RX`,
+      ]),
     subdiretorio: async (diretorio, nome) => {
       if (nome === 'backup') return;
-      await aplicarAcl(diretorio, ['/grant:r', `*${contaServico}:(OI)(CI)${GRAVAVEIS_PELO_SERVICO.has(nome) ? 'M' : 'RX'}`]);
+      await aplicarAcl(diretorio, [
+        '/grant:r',
+        `*${contaServico}:(OI)(CI)${GRAVAVEIS_PELO_SERVICO.has(nome) ? 'M' : 'RX'}`,
+      ]);
     },
     arquivoConfiguracao: async () => undefined,
   };
@@ -189,11 +216,15 @@ async function permissoesPosix(contaServico: string): Promise<Permissoes> {
   const uid = await idSistema('-u', contaServico);
   const gid = await idSistema('-g', contaServico);
   if (uid === 0 || gid === 0) {
-    throw new ErroInstalacao('O usuário de serviço não pode ser root nem pertencer ao grupo root como grupo principal.');
+    throw new ErroInstalacao(
+      'O usuário de serviço não pode ser root nem pertencer ao grupo root como grupo principal.',
+    );
   }
   const atual = process.getuid?.();
   if (atual !== 0 && atual !== uid) {
-    throw new ErroInstalacao('Execute a instalação como root (sudo) ou informe o próprio usuário como conta de serviço.');
+    throw new ErroInstalacao(
+      'Execute a instalação como root (sudo) ou informe o próprio usuário como conta de serviço.',
+    );
   }
   const administrador = atual === 0 ? 0 : uid;
   const grupoAdministrador = atual === 0 ? 0 : gid;
@@ -256,8 +287,14 @@ async function verificarBanco(cliente: Client, opcoes: z.infer<typeof opcoesSche
     throw new ErroInstalacao('A credencial do papel proprietário deve ser dona do banco vazio.');
   }
   const papel = await cliente.query<{
-    rolcanlogin: boolean; rolsuper: boolean; rolcreatedb: boolean; rolcreaterole: boolean;
-    rolreplication: boolean; rolbypassrls: boolean; membro: boolean; dono: boolean;
+    rolcanlogin: boolean;
+    rolsuper: boolean;
+    rolcreatedb: boolean;
+    rolcreaterole: boolean;
+    rolreplication: boolean;
+    rolbypassrls: boolean;
+    membro: boolean;
+    dono: boolean;
   }>(
     `SELECT r.rolcanlogin, r.rolsuper, r.rolcreatedb, r.rolcreaterole, r.rolreplication, r.rolbypassrls,
             EXISTS (SELECT 1 FROM pg_auth_members m WHERE m.member = r.oid) AS membro,
@@ -266,9 +303,20 @@ async function verificarBanco(cliente: Client, opcoes: z.infer<typeof opcoesSche
     [opcoes.banco.usuario],
   );
   const app = papel.rows[0];
-  if (!app || !app.rolcanlogin || app.rolsuper || app.rolcreatedb || app.rolcreaterole ||
-      app.rolreplication || app.rolbypassrls || app.membro || app.dono) {
-    throw new ErroInstalacao('A conta do aplicativo deve existir, permitir login e não ter privilégios administrativos ou associações a outros papéis.');
+  if (
+    !app ||
+    !app.rolcanlogin ||
+    app.rolsuper ||
+    app.rolcreatedb ||
+    app.rolcreaterole ||
+    app.rolreplication ||
+    app.rolbypassrls ||
+    app.membro ||
+    app.dono
+  ) {
+    throw new ErroInstalacao(
+      'A conta do aplicativo deve existir, permitir login e não ter privilégios administrativos ou associações a outros papéis.',
+    );
   }
   const vazios = await cliente.query<{ vazio: boolean }>(
     `SELECT NOT EXISTS (
@@ -433,14 +481,20 @@ export async function instalar(entrada: OpcoesInstalacao): Promise<string> {
       try {
         await limparCriados(criados);
       } catch {
-        throw new ErroInstalacao('A instalação falhou e a limpeza dos arquivos criados não foi concluída; verifique a raiz informada.');
+        throw new ErroInstalacao(
+          'A instalação falhou e a limpeza dos arquivos criados não foi concluída; verifique a raiz informada.',
+        );
       }
     }
     if (estadoIncerto) {
-      throw new ErroInstalacao('O estado do banco não pôde ser confirmado. Preserve a raiz e verifique a transação antes de tentar novamente.');
+      throw new ErroInstalacao(
+        'O estado do banco não pôde ser confirmado. Preserve a raiz e verifique a transação antes de tentar novamente.',
+      );
     }
     if (erro instanceof ErroInstalacao) throw erro;
-    throw new ErroInstalacao('A instalação falhou. Verifique as permissões e a disponibilidade do banco e da raiz informada.');
+    throw new ErroInstalacao(
+      'A instalação falhou. Verifique as permissões e a disponibilidade do banco e da raiz informada.',
+    );
   } finally {
     await cliente.end();
   }

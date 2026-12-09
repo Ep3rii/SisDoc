@@ -14,7 +14,20 @@ import type { Servidor } from './contexto';
  * aberta ou, no F5, do history.state (só o UUID da pessoa); sem vínculo ou sem tipo, a tela pede a ficha de novo.
  * Depois do primeiro salvamento, "Recarregar a DTC" (conflito de edição) abre a revisão atual como DTC salva.
  */
-export function NovaDtc({ pessoaId, servidor, vinculoId, tipo, csrf, papel, onRota, onConcluida, onErro, onLimpar, onPendente, confirmarSaida }: {
+export function NovaDtc({
+  pessoaId,
+  servidor,
+  vinculoId,
+  tipo,
+  csrf,
+  papel,
+  onRota,
+  onConcluida,
+  onErro,
+  onLimpar,
+  onPendente,
+  confirmarSaida,
+}: {
   pessoaId: string | null;
   /** Servidor escolhido na ficha (memória da tela), quando é do mesmo vínculo: a ficha não é lida de novo. */
   servidor: Servidor | null;
@@ -25,7 +38,10 @@ export function NovaDtc({ pessoaId, servidor, vinculoId, tipo, csrf, papel, onRo
   onRota: (rota: Rota, modo: 'push' | 'replace') => void;
   /** Gesto concluído fora do assistente (DTC conferida): a tela seguinte mostra o aviso. */
   onConcluida: (aviso: string) => void;
-  onErro: (erro: unknown) => void; onLimpar: () => void; onPendente: (valor: boolean) => void; confirmarSaida: () => boolean;
+  onErro: (erro: unknown) => void;
+  onLimpar: () => void;
+  onPendente: (valor: boolean) => void;
+  confirmarSaida: () => boolean;
 }) {
   const memoria = servidor && servidor.vinculoId === vinculoId ? servidor : null;
   const [ficha, setFicha] = useState<FichaServidor | null>(null);
@@ -42,29 +58,80 @@ export function NovaDtc({ pessoaId, servidor, vinculoId, tipo, csrf, papel, onRo
     if (memoria || !pessoaId || !vinculoId || !tipo) return undefined;
     let ativa = true;
     setFalha(null);
-    api.fichaServidor(pessoaId).then((dados) => { if (ativa) setFicha(dados); })
-      .catch((erro: unknown) => { if (ativa) setFalha(falhaDaLista(erro, onErro)); });
-    return () => { ativa = false; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps -- a ficha só é lida sem o servidor na memória
+    api
+      .fichaServidor(pessoaId)
+      .then((dados) => {
+        if (ativa) setFicha(dados);
+      })
+      .catch((erro: unknown) => {
+        if (ativa) setFalha(falhaDaLista(erro, onErro));
+      });
+    return () => {
+      ativa = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a ficha só é lida sem o servidor na memória
   }, [pessoaId, vinculoId, tipo, versao, onErro]);
 
-  const reabrir = <EstadoConteudo tipo="vazio" texto={`Abra a ficha do servidor para preparar a ${tipo ? ROTULOS_DTC[tipo] : 'DTC'}.`}
-    proximo={'Na ficha, "Nova DTC ▾" define o tipo e o vínculo; o endereço da DTC nova guarda só esses identificadores.'}
-    acao={<button type="button" className="secundario" onClick={() => onRota({ tela: 'inicio' }, 'push')}>Buscar servidor</button>} />;
+  const reabrir = (
+    <EstadoConteudo
+      tipo="vazio"
+      texto={`Abra a ficha do servidor para preparar a ${tipo ? ROTULOS_DTC[tipo] : 'DTC'}.`}
+      proximo={
+        'Na ficha, "Nova DTC ▾" define o tipo e o vínculo; o endereço da DTC nova guarda só esses identificadores.'
+      }
+      acao={
+        <button type="button" className="secundario" onClick={() => onRota({ tela: 'inicio' }, 'push')}>
+          Buscar servidor
+        </button>
+      }
+    />
+  );
   if (!vinculoId || !tipo || !pessoa) return reabrir;
   const fechar = (aviso?: string) => {
-    if (aviso) { onConcluida(aviso); return; }
+    if (aviso) {
+      onConcluida(aviso);
+      return;
+    }
     onRota({ tela: 'servidor', pessoaId: pessoa, vinculo: vinculoId }, 'push');
   };
-  const rotaDocumento = (id: string, etapa: EtapaDtc): Rota => ({ tela: 'documento', grupo: 'DTC', id, ...(etapa !== 'dados' ? { etapa } : {}) });
-  if (recarregada) return <DtcAberta id={recarregada} tipo={tipo} csrf={csrf} papel={papel} focarTitulo etapaInicial={etapaAtual.current}
-    onEtapa={(etapa) => onRota(rotaDocumento(recarregada, etapa), 'replace')} onFechar={fechar}
-    onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
+  const rotaDocumento = (id: string, etapa: EtapaDtc): Rota => ({
+    tela: 'documento',
+    grupo: 'DTC',
+    id,
+    ...(etapa !== 'dados' ? { etapa } : {}),
+  });
+  if (recarregada)
+    return (
+      <DtcAberta
+        id={recarregada}
+        tipo={tipo}
+        csrf={csrf}
+        papel={papel}
+        focarTitulo
+        etapaInicial={etapaAtual.current}
+        onEtapa={(etapa) => onRota(rotaDocumento(recarregada, etapa), 'replace')}
+        onFechar={fechar}
+        onErro={onErro}
+        onLimpar={onLimpar}
+        onPendente={onPendente}
+        confirmarSaida={confirmarSaida}
+      />
+    );
   let escolhido: Servidor | null = memoria;
   let numeroVinculo: number | null = null;
   if (!escolhido) {
-    if (falha !== null) return <EstadoConteudo tipo="erro" titulo="Não foi possível abrir a ficha do servidor." detalhe={falha}
-      onTentarDeNovo={() => { onLimpar(); setVersao((atual) => atual + 1); }} />;
+    if (falha !== null)
+      return (
+        <EstadoConteudo
+          tipo="erro"
+          titulo="Não foi possível abrir a ficha do servidor."
+          detalhe={falha}
+          onTentarDeNovo={() => {
+            onLimpar();
+            setVersao((atual) => atual + 1);
+          }}
+        />
+      );
     if (!ficha) return <EstadoConteudo tipo="carregando" texto="Carregando ficha..." />;
     const matricula = ficha.matriculas.find((item) => item.vinculos.some((vinculo) => vinculo.id === vinculoId));
     const vinculo = matricula?.vinculos.find((item) => item.id === vinculoId);
@@ -72,16 +139,37 @@ export function NovaDtc({ pessoaId, servidor, vinculoId, tipo, csrf, papel, onRo
     escolhido = { pessoaId: pessoa, vinculoId, nome: ficha.pessoa.nome, matricula: matricula.matricula };
     numeroVinculo = vinculo.numeroVinculo;
   }
-  return <AssistenteDtc key={`${vinculoId}-${tipo}`} tipo={tipo} servidor={escolhido} numeroVinculo={numeroVinculo} previaInicial={null}
-    csrf={csrf} papel={papel} rotuloFechar="Fechar"
-    onSalvo={(documento, etapa) => {
-      etapaAtual.current = etapa;
-      if (salvo.current === documento.id) return;
-      salvo.current = documento.id;
-      onRota(rotaDocumento(documento.id, etapa), 'replace');
-    }}
-    onEtapa={(etapa) => { etapaAtual.current = etapa; if (salvo.current) onRota(rotaDocumento(salvo.current, etapa), 'replace'); }}
-    onFechar={fechar}
-    onRecarregar={() => { if (salvo.current) { onLimpar(); setRecarregada(salvo.current); } }}
-    onErro={onErro} onLimpar={onLimpar} onPendente={onPendente} confirmarSaida={confirmarSaida} />;
+  return (
+    <AssistenteDtc
+      key={`${vinculoId}-${tipo}`}
+      tipo={tipo}
+      servidor={escolhido}
+      numeroVinculo={numeroVinculo}
+      previaInicial={null}
+      csrf={csrf}
+      papel={papel}
+      rotuloFechar="Fechar"
+      onSalvo={(documento, etapa) => {
+        etapaAtual.current = etapa;
+        if (salvo.current === documento.id) return;
+        salvo.current = documento.id;
+        onRota(rotaDocumento(documento.id, etapa), 'replace');
+      }}
+      onEtapa={(etapa) => {
+        etapaAtual.current = etapa;
+        if (salvo.current) onRota(rotaDocumento(salvo.current, etapa), 'replace');
+      }}
+      onFechar={fechar}
+      onRecarregar={() => {
+        if (salvo.current) {
+          onLimpar();
+          setRecarregada(salvo.current);
+        }
+      }}
+      onErro={onErro}
+      onLimpar={onLimpar}
+      onPendente={onPendente}
+      confirmarSaida={confirmarSaida}
+    />
+  );
 }

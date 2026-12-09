@@ -23,11 +23,14 @@ function cpfValido(cpf: string): boolean {
   return true;
 }
 
-export const dataFuncionalSchema = z.string()
+export const dataFuncionalSchema = z
+  .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/, 'Informe a data no formato AAAA-MM-DD.')
   .refine(dataValida, 'Informe uma data válida.');
 
-export const cpfSchema = z.string().trim()
+export const cpfSchema = z
+  .string()
+  .trim()
   .regex(/^(?:\d{11}|\d{3}\.\d{3}\.\d{3}-\d{2})$/, 'Informe um CPF no formato válido.')
   .transform((valor) => valor.replace(/[.-]/g, ''))
   .refine(cpfValido, 'Informe um CPF com dígitos verificadores válidos.');
@@ -37,34 +40,38 @@ export const papelSchema = z.enum(['analista', 'coordenador', 'admin']);
 export const tipoAfastamentoSchema = z.enum(['falta', 'licenca_ts', 'licenca_pf', 'licenca_ip', 'outro']);
 export const tipoIncorporacaoSchema = z.enum(['PB', 'PV', 'LIC_PREMIO']);
 
-export const periodoSchema = z.strictObject({
-  inicio: dataFuncionalSchema,
-  fim: dataFuncionalSchema,
-  cargo: z.string().trim().min(1).optional(),
-  categoria: z.string().trim().min(1).optional(),
-  observacao: z.string().optional(),
-}).refine((periodo) => periodo.fim >= periodo.inicio, {
-  path: ['fim'],
-  message: 'A data final não pode ser anterior à inicial.',
-});
+export const periodoSchema = z
+  .strictObject({
+    inicio: dataFuncionalSchema,
+    fim: dataFuncionalSchema,
+    cargo: z.string().trim().min(1).optional(),
+    categoria: z.string().trim().min(1).optional(),
+    observacao: z.string().optional(),
+  })
+  .refine((periodo) => periodo.fim >= periodo.inicio, {
+    path: ['fim'],
+    message: 'A data final não pode ser anterior à inicial.',
+  });
 
-export const criarDocumentoSchema = z.strictObject({
-  tipo: tipoDocumentoSchema,
-  pessoaId: z.uuid(),
-  vinculoId: z.uuid(),
-  periodos: z.array(periodoSchema).min(1).max(4),
-}).superRefine((documento, contexto) => {
-  if (documento.tipo === 'DOF' && documento.periodos.length !== 1) {
-    contexto.addIssue({ code: 'custom', path: ['periodos'], message: 'A DOF exige exatamente um período.' });
-  }
-  const ordenados = [...documento.periodos].sort((a, b) => a.inicio < b.inicio ? -1 : a.inicio > b.inicio ? 1 : 0);
-  for (let indice = 1; indice < ordenados.length; indice += 1) {
-    if (ordenados[indice].inicio <= ordenados[indice - 1].fim) {
-      contexto.addIssue({ code: 'custom', path: ['periodos'], message: 'Os períodos não podem se sobrepor.' });
-      break;
+export const criarDocumentoSchema = z
+  .strictObject({
+    tipo: tipoDocumentoSchema,
+    pessoaId: z.uuid(),
+    vinculoId: z.uuid(),
+    periodos: z.array(periodoSchema).min(1).max(4),
+  })
+  .superRefine((documento, contexto) => {
+    if (documento.tipo === 'DOF' && documento.periodos.length !== 1) {
+      contexto.addIssue({ code: 'custom', path: ['periodos'], message: 'A DOF exige exatamente um período.' });
     }
-  }
-});
+    const ordenados = [...documento.periodos].sort((a, b) => (a.inicio < b.inicio ? -1 : a.inicio > b.inicio ? 1 : 0));
+    for (let indice = 1; indice < ordenados.length; indice += 1) {
+      if (ordenados[indice].inicio <= ordenados[indice - 1].fim) {
+        contexto.addIssue({ code: 'custom', path: ['periodos'], message: 'Os períodos não podem se sobrepor.' });
+        break;
+      }
+    }
+  });
 
 export const ajusteCampoSchema = z.strictObject({
   campo: z.string().trim().min(1),
@@ -73,13 +80,15 @@ export const ajusteCampoSchema = z.strictObject({
   motivo: z.string().trim().min(1, 'Informe o motivo do ajuste.'),
 });
 
-const intervaloSchema = z.strictObject({
-  inicio: dataFuncionalSchema,
-  fim: dataFuncionalSchema,
-}).refine((intervalo) => intervalo.fim >= intervalo.inicio, {
-  path: ['fim'],
-  message: 'A data final não pode ser anterior à inicial.',
-});
+const intervaloSchema = z
+  .strictObject({
+    inicio: dataFuncionalSchema,
+    fim: dataFuncionalSchema,
+  })
+  .refine((intervalo) => intervalo.fim >= intervalo.inicio, {
+    path: ['fim'],
+    message: 'A data final não pode ser anterior à inicial.',
+  });
 
 export const afastamentoSchema = z.discriminatedUnion('forma', [
   z.strictObject({

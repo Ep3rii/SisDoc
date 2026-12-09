@@ -5,12 +5,24 @@ import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos, perfilPermiteAcao } from '../seguranca/permissoes';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
-import { camposDaFila, colunasModelo, lateralUltimaDevolucao, parametrosModelo, type FatosFila } from './fila-documentos';
+import {
+  camposDaFila,
+  colunasModelo,
+  lateralUltimaDevolucao,
+  parametrosModelo,
+  type FatosFila,
+} from './fila-documentos';
 import { consultaRetornosDocumentos } from './interacoes';
 
 type ItemComFatos = ListaDocumentos['itens'][number] & { _fatos: FatosFila };
 
-const colunas = { nome: 'nome', matricula: 'matricula', autor: 'autor_nome', situacao: 'situacao', atualizadoEm: 'atualizado_em' } as const;
+const colunas = {
+  nome: 'nome',
+  matricula: 'matricula',
+  autor: 'autor_nome',
+  situacao: 'situacao',
+  atualizadoEm: 'atualizado_em',
+} as const;
 
 /**
  * Classificação dos documentos ativos (fatia 8, T133; research.md R8): uma linha por documento em rascunho ou conferido,
@@ -85,7 +97,8 @@ export class ListaDocumentosService {
     return transacao(this.banco, async (cliente) => {
       await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_documentos'));
       // Contagens e página usam o mesmo snapshot e os mesmos predicados de autorização.
-      const resultado = await cliente.query<{ dados: unknown }>(`
+      const resultado = await cliente.query<{ dados: unknown }>(
+        `
         WITH classificados AS (${sqlClassificados(`AND (($1 = 'DOF' AND d.tipo = 'DOF') OR ($1 = 'DTC' AND d.tipo IN ('DTC_IPAM','DTC_COMISSIONADO','DTC_INSS')))
             AND ($2::text IS NULL OR d.tipo = $2)`)}
         ), visiveis AS (
@@ -143,18 +156,35 @@ export class ListaDocumentosService {
           'total', (SELECT count(*)::int FROM visiveis WHERE situacao = $6),
           'totalPaginas', (SELECT ceil(count(*)::numeric / $7)::int FROM visiveis WHERE situacao = $6)
         ) AS dados`,
-      [consulta.grupo, consulta.tipo ?? null, sessao.usuario.id, sessao.usuario.papel === 'admin',
-        sessao.usuario.papel === 'coordenador', consulta.aba, consulta.limite,
-        (consulta.pagina - 1) * consulta.limite, consulta.pagina,
-        perfilPermiteAcao(sessao.usuario.papel, 'editar_rascunho'), perfilPermiteAcao(sessao.usuario.papel, 'conferir'),
-        perfilPermiteAcao(sessao.usuario.papel, 'receber_encaminhamento'), perfilPermiteAcao(sessao.usuario.papel, 'emitir'),
-        ...parametrosModelo()]);
+        [
+          consulta.grupo,
+          consulta.tipo ?? null,
+          sessao.usuario.id,
+          sessao.usuario.papel === 'admin',
+          sessao.usuario.papel === 'coordenador',
+          consulta.aba,
+          consulta.limite,
+          (consulta.pagina - 1) * consulta.limite,
+          consulta.pagina,
+          perfilPermiteAcao(sessao.usuario.papel, 'editar_rascunho'),
+          perfilPermiteAcao(sessao.usuario.papel, 'conferir'),
+          perfilPermiteAcao(sessao.usuario.papel, 'receber_encaminhamento'),
+          perfilPermiteAcao(sessao.usuario.papel, 'emitir'),
+          ...parametrosModelo(),
+        ],
+      );
       await auditarConsultaFuncional(cliente, sessao, 'lista_documentos_consultada', 'documento', null, null, ip);
       const dados = resultado.rows[0].dados as Omit<ListaDocumentos, 'itens'> & { itens: ItemComFatos[] };
-      const contexto = { usuarioId: sessao.usuario.id, podeEmitirPerfil: perfilPermiteAcao(sessao.usuario.papel, 'emitir') };
+      const contexto = {
+        usuarioId: sessao.usuario.id,
+        podeEmitirPerfil: perfilPermiteAcao(sessao.usuario.papel, 'emitir'),
+      };
       return listaDocumentosSchema.parse({
         ...dados,
-        itens: dados.itens.map(({ _fatos, ...item }) => ({ ...item, ...camposDaFila(_fatos, contexto, item.acoes.emitir) })),
+        itens: dados.itens.map(({ _fatos, ...item }) => ({
+          ...item,
+          ...camposDaFila(_fatos, contexto, item.acoes.emitir),
+        })),
       });
     });
   }

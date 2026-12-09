@@ -1,8 +1,16 @@
 /** Escapa caracteres HTML em texto e atributos antes de inserir valores no documento. */
 export function escapar(valor: string | number): string {
-  return String(valor).replace(/[&<>"']/g, (caractere) => ({
-    '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
-  })[caractere] ?? caractere);
+  return String(valor).replace(
+    /[&<>"']/g,
+    (caractere) =>
+      ({
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#39;',
+      })[caractere] ?? caractere,
+  );
 }
 
 /** Converte a data ISO já validada pelo contrato para dia/mês/ano, sem conversão de fuso horário. */

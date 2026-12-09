@@ -10,7 +10,10 @@ const envioSchema = z.strictObject({
   modoCarga: z.enum(['incremental', 'completa']).default('incremental'),
   tabela: tabelaCargaSchema.optional(),
   aba: z.string().min(1).max(200).optional(),
-  validacao: z.string().regex(/^[0-9a-f]{64}$/).optional(),
+  validacao: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
 });
 
 const paginaSchema = z.strictObject({
@@ -35,7 +38,10 @@ export class ImportacaoController {
   @HttpCode(200)
   async enviar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
     const dados = envioSchema.safeParse(consulta);
-    if (!dados.success) throw new BadRequestException('Informe modo validar ou gravar, modo da carga e, se for um único arquivo, a tabela.');
+    if (!dados.success)
+      throw new BadRequestException(
+        'Informe modo validar ou gravar, modo da carga e, se for um único arquivo, a tabela.',
+      );
     return this.importacao.enviar(exigirSessao(req), ipRequisicao(req), dados.data, await lerCorpoBruto(req));
   }
 

@@ -7,7 +7,7 @@ import {
   type ConteudoDtc,
   type LinhaTotalDtc,
   type ResultadoCalculoDtc,
-  type TipoDtc
+  type TipoDtc,
 } from '@sisdoc/contratos';
 
 const ROTULOS_TOTAIS: ReadonlyArray<[LinhaTotalDtc['codigo'], string, boolean]> = [
@@ -21,7 +21,10 @@ const ROTULOS_TOTAIS: ReadonlyArray<[LinhaTotalDtc['codigo'], string, boolean]> 
 
 /** Adapta o motor puro às linhas e avisos da DTC, sem consultar banco ou decidir autorização. */
 export function calcularDtc(
-  tipo: TipoDtc, conteudo: ConteudoDtc, admissao: string, dataReferencia: string,
+  tipo: TipoDtc,
+  conteudo: ConteudoDtc,
+  admissao: string,
+  dataReferencia: string,
 ): { resultado: ResultadoCalculoDtc } | { erro: string } {
   admissao = conteudo.ajustesCadastro?.admissao ?? admissao;
   const calculo = calcular({
@@ -32,7 +35,13 @@ export function calcularDtc(
     regras: REGRAS_PLANILHA,
   });
   if (!calculo.sucesso) {
-    return { erro: [...new Set(calculo.erros.map((erro) => erro.periodo ? `${erro.periodo}º período: ${erro.mensagem}` : erro.mensagem))].join(' ') };
+    return {
+      erro: [
+        ...new Set(
+          calculo.erros.map((erro) => (erro.periodo ? `${erro.periodo}º período: ${erro.mensagem}` : erro.mensagem)),
+        ),
+      ].join(' '),
+    };
   }
   const { totais } = calculo;
   const dias: Record<LinhaTotalDtc['codigo'], number> = {
@@ -61,7 +70,11 @@ export function calcularDtc(
     resultado: resultadoCalculoDtcSchema.parse({
       tipo,
       admissaoConsiderada: admissao,
-      regra: { codigo: calculo.regras.codigo, versao: calculo.regras.versao, classificacao: calculo.regras.classificacao },
+      regra: {
+        codigo: calculo.regras.codigo,
+        versao: calculo.regras.versao,
+        classificacao: calculo.regras.classificacao,
+      },
       periodos: calculo.periodos.map((periodo) => ({
         ordem: periodo.ordem,
         inicioInformado: periodo.inicioInformado,

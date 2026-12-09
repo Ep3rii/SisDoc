@@ -17,7 +17,8 @@ function numeroLegivel(valor: number | bigint): string {
   return `${texto.startsWith('-') ? '-' : ''}${agrupado}${decimal ? `,${decimal}` : ''}`;
 }
 
-const plural = (quantidade: number | bigint, singular: string, varios: string) => (Number(quantidade) === 1 ? singular : varios);
+const plural = (quantidade: number | bigint, singular: string, varios: string) =>
+  Number(quantidade) === 1 ? singular : varios;
 
 /** Valores aceitos de enum/literal: são constantes do contrato, não dado recebido. */
 function valoresAceitos(valores: readonly unknown[]): string {
@@ -46,14 +47,19 @@ function formatoInvalido(formato: string): string {
 function acima(problema: { origin: string; maximum: number | bigint; inclusive?: boolean; exact?: boolean }): string {
   const limite = numeroLegivel(problema.maximum);
   if (problema.origin === 'string') {
-    return problema.exact ? `deve ter exatamente ${limite} ${plural(problema.maximum, 'caractere', 'caracteres')}`
+    return problema.exact
+      ? `deve ter exatamente ${limite} ${plural(problema.maximum, 'caractere', 'caracteres')}`
       : `tamanho máximo de ${limite} ${plural(problema.maximum, 'caractere', 'caracteres')}`;
   }
   if (problema.origin === 'array' || problema.origin === 'set') {
-    return problema.exact ? `deve ter exatamente ${limite} ${plural(problema.maximum, 'item', 'itens')}`
+    return problema.exact
+      ? `deve ter exatamente ${limite} ${plural(problema.maximum, 'item', 'itens')}`
       : `no máximo ${limite} ${plural(problema.maximum, 'item', 'itens')}`;
   }
-  if (problema.origin === 'date') return problema.inclusive === false ? 'a data deve ser anterior ao limite permitido' : 'a data passa do limite permitido';
+  if (problema.origin === 'date')
+    return problema.inclusive === false
+      ? 'a data deve ser anterior ao limite permitido'
+      : 'a data passa do limite permitido';
   return problema.inclusive === false ? `deve ser menor que ${limite}` : `deve ser no máximo ${limite}`;
 }
 
@@ -62,19 +68,28 @@ function abaixo(problema: { origin: string; minimum: number | bigint; inclusive?
   if (problema.origin === 'string') {
     if (problema.exact) return `deve ter exatamente ${limite} ${plural(problema.minimum, 'caractere', 'caracteres')}`;
     // Texto aparado com mínimo 1 = vazio ou só espaços.
-    return Number(problema.minimum) <= 1 ? OBRIGATORIO : `tamanho mínimo de ${limite} ${plural(problema.minimum, 'caractere', 'caracteres')}`;
+    return Number(problema.minimum) <= 1
+      ? OBRIGATORIO
+      : `tamanho mínimo de ${limite} ${plural(problema.minimum, 'caractere', 'caracteres')}`;
   }
   if (problema.origin === 'array' || problema.origin === 'set') {
-    return problema.exact ? `deve ter exatamente ${limite} ${plural(problema.minimum, 'item', 'itens')}`
+    return problema.exact
+      ? `deve ter exatamente ${limite} ${plural(problema.minimum, 'item', 'itens')}`
       : `no mínimo ${limite} ${plural(problema.minimum, 'item', 'itens')}`;
   }
-  if (problema.origin === 'date') return problema.inclusive === false ? 'a data deve ser posterior ao limite permitido' : 'a data é anterior ao limite permitido';
+  if (problema.origin === 'date')
+    return problema.inclusive === false
+      ? 'a data deve ser posterior ao limite permitido'
+      : 'a data é anterior ao limite permitido';
   return problema.inclusive === false ? `deve ser maior que ${limite}` : `deve ser no mínimo ${limite}`;
 }
 
 /** Nomes de campos extras: só o nome (nunca o valor), encurtado. */
 function camposExtras(chaves: readonly string[]): string {
-  const nomes = chaves.slice(0, 5).map((chave) => chave.slice(0, 40)).join(', ');
+  const nomes = chaves
+    .slice(0, 5)
+    .map((chave) => chave.slice(0, 40))
+    .join(', ');
   const resto = chaves.length > 5 ? ` e mais ${chaves.length - 5}` : '';
   return `${plural(chaves.length, 'campo não reconhecido', 'campos não reconhecidos')}: ${nomes}${resto}`;
 }
@@ -90,13 +105,20 @@ export const mapaErrosValidacao: z.core.$ZodErrorMap = (problema) => {
       if ((problema.input === null || problema.input === undefined) && recebido === undefined) return OBRIGATORIO;
       return tipoErrado(problema.expected);
     }
-    case 'too_big': return acima(problema);
-    case 'too_small': return abaixo(problema);
-    case 'invalid_format': return formatoInvalido(problema.format);
-    case 'not_multiple_of': return `deve ser múltiplo de ${numeroLegivel(problema.divisor)}`;
-    case 'unrecognized_keys': return camposExtras(problema.keys);
-    case 'invalid_value': return `${NAO_ACEITO} (use um destes: ${valoresAceitos(problema.values)})`;
-    default: return NAO_ACEITO;
+    case 'too_big':
+      return acima(problema);
+    case 'too_small':
+      return abaixo(problema);
+    case 'invalid_format':
+      return formatoInvalido(problema.format);
+    case 'not_multiple_of':
+      return `deve ser múltiplo de ${numeroLegivel(problema.divisor)}`;
+    case 'unrecognized_keys':
+      return camposExtras(problema.keys);
+    case 'invalid_value':
+      return `${NAO_ACEITO} (use um destes: ${valoresAceitos(problema.values)})`;
+    default:
+      return NAO_ACEITO;
   }
 };
 
@@ -117,7 +139,9 @@ function iniciarFrase(mensagem: string): string {
  * contado no fim). `rotulo` converte o nome técnico do campo no rótulo legível.
  */
 export function descreverProblemas(
-  problemas: readonly z.core.$ZodIssue[], rotulo: (campo: string) => string, limite = 500,
+  problemas: readonly z.core.$ZodIssue[],
+  rotulo: (campo: string) => string,
+  limite = 500,
 ): string {
   const vistos = new Set<string>();
   const frases: string[] = [];
@@ -137,7 +161,9 @@ export function descreverProblemas(
     if (candidato.length + sufixo.length > limite) {
       const omitidos = frases.length - indice;
       const aviso = `(e mais ${omitidos} ${plural(omitidos, 'problema', 'problemas')} nesta linha).`;
-      return texto ? `${texto} ${aviso}`.slice(0, limite) : `${frases[indice].slice(0, Math.max(0, limite - aviso.length - 2))}… ${aviso}`.slice(0, limite);
+      return texto
+        ? `${texto} ${aviso}`.slice(0, limite)
+        : `${frases[indice].slice(0, Math.max(0, limite - aviso.length - 2))}… ${aviso}`.slice(0, limite);
     }
     texto = candidato;
   }

@@ -18,13 +18,13 @@ import {
   type ResultadoCopiaEmitido,
   type ResultadoExclusaoDocumento,
   type SituacaoEmissao,
-  type TipoDtc
+  type TipoDtc,
 } from '@sisdoc/contratos';
 import { ErroApi, requisitar, validar } from './http';
 
 /** Filtros da busca de emissões que a tela manda (sem cursor nem limite; o limite padrão é 25). */
-export type FiltrosBuscaEmissoes = Pick<ConsultaEmissoes, 'escopo'> & Partial<Pick<ConsultaEmissoes,
-  'grupo' | 'tipo' | 'situacao' | 'numero' | 'q' | 'tipoBusca' | 'de' | 'ate'>>;
+export type FiltrosBuscaEmissoes = Pick<ConsultaEmissoes, 'escopo'> &
+  Partial<Pick<ConsultaEmissoes, 'grupo' | 'tipo' | 'situacao' | 'numero' | 'q' | 'tipoBusca' | 'de' | 'ate'>>;
 
 export const documentosApi = {
   /** Pendências do Início (fatia 8): só números e identificadores, sem auditoria. */
@@ -43,8 +43,12 @@ export const documentosApi = {
   },
   async listarDocumentos(consulta: ConsultaListaDocumentos) {
     const parametros = new URLSearchParams({
-      grupo: consulta.grupo, aba: consulta.aba, ordem: consulta.ordem, direcao: consulta.direcao,
-      pagina: String(consulta.pagina), limite: String(consulta.limite),
+      grupo: consulta.grupo,
+      aba: consulta.aba,
+      ordem: consulta.ordem,
+      direcao: consulta.direcao,
+      pagina: String(consulta.pagina),
+      limite: String(consulta.limite),
       ...(consulta.tipo ? { tipo: consulta.tipo } : {}),
     });
     return validar(listaDocumentosSchema, await requisitar(`documentos/lista?${parametros}`));
@@ -67,18 +71,31 @@ export const documentosApi = {
     return validar(paginaEmissoesSchema, await requisitar(`emissoes?${parametros.toString()}`));
   },
   /** Cria rascunho a partir de emissão, preservando o original. */
-  async copiarEmitido(csrf: string, documentoId: string, tipo: 'DOF' | TipoDtc = 'DOF'): Promise<ResultadoCopiaEmitido> {
-    return validar(resultadoCopiaEmitidoSchema, await requisitar(
-      `${tipo === 'DOF' ? 'documentos' : 'dtc'}/${documentoId}/copia`, 'POST', { confirmar: true }, csrf,
-    ));
+  async copiarEmitido(
+    csrf: string,
+    documentoId: string,
+    tipo: 'DOF' | TipoDtc = 'DOF',
+  ): Promise<ResultadoCopiaEmitido> {
+    return validar(
+      resultadoCopiaEmitidoSchema,
+      await requisitar(
+        `${tipo === 'DOF' ? 'documentos' : 'dtc'}/${documentoId}/copia`,
+        'POST',
+        { confirmar: true },
+        csrf,
+      ),
+    );
   },
   /** Solicita exclusão física com motivo e confirmação textual obrigatórios. */
   async excluirDocumento(
-    csrf: string, documentoId: string, dados: ExcluirDocumento,
+    csrf: string,
+    documentoId: string,
+    dados: ExcluirDocumento,
   ): Promise<ResultadoExclusaoDocumento> {
-    return validar(resultadoExclusaoDocumentoSchema, await requisitar(
-      `admin/documentos/${documentoId}/excluir`, 'POST', dados, csrf,
-    ));
+    return validar(
+      resultadoExclusaoDocumentoSchema,
+      await requisitar(`admin/documentos/${documentoId}/excluir`, 'POST', dados, csrf),
+    );
   },
   /** Cancela emissão com motivo, preservando número e registro original. */
   async cancelarEmitido(csrf: string, documentoId: string, dados: CancelarEmitido): Promise<SituacaoEmissao> {
@@ -89,7 +106,9 @@ export const documentosApi = {
     let resposta: Response;
     try {
       resposta = await fetch(`/api/v1/emissoes/${emissaoId}/pdf`, {
-        credentials: 'same-origin', cache: 'no-store', headers: { Accept: 'application/pdf' },
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/pdf' },
       });
     } catch {
       throw new ErroApi(0, 'Não foi possível conectar ao SisDoc. Verifique a conexão e tente novamente.');

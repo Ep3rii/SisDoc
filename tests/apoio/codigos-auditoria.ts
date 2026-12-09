@@ -8,7 +8,11 @@ import path from 'node:path';
 import ts from 'typescript';
 
 /** Auxiliares que recebem o código da ação; o número é a posição do argumento. */
-const AUXILIARES: Readonly<Record<string, number>> = { auditarConsultaFuncional: 2, registrarEvento: 2, registrarAuditoria: 2 };
+const AUXILIARES: Readonly<Record<string, number>> = {
+  auditarConsultaFuncional: 2,
+  registrarEvento: 2,
+  registrarAuditoria: 2,
+};
 const INSERT = /INSERT INTO seguranca\.auditoria\s*\(([^)]*)\)\s*VALUES\s*\(/i;
 
 function arquivos(pasta: string): string[] {
@@ -27,13 +31,20 @@ function valores(texto: string, inicio: number): string[] {
   let aspas = false;
   for (let i = inicio; i < texto.length; i += 1) {
     const c = texto[i];
-    if (c === "'" ) aspas = !aspas;
+    if (c === "'") aspas = !aspas;
     if (!aspas && c === '(') profundidade += 1;
     if (!aspas && c === ')') {
-      if (profundidade === 0) { partes.push(atual.trim()); return partes; }
+      if (profundidade === 0) {
+        partes.push(atual.trim());
+        return partes;
+      }
       profundidade -= 1;
     }
-    if (!aspas && c === ',' && profundidade === 0) { partes.push(atual.trim()); atual = ''; continue; }
+    if (!aspas && c === ',' && profundidade === 0) {
+      partes.push(atual.trim());
+      atual = '';
+      continue;
+    }
     atual += c;
   }
   return partes;
@@ -78,7 +89,8 @@ export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; n
   // resolvível; o parâmetro da função que envolve o uso vale pelo próprio tipo (`acao: 'login' | 'troca_senha'`).
   const propriedades = new Map<string, Set<string>>();
   const variaveis = new Map<string, ts.Expression[]>();
-  const anotar = <T>(mapa: Map<string, Set<T>>, nome: string, valor: T) => mapa.set(nome, new Set([...(mapa.get(nome) ?? []), valor]));
+  const anotar = <T>(mapa: Map<string, Set<T>>, nome: string, valor: T) =>
+    mapa.set(nome, new Set([...(mapa.get(nome) ?? []), valor]));
   for (const arvore of arvores) {
     const visitar = (no: ts.Node): void => {
       if (ts.isPropertyAssignment(no) && ts.isIdentifier(no.name) && ts.isStringLiteralLike(no.initializer)) {
@@ -97,12 +109,19 @@ export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; n
     if (!parametro.type) return [];
     const tipos = ts.isUnionTypeNode(parametro.type) ? parametro.type.types : [parametro.type];
     return tipos.every((tipo) => ts.isLiteralTypeNode(tipo) && ts.isStringLiteral(tipo.literal))
-      ? tipos.map((tipo) => ((tipo as ts.LiteralTypeNode).literal as ts.StringLiteral).text) : [];
+      ? tipos.map((tipo) => ((tipo as ts.LiteralTypeNode).literal as ts.StringLiteral).text)
+      : [];
   };
   /** Função que envolve o nó; o parâmetro de um auxiliar é repassado pelos chamadores (já contados). */
   const funcaoDe = (no: ts.Node): ts.SignatureDeclaration | undefined => {
     for (let atual = no.parent; atual; atual = atual.parent) {
-      if (ts.isFunctionDeclaration(atual) || ts.isMethodDeclaration(atual) || ts.isArrowFunction(atual) || ts.isFunctionExpression(atual)) return atual;
+      if (
+        ts.isFunctionDeclaration(atual) ||
+        ts.isMethodDeclaration(atual) ||
+        ts.isArrowFunction(atual) ||
+        ts.isFunctionExpression(atual)
+      )
+        return atual;
     }
     return undefined;
   };

@@ -8,10 +8,12 @@ import { ImportacaoController } from './importacao.controller';
 /** Encapsula a importação única por arquivo (carga, ocorrências e desfazer), sem agendar acesso externo. */
 @Module({
   controllers: [ImportacaoController],
-  providers: [{
-    provide: ImportacaoService,
-    useFactory: (banco: Pool, configuracao: Configuracao) => new ImportacaoService(banco, configuracao),
-    inject: [BANCO, CONFIGURACAO],
-  }],
+  providers: [
+    {
+      provide: ImportacaoService,
+      useFactory: (banco: Pool, configuracao: Configuracao) => new ImportacaoService(banco, configuracao),
+      inject: [BANCO, CONFIGURACAO],
+    },
+  ],
 })
 export class ImportacaoModule {}

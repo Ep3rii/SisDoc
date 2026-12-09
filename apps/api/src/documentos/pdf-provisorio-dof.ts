@@ -2,12 +2,12 @@ import { dadosPdfProvisorioDofSchema, type DadosPdfProvisorioDof } from '@sisdoc
 import { renderizarPreviaDof } from '@sisdoc/templates';
 import type { Browser } from 'playwright';
 
-const cabecalho = '<div style="width:100%;text-align:center;font:8px Arial,sans-serif;color:#555">PRÉVIA PROVISÓRIA — SEM VALIDADE OFICIAL</div>';
-const rodape = '<div style="width:100%;text-align:center;font:8px Arial,sans-serif;color:#555">Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>';
+const cabecalho =
+  '<div style="width:100%;text-align:center;font:8px Arial,sans-serif;color:#555">PRÉVIA PROVISÓRIA — SEM VALIDADE OFICIAL</div>';
+const rodape =
+  '<div style="width:100%;text-align:center;font:8px Arial,sans-serif;color:#555">Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>';
 
-export async function renderizarPdfProvisorioDof(
-  navegador: Browser, entrada: DadosPdfProvisorioDof,
-): Promise<Buffer> {
+export async function renderizarPdfProvisorioDof(navegador: Browser, entrada: DadosPdfProvisorioDof): Promise<Buffer> {
   const dados = dadosPdfProvisorioDofSchema.parse(entrada);
   const contexto = await navegador.newContext({ javaScriptEnabled: false, acceptDownloads: false });
   let pdf: Buffer;

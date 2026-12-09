@@ -8,8 +8,8 @@ function ordinal(data: string): number {
   const mes = Number(valida.slice(5, 7));
   const dia = Number(valida.slice(8, 10));
   const anoAnterior = ano - 1;
-  const diasAntesAno = 365 * anoAnterior + Math.floor(anoAnterior / 4)
-    - Math.floor(anoAnterior / 100) + Math.floor(anoAnterior / 400);
+  const diasAntesAno =
+    365 * anoAnterior + Math.floor(anoAnterior / 4) - Math.floor(anoAnterior / 100) + Math.floor(anoAnterior / 400);
   const inicioMes = [0, 31, 59, 90, 120, 151, 181, 212, 243, 273, 304, 334][mes - 1];
   const bissexto = ano % 4 === 0 && (ano % 100 !== 0 || ano % 400 === 0);
   return diasAntesAno + inicioMes + dia + (mes > 2 && bissexto ? 1 : 0);
@@ -28,8 +28,14 @@ export function diasInclusivos(inicio: string, fim: string): number {
 }
 
 /** Divide intervalo inclusivo por anos civis sem ratear afastamentos ou incorporações. */
-export function dividirIntervaloPorAno(inicio: string, fim: string): Array<{
-  ano: number; inicio: string; fim: string; dias: number;
+export function dividirIntervaloPorAno(
+  inicio: string,
+  fim: string,
+): Array<{
+  ano: number;
+  inicio: string;
+  fim: string;
+  dias: number;
 }> {
   diasEntre(inicio, fim);
   const primeiro = Number(inicio.slice(0, 4));
@@ -59,13 +65,17 @@ export function distribuirAfastamento(entrada: unknown): Array<{
   if (afastamento.forma === 'anual') {
     return [{ ano: afastamento.ano, tipo: afastamento.tipo, dias: afastamento.dias, abrangencia: 'ano_civil' }];
   }
-  return dividirIntervaloPorAno(afastamento.intervalo.inicio, afastamento.intervalo.fim)
-    .map((parte) => ({ ...parte, tipo: afastamento.tipo, abrangencia: 'intervalo_declarado' as const }));
+  return dividirIntervaloPorAno(afastamento.intervalo.inicio, afastamento.intervalo.fim).map((parte) => ({
+    ...parte,
+    tipo: afastamento.tipo,
+    abrangencia: 'intervalo_declarado' as const,
+  }));
 }
 
 /** Converte dias inteiros pelas durações convencionais da regra, não por meses civis. */
 export function converterDias(dias: number, regras: RegrasVersao): { anos: number; meses: number; dias: number } {
-  if (!Number.isSafeInteger(dias) || dias < 0) throw new RangeError('Informe uma quantidade inteira não negativa de dias.');
+  if (!Number.isSafeInteger(dias) || dias < 0)
+    throw new RangeError('Informe uma quantidade inteira não negativa de dias.');
   const valida = regrasVersaoSchema.parse(regras);
   const anos = Math.floor(dias / valida.diasAno);
   const restante = dias - anos * valida.diasAno;
@@ -75,7 +85,9 @@ export function converterDias(dias: number, regras: RegrasVersao): { anos: numbe
 
 /** Valida incorporação e respeita sua convenção anual, inclusiva ou exclusiva. */
 export function calcularIncorporacao(entrada: unknown): {
-  dias: number; origem: string; convencao: 'anual' | 'inclusivo' | 'exclusivo';
+  dias: number;
+  origem: string;
+  convencao: 'anual' | 'inclusivo' | 'exclusivo';
 } {
   const incorporacao = incorporacaoSchema.parse(entrada);
   if (incorporacao.forma === 'anual') {

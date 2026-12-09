@@ -20,13 +20,19 @@ export class WorkerPdfEmissao implements OnApplicationBootstrap, OnModuleDestroy
 
   constructor(banco: Pool, configuracao: Configuracao) {
     if (!configuracao.pdf) return;
-    const dtc = (tipo: TipoDtc): RenderizadorEmissao => async (snapshot, contexto) => {
-      const dados = snapshotEmissaoDtcSchema.parse(snapshot);
-      if (dados.tipo !== tipo || dados.documentoId !== contexto.documentoId || dados.emissaoId !== contexto.emissaoId) {
-        throw new Error('O snapshot não pertence à emissão processada.');
-      }
-      return renderizarPdfEmissaoDtc(await this.obterNavegador(), dados);
-    };
+    const dtc =
+      (tipo: TipoDtc): RenderizadorEmissao =>
+      async (snapshot, contexto) => {
+        const dados = snapshotEmissaoDtcSchema.parse(snapshot);
+        if (
+          dados.tipo !== tipo ||
+          dados.documentoId !== contexto.documentoId ||
+          dados.emissaoId !== contexto.emissaoId
+        ) {
+          throw new Error('O snapshot não pertence à emissão processada.');
+        }
+        return renderizarPdfEmissaoDtc(await this.obterNavegador(), dados);
+      };
     this.processador = new ProcessadorPdfEmissao(
       banco,
       new ProtetorDados(configuracao.chaves),
@@ -50,7 +56,9 @@ export class WorkerPdfEmissao implements OnApplicationBootstrap, OnModuleDestroy
   private obterNavegador(): Promise<Browser> {
     if (!this.navegador) {
       this.navegador = import('playwright').then(({ chromium }) => chromium.launch({ headless: true }));
-      this.navegador.catch(() => { this.navegador = undefined; });
+      this.navegador.catch(() => {
+        this.navegador = undefined;
+      });
     }
     return this.navegador.then((navegador) => {
       if (navegador.isConnected()) return navegador;
@@ -63,7 +71,9 @@ export class WorkerPdfEmissao implements OnApplicationBootstrap, OnModuleDestroy
     if (!this.processador || process.env.SISDOC_WORKER_PDF === 'desligado') return;
     this.temporizador = setInterval(() => {
       if (this.execucao || this.encerrando) return;
-      this.execucao = this.ciclo().finally(() => { this.execucao = undefined; });
+      this.execucao = this.ciclo().finally(() => {
+        this.execucao = undefined;
+      });
     }, INTERVALO_MS);
     this.temporizador.unref();
   }
@@ -76,7 +86,9 @@ export class WorkerPdfEmissao implements OnApplicationBootstrap, OnModuleDestroy
         const resultado = await this.processador.processarUm();
         if (resultado.estado === 'sem_trabalho') break;
         if (resultado.estado === 'falhou') {
-          process.stderr.write(`PDF da emissão ${resultado.emissaoId} falhou; nova tentativa será feita automaticamente.\n`);
+          process.stderr.write(
+            `PDF da emissão ${resultado.emissaoId} falhou; nova tentativa será feita automaticamente.\n`,
+          );
         }
       }
     } catch {

@@ -34,7 +34,16 @@ export function mesmoNumeroEmissao(digitado: string, oficial: string): boolean {
 }
 
 export function ExclusaoDocumento({
-  csrf, documentoId, revisao, descricao, onErro, onPendente, onConcluido, inicialmenteAberto = false, numeroConfirmacao, emDialogo = false,
+  csrf,
+  documentoId,
+  revisao,
+  descricao,
+  onErro,
+  onPendente,
+  onConcluido,
+  inicialmenteAberto = false,
+  numeroConfirmacao,
+  emDialogo = false,
 }: Props) {
   const [motivo, setMotivo] = useState('');
   const [confirmacao, setConfirmacao] = useState('');
@@ -42,12 +51,23 @@ export function ExclusaoDocumento({
   // No diálogo modal, a falha fica dentro dele: o aviso do topo da página fica atrás do fundo escuro.
   const [falha, setFalha] = useState('');
   const frase = `EXCLUIR DOCUMENTO ${documentoId}`;
-  const confirmado = numeroConfirmacao ? mesmoNumeroEmissao(confirmacao, numeroConfirmacao) : confirmacao.trim() === frase;
+  const confirmado = numeroConfirmacao
+    ? mesmoNumeroEmissao(confirmacao, numeroConfirmacao)
+    : confirmacao.trim() === frase;
   const idMotivo = useId();
-  const motivoBloqueio = ocupado ? null : motivo.trim().length < 15 ? 'Informe o motivo com ao menos 15 caracteres.'
-    : !confirmado ? (numeroConfirmacao ? 'Digite o número do documento, com o ano.' : 'Digite a frase de confirmação exatamente.') : null;
+  const motivoBloqueio = ocupado
+    ? null
+    : motivo.trim().length < 15
+      ? 'Informe o motivo com ao menos 15 caracteres.'
+      : !confirmado
+        ? numeroConfirmacao
+          ? 'Digite o número do documento, com o ano.'
+          : 'Digite a frase de confirmação exatamente.'
+        : null;
   const avisar = useRef(onPendente);
-  useEffect(() => { avisar.current = onPendente; }, [onPendente]);
+  useEffect(() => {
+    avisar.current = onPendente;
+  }, [onPendente]);
   // Ao sair da tela (lista recarregada, linha removida), a exclusão não deixa pendência órfã.
   useEffect(() => () => avisar.current(false), []);
 
@@ -70,31 +90,65 @@ export function ExclusaoDocumento({
     }
   }
 
-  const formulario = <form onSubmit={(evento) => void excluir(evento)}>
-    <p>Exclusão física de {descricao}, revisão {revisao}. Esta ação é irreversível e não reutiliza números oficiais.</p>
-    <p>Baixados, backups e outras cópias fora do SisDoc não são apagados.</p>
-    <label>Motivo da exclusão
-      <textarea value={motivo} maxLength={2000} required disabled={ocupado} onChange={(evento) => {
-        setMotivo(evento.target.value);
-        onPendente(evento.target.value.trim().length > 0 || confirmacao.length > 0);
-      }} />
-    </label>
-    <label>{numeroConfirmacao ? <>Digite o número <span className="nowrap">{numeroConfirmacao}</span> para confirmar</>
-      : <>Digite exatamente <code>{frase}</code></>}
-      <input value={confirmacao} maxLength={100} required disabled={ocupado} autoComplete="off" onChange={(evento) => {
-        setConfirmacao(evento.target.value);
-        onPendente(evento.target.value.length > 0 || motivo.trim().length > 0);
-      }} />
-    </label>
-    <div className="acoes">
-      <button type="submit" className="perigo" disabled={ocupado || motivo.trim().length < 15 || !confirmado}
-        aria-describedby={motivoBloqueio ? idMotivo : undefined}>
-        {ocupado ? 'Solicitando...' : 'Confirmar exclusão física'}
-      </button>
-      <MotivoBloqueio id={idMotivo} motivo={motivoBloqueio} />
-    </div>
-    {falha && <p className="aviso erro" role="alert">{falha}</p>}
-  </form>;
+  const formulario = (
+    <form onSubmit={(evento) => void excluir(evento)}>
+      <p>
+        Exclusão física de {descricao}, revisão {revisao}. Esta ação é irreversível e não reutiliza números oficiais.
+      </p>
+      <p>Baixados, backups e outras cópias fora do SisDoc não são apagados.</p>
+      <label>
+        Motivo da exclusão
+        <textarea
+          value={motivo}
+          maxLength={2000}
+          required
+          disabled={ocupado}
+          onChange={(evento) => {
+            setMotivo(evento.target.value);
+            onPendente(evento.target.value.trim().length > 0 || confirmacao.length > 0);
+          }}
+        />
+      </label>
+      <label>
+        {numeroConfirmacao ? (
+          <>
+            Digite o número <span className="nowrap">{numeroConfirmacao}</span> para confirmar
+          </>
+        ) : (
+          <>
+            Digite exatamente <code>{frase}</code>
+          </>
+        )}
+        <input
+          value={confirmacao}
+          maxLength={100}
+          required
+          disabled={ocupado}
+          autoComplete="off"
+          onChange={(evento) => {
+            setConfirmacao(evento.target.value);
+            onPendente(evento.target.value.length > 0 || motivo.trim().length > 0);
+          }}
+        />
+      </label>
+      <div className="acoes">
+        <button
+          type="submit"
+          className="perigo"
+          disabled={ocupado || motivo.trim().length < 15 || !confirmado}
+          aria-describedby={motivoBloqueio ? idMotivo : undefined}
+        >
+          {ocupado ? 'Solicitando...' : 'Confirmar exclusão física'}
+        </button>
+        <MotivoBloqueio id={idMotivo} motivo={motivoBloqueio} />
+      </div>
+      {falha && (
+        <p className="aviso erro" role="alert">
+          {falha}
+        </p>
+      )}
+    </form>
+  );
   if (emDialogo) return <div className="exclusao-documento">{formulario}</div>;
   return (
     <details className="exclusao-documento zona-perigo" open={inicialmenteAberto || undefined}>

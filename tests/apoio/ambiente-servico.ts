@@ -27,7 +27,8 @@ export const origemTeste = 'https://sisdoc.local';
  */
 export async function pastaInstalacaoTeste(temporario: string): Promise<string> {
   if (!windows) return realpath(temporario);
-  if (!process.env.PUBLIC) throw new Error('A verificação de instalação no Windows requer a pasta pública local (PUBLIC).');
+  if (!process.env.PUBLIC)
+    throw new Error('A verificação de instalação no Windows requer a pasta pública local (PUBLIC).');
   return realpath(process.env.PUBLIC);
 }
 
@@ -36,7 +37,11 @@ export async function pastaInstalacaoTeste(temporario: string): Promise<string> 
  * administrativo (o postgres direto se recusa a rodar como administrador); nos demais, start().
  * Devolve a função que o encerra.
  */
-export async function iniciarPostgres(postgres: EmbeddedPostgres, diretorio: string, porta: number): Promise<() => Promise<void>> {
+export async function iniciarPostgres(
+  postgres: EmbeddedPostgres,
+  diretorio: string,
+  porta: number,
+): Promise<() => Promise<void>> {
   if (!windows) {
     await postgres.start();
     return () => postgres.stop();
@@ -47,7 +52,17 @@ export async function iniciarPostgres(postgres: EmbeddedPostgres, diretorio: str
     if (resultado.error) throw resultado.error;
     if (resultado.status !== 0) throw new Error(`pg_ctl falhou com código ${resultado.status}.`);
   };
-  controlar(['-D', diretorio, '-w', '-t', '30', '-l', path.join(path.dirname(diretorio), 'postgres.log'),
-    '-o', `-p ${porta} -c listen_addresses=127.0.0.1`, 'start']);
+  controlar([
+    '-D',
+    diretorio,
+    '-w',
+    '-t',
+    '30',
+    '-l',
+    path.join(path.dirname(diretorio), 'postgres.log'),
+    '-o',
+    `-p ${porta} -c listen_addresses=127.0.0.1`,
+    'start',
+  ]);
   return async () => controlar(['-D', diretorio, '-m', 'fast', '-w', 'stop']);
 }

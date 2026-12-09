@@ -4,7 +4,9 @@ import * as contratos from '../packages/contratos/dist/index.js';
 import * as api from '../apps/api/dist/seguranca/permissoes.js';
 
 // O @sisdoc/contratos resolvido a partir da API compilada: o mesmo módulo que ela carrega em execução.
-const contratosDaApi = createRequire(new URL('../apps/api/dist/seguranca/permissoes.js', import.meta.url))('@sisdoc/contratos') as unknown;
+const contratosDaApi = createRequire(new URL('../apps/api/dist/seguranca/permissoes.js', import.meta.url))(
+  '@sisdoc/contratos',
+) as unknown;
 
 type Papel = 'analista' | 'coordenador' | 'admin';
 type MatrizContratos = {
@@ -48,12 +50,21 @@ const esperado: Record<string, Papel[]> = {
 };
 
 /** Ações que escrevem em documento: nenhuma pode ser do admin (FR-015a, D1). */
-const escritaDocumento = ['criar_rascunho', 'editar_rascunho', 'receber_encaminhamento', 'conferir', 'emitir', 'cancelar_rascunho'];
+const escritaDocumento = [
+  'criar_rascunho',
+  'editar_rascunho',
+  'receber_encaminhamento',
+  'conferir',
+  'emitir',
+  'cancelar_rascunho',
+];
 
 function exigirMatriz(): MatrizContratos {
   const { ACOES, matrizPermissoes, papeisPermitidos, perfilPermiteAcao } = matriz;
   if (!ACOES || !matrizPermissoes || !papeisPermitidos || !perfilPermiteAcao) {
-    throw new Error('A matriz de permissões não está publicada em @sisdoc/contratos (packages/contratos/src/permissoes.ts).');
+    throw new Error(
+      'A matriz de permissões não está publicada em @sisdoc/contratos (packages/contratos/src/permissoes.ts).',
+    );
   }
   return { ACOES, matrizPermissoes, papeisPermitidos, perfilPermiteAcao };
 }
@@ -74,8 +85,16 @@ describe('matriz de perfis (fonte única em @sisdoc/contratos)', () => {
   it('não dá ao admin nenhuma escrita de documento e mantém cancelamento, exclusão e administração', () => {
     const { perfilPermiteAcao } = exigirMatriz();
     for (const acao of escritaDocumento) expect(perfilPermiteAcao('admin', acao), acao).toBe(false);
-    for (const acao of ['cancelar_emitido', 'administrar_documentos', 'gerenciar_usuarios', 'consultar_auditoria',
-      'administrar_importacao', 'administrar_sincronizacao', 'consultar_documentos', 'consultar_emissoes']) {
+    for (const acao of [
+      'cancelar_emitido',
+      'administrar_documentos',
+      'gerenciar_usuarios',
+      'consultar_auditoria',
+      'administrar_importacao',
+      'administrar_sincronizacao',
+      'consultar_documentos',
+      'consultar_emissoes',
+    ]) {
       expect(perfilPermiteAcao('admin', acao), acao).toBe(true);
     }
     expect(perfilPermiteAcao('analista', 'emitir')).toBe(true);

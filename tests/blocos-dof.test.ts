@@ -1,7 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import {
-  atualizarBlocosDofSchema, dadosFontePreviaDofSchema, type BlocoRascunhoDof,
-} from '@sisdoc/contratos';
+import { atualizarBlocosDofSchema, dadosFontePreviaDofSchema, type BlocoRascunhoDof } from '@sisdoc/contratos';
 import { analisarTextoDof, renderizarPreviaDof, verificarVariaveisDof } from '@sisdoc/templates';
 import { describe, expect, it } from 'vitest';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
@@ -29,16 +27,21 @@ describe('blocos e prévia provisória de DOF', () => {
     ]) {
       expect(atualizarBlocosDofSchema.safeParse(invalido).success).toBe(false);
     }
-    expect(atualizarBlocosDofSchema.safeParse({
-      ...dados,
-      blocos: Array.from({ length: 200 }, () => ({ ...bloco, id: randomUUID(), texto: 'á'.repeat(100) })),
-    }).success).toBe(true);
+    expect(
+      atualizarBlocosDofSchema.safeParse({
+        ...dados,
+        blocos: Array.from({ length: 200 }, () => ({ ...bloco, id: randomUUID(), texto: 'á'.repeat(100) })),
+      }).success,
+    ).toBe(true);
   });
 
   it('escapa dados e variáveis, destaca ausências e omite blocos inativos sem perder anos', () => {
     const html = renderizarPreviaDof({
-      nome: 'Pessoa <img src=x onerror=alert(1)>', matricula: 'FICTICIA&1', revisao: 3,
-      resultado: resultadoSintetico(), processo: null,
+      nome: 'Pessoa <img src=x onerror=alert(1)>',
+      matricula: 'FICTICIA&1',
+      revisao: 3,
+      resultado: resultadoSintetico(),
+      processo: null,
       blocos: [
         { ...bloco, texto: '</style><script>alert(1)</script> {{nome}} {{cargo}} {{constructor}} {{inicio}}' },
         { id: randomUUID(), codigo: 'complementares', ativo: false, texto: 'INATIVO-SINTETICO {{ausente}}' },
@@ -64,7 +67,11 @@ describe('blocos e prévia provisória de DOF', () => {
 
   it('identifica expressões malformadas e variáveis ausentes somente em blocos ativos', () => {
     const dados = {
-      nome: 'Pessoa fictícia', matricula: 'FICTICIA', processo: null, revisao: 1, resultado: resultadoSintetico(),
+      nome: 'Pessoa fictícia',
+      matricula: 'FICTICIA',
+      processo: null,
+      revisao: 1,
+      resultado: resultadoSintetico(),
       blocos: [
         { ...bloco, texto: '{{nome}} {{ processo }} {{desconhecida}} {{}} {{a-b}} {{aberta' },
         { id: randomUUID(), codigo: 'complementares' as const, ativo: false, texto: '{{inativa}} }}' },
@@ -86,21 +93,40 @@ describe('blocos e prévia provisória de DOF', () => {
     const partes = analisarTextoDof(texto);
     expect(partes.map((parte) => parte.conteudo).join('')).toBe(texto);
     expect(partes.filter((parte) => parte.tipo === 'malformada')).toHaveLength(0);
-    expect(verificarVariaveisDof({ ...dados, blocos: [{ ...bloco, ativo: false, texto: '{{faltando' }] }))
-      .toEqual({ indisponiveis: [], malformadas: false });
+    expect(verificarVariaveisDof({ ...dados, blocos: [{ ...bloco, ativo: false, texto: '{{faltando' }] })).toEqual({
+      indisponiveis: [],
+      malformadas: false,
+    });
   });
 
   it('exibe os campos consultados e escapa tanto a identidade como as variáveis', () => {
     const fonte = dadosFontePreviaDofSchema.parse({
-      documentoId: randomUUID(), revisao: 3, provaFonte: 'a'.repeat(64), consultadoEm: '2026-01-01T12:00:00.000Z',
-      nome: 'Pessoa <img src=x>', matricula: 'FICTICIA&1', cpf: cpfSintetico(),
-      nascimento: '1960-05-04', nomeMae: 'Mãe <script>fictícia</script>',
-      regimeJuridico: 'Regime fictício', cargo: 'Cargo <b>fictício</b>',
-      nivel: null, avisoNivel: 'Referência sem hífen; confira o nível.', referencia: 'UNICA',
-      orgao: 'Órgão & fictício', admissao: '1981-01-01', numeroVinculo: 2, situacao: 'DESLIGADO',
+      documentoId: randomUUID(),
+      revisao: 3,
+      provaFonte: 'a'.repeat(64),
+      consultadoEm: '2026-01-01T12:00:00.000Z',
+      nome: 'Pessoa <img src=x>',
+      matricula: 'FICTICIA&1',
+      cpf: cpfSintetico(),
+      nascimento: '1960-05-04',
+      nomeMae: 'Mãe <script>fictícia</script>',
+      regimeJuridico: 'Regime fictício',
+      cargo: 'Cargo <b>fictício</b>',
+      nivel: null,
+      avisoNivel: 'Referência sem hífen; confira o nível.',
+      referencia: 'UNICA',
+      orgao: 'Órgão & fictício',
+      admissao: '1981-01-01',
+      numeroVinculo: 2,
+      situacao: 'DESLIGADO',
     });
     const dados = {
-      nome: 'Nome anterior', matricula: 'ANTERIOR', revisao: 3, resultado: resultadoSintetico(), processo: null, fonte,
+      nome: 'Nome anterior',
+      matricula: 'ANTERIOR',
+      revisao: 3,
+      resultado: resultadoSintetico(),
+      processo: null,
+      fonte,
       blocos: [{ ...bloco, texto: '{{nome_mae}} {{cpf}} {{cargo}} {{nivel}} {{orgao}}' }],
     };
     const html = renderizarPreviaDof(dados);
@@ -121,8 +147,10 @@ describe('blocos e prévia provisória de DOF', () => {
     expect(html.match(/<img\b[^>]*>/g)).toHaveLength(1);
     expect(html).not.toContain('<img src=x');
     expect(verificarVariaveisDof(dados)).toEqual({ indisponiveis: ['nivel'], malformadas: false });
-    expect(verificarVariaveisDof({ ...dados, fonte: { ...fonte, cargo: '   ' } }))
-      .toEqual({ indisponiveis: ['cargo', 'nivel'], malformadas: false });
+    expect(verificarVariaveisDof({ ...dados, fonte: { ...fonte, cargo: '   ' } })).toEqual({
+      indisponiveis: ['cargo', 'nivel'],
+      malformadas: false,
+    });
     expect(dadosFontePreviaDofSchema.safeParse({ ...fonte, dadoExtra: true }).success).toBe(false);
     expect(dadosFontePreviaDofSchema.safeParse({ ...fonte, cpf: '00000000000' }).success).toBe(false);
   });

@@ -13,17 +13,25 @@ const quantidade = z.number().int().nonnegative();
  * tipos das DTCs contadas, sem repetir e em ordem (vazio só quando DTC = 0), para o aviso do modelo sem aprovação
  * (FR-018) citar só os tipos que o cartão tem de fato.
  */
-export const contagemPendenciaSchema = z.strictObject({
-  DOF: quantidade,
-  DTC: quantidade,
-  unicoDocumentoId: z.uuid().nullable(),
-  tiposDtc: z.array(tipoDtcSchema).max(3),
-}).refine((contagem) => (contagem.DOF + contagem.DTC === 1) === (contagem.unicoDocumentoId !== null), {
-  message: 'O documento único só existe quando o cartão tem exatamente um documento.',
-}).refine((contagem) => (contagem.DTC > 0) === (contagem.tiposDtc.length > 0)
-  && new Set(contagem.tiposDtc).size === contagem.tiposDtc.length && contagem.tiposDtc.length <= contagem.DTC, {
-  message: 'Os tipos de DTC do cartão precisam corresponder às DTCs contadas.',
-});
+export const contagemPendenciaSchema = z
+  .strictObject({
+    DOF: quantidade,
+    DTC: quantidade,
+    unicoDocumentoId: z.uuid().nullable(),
+    tiposDtc: z.array(tipoDtcSchema).max(3),
+  })
+  .refine((contagem) => (contagem.DOF + contagem.DTC === 1) === (contagem.unicoDocumentoId !== null), {
+    message: 'O documento único só existe quando o cartão tem exatamente um documento.',
+  })
+  .refine(
+    (contagem) =>
+      contagem.DTC > 0 === contagem.tiposDtc.length > 0 &&
+      new Set(contagem.tiposDtc).size === contagem.tiposDtc.length &&
+      contagem.tiposDtc.length <= contagem.DTC,
+    {
+      message: 'Os tipos de DTC do cartão precisam corresponder às DTCs contadas.',
+    },
+  );
 
 /** `GET /pendencias` (§1): filas nulas para quem a matriz não dá a ação (o admin recebe todas nulas). */
 export const pendenciasSchema = z.strictObject({
@@ -38,7 +46,10 @@ export const pendenciasSchema = z.strictObject({
   prontasComDadosAlterados: contagemPendenciaSchema.nullable(),
   /** Aprovação formal do modelo vigente de cada tipo (FR-018), a mesma condição da emissão. */
   modeloAprovado: z.strictObject({
-    DOF: z.boolean(), DTC_IPAM: z.boolean(), DTC_COMISSIONADO: z.boolean(), DTC_INSS: z.boolean(),
+    DOF: z.boolean(),
+    DTC_IPAM: z.boolean(),
+    DTC_COMISSIONADO: z.boolean(),
+    DTC_INSS: z.boolean(),
   }),
 });
 
@@ -53,13 +64,17 @@ export const situacaoRecenteSchema = z.enum(['rascunhos', 'encaminhadas', 'devol
 
 /** Resposta de `GET /recentes` (§2): rótulos só aqui; itens sem acesso ou inexistentes em `descartados`. */
 export const recentesSchema = z.strictObject({
-  itens: z.array(z.strictObject({
-    item: itemRecenteSchema,
-    /** "Nome · matrícula 15 · vínculo 1" (servidor) ou "DOF · Nome · matrícula 15 · vínculo 1" (documento). */
-    rotulo: z.string().min(1),
-    /** Aba do documento (`situacaoRecenteSchema`); `null` para o servidor. */
-    situacao: z.string().nullable(),
-  })).max(5),
+  itens: z
+    .array(
+      z.strictObject({
+        item: itemRecenteSchema,
+        /** "Nome · matrícula 15 · vínculo 1" (servidor) ou "DOF · Nome · matrícula 15 · vínculo 1" (documento). */
+        rotulo: z.string().min(1),
+        /** Aba do documento (`situacaoRecenteSchema`); `null` para o servidor. */
+        situacao: z.string().nullable(),
+      }),
+    )
+    .max(5),
   descartados: z.array(itemRecenteSchema).max(5),
 });
 
@@ -74,17 +89,25 @@ export const recenteArmazenadoSchema = z.union([
 export const recentesArmazenadosSchema = z.array(recenteArmazenadoSchema).max(5);
 
 /** Situação da atualização automática no painel: derivada da configuração do serviço e de `pull_estado`. */
-export const situacaoAtualizacaoPainelSchema = z.enum(['nao_configurada', 'suspensa', 'com_falha', 'atrasada', 'em_dia']);
+export const situacaoAtualizacaoPainelSchema = z.enum([
+  'nao_configurada',
+  'suspensa',
+  'com_falha',
+  'atrasada',
+  'em_dia',
+]);
 
 /** `GET /admin/painel` (§3): só contagens e datas, sem dado pessoal. */
 export const painelAdminSchema = z.strictObject({
-  ultimaCarga: z.strictObject({
-    id: z.uuid(),
-    canal: z.enum(['arquivo', 'api']),
-    em: z.iso.datetime(),
-    situacao: z.enum(['validada', 'gravada', 'falhou', 'desfeita']),
-    ocorrencias: quantidade,
-  }).nullable(),
+  ultimaCarga: z
+    .strictObject({
+      id: z.uuid(),
+      canal: z.enum(['arquivo', 'api']),
+      em: z.iso.datetime(),
+      situacao: z.enum(['validada', 'gravada', 'falhou', 'desfeita']),
+      ocorrencias: quantidade,
+    })
+    .nullable(),
   atualizacaoAutomatica: z.strictObject({
     configurada: z.boolean(),
     proximaEm: z.iso.datetime().nullable(),

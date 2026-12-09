@@ -39,8 +39,14 @@ export const configuracaoSchema = z.strictObject({
   banco: z.strictObject({
     host: z.literal('127.0.0.1'),
     porta,
-    nome: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(63),
-    usuario: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/).max(63),
+    nome: z
+      .string()
+      .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+      .max(63),
+    usuario: z
+      .string()
+      .regex(/^[A-Za-z_][A-Za-z0-9_]*$/)
+      .max(63),
     senha: z.string().min(1),
   }),
   /** Endereço HTTPS que o navegador usa; o TLS termina no proxy e a API escuta HTTP em loopback. */
@@ -51,13 +57,17 @@ export const configuracaoSchema = z.strictObject({
     cifra: chave,
     hmac: chave,
   }),
-  seguranca: z.strictObject({
-    listaSenhas: z.string().min(1),
-  }).optional(),
+  seguranca: z
+    .strictObject({
+      listaSenhas: z.string().min(1),
+    })
+    .optional(),
   processos: configuracaoProcessosSchema.optional(),
-  pdf: z.strictObject({
-    diretorio: z.string().min(1),
-  }).optional(),
+  pdf: z
+    .strictObject({
+      diretorio: z.string().min(1),
+    })
+    .optional(),
   sincronizacao: configuracaoSincronizacaoSchema.optional(),
 });
 

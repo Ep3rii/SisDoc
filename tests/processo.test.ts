@@ -1,5 +1,8 @@
 import {
-  atualizarProcessoDofSchema, configuracaoProcessosSchema, numeroProcessoSchema, processoCorrespondeMascara,
+  atualizarProcessoDofSchema,
+  configuracaoProcessosSchema,
+  numeroProcessoSchema,
+  processoCorrespondeMascara,
 } from '@sisdoc/contratos';
 import { describe, expect, it } from 'vitest';
 
@@ -19,8 +22,12 @@ describe('máscaras configuráveis de processo', () => {
     const remocao = { revisao: 1, motivo: 'Correção fictícia', processo: null };
     expect(atualizarProcessoDofSchema.safeParse(remocao).success).toBe(false);
     expect(atualizarProcessoDofSchema.safeParse({ ...remocao, confirmarRemocao: true }).success).toBe(true);
-    expect(atualizarProcessoDofSchema.safeParse({
-      ...remocao, processo: '1234/5678', confirmarRemocao: true,
-    }).success).toBe(false);
+    expect(
+      atualizarProcessoDofSchema.safeParse({
+        ...remocao,
+        processo: '1234/5678',
+        confirmarRemocao: true,
+      }).success,
+    ).toBe(false);
   });
 });

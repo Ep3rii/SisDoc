@@ -39,8 +39,10 @@ export function lerRecentes(usuarioId: string): RecenteArmazenado[] {
 export function registrarRecente(usuarioId: string, item: NovoRecente): void {
   const atuais = lerRecentes(usuarioId).filter((atual) => atual.t !== item.t || atual.id !== item.id);
   const em = new Date().toISOString();
-  const novo: RecenteArmazenado = item.t === 'servidor'
-    ? { t: 'servidor', id: item.id, ...(item.v ? { v: item.v } : {}), em } : { t: item.t, id: item.id, em };
+  const novo: RecenteArmazenado =
+    item.t === 'servidor'
+      ? { t: 'servidor', id: item.id, ...(item.v ? { v: item.v } : {}), em }
+      : { t: item.t, id: item.id, em };
   gravar(usuarioId, [novo, ...atuais].slice(0, MAXIMO));
 }
 
@@ -53,5 +55,8 @@ export function parametroRecente(item: RecenteArmazenado): string {
 /** Tira do armazenamento os itens que a API descartou (sem acesso ou inexistentes). */
 export function descartarRecentes(usuarioId: string, descartados: readonly string[]): void {
   if (!descartados.length) return;
-  gravar(usuarioId, lerRecentes(usuarioId).filter((item) => !descartados.includes(parametroRecente(item))));
+  gravar(
+    usuarioId,
+    lerRecentes(usuarioId).filter((item) => !descartados.includes(parametroRecente(item))),
+  );
 }

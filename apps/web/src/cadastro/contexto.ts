@@ -1,7 +1,4 @@
-import {
-  type PaginaBuscaServidores, type TipoBuscaServidor
-} from '@sisdoc/contratos';
-
+import { type PaginaBuscaServidores, type TipoBuscaServidor } from '@sisdoc/contratos';
 
 export type Props = { onErro: (erro: unknown) => void; onLimpar: () => void };
 
@@ -45,7 +42,9 @@ export const memoriaBusca = {
     if (memoria) memoria = { ...memoria, ...parcial };
   },
   /** Fim da sessão, troca de usuário ou sessão expirada: nada da busca anterior sobra na aba. */
-  limpar() { memoria = null; },
+  limpar() {
+    memoria = null;
+  },
 };
 
 /** Chave do history.state com a pilha de cursores da busca (só identificadores). */
@@ -57,13 +56,15 @@ export function cursoresDoHistorico(): string[] {
   const estado: unknown = window.history.state;
   if (!estado || typeof estado !== 'object' || !(CHAVE_CURSORES in estado)) return [];
   const lista = (estado as Record<string, unknown>)[CHAVE_CURSORES];
-  return Array.isArray(lista) ? lista.filter((item): item is string => typeof item === 'string' && IDENTIFICADOR.test(item)) : [];
+  return Array.isArray(lista)
+    ? lista.filter((item): item is string => typeof item === 'string' && IDENTIFICADOR.test(item))
+    : [];
 }
 
 /** Grava a pilha de cursores no history.state da entrada atual, sem mudar o endereço. */
 export function gravarCursoresNoHistorico(pilha: ReadonlyArray<string | undefined>) {
   const cursores = pilha.filter((item): item is string => typeof item === 'string' && IDENTIFICADOR.test(item));
   const atual: unknown = window.history.state;
-  const base = atual && typeof atual === 'object' ? atual as Record<string, unknown> : {};
+  const base = atual && typeof atual === 'object' ? (atual as Record<string, unknown>) : {};
   window.history.replaceState({ ...base, [CHAVE_CURSORES]: cursores }, '');
 }

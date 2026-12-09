@@ -15,8 +15,12 @@ function identificadorArquivo(entrada: string): string {
 }
 
 function validarPdf(pdf: Buffer): void {
-  if (!Buffer.isBuffer(pdf) || pdf.length < 16 || pdf.subarray(0, 5).toString('ascii') !== '%PDF-'
-      || !/%%EOF[\t\n\r ]*$/.test(pdf.subarray(-128).toString('latin1'))) {
+  if (
+    !Buffer.isBuffer(pdf) ||
+    pdf.length < 16 ||
+    pdf.subarray(0, 5).toString('ascii') !== '%PDF-' ||
+    !/%%EOF[\t\n\r ]*$/.test(pdf.subarray(-128).toString('latin1'))
+  ) {
     throw new Error('O conteúdo do PDF está incompleto ou inválido.');
   }
 }
@@ -51,7 +55,10 @@ async function escreverCompleto(arquivo: FileHandle, pdf: Buffer): Promise<void>
 export class ArmazenamentoPdf {
   private readonly diretorio: string;
 
-  constructor(diretorio: string, private readonly arquivos: OperacoesArquivo = fs) {
+  constructor(
+    diretorio: string,
+    private readonly arquivos: OperacoesArquivo = fs,
+  ) {
     if (!path.isAbsolute(diretorio) || path.parse(path.resolve(diretorio)).root === path.resolve(diretorio)) {
       throw new Error('O diretório de PDFs deve ser absoluto e não pode ser a raiz do volume.');
     }
@@ -64,7 +71,8 @@ export class ArmazenamentoPdf {
       throw new Error('O diretório de PDFs não é uma pasta regular.');
     }
     const real = await this.arquivos.realpath(this.diretorio);
-    if (path.parse(real).root === path.resolve(real)) throw new Error('O diretório de PDFs não pode ser a raiz do volume.');
+    if (path.parse(real).root === path.resolve(real))
+      throw new Error('O diretório de PDFs não pode ser a raiz do volume.');
     return real;
   }
 
@@ -116,7 +124,9 @@ export class ArmazenamentoPdf {
         await this.arquivos.unlink(temporario);
       } catch (erro) {
         if (falhou) throw new AggregateError([falha, erro], 'Falha ao gravar o PDF e ao limpar o arquivo temporário.');
-        throw new Error('O PDF pode ter sido gravado, mas não foi possível limpar o arquivo temporário.', { cause: erro });
+        throw new Error('O PDF pode ter sido gravado, mas não foi possível limpar o arquivo temporário.', {
+          cause: erro,
+        });
       }
     }
     if (falhou) throw falha;

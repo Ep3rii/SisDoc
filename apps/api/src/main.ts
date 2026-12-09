@@ -39,7 +39,9 @@ async function iniciar(): Promise<void> {
     await app.close();
     throw new Error(`Não foi possível escutar em 127.0.0.1:${configuracao.porta}; confira se a porta está livre.`);
   }
-  process.stdout.write(`SisDoc atendendo o proxy em 127.0.0.1:${configuracao.porta}; acesso pelos usuários em ${configuracao.proxy.origemPublica}.\n`);
+  process.stdout.write(
+    `SisDoc atendendo o proxy em 127.0.0.1:${configuracao.porta}; acesso pelos usuários em ${configuracao.proxy.origemPublica}.\n`,
+  );
 }
 
 iniciar().catch((erro: unknown) => {

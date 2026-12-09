@@ -13,7 +13,10 @@ it('exige exatamente o mínimo de dez caracteres em criação, redefinição e t
     for (const tamanho of [9, 10, 11, 12]) {
       const senha = `X${'a'.repeat(tamanho - 1)}`;
       const esperado = tamanho >= 10;
-      expect(criarUsuarioSchema.safeParse({ matricula: 'FICTICIO', nome: 'Pessoa fictícia', papel: 'analista', senha }).success).toBe(esperado);
+      expect(
+        criarUsuarioSchema.safeParse({ matricula: 'FICTICIO', nome: 'Pessoa fictícia', papel: 'analista', senha })
+          .success,
+      ).toBe(esperado);
       expect(redefinirSenhaSchema.safeParse({ senha }).success).toBe(esperado);
       expect(trocarSenhaSchema.safeParse({ senhaAtual: 'anterior', senhaNova: senha }).success).toBe(esperado);
       if (esperado) await expect(verificarSenha(senha, arquivo)).resolves.toBeUndefined();

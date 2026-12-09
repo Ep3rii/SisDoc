@@ -24,45 +24,52 @@ async function requisitar(
   const origem = config.proxy.origemPublica;
   const conteudo = corpo === undefined ? undefined : JSON.stringify(corpo);
   return new Promise((resolve, reject) => {
-    const pedido = request({
-      host: '127.0.0.1',
-      port: config.porta,
-      path: `/api/v1/${rota}`,
-      method: 'POST',
-      timeout: 10000,
-      headers: {
-        Origin: origem,
-        Accept: 'application/json',
-        ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
-        ...(sessao ? { Cookie: sessao.cookie, 'X-CSRF-Token': sessao.csrf } : {}),
+    const pedido = request(
+      {
+        host: '127.0.0.1',
+        port: config.porta,
+        path: `/api/v1/${rota}`,
+        method: 'POST',
+        timeout: 10000,
+        headers: {
+          Origin: origem,
+          Accept: 'application/json',
+          ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
+          ...(sessao ? { Cookie: sessao.cookie, 'X-CSRF-Token': sessao.csrf } : {}),
+        },
       },
-    }, (resposta) => {
-      let texto = '';
-      resposta.setEncoding('utf8');
-      resposta.on('data', (parte: string) => {
-        texto += parte;
-        if (texto.length > 65536) pedido.destroy(new Error('Resposta do serviço excedeu o tamanho permitido.'));
-      });
-      resposta.on('error', () => reject(new Error('A resposta do serviço foi interrompida.')));
-      resposta.on('end', () => {
-        let dados: unknown;
-        try {
-          dados = JSON.parse(texto);
-        } catch {
-          reject(new Error('O serviço retornou uma resposta inválida.'));
-          return;
-        }
-        if (!resposta.statusCode || resposta.statusCode < 200 || resposta.statusCode >= 300) {
-          const detalhe = typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string'
-            ? dados.detail : 'O serviço recusou a operação.';
-          reject(new Error(detalhe));
-          return;
-        }
-        resolve({ dados, cookie: resposta.headers['set-cookie']?.[0].split(';')[0] });
-      });
-    });
+      (resposta) => {
+        let texto = '';
+        resposta.setEncoding('utf8');
+        resposta.on('data', (parte: string) => {
+          texto += parte;
+          if (texto.length > 65536) pedido.destroy(new Error('Resposta do serviço excedeu o tamanho permitido.'));
+        });
+        resposta.on('error', () => reject(new Error('A resposta do serviço foi interrompida.')));
+        resposta.on('end', () => {
+          let dados: unknown;
+          try {
+            dados = JSON.parse(texto);
+          } catch {
+            reject(new Error('O serviço retornou uma resposta inválida.'));
+            return;
+          }
+          if (!resposta.statusCode || resposta.statusCode < 200 || resposta.statusCode >= 300) {
+            const detalhe =
+              typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string'
+                ? dados.detail
+                : 'O serviço recusou a operação.';
+            reject(new Error(detalhe));
+            return;
+          }
+          resolve({ dados, cookie: resposta.headers['set-cookie']?.[0].split(';')[0] });
+        });
+      },
+    );
     pedido.once('timeout', () => pedido.destroy(new Error('Tempo de conexão com o serviço esgotado.')));
-    pedido.once('error', () => reject(new Error('Não foi possível comunicar com o serviço; confira se o SisDoc está em execução.')));
+    pedido.once('error', () =>
+      reject(new Error('Não foi possível comunicar com o serviço; confira se o SisDoc está em execução.')),
+    );
     pedido.end(conteudo);
   });
 }
@@ -72,7 +79,9 @@ async function executar(): Promise<void> {
   if (process.argv.length !== 3 || process.argv[2] !== 'criar') {
     throw new Error('Uso: npm run usuario -- criar. Senhas são informadas somente no terminal.');
   }
-  const entrada = new EntradaInterativa('O comando exige um terminal interativo; senhas não são aceitas por argumentos.');
+  const entrada = new EntradaInterativa(
+    'O comando exige um terminal interativo; senhas não são aceitas por argumentos.',
+  );
   try {
     const configuracao = await carregarConfiguracao();
     const matriculaAdmin = await entrada.perguntar('Matrícula do administrador: ');
@@ -88,7 +97,8 @@ async function executar(): Promise<void> {
     if (confirmacao !== 'CRIAR') throw new Error('Criação cancelada; nenhum usuário foi alterado.');
     const credenciais = loginSchema.safeParse({ matricula: matriculaAdmin, senha: senhaAdmin });
     const usuario = criarUsuarioSchema.safeParse({ matricula, nome, email: email || null, papel, senha });
-    if (!credenciais.success || !usuario.success) throw new Error('Confira os dados informados e a senha mínima de 10 caracteres.');
+    if (!credenciais.success || !usuario.success)
+      throw new Error('Confira os dados informados e a senha mínima de 10 caracteres.');
 
     const login = await requisitar(configuracao, 'auth/login', credenciais.data);
     const dadosSessao = respostaSessaoSchema.safeParse(login.dados);
@@ -110,20 +120,28 @@ async function executar(): Promise<void> {
       }
       criado = true;
     } catch (erro) {
-      falha = tentouCriar ? new Error(
-        `${erro instanceof Error ? erro.message : 'Falha ao criar usuário.'} Confira a lista de usuários antes de repetir.`,
-      ) : erro;
+      falha = tentouCriar
+        ? new Error(
+            `${erro instanceof Error ? erro.message : 'Falha ao criar usuário.'} Confira a lista de usuários antes de repetir.`,
+          )
+        : erro;
     }
     try {
       const encerramento = await requisitar(configuracao, 'auth/logout', undefined, sessao);
-      if (typeof encerramento.dados !== 'object' || encerramento.dados === null
-          || !('encerrada' in encerramento.dados) || encerramento.dados.encerrada !== true) {
+      if (
+        typeof encerramento.dados !== 'object' ||
+        encerramento.dados === null ||
+        !('encerrada' in encerramento.dados) ||
+        encerramento.dados.encerrada !== true
+      ) {
         throw new Error('O serviço não confirmou o encerramento da sessão.');
       }
     } catch {
-      throw new Error(criado
-        ? 'Usuário criado, mas não foi possível confirmar o encerramento da sessão administrativa.'
-        : 'Não foi possível confirmar o resultado ou encerrar a sessão. Confira os usuários antes de repetir.');
+      throw new Error(
+        criado
+          ? 'Usuário criado, mas não foi possível confirmar o encerramento da sessão administrativa.'
+          : 'Não foi possível confirmar o resultado ou encerrar a sessão. Confira os usuários antes de repetir.',
+      );
     }
     if (falha) throw falha;
     process.stdout.write('Usuário criado. A troca da senha será exigida no primeiro acesso.\n');

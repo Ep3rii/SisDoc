@@ -4,11 +4,14 @@
     "tipo": "DOF",
     "posse": "1986-06-17",
     "dataReferencia": "2026-03-20",
-    "periodos": [
-      { "inicio": "1986-06-17", "fim": "2026-03-20", "anos": [{ "ano": 2000, "faltas": 1 }] }
-    ],
+    "periodos": [{ "inicio": "1986-06-17", "fim": "2026-03-20", "anos": [{ "ano": 2000, "faltas": 1 }] }],
     "esperado": {
-      "totais": { "diasBrutos": 14522, "contribuicaoMunicipio": 14521, "efetivoExercicio": 14521, "totalContribuicao": 14521 },
+      "totais": {
+        "diasBrutos": 14522,
+        "contribuicaoMunicipio": 14521,
+        "efetivoExercicio": 14521,
+        "totalContribuicao": 14521
+      },
       "textoContribuicao": "14.521 dias, que correspondem a 39 anos, 09 meses e 16 dias."
     }
   },
@@ -29,17 +32,19 @@
     "tipo": "DOF",
     "posse": "2017-01-01",
     "dataReferencia": "2021-12-31",
-    "periodos": [{
-      "inicio": "2017-01-01",
-      "fim": "2021-12-31",
-      "anos": [
-        { "ano": 2017, "ts": 365 },
-        { "ano": 2018, "ts": 365 },
-        { "ano": 2019, "ts": 100, "pf": 100 },
-        { "ano": 2020, "ts": 100, "pf": 81 },
-        { "ano": 2021, "pf": 1 }
-      ]
-    }],
+    "periodos": [
+      {
+        "inicio": "2017-01-01",
+        "fim": "2021-12-31",
+        "anos": [
+          { "ano": 2017, "ts": 365 },
+          { "ano": 2018, "ts": 365 },
+          { "ano": 2019, "ts": 100, "pf": 100 },
+          { "ano": 2020, "ts": 100, "pf": 81 },
+          { "ano": 2021, "pf": 1 }
+        ]
+      }
+    ],
     "esperado": {
       "totais": { "diasBrutos": 1826, "contribuicaoMunicipio": 1826, "efetivoExercicio": 1624 },
       "avisos": ["limite_ts_excedido", "limite_pf_excedido"],
@@ -81,15 +86,22 @@
     "tipo": "DOF",
     "posse": "2020-01-01",
     "dataReferencia": "2020-12-31",
-    "periodos": [{
-      "inicio": "2020-01-01",
-      "fim": "2020-12-31",
-      "anos": [{ "ano": 2020, "pb": 20, "pv": 30, "licencaPremio": 40 }]
-    }],
+    "periodos": [
+      {
+        "inicio": "2020-01-01",
+        "fim": "2020-12-31",
+        "anos": [{ "ano": 2020, "pb": 20, "pv": 30, "licencaPremio": 40 }]
+      }
+    ],
     "esperado": {
       "totais": {
-        "diasBrutos": 366, "contribuicaoMunicipio": 366, "efetivoExercicio": 366,
-        "pb": 20, "pv": 30, "licencaPremio": 40, "totalContribuicao": 456
+        "diasBrutos": 366,
+        "contribuicaoMunicipio": 366,
+        "efetivoExercicio": 366,
+        "pb": 20,
+        "pv": 30,
+        "licencaPremio": 40,
+        "totalContribuicao": 456
       },
       "declaracao": [
         "- Tempo de efetivo exercício: 366 dias, que correspondem a 01 ano e 01 dia.",
@@ -109,17 +121,29 @@
       {
         "inicio": "2016-01-01",
         "fim": "2018-12-31",
-        "anos": [{ "ano": 2016, "ts": 366 }, { "ano": 2017, "ts": 365 }, { "ano": 2018, "ts": 1, "pf": 181 }]
+        "anos": [
+          { "ano": 2016, "ts": 366 },
+          { "ano": 2017, "ts": 365 },
+          { "ano": 2018, "ts": 1, "pf": 181 }
+        ]
       },
       {
         "inicio": "2019-01-01",
         "fim": "2020-12-31",
-        "anos": [{ "ano": 2019, "ts": 365 }, { "ano": 2020, "ts": 366 }]
+        "anos": [
+          { "ano": 2019, "ts": 365 },
+          { "ano": 2020, "ts": 366 }
+        ]
       },
       { "inicio": "2021-01-01", "fim": "2021-12-31", "anos": [{ "ano": 2021, "ts": 180, "pf": 181 }] }
     ],
     "esperado": {
-      "totais": { "diasBrutos": 2192, "contribuicaoMunicipio": 2192, "efetivoExercicio": 2187, "totalContribuicao": 2192 },
+      "totais": {
+        "diasBrutos": 2192,
+        "contribuicaoMunicipio": 2192,
+        "efetivoExercicio": 2187,
+        "totalContribuicao": 2192
+      },
       "textoPeriodos": "01/01/2016 A 31/12/2018; 01/01/2019 A 31/12/2020; 01/01/2021 A 31/12/2021.",
       "periodos": [
         { "ordem": 1, "excessoTs": 2, "excessoPf": 1, "efetivoExercicio": 1093 },
@@ -169,9 +193,13 @@
     "tipo": "DOF",
     "posse": "2022-01-01",
     "dataReferencia": "2022-12-31",
-    "periodos": [{
-      "inicio": "2022-01-01", "fim": "2022-12-31", "anos": [{ "ano": 2022, "pb": 10, "licencaPremio": 20 }]
-    }],
+    "periodos": [
+      {
+        "inicio": "2022-01-01",
+        "fim": "2022-12-31",
+        "anos": [{ "ano": 2022, "pb": 10, "licencaPremio": 20 }]
+      }
+    ],
     "esperado": { "ordemDeclaracao": ["efetivo", "municipio", "pb_pv", "licenca_premio", "total"] }
   }
 ]

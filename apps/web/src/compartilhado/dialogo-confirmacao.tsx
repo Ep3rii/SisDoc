@@ -1,4 +1,14 @@
-import { createContext, useCallback, useContext, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { createPortal } from 'react-dom';
 import { MotivoBloqueio } from './motivo-bloqueio';
 
@@ -54,13 +64,18 @@ export function useConfirmacao(): Confirmar {
   const abertos = useRef(new Set<number>());
   useEffect(() => {
     const meus = abertos.current;
-    return () => { for (const id of meus) contexto.cancelar(id); };
+    return () => {
+      for (const id of meus) contexto.cancelar(id);
+    };
   }, [contexto]);
-  return useCallback((opcoes: OpcoesConfirmacao | OpcoesComMotivo) => {
-    const { id, resposta } = contexto.pedir(opcoes);
-    abertos.current.add(id);
-    return resposta.finally(() => abertos.current.delete(id));
-  }, [contexto]) as Confirmar;
+  return useCallback(
+    (opcoes: OpcoesConfirmacao | OpcoesComMotivo) => {
+      const { id, resposta } = contexto.pedir(opcoes);
+      abertos.current.add(id);
+      return resposta.finally(() => abertos.current.delete(id));
+    },
+    [contexto],
+  ) as Confirmar;
 }
 
 /**
@@ -93,24 +108,38 @@ export function ProvedorConfirmacao({ children }: { children: ReactNode }) {
     setPedido(null);
     corrente.resolver(resposta);
   }, []);
-  const cancelar = useCallback((id: number) => {
-    const corrente = atual.current;
-    if (corrente?.id === id) encerrar('motivo' in corrente.opcoes ? null : false);
-  }, [encerrar]);
+  const cancelar = useCallback(
+    (id: number) => {
+      const corrente = atual.current;
+      if (corrente?.id === id) encerrar('motivo' in corrente.opcoes ? null : false);
+    },
+    [encerrar],
+  );
   // Voltar/Avançar do navegador troca a tela por trás do diálogo modal: o pedido aberto é recusado.
   useEffect(() => {
-    const recusar = () => { const corrente = atual.current; if (corrente) cancelar(corrente.id); };
+    const recusar = () => {
+      const corrente = atual.current;
+      if (corrente) cancelar(corrente.id);
+    };
     window.addEventListener('hashchange', recusar);
     return () => window.removeEventListener('hashchange', recusar);
   }, [cancelar]);
   const valor = useMemo(() => ({ pedir, cancelar }), [pedir, cancelar]);
-  return <ContextoConfirmacao.Provider value={valor}>
-    {children}
-    {pedido && <DialogoConfirmacao key={pedido.id} pedido={pedido} onEncerrar={encerrar} />}
-  </ContextoConfirmacao.Provider>;
+  return (
+    <ContextoConfirmacao.Provider value={valor}>
+      {children}
+      {pedido && <DialogoConfirmacao key={pedido.id} pedido={pedido} onEncerrar={encerrar} />}
+    </ContextoConfirmacao.Provider>
+  );
 }
 
-function DialogoConfirmacao({ pedido, onEncerrar }: { pedido: Pedido; onEncerrar: (resposta: boolean | string | null) => void }) {
+function DialogoConfirmacao({
+  pedido,
+  onEncerrar,
+}: {
+  pedido: Pedido;
+  onEncerrar: (resposta: boolean | string | null) => void;
+}) {
   const { opcoes, origem } = pedido;
   const comMotivo = 'motivo' in opcoes ? opcoes.motivo : null;
   const dialogo = useRef<HTMLDialogElement>(null);
@@ -135,24 +164,59 @@ function DialogoConfirmacao({ pedido, onEncerrar }: { pedido: Pedido; onEncerrar
   const recusar = () => onEncerrar(comMotivo ? null : false);
   const motivoFaltando = comMotivo !== null && !motivo.trim();
   return createPortal(
-    <dialog ref={dialogo} data-dialogo="confirmacao" className="painel dialogo-usuario dialogo-confirmacao"
-      aria-labelledby={titulo} aria-describedby={descricao}
-      onCancel={(evento) => { evento.preventDefault(); recusar(); }}>
+    <dialog
+      ref={dialogo}
+      data-dialogo="confirmacao"
+      className="painel dialogo-usuario dialogo-confirmacao"
+      aria-labelledby={titulo}
+      aria-describedby={descricao}
+      onCancel={(evento) => {
+        evento.preventDefault();
+        recusar();
+      }}
+    >
       <h2 id={titulo}>{opcoes.titulo}</h2>
       <div id={descricao}>
         {opcoes.descricao && <p>{opcoes.descricao}</p>}
         <dl className="dados-servidor resumo-confirmacao">
-          {opcoes.resumo.map(([rotulo, valor]) => <div key={rotulo}><dt>{rotulo}</dt><dd>{valor}</dd></div>)}
+          {opcoes.resumo.map(([rotulo, valor]) => (
+            <div key={rotulo}>
+              <dt>{rotulo}</dt>
+              <dd>{valor}</dd>
+            </div>
+          ))}
         </dl>
       </div>
-      {comMotivo && <label>{comMotivo.rotulo}
-        <textarea value={motivo} maxLength={comMotivo.maximo ?? 2000} required onChange={(evento) => setMotivo(evento.target.value)} /></label>}
+      {comMotivo && (
+        <label>
+          {comMotivo.rotulo}
+          <textarea
+            value={motivo}
+            maxLength={comMotivo.maximo ?? 2000}
+            required
+            onChange={(evento) => setMotivo(evento.target.value)}
+          />
+        </label>
+      )}
       <div className="acoes">
-        <button type="button" className={opcoes.perigo ? 'perigo' : undefined} disabled={motivoFaltando}
+        <button
+          type="button"
+          className={opcoes.perigo ? 'perigo' : undefined}
+          disabled={motivoFaltando}
           aria-describedby={motivoFaltando ? idMotivo : undefined}
-          onClick={() => onEncerrar(comMotivo ? motivo.trim() : true)}>{opcoes.rotuloAcao}</button>
-        {comMotivo && <MotivoBloqueio id={idMotivo} motivo={motivoFaltando ? `Informe: ${comMotivo.rotulo.toLocaleLowerCase('pt-BR')}.` : null} />}
-        <button type="button" ref={cancelar} className="secundario" onClick={recusar}>Cancelar</button>
+          onClick={() => onEncerrar(comMotivo ? motivo.trim() : true)}
+        >
+          {opcoes.rotuloAcao}
+        </button>
+        {comMotivo && (
+          <MotivoBloqueio
+            id={idMotivo}
+            motivo={motivoFaltando ? `Informe: ${comMotivo.rotulo.toLocaleLowerCase('pt-BR')}.` : null}
+          />
+        )}
+        <button type="button" ref={cancelar} className="secundario" onClick={recusar}>
+          Cancelar
+        </button>
       </div>
     </dialog>,
     document.body,

@@ -19,7 +19,8 @@ it('empacota o mesmo motor para execução sem APIs Node no navegador', async ()
     },
   });
   const saidas = Array.isArray(compilado) ? compilado : [compilado];
-  const chunk = saidas.flatMap((saida) => 'output' in saida ? saida.output : [])
+  const chunk = saidas
+    .flatMap((saida) => ('output' in saida ? saida.output : []))
     .find((item) => item.type === 'chunk');
   if (!chunk || chunk.type !== 'chunk') throw new Error('O pacote de navegador não foi gerado.');
   const contexto = createContext({});

@@ -7,27 +7,61 @@ export function renderizarEmissaoDofV1(dados: SnapshotEmissaoDof): string {
   const { resultado, fonte } = dados;
   const variaveis = valoresVariaveisDof(dados);
   /** Substitui variáveis com escape HTML; a prévia sinaliza ausências e a emissão rejeita conteúdo inválido. */
-  const textoComVariaveis = (texto: string): string => analisarTextoDof(texto).map((parte) => {
-    if (parte.tipo === 'texto') return escapar(parte.conteudo);
-    const valor = parte.tipo === 'variavel' ? variaveis.get(parte.nome) : undefined;
-    if (!valor?.trim()) throw new Error('O snapshot contém variável indisponível ou malformada nos blocos ativos.');
-    return escapar(valor);
-  }).join('');
-  const blocos = dados.blocos.filter((bloco) => bloco.ativo).map((bloco) => `
-<section class="bloco"><h3>${escapar(TITULOS_BLOCOS_DOF[bloco.codigo])}</h3><p class="texto">${textoComVariaveis(bloco.texto)}</p></section>`)
+  const textoComVariaveis = (texto: string): string =>
+    analisarTextoDof(texto)
+      .map((parte) => {
+        if (parte.tipo === 'texto') return escapar(parte.conteudo);
+        const valor = parte.tipo === 'variavel' ? variaveis.get(parte.nome) : undefined;
+        if (!valor?.trim()) throw new Error('O snapshot contém variável indisponível ou malformada nos blocos ativos.');
+        return escapar(valor);
+      })
+      .join('');
+  const blocos = dados.blocos
+    .filter((bloco) => bloco.ativo)
+    .map(
+      (bloco) => `
+<section class="bloco"><h3>${escapar(TITULOS_BLOCOS_DOF[bloco.codigo])}</h3><p class="texto">${textoComVariaveis(bloco.texto)}</p></section>`,
+    )
     .join('');
-  const linhas = resultado.periodo.linhas.map((linha) => `<tr>${[
-    linha.ano, linha.diasBrutos, linha.faltas, linha.ts, linha.pf, linha.ip, linha.outros,
-    linha.efetivoExercicio, linha.contribuicao, linha.pb, linha.pv, linha.licencaPremio,
-  ].map((valor) => `<td>${escapar(valor)}</td>`).join('')}</tr>`).join('');
+  const linhas = resultado.periodo.linhas
+    .map(
+      (linha) =>
+        `<tr>${[
+          linha.ano,
+          linha.diasBrutos,
+          linha.faltas,
+          linha.ts,
+          linha.pf,
+          linha.ip,
+          linha.outros,
+          linha.efetivoExercicio,
+          linha.contribuicao,
+          linha.pb,
+          linha.pv,
+          linha.licencaPremio,
+        ]
+          .map((valor) => `<td>${escapar(valor)}</td>`)
+          .join('')}</tr>`,
+    )
+    .join('');
   /** Soma deduções anuais do resultado existente para a linha de total, sem alterar o cálculo. */
   const soma = (chave: 'faltas' | 'ts' | 'pf' | 'ip' | 'outros') =>
     resultado.periodo.linhas.reduce((total, linha) => total + linha[chave], 0);
   const totais = `<tr class="total"><th>TOTAL</th>${[
-    resultado.totais.diasBrutos, soma('faltas'), soma('ts'), soma('pf'), soma('ip'), soma('outros'),
-    resultado.totais.efetivoExercicio, resultado.totais.contribuicaoMunicipio,
-    resultado.totais.pb, resultado.totais.pv, resultado.totais.licencaPremio,
-  ].map((valor) => `<td>${escapar(valor)}</td>`).join('')}</tr>`;
+    resultado.totais.diasBrutos,
+    soma('faltas'),
+    soma('ts'),
+    soma('pf'),
+    soma('ip'),
+    soma('outros'),
+    resultado.totais.efetivoExercicio,
+    resultado.totais.contribuicaoMunicipio,
+    resultado.totais.pb,
+    resultado.totais.pv,
+    resultado.totais.licencaPremio,
+  ]
+    .map((valor) => `<td>${escapar(valor)}</td>`)
+    .join('')}</tr>`;
   const declaracao = resultado.declaracao.map((linha) => `<p class="linha-declaracao">${escapar(linha)}</p>`).join('');
   const local = `São Luís - MA, ${escapar(data(resultado.periodo.fim))}`;
   const cpf = variaveis.get('cpf') ?? '';

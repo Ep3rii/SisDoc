@@ -11,7 +11,10 @@ describe('proteção de dados pessoais', () => {
   it('cifra com nonce aleatório e recupera apenas no contexto original', () => {
     const protetor = new ProtetorDados(chavesFicticias());
     const contexto: ContextoCifra = {
-      schema: 'nucleo', tabela: 'pessoa', registroId: randomUUID(), campo: 'cpf_cifrado',
+      schema: 'nucleo',
+      tabela: 'pessoa',
+      registroId: randomUUID(),
+      campo: 'cpf_cifrado',
     };
     const original = Buffer.from('conteúdo sintético protegido', 'utf8');
     const primeiro = protetor.cifrar(original, contexto);
@@ -19,19 +22,26 @@ describe('proteção de dados pessoais', () => {
     expect(primeiro).not.toEqual(segundo);
     expect(primeiro.includes(original)).toBe(false);
     expect(protetor.decifrar(primeiro, contexto)).toEqual(original);
-    expect(protetor.decifrar(segundo, { ...contexto, registroId: contexto.registroId.toUpperCase() })).toEqual(original);
+    expect(protetor.decifrar(segundo, { ...contexto, registroId: contexto.registroId.toUpperCase() })).toEqual(
+      original,
+    );
     expect(protetor.decifrar(protetor.cifrar(Buffer.alloc(0), contexto), contexto)).toEqual(Buffer.alloc(0));
-    expect(() => protetor.decifrar(primeiro, { ...contexto, registroId: randomUUID() }))
-      .toThrow('inválido ou corrompido');
-    expect(() => protetor.decifrar(primeiro, { ...contexto, campo: 'endereco_cifrado' }))
-      .toThrow('inválido ou corrompido');
+    expect(() => protetor.decifrar(primeiro, { ...contexto, registroId: randomUUID() })).toThrow(
+      'inválido ou corrompido',
+    );
+    expect(() => protetor.decifrar(primeiro, { ...contexto, campo: 'endereco_cifrado' })).toThrow(
+      'inválido ou corrompido',
+    );
   });
 
   it('rejeita corrupção, formato desconhecido e chave incorreta', () => {
     const protetor = new ProtetorDados(chavesFicticias());
     const outro = new ProtetorDados(chavesFicticias());
     const contexto: ContextoCifra = {
-      schema: 'documentos', tabela: 'emissao', registroId: randomUUID(), campo: 'snapshot_cifrado',
+      schema: 'documentos',
+      tabela: 'emissao',
+      registroId: randomUUID(),
+      campo: 'snapshot_cifrado',
     };
     const valor = protetor.cifrar(Buffer.from('snapshot sintético'), contexto);
     const adulterado = Buffer.from(valor);
@@ -61,15 +71,21 @@ describe('proteção de dados pessoais', () => {
   it('assina as revisões da fonte vinculadas ao documento sem expor seus dados', () => {
     const protetor = new ProtetorDados(chavesFicticias());
     const revisoes = {
-      documentoId: randomUUID(), documentoRevisao: 7,
-      pessoaId: randomUUID(), pessoaRevisao: '9223372036854775807',
-      vinculoId: randomUUID(), vinculoRevisao: '10',
+      documentoId: randomUUID(),
+      documentoRevisao: 7,
+      pessoaId: randomUUID(),
+      pessoaRevisao: '9223372036854775807',
+      vinculoId: randomUUID(),
+      vinculoRevisao: '10',
     };
     const assinatura = protetor.assinarRevisaoFonteDof(revisoes);
     expect(assinatura).toHaveLength(32);
-    expect(assinatura).toEqual(protetor.assinarRevisaoFonteDof({
-      ...revisoes, documentoId: revisoes.documentoId.toUpperCase(),
-    }));
+    expect(assinatura).toEqual(
+      protetor.assinarRevisaoFonteDof({
+        ...revisoes,
+        documentoId: revisoes.documentoId.toUpperCase(),
+      }),
+    );
     for (const alterada of [
       { ...revisoes, documentoId: randomUUID() },
       { ...revisoes, documentoRevisao: 8 },
@@ -77,7 +93,8 @@ describe('proteção de dados pessoais', () => {
       { ...revisoes, pessoaRevisao: '9' },
       { ...revisoes, vinculoId: randomUUID() },
       { ...revisoes, vinculoRevisao: '11' },
-    ]) expect(protetor.assinarRevisaoFonteDof(alterada)).not.toEqual(assinatura);
+    ])
+      expect(protetor.assinarRevisaoFonteDof(alterada)).not.toEqual(assinatura);
     expect(new ProtetorDados(chavesFicticias()).assinarRevisaoFonteDof(revisoes)).not.toEqual(assinatura);
     expect(() => protetor.assinarRevisaoFonteDof({ ...revisoes, pessoaRevisao: '01' })).toThrow();
     expect(() => protetor.assinarRevisaoFonteDof({ ...revisoes, documentoRevisao: 0 })).toThrow();

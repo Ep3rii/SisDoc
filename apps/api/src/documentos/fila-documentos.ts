@@ -37,10 +37,13 @@ export function colunasModelo(templates: string, codigo: string, versao: string,
 
 /** Valores dos parâmetros de `colunasModelo`, na ordem: templates, código, versão e configuração da regra. */
 export const parametrosModelo = (): [string, string, string, string] => [
-  JSON.stringify(TEMPLATES_OFICIAIS), REGRAS_PLANILHA.codigo, REGRAS_PLANILHA.versao, JSON.stringify(REGRAS_PLANILHA),
+  JSON.stringify(TEMPLATES_OFICIAIS),
+  REGRAS_PLANILHA.codigo,
+  REGRAS_PLANILHA.versao,
+  JSON.stringify(REGRAS_PLANILHA),
 ];
 
-const iso = (valor: Date | string | null): string | null => valor === null ? null : new Date(valor).toISOString();
+const iso = (valor: Date | string | null): string | null => (valor === null ? null : new Date(valor).toISOString());
 
 /** Linha lida pelas consultas das filas; datas chegam como Date (GET /dtc) ou texto ISO (JSON da lista). */
 export type FatosFila = {
@@ -68,7 +71,9 @@ export type FatosFila = {
  * `elegivel` quer dizer "sem impedimento conhecido": as pendências do conteúdo aparecem na revisão.
  */
 export function emissaoDoItem(
-  fatos: FatosFila, sessao: { usuarioId: string; podeEmitirPerfil: boolean }, podeEmitir: boolean,
+  fatos: FatosFila,
+  sessao: { usuarioId: string; podeEmitirPerfil: boolean },
+  podeEmitir: boolean,
 ): CamposFilaDocumento['emissao'] {
   const conferida = fatos.situacao === 'conferidas';
   const autor = fatos.criado_por === sessao.usuarioId;
@@ -85,18 +90,30 @@ export function emissaoDoItem(
 
 /** Campos da fatia 5 de um item; `devolucao` só na aba Devolvidas, sem o motivo. */
 export function camposDaFila(
-  fatos: FatosFila, sessao: { usuarioId: string; podeEmitirPerfil: boolean }, podeEmitir: boolean,
+  fatos: FatosFila,
+  sessao: { usuarioId: string; podeEmitirPerfil: boolean },
+  podeEmitir: boolean,
 ): CamposFilaDocumento {
   const encaminhadoEm = iso(fatos.encaminhado_em);
   const devolvidoEm = iso(fatos.devolvido_em);
   const conferidoEm = iso(fatos.conferido_em);
   return {
-    encaminhamento: fatos.destinatario_id && fatos.destinatario_nome && encaminhadoEm
-      ? { destinatarioNome: fatos.destinatario_nome, encaminhadoEm } : null,
-    devolucao: fatos.situacao === 'devolvidas' && fatos.devolvido_por_nome && devolvidoEm
-      ? { devolvidoPorNome: fatos.devolvido_por_nome, devolvidoEm } : null,
-    conferencia: fatos.situacao === 'conferidas' && fatos.conferido_por && fatos.conferido_por_nome && conferidoEm
-      ? { conferidoPorNome: fatos.conferido_por_nome, conferidoEm, peloAutor: fatos.conferido_por === fatos.criado_por } : null,
+    encaminhamento:
+      fatos.destinatario_id && fatos.destinatario_nome && encaminhadoEm
+        ? { destinatarioNome: fatos.destinatario_nome, encaminhadoEm }
+        : null,
+    devolucao:
+      fatos.situacao === 'devolvidas' && fatos.devolvido_por_nome && devolvidoEm
+        ? { devolvidoPorNome: fatos.devolvido_por_nome, devolvidoEm }
+        : null,
+    conferencia:
+      fatos.situacao === 'conferidas' && fatos.conferido_por && fatos.conferido_por_nome && conferidoEm
+        ? {
+            conferidoPorNome: fatos.conferido_por_nome,
+            conferidoEm,
+            peloAutor: fatos.conferido_por === fatos.criado_por,
+          }
+        : null,
     emissao: emissaoDoItem(fatos, sessao, podeEmitir),
   };
 }

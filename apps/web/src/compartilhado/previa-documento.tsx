@@ -26,10 +26,14 @@ export function PreviaDocumento({ html, titulo, rodape, recolhivel = false, reco
     if (!elemento) return;
     const limite = rodape?.current ? rodape.current.getBoundingClientRect().top : window.innerHeight - 24;
     setLargura(elemento.clientWidth);
-    setAltura(window.innerWidth <= 900
-      ? Math.max(240, Math.floor(window.innerHeight * 0.65))
-      : Math.max(240, Math.min(Math.floor(window.innerHeight * 0.65),
-        limite - elemento.getBoundingClientRect().top - 16)));
+    setAltura(
+      window.innerWidth <= 900
+        ? Math.max(240, Math.floor(window.innerHeight * 0.65))
+        : Math.max(
+            240,
+            Math.min(Math.floor(window.innerHeight * 0.65), limite - elemento.getBoundingClientRect().top - 16),
+          ),
+    );
   }, [rodape]);
   useLayoutEffect(atualizarDimensoes, [atualizarDimensoes, html, recolhida]);
   useEffect(() => {
@@ -52,28 +56,75 @@ export function PreviaDocumento({ html, titulo, rodape, recolhivel = false, reco
     };
   }, [atualizarDimensoes, recolhida, rodape]);
   const escala = modo === 'manual' ? zoom : Math.min(largura / 794, modo === 'pagina' ? altura / 1123 : 2);
-  const alternar = recolhivel ? <button type="button" className="secundario" aria-expanded={!recolhida} aria-controls={idJanela}
-    onClick={() => onRecolher?.(!recolhida)}>{recolhida ? 'Mostrar prévia' : 'Recolher prévia'}</button> : null;
+  const alternar = recolhivel ? (
+    <button
+      type="button"
+      className="secundario"
+      aria-expanded={!recolhida}
+      aria-controls={idJanela}
+      onClick={() => onRecolher?.(!recolhida)}
+    >
+      {recolhida ? 'Mostrar prévia' : 'Recolher prévia'}
+    </button>
+  ) : null;
   if (recolhida) return <div className="visualizador-previa recolhida">{alternar}</div>;
-  return <div className="visualizador-previa">
-    <div className="acoes controles-previa" role="group" aria-label="Exibição da prévia">
-      {alternar}
-      <button type="button" className="secundario" onClick={() => setModo('largura')}>Ajustar à largura</button>
-      <button type="button" className="secundario" onClick={() => setModo('pagina')}>Página inteira</button>
-      <label>Zoom<select value={modo === 'manual' ? zoom : ''} onChange={(e) => { setZoom(Number(e.target.value)); setModo('manual'); }}>
-        <option value="" disabled>Automático</option>
-        {[0.5, 0.75, 1, 1.25, 1.5].map((valor) => <option key={valor} value={valor}>{valor * 100}%</option>)}
-      </select></label>
-    </div>
-    <div className="janela-previa" id={idJanela} ref={destino} role="region" aria-label={titulo} tabIndex={0} style={{ height: altura }}>
-      <div style={{ width: 794 * escala, height: altura, margin: '0 auto' }}>
-        {/* Um iframe novo a cada conteúdo: trocar o srcDoc de um iframe já carregado cria entrada no histórico do
+  return (
+    <div className="visualizador-previa">
+      <div className="acoes controles-previa" role="group" aria-label="Exibição da prévia">
+        {alternar}
+        <button type="button" className="secundario" onClick={() => setModo('largura')}>
+          Ajustar à largura
+        </button>
+        <button type="button" className="secundario" onClick={() => setModo('pagina')}>
+          Página inteira
+        </button>
+        <label>
+          Zoom
+          <select
+            value={modo === 'manual' ? zoom : ''}
+            onChange={(e) => {
+              setZoom(Number(e.target.value));
+              setModo('manual');
+            }}
+          >
+            <option value="" disabled>
+              Automático
+            </option>
+            {[0.5, 0.75, 1, 1.25, 1.5].map((valor) => (
+              <option key={valor} value={valor}>
+                {valor * 100}%
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div
+        className="janela-previa"
+        id={idJanela}
+        ref={destino}
+        role="region"
+        aria-label={titulo}
+        tabIndex={0}
+        style={{ height: altura }}
+      >
+        <div style={{ width: 794 * escala, height: altura, margin: '0 auto' }}>
+          {/* Um iframe novo a cada conteúdo: trocar o srcDoc de um iframe já carregado cria entrada no histórico do
             navegador, e o Voltar passaria a voltar só a prévia, sem sair da tela nem pedir confirmação. */}
-        <iframe key={html} title={titulo} sandbox="" srcDoc={html} style={{
-          width: 794, height: altura / Math.max(escala, 0.1),
-          transform: `scale(${escala})`, transformOrigin: 'top left', margin: 0,
-        }} />
+          <iframe
+            key={html}
+            title={titulo}
+            sandbox=""
+            srcDoc={html}
+            style={{
+              width: 794,
+              height: altura / Math.max(escala, 0.1),
+              transform: `scale(${escala})`,
+              transformOrigin: 'top left',
+              margin: 0,
+            }}
+          />
+        </div>
       </div>
     </div>
-  </div>;
+  );
 }

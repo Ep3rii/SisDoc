@@ -25,8 +25,12 @@ import { EM_CI, limiteTempo } from './apoio/tempo.js';
 
 // O build da API é CommonJS; um único loader mantém a identidade dos módulos internos.
 const carregar = createRequire(import.meta.url);
-const { processarCarga } = carregar('../apps/api/dist/importacao/carga-nucleo.js') as typeof import('../apps/api/dist/importacao/carga-nucleo.js');
-const { lerPacote } = carregar('../apps/api/dist/importacao/pacote.js') as typeof import('../apps/api/dist/importacao/pacote.js');
+const { processarCarga } = carregar(
+  '../apps/api/dist/importacao/carga-nucleo.js',
+) as typeof import('../apps/api/dist/importacao/carga-nucleo.js');
+const { lerPacote } = carregar(
+  '../apps/api/dist/importacao/pacote.js',
+) as typeof import('../apps/api/dist/importacao/pacote.js');
 
 const senhaMigrador = 'MigracaoImportFicticia!12345';
 const senhaAplicativo = 'AplicativoImportFicticio!12345';
@@ -42,7 +46,7 @@ async function portaLivre(): Promise<number> {
   await new Promise<void>((resolve, reject) => servidor.once('error', reject).listen(0, '127.0.0.1', resolve));
   const endereco = servidor.address();
   if (!endereco || typeof endereco === 'string') throw new Error('Porta temporária indisponível.');
-  await new Promise<void>((resolve, reject) => servidor.close((erro) => erro ? reject(erro) : resolve()));
+  await new Promise<void>((resolve, reject) => servidor.close((erro) => (erro ? reject(erro) : resolve())));
   return endereco.port;
 }
 
@@ -73,24 +77,45 @@ describe('Importação única pelo canal arquivo', () => {
   }
 
   async function requisitar(opcoes: {
-    metodo: 'GET' | 'POST'; rota: string; corpo?: Buffer; tipoConteudo?: string; sessao?: Sessao;
+    metodo: 'GET' | 'POST';
+    rota: string;
+    corpo?: Buffer;
+    tipoConteudo?: string;
+    sessao?: Sessao;
   }): Promise<{ status: number | undefined; corpo: string; cookie?: string }> {
     return new Promise((resolve, reject) => {
-      const pedido = http.request({
-        host: '127.0.0.1', port: portaHttps, path: `/api/v1/${opcoes.rota}`, method: opcoes.metodo, agent: false, timeout: 240000,
-        headers: {
-          Origin: origemTeste,
-          ...(opcoes.corpo ? { 'Content-Type': opcoes.tipoConteudo ?? 'application/octet-stream', 'Content-Length': opcoes.corpo.length } : {}),
-          ...(opcoes.sessao ? { Cookie: opcoes.sessao.cookie, 'X-CSRF-Token': opcoes.sessao.csrf } : {}),
+      const pedido = http.request(
+        {
+          host: '127.0.0.1',
+          port: portaHttps,
+          path: `/api/v1/${opcoes.rota}`,
+          method: opcoes.metodo,
+          agent: false,
+          timeout: 240000,
+          headers: {
+            Origin: origemTeste,
+            ...(opcoes.corpo
+              ? {
+                  'Content-Type': opcoes.tipoConteudo ?? 'application/octet-stream',
+                  'Content-Length': opcoes.corpo.length,
+                }
+              : {}),
+            ...(opcoes.sessao ? { Cookie: opcoes.sessao.cookie, 'X-CSRF-Token': opcoes.sessao.csrf } : {}),
+          },
         },
-      }, (resposta) => {
-        const partes: Buffer[] = [];
-        resposta.on('data', (parte: Buffer) => partes.push(parte));
-        resposta.on('end', () => resolve({
-          status: resposta.statusCode, corpo: Buffer.concat(partes).toString('utf8'), cookie: resposta.headers['set-cookie']?.[0]?.split(';')[0],
-        }));
-        resposta.on('error', reject);
-      });
+        (resposta) => {
+          const partes: Buffer[] = [];
+          resposta.on('data', (parte: Buffer) => partes.push(parte));
+          resposta.on('end', () =>
+            resolve({
+              status: resposta.statusCode,
+              corpo: Buffer.concat(partes).toString('utf8'),
+              cookie: resposta.headers['set-cookie']?.[0]?.split(';')[0],
+            }),
+          );
+          resposta.on('error', reject);
+        },
+      );
       pedido.once('timeout', () => pedido.destroy(new Error(`Tempo esgotado em ${opcoes.rota}.`)));
       pedido.once('error', reject);
       pedido.end(opcoes.corpo);
@@ -100,29 +125,67 @@ describe('Importação única pelo canal arquivo', () => {
   async function criarUsuario(chave: string, papel: string): Promise<void> {
     const id = randomUUID();
     const matricula = `IMP-${chave.toUpperCase()}`;
-    await banco().query(`INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
-      VALUES ($1, $2, $3, $4, $5, false)`, [id, matricula, `Operador sintético ${chave}`, await gerarHashSenha(senhaUsuarios), papel]);
-    const login = await requisitar({ metodo: 'POST', rota: 'auth/login', tipoConteudo: 'application/json',
-      corpo: Buffer.from(JSON.stringify({ matricula, senha: senhaUsuarios })) });
+    await banco().query(
+      `INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
+      VALUES ($1, $2, $3, $4, $5, false)`,
+      [id, matricula, `Operador sintético ${chave}`, await gerarHashSenha(senhaUsuarios), papel],
+    );
+    const login = await requisitar({
+      metodo: 'POST',
+      rota: 'auth/login',
+      tipoConteudo: 'application/json',
+      corpo: Buffer.from(JSON.stringify({ matricula, senha: senhaUsuarios })),
+    });
     expect(login.status, login.corpo).toBe(200);
     if (!login.cookie) throw new Error('Cookie sintético ausente.');
-    usuarios.set(chave, { id, sessao: { cookie: login.cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf } });
+    usuarios.set(chave, {
+      id,
+      sessao: { cookie: login.cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf },
+    });
   }
 
   /** Valida e, se pedido, grava o pacote pela API (fluxo da tela). */
-  async function enviar(conteudo: Buffer, opcoes: { gravar?: boolean; completa?: boolean; tabela?: string; usuario?: string } = {}) {
-    const parametros = new URLSearchParams({ modo: 'validar', modoCarga: opcoes.completa ? 'completa' : 'incremental' });
+  async function enviar(
+    conteudo: Buffer,
+    opcoes: { gravar?: boolean; completa?: boolean; tabela?: string; usuario?: string } = {},
+  ) {
+    const parametros = new URLSearchParams({
+      modo: 'validar',
+      modoCarga: opcoes.completa ? 'completa' : 'incremental',
+    });
     if (opcoes.tabela) parametros.set('tabela', opcoes.tabela);
-    const validacao = await requisitar({ metodo: 'POST', rota: `admin/cargas?${parametros}`, corpo: conteudo, sessao: sessao(opcoes.usuario) });
-    if (validacao.status !== 200 || !opcoes.gravar) return { status: validacao.status, corpo: validacao.corpo, relatorio: validacao.status === 200 ? respostaCargaSchema.parse(JSON.parse(validacao.corpo)) : null };
+    const validacao = await requisitar({
+      metodo: 'POST',
+      rota: `admin/cargas?${parametros}`,
+      corpo: conteudo,
+      sessao: sessao(opcoes.usuario),
+    });
+    if (validacao.status !== 200 || !opcoes.gravar)
+      return {
+        status: validacao.status,
+        corpo: validacao.corpo,
+        relatorio: validacao.status === 200 ? respostaCargaSchema.parse(JSON.parse(validacao.corpo)) : null,
+      };
     const relatorio = respostaCargaSchema.parse(JSON.parse(validacao.corpo));
     parametros.set('modo', 'gravar');
     parametros.set('validacao', relatorio.hashPacote);
-    const gravacao = await requisitar({ metodo: 'POST', rota: `admin/cargas?${parametros}`, corpo: conteudo, sessao: sessao(opcoes.usuario) });
-    return { status: gravacao.status, corpo: gravacao.corpo, relatorio: gravacao.status === 200 ? respostaCargaSchema.parse(JSON.parse(gravacao.corpo)) : null };
+    const gravacao = await requisitar({
+      metodo: 'POST',
+      rota: `admin/cargas?${parametros}`,
+      corpo: conteudo,
+      sessao: sessao(opcoes.usuario),
+    });
+    return {
+      status: gravacao.status,
+      corpo: gravacao.corpo,
+      relatorio: gravacao.status === 200 ? respostaCargaSchema.parse(JSON.parse(gravacao.corpo)) : null,
+    };
   }
 
-  async function gravar(conteudo: Buffer, opcoes: { completa?: boolean; tabela?: string } = {}): Promise<RespostaCarga> {
+  async function gravar(
+    conteudo: Buffer,
+    opcoes: { completa?: boolean; tabela?: string } = {},
+  ): Promise<RespostaCarga> {
     const resposta = await enviar(conteudo, { ...opcoes, gravar: true });
     expect(resposta.status, resposta.corpo).toBe(200);
     return resposta.relatorio as RespostaCarga;
@@ -141,9 +204,15 @@ describe('Importação única pelo canal arquivo', () => {
     const listaSenhas = path.join(temporario, 'senhas.txt');
     await (await import('node:fs/promises')).writeFile(listaSenhas, 'SenhaComumFicticia!12345\n');
     postgres = new EmbeddedPostgres({
-      databaseDir: path.join(temporario, 'postgres'), user: 'postgres', password: senhaSuperusuario, port: portaBanco,
-      persistent: true, authMethod: 'scram-sha-256', initdbFlags: ['--encoding=UTF8'],
-      postgresFlags: ['-c', 'listen_addresses=127.0.0.1'], onLog: () => {},
+      databaseDir: path.join(temporario, 'postgres'),
+      user: 'postgres',
+      password: senhaSuperusuario,
+      port: portaBanco,
+      persistent: true,
+      authMethod: 'scram-sha-256',
+      initdbFlags: ['--encoding=UTF8'],
+      postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
+      onLog: () => {},
     });
     await postgres.initialise();
     pararPostgres = await iniciarPostgres(postgres, path.join(temporario, 'postgres'), portaBanco);
@@ -153,18 +222,44 @@ describe('Importação única pelo canal arquivo', () => {
     await administradorBanco.query(`CREATE ROLE sisdoc_aplicativo LOGIN PASSWORD '${senhaAplicativo}'`);
     await administradorBanco.query('CREATE DATABASE sisdoc_importacao OWNER sisdoc_migrador');
     await instalar({
-      raiz, porta: portaHttps,
-      banco: { porta: portaBanco, nome: 'sisdoc_importacao', migrador: 'sisdoc_migrador', senhaMigrador, usuario: 'sisdoc_aplicativo', senha: senhaAplicativo },
-      origemPublica: origemTeste, contaServico: contaServicoTeste, listaSenhas, processos: { mascaras: ['####/####'] },
-      administrador: { matricula: 'ADMIN-IMPORT-FICTICIO', nome: 'Operador Fictício', senha: 'AdministradorImportFicticio!12345' },
+      raiz,
+      porta: portaHttps,
+      banco: {
+        porta: portaBanco,
+        nome: 'sisdoc_importacao',
+        migrador: 'sisdoc_migrador',
+        senhaMigrador,
+        usuario: 'sisdoc_aplicativo',
+        senha: senhaAplicativo,
+      },
+      origemPublica: origemTeste,
+      contaServico: contaServicoTeste,
+      listaSenhas,
+      processos: { mascaras: ['####/####'] },
+      administrador: {
+        matricula: 'ADMIN-IMPORT-FICTICIO',
+        nome: 'Operador Fictício',
+        senha: 'AdministradorImportFicticio!12345',
+      },
     });
     config = await carregarConfiguracao(path.join(raiz, 'config', 'aplicacao.json'));
     protetor = new ProtetorDados(config.chaves);
-    migrador = new Client({ host: '127.0.0.1', port: portaBanco, database: 'sisdoc_importacao', user: 'sisdoc_migrador', password: senhaMigrador });
+    migrador = new Client({
+      host: '127.0.0.1',
+      port: portaBanco,
+      database: 'sisdoc_importacao',
+      user: 'sisdoc_migrador',
+      password: senhaMigrador,
+    });
     await migrador.connect();
     poolAplicativo = new Pool({
-      host: config.banco.host, port: config.banco.porta, database: config.banco.nome,
-      user: config.banco.usuario, password: config.banco.senha, max: 10, connectionTimeoutMillis: limiteTempo(5000),
+      host: config.banco.host,
+      port: config.banco.porta,
+      database: config.banco.nome,
+      user: config.banco.usuario,
+      password: config.banco.senha,
+      max: 10,
+      connectionTimeoutMillis: limiteTempo(5000),
     });
     // Como no serviço (main.ts): conexão ociosa encerrada pelo PostgreSQL ao parar o cluster não derruba o processo.
     poolAplicativo.on('error', () => {});
@@ -180,17 +275,34 @@ describe('Importação única pelo canal arquivo', () => {
     if (migrador) await migrador.end();
     if (administradorBanco) await administradorBanco.end();
     if (pararPostgres) await pararPostgres();
-    if (raiz && path.basename(raiz).startsWith('SisDocVerificacao-')) await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-    if (temporario && path.basename(temporario).startsWith('sisdoc-importacao-')) await rm(temporario, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (raiz && path.basename(raiz).startsWith('SisDocVerificacao-'))
+      await rm(raiz, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+    if (temporario && path.basename(temporario).startsWith('sisdoc-importacao-'))
+      await rm(temporario, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
   });
 
   it('exige perfil administrador e validação do mesmo pacote antes de gravar', async () => {
     const zip = zipDoPacote(gerarPacoteSintetico({ pessoas: 2, inicio: 1 }));
-    const negado = await requisitar({ metodo: 'POST', rota: 'admin/cargas?modo=validar', corpo: zip, sessao: sessao('analista') });
+    const negado = await requisitar({
+      metodo: 'POST',
+      rota: 'admin/cargas?modo=validar',
+      corpo: zip,
+      sessao: sessao('analista'),
+    });
     expect(negado.status).toBe(403);
-    const semValidacao = await requisitar({ metodo: 'POST', rota: 'admin/cargas?modo=gravar', corpo: zip, sessao: sessao() });
+    const semValidacao = await requisitar({
+      metodo: 'POST',
+      rota: 'admin/cargas?modo=gravar',
+      corpo: zip,
+      sessao: sessao(),
+    });
     expect(semValidacao.status).toBe(409);
-    const outra = await requisitar({ metodo: 'POST', rota: `admin/cargas?modo=gravar&validacao=${'a'.repeat(64)}`, corpo: zip, sessao: sessao() });
+    const outra = await requisitar({
+      metodo: 'POST',
+      rota: `admin/cargas?modo=gravar&validacao=${'a'.repeat(64)}`,
+      corpo: zip,
+      sessao: sessao(),
+    });
     expect(outra.status).toBe(409);
     expect(await contar('pessoa')).toBe(0);
   });
@@ -213,7 +325,9 @@ describe('Importação única pelo canal arquivo', () => {
     expect(await contar('dependente')).toBe(pacote.dependente.length);
     expect(await contar('historico_funcional')).toBe(pacote.historico_funcional.length);
     expect(await contar('historico_financeiro')).toBe(pacote.historico_financeiro.length);
-    const carga = (await banco().query('SELECT canal, modo, situacao FROM importacao.carga WHERE id = $1', [gravada.cargaId])).rows[0];
+    const carga = (
+      await banco().query('SELECT canal, modo, situacao FROM importacao.carga WHERE id = $1', [gravada.cargaId])
+    ).rows[0];
     expect(carga).toEqual({ canal: 'arquivo', modo: 'incremental', situacao: 'gravada' });
 
     const repetida = await enviar(zip, { gravar: true });
@@ -228,22 +342,35 @@ describe('Importação única pelo canal arquivo', () => {
     const pessoa = pacote.pessoa[0];
     const relatorio = await gravar(zipDoPacote(pacote));
     expect(JSON.stringify(relatorio)).not.toContain(pessoa.cpf);
-    const linha = (await banco().query(`SELECT id::text, cpf_cifrado, nome, to_char(data_nascimento, 'YYYY-MM-DD') AS nascimento,
-      nome_mae_cifrado, end_cep_cifrado, agencia_cifrada FROM nucleo.pessoa WHERE cpf_hash = $1`, [protetor.hashCpf(pessoa.cpf)])).rows[0];
+    const linha = (
+      await banco().query(
+        `SELECT id::text, cpf_cifrado, nome, to_char(data_nascimento, 'YYYY-MM-DD') AS nascimento,
+      nome_mae_cifrado, end_cep_cifrado, agencia_cifrada FROM nucleo.pessoa WHERE cpf_hash = $1`,
+        [protetor.hashCpf(pessoa.cpf)],
+      )
+    ).rows[0];
     expect(linha.nome).toBe(pessoa.nome);
     expect(linha.nascimento).toBe(pessoa.data_nascimento);
-    const decifrar = (valor: Buffer, campo: string) => protetor.decifrar(valor, { schema: 'nucleo', tabela: 'pessoa', registroId: linha.id, campo }).toString('utf8');
+    const decifrar = (valor: Buffer, campo: string) =>
+      protetor.decifrar(valor, { schema: 'nucleo', tabela: 'pessoa', registroId: linha.id, campo }).toString('utf8');
     expect(linha.cpf_cifrado.includes(Buffer.from(pessoa.cpf))).toBe(false);
     expect(decifrar(linha.cpf_cifrado, 'cpf_cifrado')).toBe(pessoa.cpf);
     expect(decifrar(linha.nome_mae_cifrado, 'nome_mae_cifrado')).toBe(pessoa.nome_mae);
     expect(decifrar(linha.end_cep_cifrado, 'end_cep_cifrado')).toBe(pessoa.end_cep);
     expect(decifrar(linha.agencia_cifrada, 'agencia_cifrada')).toBe(pessoa.agencia);
     const financeiro = pacote.historico_financeiro[0];
-    const valor = (await banco().query('SELECT valor::text AS valor FROM nucleo.historico_financeiro WHERE id = $1', [financeiro.id])).rows[0].valor;
+    const valor = (
+      await banco().query('SELECT valor::text AS valor FROM nucleo.historico_financeiro WHERE id = $1', [financeiro.id])
+    ).rows[0].valor;
     expect(valor).toBe(financeiro.valor);
     const vinculo = pacote.vinculo[0];
-    const gravado = (await banco().query(`SELECT to_char(horario_inicio, 'HH24:MI') AS inicio, jornada_semanal FROM nucleo.vinculo
-      WHERE matricula = $1 AND numero_vinculo = $2`, [vinculo.matricula, vinculo.numero_vinculo])).rows[0];
+    const gravado = (
+      await banco().query(
+        `SELECT to_char(horario_inicio, 'HH24:MI') AS inicio, jornada_semanal FROM nucleo.vinculo
+      WHERE matricula = $1 AND numero_vinculo = $2`,
+        [vinculo.matricula, vinculo.numero_vinculo],
+      )
+    ).rows[0];
     expect(gravado).toEqual({ inicio: vinculo.horario_inicio, jornada_semanal: vinculo.jornada_semanal });
   });
 
@@ -251,10 +378,21 @@ describe('Importação única pelo canal arquivo', () => {
     const pacote = gerarPacoteSintetico({ pessoas: 2, inicio: 300, segundaMatriculaACada: 0, segundoVinculoACada: 0 });
     pacote.pessoa[1] = { ...pacote.pessoa[1], cpf: '12345678900' };
     pacote.vinculo.push({ ...pacote.vinculo[0], matricula: '999999', numero_vinculo: 1 });
-    pacote.historico_funcional.push({ ...pacote.historico_funcional[0], id: 999_999, tipo: 'FALTA', situacao: 'GOZADAS' });
+    pacote.historico_funcional.push({
+      ...pacote.historico_funcional[0],
+      id: 999_999,
+      tipo: 'FALTA',
+      situacao: 'GOZADAS',
+    });
     pacote.historico_financeiro.push({ ...pacote.historico_financeiro[0], id: 999_998, numero_vinculo: 7 });
-    pacote.dependente.push({ cpf_titular: pacote.pessoa[0].cpf, seq: 9, nome: 'DEPENDENTE FICTICIO', cpf_dependente: pacote.pessoa[0].cpf,
-      parentesco: 'FILHO', data_nascimento: '2015-01-01' });
+    pacote.dependente.push({
+      cpf_titular: pacote.pessoa[0].cpf,
+      seq: 9,
+      nome: 'DEPENDENTE FICTICIO',
+      cpf_dependente: pacote.pessoa[0].cpf,
+      parentesco: 'FILHO',
+      data_nascimento: '2015-01-01',
+    });
     const resposta = await enviar(zipDoPacote(pacote));
     expect(resposta.status, resposta.corpo).toBe(200);
     const relatorio = resposta.relatorio as RespostaCarga;
@@ -262,9 +400,15 @@ describe('Importação única pelo canal arquivo', () => {
     expect(motivos).toContain('pessoa:rejeitada:CPF: informe um CPF com dígitos verificadores válidos.');
     expect(motivos).toContain('matricula:rejeitada:A pessoa (CPF) da matrícula não existe ou foi rejeitada.');
     expect(motivos).toContain('vinculo:rejeitada:A matrícula do vínculo não existe ou foi rejeitada.');
-    expect(motivos).toContain('historico_funcional:rejeitada:Tipo de registro: período aquisitivo, situação e terço só valem para FERIAS.');
-    expect(motivos).toContain('historico_financeiro:rejeitada:O vínculo (matrícula + número) do histórico não existe ou foi rejeitado.');
-    expect(motivos).toContain('dependente:rejeitada:CPF do dependente: o CPF do dependente não pode ser o CPF do titular.');
+    expect(motivos).toContain(
+      'historico_funcional:rejeitada:Tipo de registro: período aquisitivo, situação e terço só valem para FERIAS.',
+    );
+    expect(motivos).toContain(
+      'historico_financeiro:rejeitada:O vínculo (matrícula + número) do histórico não existe ou foi rejeitado.',
+    );
+    expect(motivos).toContain(
+      'dependente:rejeitada:CPF do dependente: o CPF do dependente não pode ser o CPF do titular.',
+    );
     expect(motivos).not.toContain(pacote.pessoa[0].cpf);
     expect(relatorio.contagens.pessoa).toMatchObject({ incluir: 1, rejeitadas: 1 });
   });
@@ -281,7 +425,13 @@ describe('Importação única pelo canal arquivo', () => {
   });
 
   it('aceita XLSX de uma tabela, datas em série do Excel e altera registros existentes', async () => {
-    const pacote = gerarPacoteSintetico({ pessoas: 1, inicio: 500, historicosPorVinculo: 0, segundaMatriculaACada: 0, segundoVinculoACada: 0 });
+    const pacote = gerarPacoteSintetico({
+      pessoas: 1,
+      inicio: 500,
+      historicosPorVinculo: 0,
+      segundaMatriculaACada: 0,
+      segundoVinculoACada: 0,
+    });
     await gravar(zipDoPacote(pacote));
     const pessoa = pacote.pessoa[0];
     const colunas = ['cpf', 'nome', 'data_nascimento', 'sexo'];
@@ -289,8 +439,13 @@ describe('Importação única pelo canal arquivo', () => {
     const xlsx = escreverXlsx([colunas, [pessoa.cpf, 'PESSOA FICTICIA RENOMEADA', '29221', 'F']]);
     const relatorio = await gravar(xlsx, { tabela: 'pessoa' });
     expect(relatorio.contagens.pessoa).toMatchObject({ alterar: 1 });
-    const linha = (await banco().query(`SELECT nome, to_char(data_nascimento, 'YYYY-MM-DD') AS nascimento, nome_mae_cifrado
-      FROM nucleo.pessoa WHERE cpf_hash = $1`, [protetor.hashCpf(pessoa.cpf)])).rows[0];
+    const linha = (
+      await banco().query(
+        `SELECT nome, to_char(data_nascimento, 'YYYY-MM-DD') AS nascimento, nome_mae_cifrado
+      FROM nucleo.pessoa WHERE cpf_hash = $1`,
+        [protetor.hashCpf(pessoa.cpf)],
+      )
+    ).rows[0];
     expect(linha.nome).toBe('PESSOA FICTICIA RENOMEADA');
     expect(linha.nascimento).toBe('1980-01-01');
     // Coluna ausente do arquivo é vazia: o sistema não preserva nem completa o valor anterior.
@@ -303,16 +458,38 @@ describe('Importação única pelo canal arquivo', () => {
     const alterado = { ...pacote, pessoa: pacote.pessoa.map((p) => ({ ...p, estado_civil: 'CASADO' })) };
     const segunda = await gravar(zipDoPacote(alterado, ['pessoa']));
     expect(segunda.contagens.pessoa?.alterar).toBe(2);
-    const recusa = await requisitar({ metodo: 'POST', rota: `admin/cargas/${primeira.cargaId}/desfazer`, sessao: sessao() });
+    const recusa = await requisitar({
+      metodo: 'POST',
+      rota: `admin/cargas/${primeira.cargaId}/desfazer`,
+      sessao: sessao(),
+    });
     expect(recusa.status).toBe(409);
     expect(recusa.corpo).toContain('carga posterior');
-    const desfeitaSegunda = await requisitar({ metodo: 'POST', rota: `admin/cargas/${segunda.cargaId}/desfazer`, sessao: sessao() });
+    const desfeitaSegunda = await requisitar({
+      metodo: 'POST',
+      rota: `admin/cargas/${segunda.cargaId}/desfazer`,
+      sessao: sessao(),
+    });
     expect(desfeitaSegunda.status, desfeitaSegunda.corpo).toBe(200);
-    const estado = (await banco().query('SELECT estado_civil FROM nucleo.pessoa WHERE cpf_hash = $1', [protetor.hashCpf(pacote.pessoa[0].cpf)])).rows[0];
+    const estado = (
+      await banco().query('SELECT estado_civil FROM nucleo.pessoa WHERE cpf_hash = $1', [
+        protetor.hashCpf(pacote.pessoa[0].cpf),
+      ])
+    ).rows[0];
     expect(estado.estado_civil).toBeNull();
-    const desfeitaPrimeira = await requisitar({ metodo: 'POST', rota: `admin/cargas/${primeira.cargaId}/desfazer`, sessao: sessao() });
+    const desfeitaPrimeira = await requisitar({
+      metodo: 'POST',
+      rota: `admin/cargas/${primeira.cargaId}/desfazer`,
+      sessao: sessao(),
+    });
     expect(desfeitaPrimeira.status, desfeitaPrimeira.corpo).toBe(200);
-    expect((await banco().query('SELECT count(*)::int AS total FROM nucleo.pessoa WHERE cpf_hash = $1', [protetor.hashCpf(pacote.pessoa[0].cpf)])).rows[0].total).toBe(0);
+    expect(
+      (
+        await banco().query('SELECT count(*)::int AS total FROM nucleo.pessoa WHERE cpf_hash = $1', [
+          protetor.hashCpf(pacote.pessoa[0].cpf),
+        ])
+      ).rows[0].total,
+    ).toBe(0);
     const lista = await requisitar({ metodo: 'GET', rota: 'admin/cargas?limite=5', sessao: sessao() });
     expect(lista.status).toBe(200);
     const situacoes = (JSON.parse(lista.corpo) as { itens: { id: string; situacao: string }[] }).itens;
@@ -329,23 +506,43 @@ describe('Importação única pelo canal arquivo', () => {
   });
 
   it('recusa matrícula que já pertence a outra pessoa como divergência', async () => {
-    const primeira = gerarPacoteSintetico({ pessoas: 1, inicio: 800, segundaMatriculaACada: 0, segundoVinculoACada: 0, historicosPorVinculo: 0 });
+    const primeira = gerarPacoteSintetico({
+      pessoas: 1,
+      inicio: 800,
+      segundaMatriculaACada: 0,
+      segundoVinculoACada: 0,
+      historicosPorVinculo: 0,
+    });
     await gravar(zipDoPacote(primeira));
-    const outraPessoa = gerarPacoteSintetico({ pessoas: 1, inicio: 801, segundaMatriculaACada: 0, segundoVinculoACada: 0, historicosPorVinculo: 0 });
+    const outraPessoa = gerarPacoteSintetico({
+      pessoas: 1,
+      inicio: 801,
+      segundaMatriculaACada: 0,
+      segundoVinculoACada: 0,
+      historicosPorVinculo: 0,
+    });
     outraPessoa.matricula[0] = { ...outraPessoa.matricula[0], matricula: primeira.matricula[0].matricula };
     const resposta = await enviar(zipDoPacote(outraPessoa, ['pessoa', 'matricula']));
     expect(resposta.relatorio?.ocorrencias.some((o) => o.tipo === 'divergente' && o.tabela === 'matricula')).toBe(true);
   });
 
   /** Processa um pacote lido direto no motor, sem gravar (transação desfeita), com todas as ocorrências. */
-  async function processarSemGravar(lido: ReturnType<typeof lerPacote>, opcoes: { completa?: boolean; ocorrenciasLeitura?: RelatorioCarga['ocorrencias'] } = {}) {
+  async function processarSemGravar(
+    lido: ReturnType<typeof lerPacote>,
+    opcoes: { completa?: boolean; ocorrenciasLeitura?: RelatorioCarga['ocorrencias'] } = {},
+  ) {
     if (!poolAplicativo) throw new Error('Pool indisponível.');
     const cliente = await poolAplicativo.connect();
     try {
       await cliente.query('BEGIN');
       const { relatorio } = await processarCarga(cliente, protetor, lido.pacote, {
-        canal: 'arquivo', modo: opcoes.completa ? 'completa' : 'incremental', usuarioId: null, gravar: false,
-        hashPacote: 'e'.repeat(64), tabelas: lido.tabelas, ocorrenciasLeitura: opcoes.ocorrenciasLeitura ?? lido.ocorrencias,
+        canal: 'arquivo',
+        modo: opcoes.completa ? 'completa' : 'incremental',
+        usuarioId: null,
+        gravar: false,
+        hashPacote: 'e'.repeat(64),
+        tabelas: lido.tabelas,
+        ocorrenciasLeitura: opcoes.ocorrenciasLeitura ?? lido.ocorrencias,
         limiteOcorrencias: 1_000_000,
       });
       return relatorio;
@@ -384,22 +581,45 @@ describe('Importação única pelo canal arquivo', () => {
     expect(relatorio.contagens.historico_funcional).toMatchObject({ incluir: 1, inalteradas: 1, rejeitadas: 3 });
     expect(relatorio.contagens.historico_financeiro).toMatchObject({ incluir: 1, inalteradas: 1, rejeitadas: 3 });
     expect(relatorio.contagens.pessoa).toMatchObject({ incluir: 4, inalteradas: 1 });
-    const gravadas = (await banco().query<{ matricula: string; matricula_2: string | null }>(
-      'SELECT matricula, matricula_2 FROM nucleo.matricula WHERE matricula = ANY($1::text[]) ORDER BY matricula',
-      [novo.matricula.map((m) => m.matricula)])).rows;
-    expect(gravadas).toEqual([{ matricula: '100830', matricula_2: 'M2-830' }, { matricula: '100834', matricula_2: 'M2-834' }]);
-    expect((await banco().query('SELECT count(*)::int AS total FROM nucleo.vinculo WHERE matricula = ANY($1::text[])',
-      [['100831', '100832', '100833']])).rows[0].total).toBe(0);
+    const gravadas = (
+      await banco().query<{ matricula: string; matricula_2: string | null }>(
+        'SELECT matricula, matricula_2 FROM nucleo.matricula WHERE matricula = ANY($1::text[]) ORDER BY matricula',
+        [novo.matricula.map((m) => m.matricula)],
+      )
+    ).rows;
+    expect(gravadas).toEqual([
+      { matricula: '100830', matricula_2: 'M2-830' },
+      { matricula: '100834', matricula_2: 'M2-834' },
+    ]);
+    expect(
+      (
+        await banco().query('SELECT count(*)::int AS total FROM nucleo.vinculo WHERE matricula = ANY($1::text[])', [
+          ['100831', '100832', '100833'],
+        ])
+      ).rows[0].total,
+    ).toBe(0);
   });
 
   it('modo completa não acusa como ausente o registro que veio no envio em linha recusada', async () => {
-    const base = gerarPacoteSintetico({ pessoas: 2, inicio: 840, segundaMatriculaACada: 0, segundoVinculoACada: 0, historicosPorVinculo: 1 });
+    const base = gerarPacoteSintetico({
+      pessoas: 2,
+      inicio: 840,
+      segundaMatriculaACada: 0,
+      segundoVinculoACada: 0,
+      historicosPorVinculo: 1,
+    });
     expect(base.dependente).toHaveLength(1);
     await gravar(zipDoPacote(base));
-    const pessoaId = (await banco().query<{ id: string }>('SELECT id::text FROM nucleo.pessoa WHERE cpf_hash = $1',
-      [protetor.hashCpf(base.pessoa[0].cpf)])).rows[0].id;
-    const titularDependente = (await banco().query<{ id: string }>('SELECT id::text FROM nucleo.pessoa WHERE cpf_hash = $1',
-      [protetor.hashCpf(base.dependente[0].cpf_titular)])).rows[0].id;
+    const pessoaId = (
+      await banco().query<{ id: string }>('SELECT id::text FROM nucleo.pessoa WHERE cpf_hash = $1', [
+        protetor.hashCpf(base.pessoa[0].cpf),
+      ])
+    ).rows[0].id;
+    const titularDependente = (
+      await banco().query<{ id: string }>('SELECT id::text FROM nucleo.pessoa WHERE cpf_hash = $1', [
+        protetor.hashCpf(base.dependente[0].cpf_titular),
+      ])
+    ).rows[0].id;
 
     const envio: PacoteSintetico = structuredClone(base);
     // Uma linha recusada na leitura por tabela, com a chave do registro existente intacta.
@@ -410,29 +630,63 @@ describe('Importação única pelo canal arquivo', () => {
     envio.historico_financeiro[0] = { ...envio.historico_financeiro[0], valor: 'abc' };
     envio.dependente[0] = { ...envio.dependente[0], cpf_dependente: envio.dependente[0].cpf_titular };
     const relatorio = await processarSemGravar(lerPacote(zipDoPacote(envio)), { completa: true });
-    const recusadas = relatorio.ocorrencias.filter((o) => o.tipo === 'rejeitada').map((o) => o.tabela).sort();
-    expect(recusadas).toEqual(['dependente', 'historico_financeiro', 'historico_funcional', 'matricula', 'pessoa', 'vinculo']);
+    const recusadas = relatorio.ocorrencias
+      .filter((o) => o.tipo === 'rejeitada')
+      .map((o) => o.tabela)
+      .sort();
+    expect(recusadas).toEqual([
+      'dependente',
+      'historico_financeiro',
+      'historico_funcional',
+      'matricula',
+      'pessoa',
+      'vinculo',
+    ]);
     const removidas = relatorio.ocorrencias.filter((o) => o.tipo === 'removida');
     expect(removidas.length).toBeGreaterThan(0);
     const acusadas = removidas.map((o) => `${o.tabela}: ${o.motivo}`);
     expect(acusadas.filter((m) => m.includes(pessoaId))).toEqual([]);
     expect(acusadas.filter((m) => m.includes(`Matrícula ${base.matricula[0].matricula} `))).toEqual([]);
-    expect(acusadas.filter((m) => m.includes(`Vínculo ${base.vinculo[0].matricula}/${base.vinculo[0].numero_vinculo} `))).toEqual([]);
-    expect(acusadas.filter((m) => m.includes(`Histórico ${base.historico_funcional[0].id} `) && m.startsWith('historico_funcional'))).toEqual([]);
-    expect(acusadas.filter((m) => m.includes(`Histórico ${base.historico_financeiro[0].id} `) && m.startsWith('historico_financeiro'))).toEqual([]);
+    expect(
+      acusadas.filter((m) => m.includes(`Vínculo ${base.vinculo[0].matricula}/${base.vinculo[0].numero_vinculo} `)),
+    ).toEqual([]);
+    expect(
+      acusadas.filter(
+        (m) => m.includes(`Histórico ${base.historico_funcional[0].id} `) && m.startsWith('historico_funcional'),
+      ),
+    ).toEqual([]);
+    expect(
+      acusadas.filter(
+        (m) => m.includes(`Histórico ${base.historico_financeiro[0].id} `) && m.startsWith('historico_financeiro'),
+      ),
+    ).toEqual([]);
     expect(acusadas.filter((m) => m.includes(`da pessoa ${titularDependente} `))).toEqual([]);
   });
 
   it('modo completa não acusa como ausente o registro que veio no envio e ficou divergente ou recusado pelo motor', async () => {
-    const base = gerarPacoteSintetico({ pessoas: 1, inicio: 850, segundaMatriculaACada: 0, segundoVinculoACada: 0, historicosPorVinculo: 0 });
+    const base = gerarPacoteSintetico({
+      pessoas: 1,
+      inicio: 850,
+      segundaMatriculaACada: 0,
+      segundoVinculoACada: 0,
+      historicosPorVinculo: 0,
+    });
     await gravar(zipDoPacote(base));
-    const outra = gerarPacoteSintetico({ pessoas: 1, inicio: 851, segundaMatriculaACada: 0, segundoVinculoACada: 0, historicosPorVinculo: 0 });
+    const outra = gerarPacoteSintetico({
+      pessoas: 1,
+      inicio: 851,
+      segundaMatriculaACada: 0,
+      segundoVinculoACada: 0,
+      historicosPorVinculo: 0,
+    });
     await gravar(zipDoPacote(outra));
     // A matrícula de base vem atribuída a outra pessoa (divergente); o vínculo dela vem repetido (o segundo é recusado).
     const envio: PacoteSintetico = structuredClone(base);
     envio.matricula[0] = { ...envio.matricula[0], cpf: outra.pessoa[0].cpf };
     envio.vinculo.push({ ...envio.vinculo[0] });
-    const relatorio = await processarSemGravar(lerPacote(zipDoPacote(envio, ['pessoa', 'matricula', 'vinculo'])), { completa: true });
+    const relatorio = await processarSemGravar(lerPacote(zipDoPacote(envio, ['pessoa', 'matricula', 'vinculo'])), {
+      completa: true,
+    });
     expect(relatorio.ocorrencias.some((o) => o.tabela === 'matricula' && o.tipo === 'divergente')).toBe(true);
     expect(relatorio.ocorrencias.some((o) => o.tabela === 'vinculo' && o.tipo === 'rejeitada')).toBe(true);
     const acusadas = relatorio.ocorrencias.filter((o) => o.tipo === 'removida').map((o) => o.motivo);
@@ -441,19 +695,29 @@ describe('Importação única pelo canal arquivo', () => {
   });
 
   it('contagens do relatório incluem as rejeitadas e as divergentes vindas da leitura', async () => {
-    const lido = lerPacote(zipDoPacote(gerarPacoteSintetico({ pessoas: 1, inicio: 860, segundaMatriculaACada: 0, segundoVinculoACada: 0 }), ['vinculo']));
-    const relatorio = await processarSemGravar(lido, { ocorrenciasLeitura: [
-      { tabela: 'vinculo', posicao: 3, tipo: 'rejeitada', motivo: 'Linha recusada na leitura (teste).' },
-      { tabela: 'vinculo', posicao: 4, tipo: 'divergente', motivo: 'Linha divergente na leitura (teste).' },
-      { tabela: 'vinculo', posicao: 5, tipo: 'divergente', motivo: 'Linha divergente na leitura (teste).' },
-    ] });
+    const lido = lerPacote(
+      zipDoPacote(gerarPacoteSintetico({ pessoas: 1, inicio: 860, segundaMatriculaACada: 0, segundoVinculoACada: 0 }), [
+        'vinculo',
+      ]),
+    );
+    const relatorio = await processarSemGravar(lido, {
+      ocorrenciasLeitura: [
+        { tabela: 'vinculo', posicao: 3, tipo: 'rejeitada', motivo: 'Linha recusada na leitura (teste).' },
+        { tabela: 'vinculo', posicao: 4, tipo: 'divergente', motivo: 'Linha divergente na leitura (teste).' },
+        { tabela: 'vinculo', posicao: 5, tipo: 'divergente', motivo: 'Linha divergente na leitura (teste).' },
+      ],
+    });
     // 1 linha no pacote (recusada pelo motor: a matrícula não existe) + 1 recusada e 2 divergentes na leitura.
     expect(relatorio.contagens.vinculo).toMatchObject({ linhas: 4, rejeitadas: 2, divergentes: 2 });
   });
 
   it('não grava nada quando a gravação falha no meio e serializa cargas simultâneas', async () => {
     if (!poolAplicativo) throw new Error('Pool indisponível.');
-    const antes = { pessoa: await contar('pessoa'), vinculo: await contar('vinculo'), cargas: (await banco().query('SELECT count(*)::int AS total FROM importacao.carga')).rows[0].total };
+    const antes = {
+      pessoa: await contar('pessoa'),
+      vinculo: await contar('vinculo'),
+      cargas: (await banco().query('SELECT count(*)::int AS total FROM importacao.carga')).rows[0].total,
+    };
     const pacote = gerarPacoteSintetico({ pessoas: 5, inicio: 900 });
     const lido = lerPacote(zipDoPacote(pacote));
     const cliente = await poolAplicativo.connect();
@@ -465,21 +729,31 @@ describe('Importação única pelo canal arquivo', () => {
         get(alvo, propriedade) {
           if (propriedade !== 'query') return Reflect.get(alvo, propriedade);
           return (texto: unknown, ...resto: unknown[]) => {
-            if (typeof texto === 'string' && texto.includes('INSERT INTO nucleo.vinculo')) return Promise.reject(new Error('Falha sintética de disco.'));
+            if (typeof texto === 'string' && texto.includes('INSERT INTO nucleo.vinculo'))
+              return Promise.reject(new Error('Falha sintética de disco.'));
             return (consultaOriginal as (...a: unknown[]) => unknown)(texto, ...resto);
           };
         },
       });
-      await expect(processarCarga(comFalha, protetor, lido.pacote, {
-        canal: 'arquivo', modo: 'incremental', usuarioId: usuarios.get('admin')?.id ?? null, gravar: true,
-        hashPacote: 'f'.repeat(64), tabelas: lido.tabelas, ocorrenciasLeitura: lido.ocorrencias,
-      })).rejects.toThrow('Falha sintética de disco.');
+      await expect(
+        processarCarga(comFalha, protetor, lido.pacote, {
+          canal: 'arquivo',
+          modo: 'incremental',
+          usuarioId: usuarios.get('admin')?.id ?? null,
+          gravar: true,
+          hashPacote: 'f'.repeat(64),
+          tabelas: lido.tabelas,
+          ocorrenciasLeitura: lido.ocorrencias,
+        }),
+      ).rejects.toThrow('Falha sintética de disco.');
       await cliente.query('ROLLBACK');
     } finally {
       cliente.release();
     }
     expect(await contar('pessoa')).toBe(antes.pessoa);
-    expect((await banco().query('SELECT count(*)::int AS total FROM importacao.carga')).rows[0].total).toBe(antes.cargas);
+    expect((await banco().query('SELECT count(*)::int AS total FROM importacao.carga')).rows[0].total).toBe(
+      antes.cargas,
+    );
 
     const [a, b] = await Promise.all([
       enviar(zipDoPacote(gerarPacoteSintetico({ pessoas: 10, inicio: 950 })), { gravar: true }),
@@ -491,13 +765,21 @@ describe('Importação única pelo canal arquivo', () => {
   });
 
   it('valida e grava 40 mil linhas por tabela sem alterar nenhum valor', async () => {
-    const pacote: PacoteSintetico = gerarPacoteSintetico({ pessoas: 40_000, inicio: 1_000_000, segundaMatriculaACada: 0, segundoVinculoACada: 0, historicosPorVinculo: 1 });
+    const pacote: PacoteSintetico = gerarPacoteSintetico({
+      pessoas: 40_000,
+      inicio: 1_000_000,
+      segundaMatriculaACada: 0,
+      segundoVinculoACada: 0,
+      historicosPorVinculo: 1,
+    });
     pacote.dependente = [];
     const relatorio = await gravar(zipDoPacote(pacote));
     expect(relatorio.contagens.pessoa).toMatchObject({ linhas: 40_000, incluir: 40_000, rejeitadas: 0 });
     expect(relatorio.contagens.historico_financeiro).toMatchObject({ linhas: 40_000, incluir: 40_000 });
     const amostra = pacote.pessoa[39_999];
-    const linha = (await banco().query('SELECT nome FROM nucleo.pessoa WHERE cpf_hash = $1', [protetor.hashCpf(amostra.cpf)])).rows[0];
+    const linha = (
+      await banco().query('SELECT nome FROM nucleo.pessoa WHERE cpf_hash = $1', [protetor.hashCpf(amostra.cpf)])
+    ).rows[0];
     expect(linha.nome).toBe(amostra.nome);
     expect(cpfSintetico(1)).toHaveLength(11);
   }, 600_000);
@@ -519,10 +801,17 @@ describe('Importação única pelo canal arquivo', () => {
       const sessoes: Sessao[] = [];
       for (let indice = 0; indice < 64; indice += 1) {
         const matricula = `CARGA-${papel}-${indice}`;
-        await banco().query(`INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
-          VALUES ($1, $2, 'Usuário de carga fictício', $3, $4, false)`, [randomUUID(), matricula, senhaHash, papel]);
-        const login = await requisitar({ metodo: 'POST', rota: 'auth/login', tipoConteudo: 'application/json',
-          corpo: Buffer.from(JSON.stringify({ matricula, senha: senhaUsuarios })) });
+        await banco().query(
+          `INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
+          VALUES ($1, $2, 'Usuário de carga fictício', $3, $4, false)`,
+          [randomUUID(), matricula, senhaHash, papel],
+        );
+        const login = await requisitar({
+          metodo: 'POST',
+          rota: 'auth/login',
+          tipoConteudo: 'application/json',
+          corpo: Buffer.from(JSON.stringify({ matricula, senha: senhaUsuarios })),
+        });
         expect(login.status, login.corpo).toBe(200);
         if (!login.cookie) throw new Error('Sessão de carga ausente.');
         sessoes.push({ cookie: login.cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf });
@@ -530,25 +819,39 @@ describe('Importação única pelo canal arquivo', () => {
       grupos.set(papel, sessoes);
     }
     // 64 sessões mistas: 22 de analistas e 21 de cada outro perfil.
-    grupos.set('mistos', [...grupos.values()].flatMap((sessoes, indice) => sessoes.slice(0, indice === 0 ? 22 : 21)));
-    const vinculo = (await banco().query<{ pessoa_id: string; id: string }>(
-      'SELECT pessoa_id::text, id::text FROM nucleo.vinculo WHERE matricula = $1 AND numero_vinculo = 1', [volume.vinculo[0].matricula])).rows[0];
+    grupos.set(
+      'mistos',
+      [...grupos.values()].flatMap((sessoes, indice) => sessoes.slice(0, indice === 0 ? 22 : 21)),
+    );
+    const vinculo = (
+      await banco().query<{ pessoa_id: string; id: string }>(
+        'SELECT pessoa_id::text, id::text FROM nucleo.vinculo WHERE matricula = $1 AND numero_vinculo = 1',
+        [volume.vinculo[0].matricula],
+      )
+    ).rows[0];
     for (const [perfil, sessoes] of grupos) {
       expect(new Set(sessoes.map((s) => s.cookie)).size).toBe(64);
       const tempos: number[] = [];
-      for (const rota of ['auth/me', 'servidores?q=PESSOA&tipo=nome&limite=50',
-        `servidores/${vinculo.pessoa_id}/referencias?vinculoId=${vinculo.id}`]) {
-        await Promise.all(sessoes.map(async (sessao) => {
-          const inicio = performance.now();
-          const resposta = await requisitar({ metodo: 'GET', rota, sessao });
-          tempos.push(performance.now() - inicio);
-          expect(resposta.status, `${perfil}: ${rota}: ${resposta.corpo}`).toBe(200);
-        }));
+      for (const rota of [
+        'auth/me',
+        'servidores?q=PESSOA&tipo=nome&limite=50',
+        `servidores/${vinculo.pessoa_id}/referencias?vinculoId=${vinculo.id}`,
+      ]) {
+        await Promise.all(
+          sessoes.map(async (sessao) => {
+            const inicio = performance.now();
+            const resposta = await requisitar({ metodo: 'GET', rota, sessao });
+            tempos.push(performance.now() - inicio);
+            expect(resposta.status, `${perfil}: ${rota}: ${resposta.corpo}`).toBe(200);
+          }),
+        );
       }
       tempos.sort((a, b) => a - b);
-      const p95 = tempos[Math.ceil(tempos.length * .95) - 1];
+      const p95 = tempos[Math.ceil(tempos.length * 0.95) - 1];
       const maximo = tempos[tempos.length - 1];
-      console.log(`Carga HTTPS: perfil=${perfil}, usuários=64, requisições=${tempos.length}, erros=0, p95=${p95.toFixed(1)} ms, máximo=${maximo.toFixed(1)} ms.`);
+      console.log(
+        `Carga HTTPS: perfil=${perfil}, usuários=64, requisições=${tempos.length}, erros=0, p95=${p95.toFixed(1)} ms, máximo=${maximo.toFixed(1)} ms.`,
+      );
       // Latência sob 64 requisições simultâneas só é medida localmente (hardware do servidor);
       // no CI vale apenas a ausência de erros e de espera residual no pool.
       if (!EM_CI) {

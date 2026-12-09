@@ -2,7 +2,7 @@ import {
   dataFuncionalSchema,
   type DadosFontePreviaDof,
   type RascunhoDof,
-  type SolicitarCalculoDof
+  type SolicitarCalculoDof,
 } from '@sisdoc/contratos';
 import { type PoolClient } from 'pg';
 import { z } from 'zod';
@@ -62,7 +62,8 @@ export function entradaOrdenada(entrada: SolicitarCalculoDof): SolicitarCalculoD
 /** Tenta lock compartilhado transacional sem aguardar uma atualização da fonte em andamento. */
 export async function tentarBloqueioFonte(cliente: PoolClient): Promise<boolean> {
   const bloqueio = await cliente.query<{ obtido: boolean }>(
-    'SELECT pg_try_advisory_xact_lock_shared($1, $2) AS obtido', [...CHAVE_BLOQUEIO_FONTE_DOF],
+    'SELECT pg_try_advisory_xact_lock_shared($1, $2) AS obtido',
+    [...CHAVE_BLOQUEIO_FONTE_DOF],
   );
   return bloqueio.rows[0].obtido;
 }

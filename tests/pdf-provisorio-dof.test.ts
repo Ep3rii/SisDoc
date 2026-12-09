@@ -29,12 +29,27 @@ async function lerPaginas(pdf: Buffer): Promise<PaginaPdf[]> {
       const pagina = await documento.getPage(numero);
       const viewport = pagina.getViewport({ scale: 1 });
       const conteudo = await pagina.getTextContent();
-      const itens = conteudo.items.flatMap((item) => 'str' in item ? [{
-        texto: item.str, x: item.transform[4], y: item.transform[5], largura: item.width, altura: item.height,
-      }] : []);
+      const itens = conteudo.items.flatMap((item) =>
+        'str' in item
+          ? [
+              {
+                texto: item.str,
+                x: item.transform[4],
+                y: item.transform[5],
+                largura: item.width,
+                altura: item.height,
+              },
+            ]
+          : [],
+      );
       paginas.push({
-        largura: viewport.width, altura: viewport.height, itens,
-        texto: itens.map((item) => item.texto).join(' ').replace(/\s+/g, ' '),
+        largura: viewport.width,
+        altura: viewport.height,
+        itens,
+        texto: itens
+          .map((item) => item.texto)
+          .join(' ')
+          .replace(/\s+/g, ' '),
       });
     }
     return paginas;
@@ -85,8 +100,9 @@ describe('PDF provisório de DOF sem emissão', () => {
     expect(dadosPdfProvisorioDofSchema.safeParse({ ...dados, matricula: 'OUTRA' }).success).toBe(false);
     expect(dadosPdfProvisorioDofSchema.safeParse({ ...dados, provaFonte: 'a'.repeat(64) }).success).toBe(false);
     expect(() => capturarDadosPdfProvisorioDof(previa)).toThrow();
-    expect(renderizarPreviaDof({ ...dados, fonteSelecionadaAlterada: true }))
-      .toContain('A pessoa ou o vínculo mudou após a conferência.');
+    expect(renderizarPreviaDof({ ...dados, fonteSelecionadaAlterada: true })).toContain(
+      'A pessoa ou o vínculo mudou após a conferência.',
+    );
   });
 
   it('gera A4 com tabela de 45 anos, cabeçalhos, páginas e conteúdo dentro das folhas', async () => {
@@ -116,10 +132,22 @@ describe('PDF provisório de DOF sem emissão', () => {
       const linhaImpressa = pagina.itens
         .filter((elemento) => Math.abs(elemento.y - item.y) < 1 && elemento.texto.trim())
         .flatMap((elemento) => elemento.texto.trim().split(/\s+/));
-      expect(linhaImpressa, `Colunas de ${linha.ano}`).toEqual([
-        linha.ano, linha.faltas, linha.ts, linha.pf, linha.ip, linha.outros, linha.deducaoContribuicao,
-        linha.pb, linha.pv, linha.licencaPremio, linha.efetivoExercicio, linha.contribuicao,
-      ].map(String));
+      expect(linhaImpressa, `Colunas de ${linha.ano}`).toEqual(
+        [
+          linha.ano,
+          linha.faltas,
+          linha.ts,
+          linha.pf,
+          linha.ip,
+          linha.outros,
+          linha.deducaoContribuicao,
+          linha.pb,
+          linha.pv,
+          linha.licencaPremio,
+          linha.efetivoExercicio,
+          linha.contribuicao,
+        ].map(String),
+      );
     }
     expect(navegador.contexts()).toHaveLength(0);
   });
@@ -130,13 +158,21 @@ describe('PDF provisório de DOF sem emissão', () => {
       ...base,
       blocos: Array.from({ length: 200 }, (_, indice) => {
         const prefixo = `BLOCO${String(indice).padStart(3, '0')}:`;
-        return { id: randomUUID(), codigo: 'complementares', ativo: true, texto: prefixo + 'x'.repeat(100 - prefixo.length) };
+        return {
+          id: randomUUID(),
+          codigo: 'complementares',
+          ativo: true,
+          texto: prefixo + 'x'.repeat(100 - prefixo.length),
+        };
       }),
     };
     expect(dados.blocos.reduce((total, bloco) => total + bloco.texto.length, 0)).toBe(20000);
     const paginas = await lerPaginas(await renderizarPdfProvisorioDof(navegador, dados));
     conferirGeometria(paginas);
-    const texto = paginas.map((pagina) => pagina.texto).join(' ').replace(/\s+/g, '');
+    const texto = paginas
+      .map((pagina) => pagina.texto)
+      .join(' ')
+      .replace(/\s+/g, '');
     for (let indice = 0; indice < 200; indice += 1) {
       const prefixo = `BLOCO${String(indice).padStart(3, '0')}:`;
       expect(texto).toContain(prefixo + 'x'.repeat(100 - prefixo.length));
@@ -175,9 +211,9 @@ describe('PDF provisório de DOF sem emissão', () => {
       previa.fonte.nome = nome;
       return previa;
     });
-    const documentos = await Promise.all(previas.map((previa) =>
-      renderizarPdfProvisorioDof(navegador, capturarDadosPdfProvisorioDof(previa)),
-    ));
+    const documentos = await Promise.all(
+      previas.map((previa) => renderizarPdfProvisorioDof(navegador, capturarDadosPdfProvisorioDof(previa))),
+    );
     for (const [indice, documento] of documentos.entries()) {
       const texto = (await lerPaginas(documento)).map((pagina) => pagina.texto).join(' ');
       expect(texto).toContain(previas[indice].nome);
@@ -194,8 +230,9 @@ describe('PDF provisório de DOF sem emissão', () => {
       return contexto;
     });
     try {
-      await expect(renderizarPdfProvisorioDof(navegador, capturarDadosPdfProvisorioDof(previaSintetica())))
-        .rejects.toThrow('Falha sintética de página.');
+      await expect(
+        renderizarPdfProvisorioDof(navegador, capturarDadosPdfProvisorioDof(previaSintetica())),
+      ).rejects.toThrow('Falha sintética de página.');
       expect(navegador.contexts()).toHaveLength(0);
     } finally {
       espiao.mockRestore();
@@ -215,11 +252,12 @@ describe('PDF provisório de DOF sem emissão', () => {
       return contexto;
     });
     try {
-      await expect(renderizarPdfProvisorioDof(navegador, capturarDadosPdfProvisorioDof(previaSintetica())))
-        .rejects.toMatchObject({
-          name: 'AggregateError',
-          errors: [{ message: 'Falha sintética de página.' }, { message: 'Falha sintética de encerramento.' }],
-        });
+      await expect(
+        renderizarPdfProvisorioDof(navegador, capturarDadosPdfProvisorioDof(previaSintetica())),
+      ).rejects.toMatchObject({
+        name: 'AggregateError',
+        errors: [{ message: 'Falha sintética de página.' }, { message: 'Falha sintética de encerramento.' }],
+      });
       expect(navegador.contexts()).toHaveLength(0);
     } finally {
       espiao.mockRestore();
@@ -244,7 +282,9 @@ describe('PDF provisório de DOF sem emissão', () => {
       const mediana = (ordenadas[9] + ordenadas[10]) / 2;
       const p95 = ordenadas[18];
       const maximo = ordenadas[19];
-      console.info(`PDF provisório aquecido, com gravação e sem fila: mediana ${mediana.toFixed(1)} ms; p95 ${p95.toFixed(1)} ms; máximo ${maximo.toFixed(1)} ms.`);
+      console.info(
+        `PDF provisório aquecido, com gravação e sem fila: mediana ${mediana.toFixed(1)} ms; p95 ${p95.toFixed(1)} ms; máximo ${maximo.toFixed(1)} ms.`,
+      );
       expect(maximo).toBeLessThan(limiteTempo(5000));
     } finally {
       if (path.basename(diretorio).startsWith('sisdoc-pdf-medicao-')) {

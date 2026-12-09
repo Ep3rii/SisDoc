@@ -14,8 +14,9 @@ describe('resultado de domínio após a transação', () => {
     ['conflito', 409],
     ['nao_encontrado', 404],
   ] as const)('traduz %s sem perder a mensagem de domínio', (tipo, status) => {
-    expect(() => concluir({ falha: { tipo, mensagem: 'Falha sintética auditada.' } }))
-      .toThrowError(expect.objectContaining({ status, message: 'Falha sintética auditada.' }));
+    expect(() => concluir({ falha: { tipo, mensagem: 'Falha sintética auditada.' } })).toThrowError(
+      expect.objectContaining({ status, message: 'Falha sintética auditada.' }),
+    );
   });
 });
 
@@ -23,7 +24,10 @@ describe('resultado de domínio após a transação', () => {
 function poolSimulado() {
   const comandos: string[] = [];
   const cliente = {
-    query: async (sql: string) => { comandos.push(sql); return { rows: [], rowCount: 0 }; },
+    query: async (sql: string) => {
+      comandos.push(sql);
+      return { rows: [], rowCount: 0 };
+    },
     release: () => undefined,
   };
   return { comandos, pool: { connect: async () => cliente } as unknown as Pool };
@@ -39,7 +43,8 @@ describe('FalhaComDesfazimento (recusa depois da conferência na emissão direta
     }).catch((capturado: unknown) => capturado);
     expect(comandos).toEqual(['BEGIN', 'INSERT conferencia', 'ROLLBACK']);
     expect(erro).toBeInstanceOf(FalhaComDesfazimento);
-    expect(() => concluir({ falha: (erro as FalhaComDesfazimento).falha }))
-      .toThrowError(expect.objectContaining({ status: 409, message: falha.mensagem }));
+    expect(() => concluir({ falha: (erro as FalhaComDesfazimento).falha })).toThrowError(
+      expect.objectContaining({ status: 409, message: falha.mensagem }),
+    );
   });
 });

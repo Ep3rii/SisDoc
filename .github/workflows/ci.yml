@@ -37,6 +37,16 @@ jobs:
       - name: Dependências
         run: npm ci
 
+      # Política de qualidade de código (constituição): roda antes do resto para falhar cedo.
+      # Só no Linux: o resultado não depende do sistema e o Windows faz checkout com CRLF.
+      - name: Formatação (Prettier)
+        if: runner.os == 'Linux'
+        run: npm run formatar:conferir
+
+      - name: Lint (ESLint; dívida anterior à política em eslint-suppressions.json)
+        if: runner.os == 'Linux'
+        run: npm run lint
+
       - name: Chromium (Linux, com bibliotecas do sistema)
         if: runner.os == 'Linux'
         run: npx playwright install --with-deps chromium

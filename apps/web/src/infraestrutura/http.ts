@@ -3,7 +3,10 @@ const RESPOSTA_INVALIDA = 'O servidor retornou uma resposta inválida. Contate o
 
 export class ErroApi extends Error {
   /** Preserva o status HTTP para distinguir sessão expirada, conflito e falha de comunicação. */
-  constructor(readonly status: number, mensagem: string) {
+  constructor(
+    readonly status: number,
+    mensagem: string,
+  ) {
     super(mensagem);
   }
 }
@@ -42,8 +45,10 @@ export async function requisitar(
     throw new ErroApi(resposta.status, RESPOSTA_INVALIDA);
   }
   if (!resposta.ok) {
-    const detalhe = typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string'
-      ? dados.detail : 'Não foi possível concluir a operação. Contate o administrador.';
+    const detalhe =
+      typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string'
+        ? dados.detail
+        : 'Não foi possível concluir a operação. Contate o administrador.';
     throw new ErroApi(resposta.status, detalhe);
   }
   if (metodo !== 'GET') window.dispatchEvent(new Event('sisdoc:alteracao'));
@@ -54,12 +59,21 @@ export async function requisitar(
  * POST autenticado com corpo próprio (arquivo enviado ou JSON de um download). Falha de rede e resposta
  * de erro viram ErroApi com o detalhe do servidor, inclusive quando o corpo não é JSON (ex.: erro do proxy).
  */
-export async function enviarBruto(rota: string, csrf: string, corpo: Blob | string, tipo: string, falha: string): Promise<Response> {
+export async function enviarBruto(
+  rota: string,
+  csrf: string,
+  corpo: Blob | string,
+  tipo: string,
+  falha: string,
+): Promise<Response> {
   let resposta: Response;
   try {
     resposta = await fetch(`/api/v1/${rota}`, {
-      method: 'POST', credentials: 'same-origin', cache: 'no-store',
-      headers: { 'Content-Type': tipo, 'X-CSRF-Token': csrf }, body: corpo,
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { 'Content-Type': tipo, 'X-CSRF-Token': csrf },
+      body: corpo,
     });
   } catch {
     throw new ErroApi(0, SEM_CONEXAO);
@@ -68,7 +82,8 @@ export async function enviarBruto(rota: string, csrf: string, corpo: Blob | stri
     let detalhe = falha;
     try {
       const dados: unknown = await resposta.json();
-      if (typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string') detalhe = dados.detail;
+      if (typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string')
+        detalhe = dados.detail;
     } catch {
       // Corpo não JSON: mantém a mensagem da operação.
     }
@@ -98,8 +113,7 @@ export function validar<T>(
 
 /** Exige confirmação booleana explícita; uma resposta HTTP bem-sucedida sozinha não prova a gravação. */
 export function confirmar(entrada: unknown, campo: string): void {
-  if (typeof entrada !== 'object' || entrada === null || !(campo in entrada)
-      || Reflect.get(entrada, campo) !== true) {
+  if (typeof entrada !== 'object' || entrada === null || !(campo in entrada) || Reflect.get(entrada, campo) !== true) {
     throw new ErroApi(0, 'O servidor não confirmou a operação. Contate o administrador.');
   }
 }

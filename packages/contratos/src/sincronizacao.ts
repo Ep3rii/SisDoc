@@ -5,23 +5,34 @@ import { z } from 'zod';
 const horarioSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Informe o horário no formato HH:MM.');
 
 export const configuracaoSincronizacaoSchema = z.strictObject({
-  url: z.url({ protocol: /^https?$/ }).max(2000).refine((valor) => {
-    const endereco = new URL(valor);
-    return endereco.username === '' && endereco.password === '' && endereco.hash === '' && endereco.search === '';
-  }, 'A URL da API não pode conter credenciais, parâmetros nem fragmento.'),
+  url: z
+    .url({ protocol: /^https?$/ })
+    .max(2000)
+    .refine((valor) => {
+      const endereco = new URL(valor);
+      return endereco.username === '' && endereco.password === '' && endereco.hash === '' && endereco.search === '';
+    }, 'A URL da API não pode conter credenciais, parâmetros nem fragmento.'),
   credencialArquivo: z.string().min(1).optional(),
   /** Intervalo entre pulls; ignorado quando `horarios` é informado. */
   intervaloMinutos: z.number().int().min(5).max(10080).default(720),
   /** Horários fixos do dia (hora local do servidor), ex.: ["06:00", "18:00"]. */
-  horarios: z.array(horarioSchema).min(1).max(24)
-    .refine((lista) => new Set(lista).size === lista.length, 'Horários repetidos.').optional(),
+  horarios: z
+    .array(horarioSchema)
+    .min(1)
+    .max(24)
+    .refine((lista) => new Set(lista).size === lista.length, 'Horários repetidos.')
+    .optional(),
   limitePagina: z.number().int().min(1).max(50).default(50),
   timeoutMs: z.number().int().min(100).max(60000).default(10000),
   pausaDisjuntorMinutos: z.number().int().min(1).max(1440).default(15),
   esperaRepeticaoMs: z.number().int().min(10).max(60000).default(1000),
 });
 
-const cursorApiSchema = z.string().min(1).max(500).regex(/^[\x21-\x7e]+$/);
+const cursorApiSchema = z
+  .string()
+  .min(1)
+  .max(500)
+  .regex(/^[\x21-\x7e]+$/);
 
 /** Envelope de página; os itens são validados um a um (um item inválido não descarta a página). */
 export const paginaApiPullSchema = z.object({

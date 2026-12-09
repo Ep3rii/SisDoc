@@ -19,11 +19,19 @@ function binariosPgPadrao(): string {
 
 function caddyfilePadrao(): string {
   if (process.env.SISDOC_CADDYFILE) return process.env.SISDOC_CADDYFILE;
-  return windows ? path.win32.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SisDoc', 'proxy', 'Caddyfile') : '/etc/caddy/Caddyfile';
+  return windows
+    ? path.win32.join(process.env.ProgramData ?? 'C:\\ProgramData', 'SisDoc', 'proxy', 'Caddyfile')
+    : '/etc/caddy/Caddyfile';
 }
 
 async function powershell(comando: string): Promise<string> {
-  const exe = path.win32.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const exe = path.win32.join(
+    process.env.SystemRoot ?? 'C:\\Windows',
+    'System32',
+    'WindowsPowerShell',
+    'v1.0',
+    'powershell.exe',
+  );
   const { stdout } = await execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', comando], { windowsHide: true });
   return stdout.trim();
 }
@@ -40,12 +48,14 @@ function servicosDoSistema(): ServicosTroca {
         }
       },
       async parar() {
-        await powershell("Stop-Service SisDocCaddy -ErrorAction Stop; Stop-Service SisDoc -ErrorAction Stop");
-        const estado = await powershell("(Get-Service 'SisDoc','SisDocCaddy' | Where-Object Status -ne 'Stopped').Count");
+        await powershell('Stop-Service SisDocCaddy -ErrorAction Stop; Stop-Service SisDoc -ErrorAction Stop');
+        const estado = await powershell(
+          "(Get-Service 'SisDoc','SisDocCaddy' | Where-Object Status -ne 'Stopped').Count",
+        );
         if (estado !== '0') throw new ErroRecriacao('Os serviços não pararam.');
       },
       async iniciar() {
-        await powershell("Start-Service SisDoc -ErrorAction Stop; Start-Service SisDocCaddy -ErrorAction Stop");
+        await powershell('Start-Service SisDoc -ErrorAction Stop; Start-Service SisDocCaddy -ErrorAction Stop');
       },
     };
   }
@@ -81,18 +91,22 @@ async function executar(): Promise<void> {
     try {
       provisionamento = await lerProvisionamento(arquivoProvisionamento());
     } catch (erro) {
-      throw new ErroRecriacao(`${erro instanceof Error ? erro.message : 'Provisionamento ilegível.'} Corrija o arquivo antes de recriar o banco.`);
+      throw new ErroRecriacao(
+        `${erro instanceof Error ? erro.message : 'Provisionamento ilegível.'} Corrija o arquivo antes de recriar o banco.`,
+      );
     }
     const commitAnterior = await git(repositorio, 'rev-parse', '--short', 'ORIG_HEAD').catch(() => undefined);
     process.stdout.write(
       'Recriação do banco do SisDoc pelo esquema novo (spec 000-baseline).\n' +
-      `Instalação atual: ${raiz}\nBanco: ${provisionamento.nome} em ${provisionamento.host}:${provisionamento.porta}\n` +
-      'O banco novo começa sem servidores e mantém só os usuários e as senhas. Tudo o mais é descartado,\n' +
-      'depois de um backup verificado por restauração completa. Cada passo destrutivo pede confirmação.\n',
+        `Instalação atual: ${raiz}\nBanco: ${provisionamento.nome} em ${provisionamento.host}:${provisionamento.porta}\n` +
+        'O banco novo começa sem servidores e mantém só os usuários e as senhas. Tudo o mais é descartado,\n' +
+        'depois de um backup verificado por restauração completa. Cada passo destrutivo pede confirmação.\n',
     );
     const contaPadrao = windows ? 'S-1-5-19' : 'sisdoc';
-    const contaServico = (await entrada.perguntar(
-      `${windows ? 'SID da conta do serviço' : 'Usuário do serviço'} [${contaPadrao}]: `)).trim() || contaPadrao;
+    const contaServico =
+      (
+        await entrada.perguntar(`${windows ? 'SID da conta do serviço' : 'Usuário do serviço'} [${contaPadrao}]: `)
+      ).trim() || contaPadrao;
     const resultado = await recriarBanco({
       raiz,
       caddyfile: caddyfilePadrao(),
@@ -108,7 +122,8 @@ async function executar(): Promise<void> {
       verificarCheckout: async () => {
         const ramo = await git(repositorio, 'rev-parse', '--abbrev-ref', 'HEAD');
         const pendencias = await git(repositorio, 'status', '--porcelain');
-        if (ramo !== 'main' || pendencias !== '') throw new ErroRecriacao('O checkout precisa estar em main, sem alterações locais.');
+        if (ramo !== 'main' || pendencias !== '')
+          throw new ErroRecriacao('O checkout precisa estar em main, sem alterações locais.');
         if (!existsSync(path.join(repositorio, 'apps', 'api', 'dist', 'esquema', 'esquema.sql'))) {
           throw new ErroRecriacao('Compile o código (npm run build) antes de recriar o banco.');
         }
@@ -116,12 +131,14 @@ async function executar(): Promise<void> {
     });
     process.stdout.write(
       `\nResultado: ${resultado.situacao}. Log: ${resultado.arquivoLog}\n` +
-      (resultado.indisponibilidadeMs === null ? '' : `Indisponibilidade: ${Math.round(resultado.indisponibilidadeMs / 60000)} min.\n`),
+        (resultado.indisponibilidadeMs === null
+          ? ''
+          : `Indisponibilidade: ${Math.round(resultado.indisponibilidadeMs / 60000)} min.\n`),
     );
     if (resultado.situacao === 'concluida') {
       process.stdout.write(
         'Próximos passos: registre a aprovação de cada modelo (npm run aprovar-modelo DOF, DTC_IPAM, DTC_COMISSIONADO, DTC_INSS),\n' +
-        'configure o pull e faça a primeira carga (docs/OPERACAO.md). Guarde a pasta da operação até o responsável decidir o descarte.\n',
+          'configure o pull e faça a primeira carga (docs/OPERACAO.md). Guarde a pasta da operação até o responsável decidir o descarte.\n',
       );
     } else {
       process.exitCode = 1;
@@ -132,8 +149,12 @@ async function executar(): Promise<void> {
 }
 
 executar().catch((erro: unknown) => {
-  const mensagem = erro instanceof ErroRecriacao ? erro.message
-    : erro instanceof Error && erro.name === 'AbortError' ? 'Recriação cancelada.' : 'A recriação falhou antes de alterar o banco.';
+  const mensagem =
+    erro instanceof ErroRecriacao
+      ? erro.message
+      : erro instanceof Error && erro.name === 'AbortError'
+        ? 'Recriação cancelada.'
+        : 'A recriação falhou antes de alterar o banco.';
   process.stderr.write(`${mensagem}\n`);
   process.exitCode = 1;
 });

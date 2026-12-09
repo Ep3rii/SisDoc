@@ -51,48 +51,55 @@ const assinaturaSnapshotSchema = z.strictObject({
 });
 
 export const fonteEmissaoDofSchema = dadosFontePreviaDofSchema.omit({
-  documentoId: true, revisao: true, provaFonte: true,
+  documentoId: true,
+  revisao: true,
+  provaFonte: true,
 });
 
-export const snapshotEmissaoDofSchema = z.strictObject({
-  classificacao: z.literal('emissao'),
-  tipo: z.literal('DOF'),
-  documentoId: z.uuid(),
-  emissaoId: z.uuid(),
-  revisao: revisaoSchema,
-  numero: z.number().int().min(1),
-  ano: z.number().int().min(1).max(9999),
-  numeroFormatado: z.string().min(1),
-  emitidoEm: z.iso.datetime(),
-  dataEmissao: z.iso.date(),
-  nome: z.string().min(1),
-  matricula: z.string().min(1),
-  fonte: fonteEmissaoDofSchema,
-  entrada: solicitarCalculoDofSchema,
-  resultado: resultadoCalculoDofSchema,
-  blocos: z.array(blocoRascunhoDofSchema).max(200),
-  processo: numeroProcessoSchema,
-  regra: z.strictObject({ id: z.uuid(), codigo: z.string().min(1), versao: z.string().min(1) }),
-  template: z.strictObject({ id: z.uuid(), versao: z.string().min(1) }),
-  aprovacao: z.strictObject({
-    id: z.uuid(),
-    aprovadoPor: z.string().min(1),
-    referenciaDecisao: z.string().min(1),
-    aprovadoEm: z.iso.datetime(),
-  }),
-  assinaturas: z.strictObject({
-    autor: assinaturaSnapshotSchema,
-    conferente: assinaturaSnapshotSchema,
-    emitente: assinaturaSnapshotSchema,
-  }),
-}).superRefine((dados, contexto) => {
-  if (dados.nome !== dados.fonte.nome || dados.matricula !== dados.fonte.matricula) {
-    contexto.addIssue({ code: 'custom', message: 'A identidade do snapshot é inconsistente.' });
-  }
-  if (dados.entrada.inicio !== dados.resultado.periodo.inicioInformado || dados.entrada.fim !== dados.resultado.periodo.fim) {
-    contexto.addIssue({ code: 'custom', message: 'O período do snapshot é inconsistente.' });
-  }
-});
+export const snapshotEmissaoDofSchema = z
+  .strictObject({
+    classificacao: z.literal('emissao'),
+    tipo: z.literal('DOF'),
+    documentoId: z.uuid(),
+    emissaoId: z.uuid(),
+    revisao: revisaoSchema,
+    numero: z.number().int().min(1),
+    ano: z.number().int().min(1).max(9999),
+    numeroFormatado: z.string().min(1),
+    emitidoEm: z.iso.datetime(),
+    dataEmissao: z.iso.date(),
+    nome: z.string().min(1),
+    matricula: z.string().min(1),
+    fonte: fonteEmissaoDofSchema,
+    entrada: solicitarCalculoDofSchema,
+    resultado: resultadoCalculoDofSchema,
+    blocos: z.array(blocoRascunhoDofSchema).max(200),
+    processo: numeroProcessoSchema,
+    regra: z.strictObject({ id: z.uuid(), codigo: z.string().min(1), versao: z.string().min(1) }),
+    template: z.strictObject({ id: z.uuid(), versao: z.string().min(1) }),
+    aprovacao: z.strictObject({
+      id: z.uuid(),
+      aprovadoPor: z.string().min(1),
+      referenciaDecisao: z.string().min(1),
+      aprovadoEm: z.iso.datetime(),
+    }),
+    assinaturas: z.strictObject({
+      autor: assinaturaSnapshotSchema,
+      conferente: assinaturaSnapshotSchema,
+      emitente: assinaturaSnapshotSchema,
+    }),
+  })
+  .superRefine((dados, contexto) => {
+    if (dados.nome !== dados.fonte.nome || dados.matricula !== dados.fonte.matricula) {
+      contexto.addIssue({ code: 'custom', message: 'A identidade do snapshot é inconsistente.' });
+    }
+    if (
+      dados.entrada.inicio !== dados.resultado.periodo.inicioInformado ||
+      dados.entrada.fim !== dados.resultado.periodo.fim
+    ) {
+      contexto.addIssue({ code: 'custom', message: 'O período do snapshot é inconsistente.' });
+    }
+  });
 
 export const situacaoEmissaoSchema = z.strictObject({
   emissaoId: z.uuid(),
@@ -137,11 +144,15 @@ export const historicoEmissoesSchema = z.strictObject({
  * "N° {n}{sufixo}/{ano}", com sufixo P na DOF e vazio na DTC (research.md R7; P2).
  */
 export const NUMERO_EMISSAO_BUSCA = /^(?:N[°º]\s*)?(\d{1,9})(P?)(?:\/(\d{4}))?$/i;
-export const numeroEmissaoBuscaSchema = z.string().trim()
+export const numeroEmissaoBuscaSchema = z
+  .string()
+  .trim()
   .regex(NUMERO_EMISSAO_BUSCA, 'Informe o número no formato N° 12P/2026, 12P/2026 ou 12.');
 
 /** Interpreta o número: `P` só na DOF; sem ano, todos os anos. Fora do formato, `null`. */
-export function interpretarNumeroEmissao(texto: string): { numero: number; somenteDof: boolean; ano: number | null } | null {
+export function interpretarNumeroEmissao(
+  texto: string,
+): { numero: number; somenteDof: boolean; ano: number | null } | null {
   const achado = NUMERO_EMISSAO_BUSCA.exec(texto.trim());
   if (!achado) return null;
   return { numero: Number(achado[1]), somenteDof: achado[2] !== '', ano: achado[3] ? Number(achado[3]) : null };
@@ -154,47 +165,67 @@ const tiposDoGrupo = { DOF: ['DOF'], DTC: ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_
  * Consulta de `GET /emissoes` (fatia 9; contracts/emitidos-busca.md; R7). `q` segue as regras da busca de
  * servidores (nome com 3 letras, CPF válido, matrícula de até 15); o escopo `todos` exige número, termo ou período.
  */
-export const consultaEmissoesSchema = z.strictObject({
-  escopo: z.enum(['proprio', 'todos']).default('proprio'),
-  grupo: grupoHistoricoSchema.optional(),
-  tipo: tipoDocumentoSchema.optional(),
-  situacao: z.enum(['emitido', 'cancelado']).optional(),
-  numero: numeroEmissaoBuscaSchema.optional(),
-  q: z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/).optional(),
-  tipoBusca: z.enum(['nome', 'cpf', 'matricula']).optional(),
-  de: z.iso.date().optional(),
-  ate: z.iso.date().optional(),
-  cursor: z.uuid().optional(),
-  limite: limitePaginaSchema,
-}).superRefine((dados, contexto) => {
-  if (dados.de && dados.ate && dados.de > dados.ate) {
-    contexto.addIssue({ code: 'custom', path: ['ate'], message: 'A data inicial deve ser anterior ou igual à final.' });
-  }
-  if (dados.grupo && dados.tipo && !(tiposDoGrupo[dados.grupo] as readonly string[]).includes(dados.tipo)) {
-    contexto.addIssue({ code: 'custom', path: ['tipo'], message: 'O tipo não pertence ao grupo escolhido.' });
-  }
-  const numero = dados.numero ? interpretarNumeroEmissao(dados.numero) : null;
-  if (numero?.somenteDof && (dados.grupo === 'DTC' || (dados.tipo && dados.tipo !== 'DOF'))) {
-    contexto.addIssue({ code: 'custom', path: ['numero'], message: 'O sufixo P identifica a DOF; confira o grupo ou o tipo.' });
-  }
-  if (dados.tipoBusca && dados.q === undefined) {
-    contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe o termo de busca.' });
-  }
-  if (dados.q !== undefined) {
-    if (dados.tipoBusca === 'nome' && normalizarNomeBusca(dados.q).length < 3) {
-      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe ao menos três caracteres para buscar por nome.' });
+export const consultaEmissoesSchema = z
+  .strictObject({
+    escopo: z.enum(['proprio', 'todos']).default('proprio'),
+    grupo: grupoHistoricoSchema.optional(),
+    tipo: tipoDocumentoSchema.optional(),
+    situacao: z.enum(['emitido', 'cancelado']).optional(),
+    numero: numeroEmissaoBuscaSchema.optional(),
+    q: z
+      .string()
+      .trim()
+      .min(1)
+      .max(200)
+      .regex(/^[^\x00-\x1f\x7f]+$/)
+      .optional(),
+    tipoBusca: z.enum(['nome', 'cpf', 'matricula']).optional(),
+    de: z.iso.date().optional(),
+    ate: z.iso.date().optional(),
+    cursor: z.uuid().optional(),
+    limite: limitePaginaSchema,
+  })
+  .superRefine((dados, contexto) => {
+    if (dados.de && dados.ate && dados.de > dados.ate) {
+      contexto.addIssue({
+        code: 'custom',
+        path: ['ate'],
+        message: 'A data inicial deve ser anterior ou igual à final.',
+      });
     }
-    if (dados.tipoBusca === 'cpf' && !cpfSchema.safeParse(dados.q).success) {
-      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe um CPF válido.' });
+    if (dados.grupo && dados.tipo && !(tiposDoGrupo[dados.grupo] as readonly string[]).includes(dados.tipo)) {
+      contexto.addIssue({ code: 'custom', path: ['tipo'], message: 'O tipo não pertence ao grupo escolhido.' });
     }
-    if (dados.tipoBusca === 'matricula' && dados.q.length > 15) {
-      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Matrícula excede o limite permitido.' });
+    const numero = dados.numero ? interpretarNumeroEmissao(dados.numero) : null;
+    if (numero?.somenteDof && (dados.grupo === 'DTC' || (dados.tipo && dados.tipo !== 'DOF'))) {
+      contexto.addIssue({
+        code: 'custom',
+        path: ['numero'],
+        message: 'O sufixo P identifica a DOF; confira o grupo ou o tipo.',
+      });
     }
-  }
-  if (dados.escopo === 'todos' && !dados.numero && dados.q === undefined && !dados.de && !dados.ate) {
-    contexto.addIssue({ code: 'custom', path: ['escopo'], message: MENSAGEM_TODAS_SEM_FILTRO });
-  }
-});
+    if (dados.tipoBusca && dados.q === undefined) {
+      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe o termo de busca.' });
+    }
+    if (dados.q !== undefined) {
+      if (dados.tipoBusca === 'nome' && normalizarNomeBusca(dados.q).length < 3) {
+        contexto.addIssue({
+          code: 'custom',
+          path: ['q'],
+          message: 'Informe ao menos três caracteres para buscar por nome.',
+        });
+      }
+      if (dados.tipoBusca === 'cpf' && !cpfSchema.safeParse(dados.q).success) {
+        contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe um CPF válido.' });
+      }
+      if (dados.tipoBusca === 'matricula' && dados.q.length > 15) {
+        contexto.addIssue({ code: 'custom', path: ['q'], message: 'Matrícula excede o limite permitido.' });
+      }
+    }
+    if (dados.escopo === 'todos' && !dados.numero && dados.q === undefined && !dados.de && !dados.ate) {
+      contexto.addIssue({ code: 'custom', path: ['escopo'], message: MENSAGEM_TODAS_SEM_FILTRO });
+    }
+  });
 
 /**
  * Item da busca: o do histórico (situação, conferência literal de permissoes-e-emissao §6 e as flags da regra atual)

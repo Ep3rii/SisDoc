@@ -34,15 +34,23 @@ export type Props = {
 };
 
 export const campos = [
-  ['faltas', 'Faltas'], ['ts', 'T/S'], ['pf', 'P/F'], ['ip', 'I/P'],
-  ['outros', 'Outros'], ['pb', 'PB'], ['pv', 'PV'], ['licencaPremio', 'Licença-prêmio'],
+  ['faltas', 'Faltas'],
+  ['ts', 'T/S'],
+  ['pf', 'P/F'],
+  ['ip', 'I/P'],
+  ['outros', 'Outros'],
+  ['pb', 'PB'],
+  ['pv', 'PV'],
+  ['licencaPremio', 'Licença-prêmio'],
 ] as const;
-export type Campo = typeof campos[number][0];
+export type Campo = (typeof campos)[number][0];
 export type ValoresAno = Partial<Record<Campo, string>>;
 
 /** As 3 etapas do assistente (US2; contracts/rotas-web.md §2): código do endereço e título. */
 export const ETAPAS_ASSISTENTE: ReadonlyArray<readonly [EtapaDof, string]> = [
-  ['lancamentos', 'Lançamentos'], ['texto', 'Texto e processo'], ['concluir', 'Concluir'],
+  ['lancamentos', 'Lançamentos'],
+  ['texto', 'Texto e processo'],
+  ['concluir', 'Concluir'],
 ];
 export const tituloEtapa = (etapa: EtapaDof) => ETAPAS_ASSISTENTE.find(([codigo]) => codigo === etapa)?.[1] ?? etapa;
 

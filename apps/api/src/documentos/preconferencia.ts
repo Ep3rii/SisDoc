@@ -39,7 +39,8 @@ export async function verificarPreconferenciaDof(
   protetor: ProtetorDados,
   provaFonte?: string,
 ): Promise<PreconferenciaDof> {
-  const consulta = await cliente.query<LinhaFonte>(`
+  const consulta = await cliente.query<LinhaFonte>(
+    `
     SELECT p.cpf_cifrado, p.cpf_hash, to_char(p.data_nascimento, 'YYYY-MM-DD') AS nascimento,
       p.nome_mae_cifrado,
       v.matricula, v.regime_juridico, v.cargo_descricao AS cargo, v.referencia, v.orgao AS orgao_nome,
@@ -49,7 +50,9 @@ export async function verificarPreconferenciaDof(
     FROM nucleo.pessoa p JOIN nucleo.vinculo v ON v.pessoa_id = p.id
     LEFT JOIN importacao.carga c ON c.id = v.carga_id
     WHERE p.id = $1 AND v.id = $2
-  `, [rascunho.pessoaId, rascunho.vinculoId]);
+  `,
+    [rascunho.pessoaId, rascunho.vinculoId],
+  );
   const fonte = consulta.rows[0];
   if (!fonte) throw new Error('Pessoa ou vínculo do rascunho deixou de existir.');
   const ajustes = rascunho.entrada.ajustesCadastro;
@@ -63,28 +66,36 @@ export async function verificarPreconferenciaDof(
   }
   const bloqueios: PreconferenciaDof['bloqueios'] = [];
   const avisos: PreconferenciaDof['avisos'] = [
-    { codigo: 'aprovacao_modelo_nao_verificada', mensagem: 'O modelo e os campos obrigatórios não foram aprovados. A conferência não autoriza emissão.' },
+    {
+      codigo: 'aprovacao_modelo_nao_verificada',
+      mensagem: 'O modelo e os campos obrigatórios não foram aprovados. A conferência não autoriza emissão.',
+    },
     { codigo: 'regra_provisoria', mensagem: 'A regra de cálculo é provisória e depende de aprovação para emissão.' },
   ];
 
   const cpf = lerCpfDof(protetor, rascunho.pessoaId, fonte.cpf_cifrado, fonte.cpf_hash);
   if ('erro' in cpf) {
     const mensagens = {
-      cpf_indisponivel: 'O CPF protegido não pôde ser lido. Solicite a verificação de integridade e das chaves ao administrador.',
+      cpf_indisponivel:
+        'O CPF protegido não pôde ser lido. Solicite a verificação de integridade e das chaves ao administrador.',
       cpf_invalido: 'O CPF do vínculo é inválido. Solicite a correção na fonte.',
-      cpf_hash_inconsistente: 'O CPF não corresponde ao identificador protegido. Solicite a verificação da fonte e das chaves.',
+      cpf_hash_inconsistente:
+        'O CPF não corresponde ao identificador protegido. Solicite a verificação da fonte e das chaves.',
     } as const;
     bloqueios.push({ codigo: cpf.erro, mensagem: mensagens[cpf.erro] });
   }
   const nomeMaeFonte = lerNomeMaeDof(protetor, rascunho.pessoaId, fonte.nome_mae_cifrado);
-  const nomeMae = 'erro' in nomeMaeFonte ? nomeMaeFonte
-    : { valor: ajustes && 'nomeMae' in ajustes ? ajustes.nomeMae ?? null : nomeMaeFonte.valor };
+  const nomeMae =
+    'erro' in nomeMaeFonte
+      ? nomeMaeFonte
+      : { valor: ajustes && 'nomeMae' in ajustes ? (ajustes.nomeMae ?? null) : nomeMaeFonte.valor };
   if ('erro' in nomeMae) {
     bloqueios.push({
       codigo: nomeMae.erro,
-      mensagem: nomeMae.erro === 'nome_mae_indisponivel'
-        ? 'O nome da mãe protegido não pôde ser lido. Solicite a verificação de integridade e das chaves ao administrador.'
-        : 'O nome da mãe protegido está vazio ou contém texto inválido. Solicite a correção na fonte.',
+      mensagem:
+        nomeMae.erro === 'nome_mae_indisponivel'
+          ? 'O nome da mãe protegido não pôde ser lido. Solicite a verificação de integridade e das chaves ao administrador.'
+          : 'O nome da mãe protegido está vazio ou contém texto inválido. Solicite a correção na fonte.',
     });
   }
   const nivel = nivelDof(fonte.referencia ?? '');
@@ -128,30 +139,52 @@ export async function verificarPreconferenciaDof(
     });
   }
   if (!fonte.sincronizado_em) {
-    avisos.push({ codigo: 'dados_sem_data', mensagem: 'O vínculo não tem carga registrada; não é possível determinar a idade dos dados.' });
+    avisos.push({
+      codigo: 'dados_sem_data',
+      mensagem: 'O vínculo não tem carga registrada; não é possível determinar a idade dos dados.',
+    });
   } else if (fonte.data_futura) {
-    avisos.push({ codigo: 'data_fonte_futura', mensagem: 'A data da última carga do vínculo está no futuro. Verifique os relógios do servidor.' });
+    avisos.push({
+      codigo: 'data_fonte_futura',
+      mensagem: 'A data da última carga do vínculo está no futuro. Verifique os relógios do servidor.',
+    });
   } else if (fonte.desatualizado) {
-    avisos.push({ codigo: 'dados_antigos', mensagem: 'A última carga do vínculo tem mais de 24 horas. Confira a situação na origem.' });
+    avisos.push({
+      codigo: 'dados_antigos',
+      mensagem: 'A última carga do vínculo tem mais de 24 horas. Confira a situação na origem.',
+    });
   }
 
-  const periodos = await cliente.query<{ ordem: number; inicio: string; fim: string }>(`
+  const periodos = await cliente.query<{ ordem: number; inicio: string; fim: string }>(
+    `
     SELECT ordem, to_char(inicio, 'YYYY-MM-DD') AS inicio, to_char(fim, 'YYYY-MM-DD') AS fim
     FROM documentos.documento_periodo WHERE documento_id = $1 ORDER BY ordem
-  `, [rascunho.id]);
-  if (periodos.rows.length !== 1 || periodos.rows[0].ordem !== 1
-      || periodos.rows[0].inicio !== rascunho.entrada.inicio || periodos.rows[0].fim !== rascunho.entrada.fim) {
+  `,
+    [rascunho.id],
+  );
+  if (
+    periodos.rows.length !== 1 ||
+    periodos.rows[0].ordem !== 1 ||
+    periodos.rows[0].inicio !== rascunho.entrada.inicio ||
+    periodos.rows[0].fim !== rascunho.entrada.fim
+  ) {
     bloqueios.push({
       codigo: 'periodo_inconsistente',
       mensagem: 'O período gravado não corresponde à entrada do cálculo. Reabra e corrija o rascunho.',
     });
   }
   if (!regraAtual) {
-    bloqueios.push({ codigo: 'regra_incompativel', mensagem: 'A versão da regra do rascunho não está disponível para validação.' });
+    bloqueios.push({
+      codigo: 'regra_incompativel',
+      mensagem: 'A versão da regra do rascunho não está disponível para validação.',
+    });
   } else if (fonte.admissao && fonte.admissao === rascunho.resultado.admissaoConsiderada) {
     const calculo = await calcularDofNaTransacao(cliente, sessao, ip, rascunho.entrada, fonte.admissao);
     if ('erro' in calculo || 'conflito' in calculo) {
-      bloqueios.push({ codigo: 'calculo_invalido', mensagem: 'O cálculo não passou na validação atual. Recalcule e confira os lançamentos.' });
+      bloqueios.push({
+        codigo: 'calculo_invalido',
+        mensagem: 'O cálculo não passou na validação atual. Recalcule e confira os lançamentos.',
+      });
     } else if (!isDeepStrictEqual(calculo.resultado, rascunho.resultado)) {
       bloqueios.push({
         codigo: 'calculo_divergente',
@@ -170,8 +203,10 @@ export async function verificarPreconferenciaDof(
   }
   if (rascunho.mascarasProcesso.length === 0) {
     bloqueios.push({ codigo: 'mascaras_ausentes', mensagem: 'Nenhuma máscara de processo está configurada.' });
-  } else if (rascunho.processo
-      && !rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(rascunho.processo ?? '', mascara))) {
+  } else if (
+    rascunho.processo &&
+    !rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(rascunho.processo ?? '', mascara))
+  ) {
     bloqueios.push({ codigo: 'processo_invalido', mensagem: 'O processo salvo não corresponde às máscaras atuais.' });
   }
   const variaveis = verificarVariaveisDof({
@@ -179,7 +214,7 @@ export async function verificarPreconferenciaDof(
     fonte: {
       nome: rascunho.nome,
       matricula: rascunho.matricula,
-      cpf: 'valor' in cpf ? ajustes?.cpf ?? cpf.valor : null,
+      cpf: 'valor' in cpf ? (ajustes?.cpf ?? cpf.valor) : null,
       nascimento: fonte.nascimento,
       nomeMae: 'valor' in nomeMae ? nomeMae.valor : null,
       regimeJuridico: fonte.regime_juridico,
@@ -202,14 +237,24 @@ export async function verificarPreconferenciaDof(
     });
   }
 
-  const provaRelatorio = provaFonte === undefined ? null : protetor.assinarRelatorioDof(
-    sessao.hash,
-    Buffer.from(JSON.stringify([
-      rascunho.id.toLowerCase(), rascunho.revisao, provaFonte,
-      bloqueios.map(({ codigo, mensagem }) => [codigo, mensagem]),
-      avisos.map(({ codigo, mensagem }) => [codigo, mensagem]),
-    ]), 'utf8'),
-  ).toString('hex');
+  const provaRelatorio =
+    provaFonte === undefined
+      ? null
+      : protetor
+          .assinarRelatorioDof(
+            sessao.hash,
+            Buffer.from(
+              JSON.stringify([
+                rascunho.id.toLowerCase(),
+                rascunho.revisao,
+                provaFonte,
+                bloqueios.map(({ codigo, mensagem }) => [codigo, mensagem]),
+                avisos.map(({ codigo, mensagem }) => [codigo, mensagem]),
+              ]),
+              'utf8',
+            ),
+          )
+          .toString('hex');
   return preconferenciaDofSchema.parse({
     documentoId: rascunho.id,
     revisao: rascunho.revisao,

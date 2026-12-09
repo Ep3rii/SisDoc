@@ -1,8 +1,13 @@
 import { dataFuncionalSchema } from '@sisdoc/contratos';
 
 const formatadorSaoPaulo = new Intl.DateTimeFormat('en-US', {
-  timeZone: 'America/Sao_Paulo', calendar: 'gregory', numberingSystem: 'latn',
-  era: 'short', year: 'numeric', month: '2-digit', day: '2-digit',
+  timeZone: 'America/Sao_Paulo',
+  calendar: 'gregory',
+  numberingSystem: 'latn',
+  era: 'short',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
 });
 
 export function dataEmSaoPaulo(instante: Date): string {

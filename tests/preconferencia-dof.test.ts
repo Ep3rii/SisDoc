@@ -5,15 +5,25 @@ import { describe, expect, it } from 'vitest';
 describe('contrato de pré-conferência de DOF', () => {
   it('não admite que uma consulta preliminar seja interpretada como conferência', () => {
     const consulta = {
-      documentoId: randomUUID(), revisao: 1, verificadoEm: '2026-01-01T12:00:00.000Z',
-      status: 'nao_conferido', conferenciaDisponivel: true, fontePreviaValidada: false, provaRelatorio: null,
+      documentoId: randomUUID(),
+      revisao: 1,
+      verificadoEm: '2026-01-01T12:00:00.000Z',
+      status: 'nao_conferido',
+      conferenciaDisponivel: true,
+      fontePreviaValidada: false,
+      provaRelatorio: null,
       bloqueios: [{ codigo: 'processo_ausente', mensagem: 'Falta processo.' }],
       avisos: [{ codigo: 'regra_provisoria', mensagem: 'Regra provisória.' }],
     };
     expect(preconferenciaDofSchema.safeParse(consulta).success).toBe(true);
-    expect(preconferenciaDofSchema.safeParse({
-      ...consulta, fontePreviaValidada: true, provaRelatorio: 'a'.repeat(64), bloqueios: [],
-    }).success).toBe(true);
+    expect(
+      preconferenciaDofSchema.safeParse({
+        ...consulta,
+        fontePreviaValidada: true,
+        provaRelatorio: 'a'.repeat(64),
+        bloqueios: [],
+      }).success,
+    ).toBe(true);
     for (const invalido of [
       { ...consulta, status: 'conferido' },
       { ...consulta, conferenciaDisponivel: false },
@@ -27,7 +37,8 @@ describe('contrato de pré-conferência de DOF', () => {
       { ...consulta, documentoId: 'inválido' },
       { ...consulta, revisao: 0 },
       { ...consulta, dadoPessoal: 'não deve ser retornado' },
-    ]) expect(preconferenciaDofSchema.safeParse(invalido).success).toBe(false);
+    ])
+      expect(preconferenciaDofSchema.safeParse(invalido).success).toBe(false);
   });
 
   it('exige confirmação explícita, revisão e provas completas para conferir', () => {
@@ -39,6 +50,7 @@ describe('contrato de pré-conferência de DOF', () => {
       { ...pedido, provaRelatorio: 'f'.repeat(63) },
       { ...pedido, revisao: 0 },
       { ...pedido, campoExtra: true },
-    ]) expect(conferirDofSchema.safeParse(invalido).success).toBe(false);
+    ])
+      expect(conferirDofSchema.safeParse(invalido).success).toBe(false);
   });
 });

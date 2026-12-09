@@ -25,7 +25,10 @@ export function lerPlanilha(conteudo: Buffer, aba?: string): Planilha {
   if (conteudo.length > LIMITE_ARQUIVO_BYTES) throw new ErroPlanilha('O arquivo excede o limite de 64 MB.');
   if (ehXlsx(conteudo)) return lerXlsx(conteudo, aba);
   if (aba) throw new ErroPlanilha('Seleção de aba só se aplica a XLSX.');
-  const inicio = conteudo.toString('utf8').replace(/^\uFEFF/, '').trimStart();
+  const inicio = conteudo
+    .toString('utf8')
+    .replace(/^\uFEFF/, '')
+    .trimStart();
   if (inicio.startsWith('<')) throw new ErroPlanilha('Arquivos XML n\u00E3o s\u00E3o aceitos; envie CSV ou XLSX.');
   return lerCsv(conteudo);
 }
@@ -172,11 +175,21 @@ function lerZip(conteudo: Buffer): Map<string, EntradaZip> {
   return entradas;
 }
 
-function extrair(conteudo: Buffer, entradas: Map<string, EntradaZip>, nome: string, consumido: { bytes: number }): string | null {
+function extrair(
+  conteudo: Buffer,
+  entradas: Map<string, EntradaZip>,
+  nome: string,
+  consumido: { bytes: number },
+): string | null {
   return extrairBytes(conteudo, entradas, nome, consumido)?.toString('utf8') ?? null;
 }
 
-function extrairBytes(conteudo: Buffer, entradas: Map<string, EntradaZip>, nome: string, consumido: { bytes: number }): Buffer | null {
+function extrairBytes(
+  conteudo: Buffer,
+  entradas: Map<string, EntradaZip>,
+  nome: string,
+  consumido: { bytes: number },
+): Buffer | null {
   const entrada = entradas.get(nome);
   if (!entrada) return null;
   const local = entrada.deslocamento;
@@ -208,7 +221,9 @@ function decodificarXml(valor: string): string {
     if (entidade === 'gt') return '>';
     if (entidade === 'quot') return '"';
     if (entidade === 'apos') return "'";
-    const codigo = entidade.startsWith('#x') ? Number.parseInt(entidade.slice(2), 16) : Number.parseInt(entidade.slice(1), 10);
+    const codigo = entidade.startsWith('#x')
+      ? Number.parseInt(entidade.slice(2), 16)
+      : Number.parseInt(entidade.slice(1), 10);
     return codigo > 0 && codigo <= 0x10ffff ? String.fromCodePoint(codigo) : '';
   });
 }
@@ -226,13 +241,20 @@ function indiceColuna(referencia: string): number {
   return indice - 1;
 }
 
-function caminhoPrimeiraPlanilha(conteudo: Buffer, entradas: Map<string, EntradaZip>, consumido: { bytes: number }, aba?: string): string {
+function caminhoPrimeiraPlanilha(
+  conteudo: Buffer,
+  entradas: Map<string, EntradaZip>,
+  consumido: { bytes: number },
+  aba?: string,
+): string {
   const livro = extrair(conteudo, entradas, 'xl/workbook.xml', consumido);
   const relacoes = extrair(conteudo, entradas, 'xl/_rels/workbook.xml.rels', consumido);
-  const folhas = livro ? [...livro.matchAll(/<sheet\b[^>]*>/g)].map((item) => ({
-    nome: decodificarXml(/\bname="([^"]+)"/.exec(item[0])?.[1] ?? ''),
-    relacao: /\br:id="([^"]+)"/.exec(item[0])?.[1],
-  })) : [];
+  const folhas = livro
+    ? [...livro.matchAll(/<sheet\b[^>]*>/g)].map((item) => ({
+        nome: decodificarXml(/\bname="([^"]+)"/.exec(item[0])?.[1] ?? ''),
+        relacao: /\br:id="([^"]+)"/.exec(item[0])?.[1],
+      }))
+    : [];
   const selecionada = aba ? folhas.find((item) => item.nome === aba) : folhas[0];
   if (aba && !selecionada) throw new ErroPlanilha('A aba selecionada não existe neste XLSX.');
   const idRelacao = selecionada?.relacao;
@@ -265,7 +287,8 @@ export function lerXlsx(conteudo: Buffer, aba?: string): Planilha {
   const compartilhadas: string[] = [];
   const textos = extrair(conteudo, entradas, 'xl/sharedStrings.xml', consumido);
   if (textos) {
-    for (const item of textos.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g)) compartilhadas.push(textoRico(item[1] ?? ''));
+    for (const item of textos.matchAll(/<si\b[^>]*?(?:\/>|>([\s\S]*?)<\/si>)/g))
+      compartilhadas.push(textoRico(item[1] ?? ''));
   }
   const planilha = extrair(conteudo, entradas, caminhoPrimeiraPlanilha(conteudo, entradas, consumido, aba), consumido);
   if (!planilha) throw new ErroPlanilha('O arquivo XLSX não contém planilha legível.');
@@ -305,7 +328,10 @@ export function lerXlsx(conteudo: Buffer, aba?: string): Planilha {
 }
 
 function codificarXml(valor: string): string {
-  return valor.replace(/[&<>"]/g, (caractere) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[caractere] ?? caractere);
+  return valor.replace(
+    /[&<>"]/g,
+    (caractere) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[caractere] ?? caractere,
+  );
 }
 
 function referenciaColuna(indice: number): string {
@@ -320,15 +346,38 @@ function referenciaColuna(indice: number): string {
 }
 
 export function escreverXlsx(linhas: readonly (readonly string[])[], nomeAba = 'Dados'): Buffer {
-  const linhasXml = linhas.map((linha, indiceLinha) => `<row r="${indiceLinha + 1}">${linha.map((valor, indice) =>
-    `<c r="${referenciaColuna(indice)}${indiceLinha + 1}" t="inlineStr"><is><t xml:space="preserve">${codificarXml(valor)}</t></is></c>`,
-  ).join('')}</row>`).join('');
+  const linhasXml = linhas
+    .map(
+      (linha, indiceLinha) =>
+        `<row r="${indiceLinha + 1}">${linha
+          .map(
+            (valor, indice) =>
+              `<c r="${referenciaColuna(indice)}${indiceLinha + 1}" t="inlineStr"><is><t xml:space="preserve">${codificarXml(valor)}</t></is></c>`,
+          )
+          .join('')}</row>`,
+    )
+    .join('');
   const arquivos: Array<[string, string]> = [
-    ['[Content_Types].xml', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
-    ['_rels/.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-    ['xl/workbook.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${codificarXml(nomeAba)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
-    ['xl/_rels/workbook.xml.rels', '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>'],
-    ['xl/worksheets/sheet1.xml', `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${linhasXml}</sheetData></worksheet>`],
+    [
+      '[Content_Types].xml',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    ],
+    [
+      '_rels/.rels',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+    ],
+    [
+      'xl/workbook.xml',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="${codificarXml(nomeAba)}" sheetId="1" r:id="rId1"/></sheets></workbook>`,
+    ],
+    [
+      'xl/_rels/workbook.xml.rels',
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>',
+    ],
+    [
+      'xl/worksheets/sheet1.xml',
+      `<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${linhasXml}</sheetData></worksheet>`,
+    ],
   ];
   const locais: Buffer[] = [];
   const centrais: Buffer[] = [];
@@ -370,8 +419,8 @@ export function escreverXlsx(linhas: readonly (readonly string[])[], nomeAba = '
 }
 
 export function escreverCsv(linhas: readonly (readonly string[])[]): Buffer {
-  const texto = linhas.map((linha) => linha.map((valor) =>
-    /[;"\r\n]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor,
-  ).join(';')).join('\r\n');
+  const texto = linhas
+    .map((linha) => linha.map((valor) => (/[;"\r\n]/.test(valor) ? `"${valor.replace(/"/g, '""')}"` : valor)).join(';'))
+    .join('\r\n');
   return Buffer.from(`\uFEFF${texto}\r\n`, 'utf8');
 }

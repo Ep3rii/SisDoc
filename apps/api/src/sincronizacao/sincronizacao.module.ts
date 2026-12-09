@@ -8,10 +8,12 @@ import { SincronizacaoController } from './sincronizacao.controller';
 /** Isola integração externa e seu agendamento; ausência de configuração não cria tarefas. */
 @Module({
   controllers: [SincronizacaoController],
-  providers: [{
-    provide: SincronizacaoService,
-    useFactory: (banco: Pool, configuracao: Configuracao) => new SincronizacaoService(banco, configuracao),
-    inject: [BANCO, CONFIGURACAO],
-  }],
+  providers: [
+    {
+      provide: SincronizacaoService,
+      useFactory: (banco: Pool, configuracao: Configuracao) => new SincronizacaoService(banco, configuracao),
+      inject: [BANCO, CONFIGURACAO],
+    },
+  ],
 })
 export class SincronizacaoModule {}

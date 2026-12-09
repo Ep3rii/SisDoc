@@ -5,7 +5,15 @@
 // primeiro salvamento) e uma confirmação; e a edição concorrente (409) avisada, sem sobrescrever. Toda a massa é fictícia.
 import path from 'node:path';
 import os from 'node:os';
-import { documentoDtcSchema, perfilPermiteAcao, ROTULOS_DTC, OBSERVACAO_PADRAO_INSS, type ConteudoDtc, type DocumentoDtc, type TipoDtc } from '@sisdoc/contratos';
+import {
+  documentoDtcSchema,
+  perfilPermiteAcao,
+  ROTULOS_DTC,
+  OBSERVACAO_PADRAO_INSS,
+  type ConteudoDtc,
+  type DocumentoDtc,
+  type TipoDtc,
+} from '@sisdoc/contratos';
 import { chromium, type Browser, type BrowserContext, type Locator, type Page } from 'playwright';
 import { preview, type PreviewServer } from 'vite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
@@ -32,130 +40,318 @@ const cpfMascarado = `***.${cpfSintetico(920000011).slice(3, 6)}.${cpfSintetico(
 const TIPOS = ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const;
 /** Aviso de limite de cada tipo (FR-022), uma vez por tela. */
 const AVISO_TIPO: Record<TipoDtc, string | null> = {
-  DTC_IPAM: null, DTC_COMISSIONADO: 'Totais inferidos', DTC_INSS: 'Modelo INSS provisório',
+  DTC_IPAM: null,
+  DTC_COMISSIONADO: 'Totais inferidos',
+  DTC_INSS: 'Modelo INSS provisório',
 };
 /** Etapa própria do tipo (FR-020): Cargos no Comissionado, Documentação no INSS; o IPAM não tem. */
 const ETAPA_TIPO: Record<TipoDtc, { codigo: 'cargos' | 'documentacao'; rotulo: string } | null> = {
-  DTC_IPAM: null, DTC_COMISSIONADO: { codigo: 'cargos', rotulo: 'Cargos' }, DTC_INSS: { codigo: 'documentacao', rotulo: 'Documentação' },
+  DTC_IPAM: null,
+  DTC_COMISSIONADO: { codigo: 'cargos', rotulo: 'Cargos' },
+  DTC_INSS: { codigo: 'documentacao', rotulo: 'Documentação' },
 };
-const situacaoSincronizacao = { configurada: false, intervaloMinutos: null, horarios: null, emAndamento: false, ultimoSucessoEm: null,
-  ultimaTentativaEm: null, proximoPrevistoEm: null, ultimoResultado: null, ultimaCargaId: null, falhasConsecutivas: 0,
-  suspensoAte: null, avisoAtraso: false };
+const situacaoSincronizacao = {
+  configurada: false,
+  intervaloMinutos: null,
+  horarios: null,
+  emAndamento: false,
+  ultimoSucessoEm: null,
+  ultimaTentativaEm: null,
+  proximoPrevistoEm: null,
+  ultimoResultado: null,
+  ultimaCargaId: null,
+  falhasConsecutivas: 0,
+  suspensoAte: null,
+  avisoAtraso: false,
+};
 
 function conteudoSintetico(tipo: TipoDtc): ConteudoDtc {
   return {
-    periodos: [{
-      inicio: '2020-01-01', fim: '2021-12-31',
-      anos: [2020, 2021].map((ano) => ({
-        ano, abrangencia: 'ano_civil', faltas: 1, ts: 2, pf: 3, ip: 4, outros: 5, pb: 10, pv: 20, licencaPremio: 30,
-      })),
-      cargo: tipo === 'DTC_INSS' ? 'Cargo fictício' : null,
-      categoria: tipo === 'DTC_INSS' ? 'efetivo' : null,
-    }],
-    cargos: tipo === 'DTC_COMISSIONADO' ? [{
-      cargo: 'Cargo fictício', decretoNomeacao: 'Decreto fictício', publicacaoNomeacao: 'DOM fictício',
-      dataEntradaExercicio: '2020-01-01', decretoExoneracao: null, publicacaoExoneracao: null, dataEncerramento: null,
-    }] : [],
-    inss: tipo === 'DTC_INSS' ? {
-      licencas: { possui: false, descricao: null },
-      documentacao: { nomeacao: true, ctps: false, folha: true, frequencia: true, outros: null },
-      observacao: OBSERVACAO_PADRAO_INSS,
-    } : null,
-    processo: '1234/2026', confirmarInicioAjustado: false,
+    periodos: [
+      {
+        inicio: '2020-01-01',
+        fim: '2021-12-31',
+        anos: [2020, 2021].map((ano) => ({
+          ano,
+          abrangencia: 'ano_civil',
+          faltas: 1,
+          ts: 2,
+          pf: 3,
+          ip: 4,
+          outros: 5,
+          pb: 10,
+          pv: 20,
+          licencaPremio: 30,
+        })),
+        cargo: tipo === 'DTC_INSS' ? 'Cargo fictício' : null,
+        categoria: tipo === 'DTC_INSS' ? 'efetivo' : null,
+      },
+    ],
+    cargos:
+      tipo === 'DTC_COMISSIONADO'
+        ? [
+            {
+              cargo: 'Cargo fictício',
+              decretoNomeacao: 'Decreto fictício',
+              publicacaoNomeacao: 'DOM fictício',
+              dataEntradaExercicio: '2020-01-01',
+              decretoExoneracao: null,
+              publicacaoExoneracao: null,
+              dataEncerramento: null,
+            },
+          ]
+        : [],
+    inss:
+      tipo === 'DTC_INSS'
+        ? {
+            licencas: { possui: false, descricao: null },
+            documentacao: { nomeacao: true, ctps: false, folha: true, frequencia: true, outros: null },
+            observacao: OBSERVACAO_PADRAO_INSS,
+          }
+        : null,
+    processo: '1234/2026',
+    confirmarInicioAjustado: false,
   };
 }
 
-type EncaminhamentoSintetico = { destinatarioId: string; destinatarioNome: string; destinatarioDisponivel: boolean; encaminhadoEm: string } | null;
+type EncaminhamentoSintetico = {
+  destinatarioId: string;
+  destinatarioNome: string;
+  destinatarioDisponivel: boolean;
+  encaminhadoEm: string;
+} | null;
 
-function documentoSintetico(tipo: TipoDtc, conteudo: ConteudoDtc, revisao = 1, encaminhamento: EncaminhamentoSintetico = null, id = documentoId) {
+function documentoSintetico(
+  tipo: TipoDtc,
+  conteudo: ConteudoDtc,
+  revisao = 1,
+  encaminhamento: EncaminhamentoSintetico = null,
+  id = documentoId,
+) {
   const calculo = calcularDtc(tipo, conteudo, '2020-01-01', '2026-10-31');
   if ('erro' in calculo) throw new Error(calculo.erro);
   return documentoDtcSchema.parse({
-    id, tipo, pessoaId, vinculoId, nome: conteudo.ajustesCadastro?.nome ?? nome, matricula, numeroVinculo: 1, admissao: '2020-01-01',
-    status: 'rascunho', revisao, criadoEm: '2026-10-31T12:00:00.000Z', atualizadoEm: '2026-10-31T12:00:00.000Z',
-    autorNome: 'Autor fictício', conferidoPorNome: null, conferidoEm: null,
-    conteudo, resultado: calculo.resultado, mascarasProcesso: ['####/####'], pendencias: [], encaminhamento,
+    id,
+    tipo,
+    pessoaId,
+    vinculoId,
+    nome: conteudo.ajustesCadastro?.nome ?? nome,
+    matricula,
+    numeroVinculo: 1,
+    admissao: '2020-01-01',
+    status: 'rascunho',
+    revisao,
+    criadoEm: '2026-10-31T12:00:00.000Z',
+    atualizadoEm: '2026-10-31T12:00:00.000Z',
+    autorNome: 'Autor fictício',
+    conferidoPorNome: null,
+    conferidoEm: null,
+    conteudo,
+    resultado: calculo.resultado,
+    mascarasProcesso: ['####/####'],
+    pendencias: [],
+    encaminhamento,
   });
 }
 
 type PapelTeste = 'analista' | 'coordenador' | 'admin';
 
 /** Ações por item com a matriz real e a regra de linha da API (contracts/listas-documentos.md §1-§2). */
-function acoesDtc(status: 'rascunho' | 'conferido', papel: PapelTeste, autor: boolean, encaminhada = false, destinatario = false) {
+function acoesDtc(
+  status: 'rascunho' | 'conferido',
+  papel: PapelTeste,
+  autor: boolean,
+  encaminhada = false,
+  destinatario = false,
+) {
   const pode = (acao: Parameters<typeof perfilPermiteAcao>[1]) => perfilPermiteAcao(papel, acao);
   if (status === 'conferido') {
     const livre = !encaminhada || destinatario;
-    return { editar: false, conferir: false, devolver: pode('receber_encaminhamento') && livre, emitir: pode('emitir') && livre,
-      retirarEncaminhamento: false };
+    return {
+      editar: false,
+      conferir: false,
+      devolver: pode('receber_encaminhamento') && livre,
+      emitir: pode('emitir') && livre,
+      retirarEncaminhamento: false,
+    };
   }
   if (encaminhada) {
     // Encaminhada (fatia 3): o destinatário confere, devolve ou emite; o autor só retira.
-    return { editar: false, conferir: pode('conferir') && destinatario, devolver: pode('receber_encaminhamento') && destinatario && !autor,
-      emitir: pode('emitir') && destinatario && !autor, retirarEncaminhamento: pode('editar_rascunho') && autor };
+    return {
+      editar: false,
+      conferir: pode('conferir') && destinatario,
+      devolver: pode('receber_encaminhamento') && destinatario && !autor,
+      emitir: pode('emitir') && destinatario && !autor,
+      retirarEncaminhamento: pode('editar_rascunho') && autor,
+    };
   }
-  return { editar: pode('editar_rascunho'), conferir: pode('conferir') && (autor || papel === 'coordenador'),
-    devolver: false, emitir: pode('emitir') && autor, retirarEncaminhamento: false };
+  return {
+    editar: pode('editar_rascunho'),
+    conferir: pode('conferir') && (autor || papel === 'coordenador'),
+    devolver: false,
+    emitir: pode('emitir') && autor,
+    retirarEncaminhamento: false,
+  };
 }
 
 type DevolucaoLista = { devolvidoPorNome: string; devolvidoEm: string };
-type EmissaoLista = { elegivel: boolean; motivo: 'dados_mudaram' | 'modelo_sem_aprovacao' | 'encaminhamento_aberto' | 'pendencias' | null };
+type EmissaoLista = {
+  elegivel: boolean;
+  motivo: 'dados_mudaram' | 'modelo_sem_aprovacao' | 'encaminhamento_aberto' | 'pendencias' | null;
+};
 
 /**
  * Lista com os campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando (sem o motivo),
  * a quem foi encaminhada, a conferência literal e a elegibilidade da emissão.
  */
-function listaSintetica(documentos: DocumentoDtc[], url: URL, papel: PapelTeste = 'analista', autor = true,
-  extras: { devolucoes?: Map<string, DevolucaoLista>; emissoes?: Map<string, EmissaoLista> } = {}) {
-  const todos = documentos.filter((item) => !url.searchParams.get('tipo') || item.tipo === url.searchParams.get('tipo'));
+function listaSintetica(
+  documentos: DocumentoDtc[],
+  url: URL,
+  papel: PapelTeste = 'analista',
+  autor = true,
+  extras: { devolucoes?: Map<string, DevolucaoLista>; emissoes?: Map<string, EmissaoLista> } = {},
+) {
+  const todos = documentos.filter(
+    (item) => !url.searchParams.get('tipo') || item.tipo === url.searchParams.get('tipo'),
+  );
   const aba = url.searchParams.get('aba') ?? 'rascunhos';
-  const situacao = (item: DocumentoDtc) => item.status === 'conferido' ? 'conferidas'
-    : item.encaminhamento ? 'encaminhadas' : extras.devolucoes?.has(item.id) ? 'devolvidas' : 'rascunhos';
+  const situacao = (item: DocumentoDtc) =>
+    item.status === 'conferido'
+      ? 'conferidas'
+      : item.encaminhamento
+        ? 'encaminhadas'
+        : extras.devolucoes?.has(item.id)
+          ? 'devolvidas'
+          : 'rascunhos';
   const itens = todos.filter((item) => situacao(item) === aba);
-  return { itens: itens.map((item) => ({
-    id: item.id, pessoaId: item.pessoaId, vinculoId: item.vinculoId, tipo: item.tipo, nome: item.nome, matricula: item.matricula,
-    numeroVinculo: 1, autorNome: item.autorNome, situacao: situacao(item),
-    revisao: item.revisao, atualizadoEm: item.atualizadoEm,
-    somenteLeitura: papel === 'admin' || (situacao(item) === 'encaminhadas' && !autor),
-    acoes: acoesDtc(item.status === 'conferido' ? 'conferido' : 'rascunho', papel, autor, Boolean(item.encaminhamento),
-      item.encaminhamento?.destinatarioId === usuarioId),
-    encaminhamento: item.encaminhamento
-      ? { destinatarioNome: item.encaminhamento.destinatarioNome, encaminhadoEm: item.encaminhamento.encaminhadoEm } : null,
-    devolucao: situacao(item) === 'devolvidas' ? extras.devolucoes?.get(item.id) ?? null : null,
-    conferencia: item.status === 'conferido' && item.conferidoPorNome && item.conferidoEm
-      ? { conferidoPorNome: item.conferidoPorNome, conferidoEm: item.conferidoEm, peloAutor: false } : null,
-    emissao: item.status === 'conferido' ? extras.emissoes?.get(item.id) ?? { elegivel: true, motivo: null } : null,
-  })), total: itens.length, totalPaginas: itens.length ? 1 : 0, pagina: 1,
-  contagens: { rascunhos: todos.filter((item) => situacao(item) === 'rascunhos').length,
-    encaminhadas: todos.filter((item) => situacao(item) === 'encaminhadas').length,
-    devolvidas: todos.filter((item) => situacao(item) === 'devolvidas').length,
-    conferidas: todos.filter((item) => situacao(item) === 'conferidas').length } };
+  return {
+    itens: itens.map((item) => ({
+      id: item.id,
+      pessoaId: item.pessoaId,
+      vinculoId: item.vinculoId,
+      tipo: item.tipo,
+      nome: item.nome,
+      matricula: item.matricula,
+      numeroVinculo: 1,
+      autorNome: item.autorNome,
+      situacao: situacao(item),
+      revisao: item.revisao,
+      atualizadoEm: item.atualizadoEm,
+      somenteLeitura: papel === 'admin' || (situacao(item) === 'encaminhadas' && !autor),
+      acoes: acoesDtc(
+        item.status === 'conferido' ? 'conferido' : 'rascunho',
+        papel,
+        autor,
+        Boolean(item.encaminhamento),
+        item.encaminhamento?.destinatarioId === usuarioId,
+      ),
+      encaminhamento: item.encaminhamento
+        ? { destinatarioNome: item.encaminhamento.destinatarioNome, encaminhadoEm: item.encaminhamento.encaminhadoEm }
+        : null,
+      devolucao: situacao(item) === 'devolvidas' ? (extras.devolucoes?.get(item.id) ?? null) : null,
+      conferencia:
+        item.status === 'conferido' && item.conferidoPorNome && item.conferidoEm
+          ? { conferidoPorNome: item.conferidoPorNome, conferidoEm: item.conferidoEm, peloAutor: false }
+          : null,
+      emissao: item.status === 'conferido' ? (extras.emissoes?.get(item.id) ?? { elegivel: true, motivo: null }) : null,
+    })),
+    total: itens.length,
+    totalPaginas: itens.length ? 1 : 0,
+    pagina: 1,
+    contagens: {
+      rascunhos: todos.filter((item) => situacao(item) === 'rascunhos').length,
+      encaminhadas: todos.filter((item) => situacao(item) === 'encaminhadas').length,
+      devolvidas: todos.filter((item) => situacao(item) === 'devolvidas').length,
+      conferidas: todos.filter((item) => situacao(item) === 'conferidas').length,
+    },
+  };
 }
 
 /** Fonte da prévia da DTC (prova da fonte fictícia), como `GET /dtc/:id/previa`. */
 function fontePrevia(documento: DocumentoDtc) {
   return {
-    documentoId: documento.id, revisao: documento.revisao, provaFonte: 'b'.repeat(64), consultadoEm: '2026-10-31T12:00:00.000Z',
-    nome: documento.nome, matricula, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
-    rg: null, rgOrgao: null, rgExpedicao: null, pisPasep: null, tituloEleitor: null, endereco: null,
-    regimeJuridico: null, cargo: null, referencia: null, orgao: null, admissao: '2020-01-01',
-    periodosIpam: [], numeroVinculo: 1, situacao: 'ATIVO',
+    documentoId: documento.id,
+    revisao: documento.revisao,
+    provaFonte: 'b'.repeat(64),
+    consultadoEm: '2026-10-31T12:00:00.000Z',
+    nome: documento.nome,
+    matricula,
+    cpf: cpfSintetico(920000011),
+    nascimento: null,
+    nomeMae: null,
+    nomePai: null,
+    rg: null,
+    rgOrgao: null,
+    rgExpedicao: null,
+    pisPasep: null,
+    tituloEleitor: null,
+    endereco: null,
+    regimeJuridico: null,
+    cargo: null,
+    referencia: null,
+    orgao: null,
+    admissao: '2020-01-01',
+    periodosIpam: [],
+    numeroVinculo: 1,
+    situacao: 'ATIVO',
   };
 }
 
 /** Dados de referência do vínculo (a etapa Dados e a prévia local leem o cadastro original, sem os ajustes). */
 const referencias = {
-  pessoaId, vinculoId, revisaoPessoa: '1', revisaoVinculo: '1',
-  cadastro: { nome, cpf: cpfSintetico(920000011), nascimento: null, nomeMae: null, nomePai: null,
-    pisPasep: null, rgNumero: null, rgOrgao: null, rgExpedicao: null, tituloEleitor: null, endereco: null,
-    matricula: '15-1', numeroVinculo: 1, situacao: 'ATIVO', regimeJuridico: null, cargo: null, classe: null, nivel: null,
-    referencia: null, setor: null, orgaoCodigo: null, orgao: null, admissao: '2020-01-01', desligamento: null },
-  pessoa: { Nome: nome }, registros: [], proximoCursor: null,
+  pessoaId,
+  vinculoId,
+  revisaoPessoa: '1',
+  revisaoVinculo: '1',
+  cadastro: {
+    nome,
+    cpf: cpfSintetico(920000011),
+    nascimento: null,
+    nomeMae: null,
+    nomePai: null,
+    pisPasep: null,
+    rgNumero: null,
+    rgOrgao: null,
+    rgExpedicao: null,
+    tituloEleitor: null,
+    endereco: null,
+    matricula: '15-1',
+    numeroVinculo: 1,
+    situacao: 'ATIVO',
+    regimeJuridico: null,
+    cargo: null,
+    classe: null,
+    nivel: null,
+    referencia: null,
+    setor: null,
+    orgaoCodigo: null,
+    orgao: null,
+    admissao: '2020-01-01',
+    desligamento: null,
+  },
+  pessoa: { Nome: nome },
+  registros: [],
+  proximoCursor: null,
 };
 
 const vinculoFicha = {
-  id: vinculoId, numeroVinculo: 1, situacao: 'ATIVO', categoria: null, regimeJuridico: 'Estatutário', tipoVinculo: null,
-  cargo: 'Cargo fictício', classe: 'A', nivel: '1', referencia: 'PNS-A', setor: 'Setor fictício', orgao: 'Órgão fictício',
-  unidadeExercicio: null, turno: null, jornadaSemanal: null, admissao: '2020-01-01', desligamento: null,
+  id: vinculoId,
+  numeroVinculo: 1,
+  situacao: 'ATIVO',
+  categoria: null,
+  regimeJuridico: 'Estatutário',
+  tipoVinculo: null,
+  cargo: 'Cargo fictício',
+  classe: 'A',
+  nivel: '1',
+  referencia: 'PNS-A',
+  setor: 'Setor fictício',
+  orgao: 'Órgão fictício',
+  unidadeExercicio: null,
+  turno: null,
+  jornadaSemanal: null,
+  admissao: '2020-01-01',
+  desligamento: null,
 };
 
 /** Estado da API fictícia, compartilhado entre as abas do mesmo teste (edição concorrente). */
@@ -173,8 +369,17 @@ type EstadoApi = {
 };
 
 function novoEstado(documentos: DocumentoDtc[] = [], papel: PapelTeste = 'analista'): EstadoApi {
-  return { papel, autor: true, documentos, devolucoes: new Map(), motivoDevolucao: 'Corrigir o período de 2021 <b>sem HTML</b>.',
-    leiturasMotivo: [], gravacoes: [], leiturasFicha: 0, erros: [] };
+  return {
+    papel,
+    autor: true,
+    documentos,
+    devolucoes: new Map(),
+    motivoDevolucao: 'Corrigir o período de 2021 <b>sem HTML</b>.',
+    leiturasMotivo: [],
+    gravacoes: [],
+    leiturasFicha: 0,
+    erros: [],
+  };
 }
 
 /** API fictícia da DTC: listas, ficha, referências, criação, gravação única (com 409 de revisão), prévia e transições. */
@@ -185,40 +390,74 @@ async function simularApiDtc(pagina: Page, estado: EstadoApi) {
     const url = new URL(requisicao.url());
     const caminho = url.pathname.replace('/api/v1/', '');
     const metodo = requisicao.method();
-    const corpo = metodo === 'GET' ? {} : (requisicao.postDataJSON() ?? {}) as Record<string, unknown>;
-    if (metodo !== 'GET') estado.gravacoes.push({ metodo, caminho, corpo, chave: requisicao.headers()['idempotency-key'] });
+    const corpo = metodo === 'GET' ? {} : ((requisicao.postDataJSON() ?? {}) as Record<string, unknown>);
+    if (metodo !== 'GET')
+      estado.gravacoes.push({ metodo, caminho, corpo, chave: requisicao.headers()['idempotency-key'] });
     const acharDoc = (id: string) => estado.documentos.find((item) => item.id === id);
     const trocar = (atualizado: DocumentoDtc) => {
-      estado.documentos = estado.documentos.map((item) => item.id === atualizado.id ? atualizado : item);
+      estado.documentos = estado.documentos.map((item) => (item.id === atualizado.id ? atualizado : item));
     };
-    const ok = (resposta: unknown, status = 200) => rota.fulfill({ status, contentType: 'application/json', body: JSON.stringify(resposta) });
-    const conflito = (detail: string) => rota.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail }) });
+    const ok = (resposta: unknown, status = 200) =>
+      rota.fulfill({ status, contentType: 'application/json', body: JSON.stringify(resposta) });
+    const conflito = (detail: string) =>
+      rota.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail }) });
     if (caminho === 'auth/me') {
-      return ok({ usuario: { id: usuarioId, matricula: 'OPERADOR-FICTICIO', nome: 'Operador fictício', papel: estado.papel,
-        trocaSenhaObrigatoria: false }, csrf });
+      return ok({
+        usuario: {
+          id: usuarioId,
+          matricula: 'OPERADOR-FICTICIO',
+          nome: 'Operador fictício',
+          papel: estado.papel,
+          trocaSenhaObrigatoria: false,
+        },
+        csrf,
+      });
     }
     if (caminho === 'notificacoes/declaracoes') return ok({ encaminhados: 0, retornos: 0 });
     if (rotaDoInicio(url.pathname)) return ok(respostaDoInicio(url.pathname));
     if (caminho === 'sincronizacao/situacao') return ok(situacaoSincronizacao);
     if (caminho === 'servidores') {
-      return ok({ itens: [{ pessoaId, vinculoId, nome, matricula: '15-1', cpfMascarado, orgao: 'Órgão fictício',
-        numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }], proximoCursor: null });
+      return ok({
+        itens: [
+          {
+            pessoaId,
+            vinculoId,
+            nome,
+            matricula: '15-1',
+            cpfMascarado,
+            orgao: 'Órgão fictício',
+            numeroVinculo: 1,
+            situacao: 'ATIVO',
+            cargo: 'Cargo fictício',
+          },
+        ],
+        proximoCursor: null,
+      });
     }
     if (caminho === `servidores/${pessoaId}/ficha`) {
       estado.leiturasFicha += 1;
-      return ok({ pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [{ matricula: '15-1', matricula2: null,
-        vinculos: [vinculoFicha] }], dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 0 });
+      return ok({
+        pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
+        matriculas: [{ matricula: '15-1', matricula2: null, vinculos: [vinculoFicha] }],
+        dependentes: [],
+        totalVinculos: 1,
+        totalHistoricoFuncional: 0,
+      });
     }
     if (caminho === `servidores/${pessoaId}/documentos`) return ok({ itens: [], proximoCursor: null });
     if (caminho === `servidores/${pessoaId}/referencias`) {
-      if (!consultaReferenciaValida(url.toString())) estado.erros.push(`consulta de referências inválida: ${url.search}`);
+      if (!consultaReferenciaValida(url.toString()))
+        estado.erros.push(`consulta de referências inválida: ${url.search}`);
       return ok(referencias);
     }
     if (caminho === 'documentos/lista') {
       return ok(listaSintetica(estado.documentos, url, estado.papel, estado.autor, { devolucoes: estado.devolucoes }));
     }
     if (caminho === 'documentos/coordenadores') {
-      return ok({ itens: [{ id: coordenadorId, nome: 'Coordenadora Fictícia', matricula: 'COORD-FICTICIA' }], proximoCursor: null });
+      return ok({
+        itens: [{ id: coordenadorId, nome: 'Coordenadora Fictícia', matricula: 'COORD-FICTICIA' }],
+        proximoCursor: null,
+      });
     }
     if (caminho === 'dtc' && metodo === 'POST') {
       const { tipo, pessoaId: _p, vinculoId: _v, confirmacaoDados: _c, ...conteudo } = corpo;
@@ -228,26 +467,52 @@ async function simularApiDtc(pagina: Page, estado: EstadoApi) {
     }
     const [, id, acao] = /^dtc\/([0-9a-f-]{36})(?:\/([a-z-]+))?$/.exec(caminho) ?? [];
     const doc = id ? acharDoc(id) : undefined;
-    if (id && !doc) return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Documento não encontrado"}' });
+    if (id && !doc)
+      return rota.fulfill({
+        status: 404,
+        contentType: 'application/json',
+        body: '{"detail":"Documento não encontrado"}',
+      });
     if (doc && !acao && metodo === 'PATCH') {
       // Gravação única (PATCH /dtc/:id): a revisão divergente é recusada; nada é sobrescrito.
-      if (corpo.revisao !== doc.revisao) return conflito('O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.');
+      if (corpo.revisao !== doc.revisao)
+        return conflito('O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.');
       const { revisao, motivo: _motivo, ...conteudo } = corpo;
       const atualizado = documentoSintetico(doc.tipo, conteudo as ConteudoDtc, Number(revisao) + 1, null, doc.id);
       trocar(atualizado);
       estado.devolucoes.delete(doc.id);
       return ok(atualizado);
     }
-    if (doc && acao === 'previa') return ok({ documento: doc, fonte: fontePrevia(doc), fonteSelecionadaAlterada: null });
+    if (doc && acao === 'previa')
+      return ok({ documento: doc, fonte: fontePrevia(doc), fonteSelecionadaAlterada: null });
     if (doc && acao === 'ultima-devolucao') {
       estado.leiturasMotivo.push(estado.papel);
-      return ok({ documentoId: doc.id, revisao: doc.revisao, devolucao: { devolvidoPorNome: 'Coordenador fictício',
-        devolvidoEm: '2026-10-30T15:00:00.000Z', origem: 'conferida', motivo: estado.motivoDevolucao } });
+      return ok({
+        documentoId: doc.id,
+        revisao: doc.revisao,
+        devolucao: {
+          devolvidoPorNome: 'Coordenador fictício',
+          devolvidoEm: '2026-10-30T15:00:00.000Z',
+          origem: 'conferida',
+          motivo: estado.motivoDevolucao,
+        },
+      });
     }
     if (doc && acao === 'encaminhar') {
-      if (corpo.revisao !== doc.revisao) return conflito('O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.');
-      const atualizado = documentoSintetico(doc.tipo, doc.conteudo, doc.revisao + 1, { destinatarioId: coordenadorId,
-        destinatarioNome: 'Coordenadora Fictícia', destinatarioDisponivel: true, encaminhadoEm: '2026-10-31T13:00:00.000Z' }, doc.id);
+      if (corpo.revisao !== doc.revisao)
+        return conflito('O rascunho foi alterado ou atingiu o limite de revisões; reabra-o antes de continuar.');
+      const atualizado = documentoSintetico(
+        doc.tipo,
+        doc.conteudo,
+        doc.revisao + 1,
+        {
+          destinatarioId: coordenadorId,
+          destinatarioNome: 'Coordenadora Fictícia',
+          destinatarioDisponivel: true,
+          encaminhadoEm: '2026-10-31T13:00:00.000Z',
+        },
+        doc.id,
+      );
       trocar(atualizado);
       return ok(atualizado);
     }
@@ -257,15 +522,33 @@ async function simularApiDtc(pagina: Page, estado: EstadoApi) {
       return ok(atualizado);
     }
     if (doc && acao === 'conferir') {
-      if (corpo.revisao !== doc.revisao) return conflito('A revisão do rascunho mudou ou atingiu o limite. Reabra a prévia antes de conferir.');
-      trocar({ ...doc, status: 'conferido', revisao: doc.revisao + 1, conferidoPorNome: 'Operador fictício', conferidoEm: '2026-10-31T14:00:00.000Z' });
+      if (corpo.revisao !== doc.revisao)
+        return conflito('A revisão do rascunho mudou ou atingiu o limite. Reabra a prévia antes de conferir.');
+      trocar({
+        ...doc,
+        status: 'conferido',
+        revisao: doc.revisao + 1,
+        conferidoPorNome: 'Operador fictício',
+        conferidoEm: '2026-10-31T14:00:00.000Z',
+      });
       return ok({ documentoId: doc.id, revisao: doc.revisao + 1, status: 'conferido' });
     }
     if (doc && acao === 'emitir') {
-      return ok({ emissaoId: '99999999-9999-4999-8999-999999999999', documentoId: doc.id, tipo: doc.tipo, numero: 'N° 1/2026',
-        emitidoEm: '2026-10-31T12:00:00.000Z', emitidoPorNome: 'Operador fictício', status: 'emitido', canceladoEm: null,
+      return ok({
+        emissaoId: '99999999-9999-4999-8999-999999999999',
+        documentoId: doc.id,
+        tipo: doc.tipo,
+        numero: 'N° 1/2026',
+        emitidoEm: '2026-10-31T12:00:00.000Z',
+        emitidoPorNome: 'Operador fictício',
+        status: 'emitido',
+        canceladoEm: null,
         pdf: { status: 'concluido', tentativas: 1, erro: null, disponivel: true },
-        autorNome: 'Operador fictício', conferencia: 'sem_conferencia', conferidoPorNome: null, conferidoEm: null });
+        autorNome: 'Operador fictício',
+        conferencia: 'sem_conferencia',
+        conferidoPorNome: null,
+        conferidoEm: null,
+      });
     }
     estado.erros.push(`${metodo} ${url.pathname}`);
     return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Rota inesperada"}' });
@@ -281,7 +564,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
 
   beforeAll(async () => {
     servidor = await preview({
-      configFile: false, root: path.join(process.cwd(), 'apps', 'web'), logLevel: 'silent',
+      configFile: false,
+      root: path.join(process.cwd(), 'apps', 'web'),
+      logLevel: 'silent',
       preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
     });
     const porta = servidor.httpServer.address();
@@ -292,8 +577,10 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
 
   afterAll(async () => {
     if (navegador) await navegador.close();
-    if (servidor) await new Promise<void>((resolve, reject) =>
-      servidor.httpServer.close((erro) => erro ? reject(erro) : resolve()));
+    if (servidor)
+      await new Promise<void>((resolve, reject) =>
+        servidor.httpServer.close((erro) => (erro ? reject(erro) : resolve())),
+      );
   });
 
   const etapas = (pagina: Page) => pagina.getByRole('tablist', { name: 'Etapas da DTC', exact: true });
@@ -303,8 +590,20 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
   it('regenera anos sem zerar lançamentos e conserva anos parciais', () => {
     const anteriores = conteudoSintetico('DTC_IPAM').periodos[0].anos;
     expect(anosDoPeriodo('2020-02-01', '2022-12-31', anteriores)).toEqual([
-      { ...anteriores[0], abrangencia: 'intervalo_declarado' }, anteriores[1],
-      { ano: 2022, abrangencia: 'ano_civil', faltas: 0, ts: 0, pf: 0, ip: 0, outros: 0, pb: 0, pv: 0, licencaPremio: 0 },
+      { ...anteriores[0], abrangencia: 'intervalo_declarado' },
+      anteriores[1],
+      {
+        ano: 2022,
+        abrangencia: 'ano_civil',
+        faltas: 0,
+        ts: 0,
+        pf: 0,
+        ip: 0,
+        outros: 0,
+        pb: 0,
+        pv: 0,
+        licencaPremio: 0,
+      },
     ]);
   });
 
@@ -313,10 +612,19 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
     const estado = novoEstado();
     await simularApiDtc(pagina, estado);
     let semVinculo = false;
-    await pagina.route(`**/api/v1/servidores/${pessoaId}/ficha`, (rota) => rota.fulfill({ status: 200, contentType: 'application/json',
-      body: JSON.stringify({ pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
-        matriculas: [{ matricula: '15-1', matricula2: null, vinculos: semVinculo ? [] : [vinculoFicha] }], dependentes: [],
-        totalVinculos: semVinculo ? 0 : 1, totalHistoricoFuncional: 0 }) }));
+    await pagina.route(`**/api/v1/servidores/${pessoaId}/ficha`, (rota) =>
+      rota.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({
+          pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
+          matriculas: [{ matricula: '15-1', matricula2: null, vinculos: semVinculo ? [] : [vinculoFicha] }],
+          dependentes: [],
+          totalVinculos: semVinculo ? 0 : 1,
+          totalHistoricoFuncional: 0,
+        }),
+      }),
+    );
     try {
       await pagina.goto(`${endereco}#/dtcs/rascunhos`);
       const situacoes = pagina.getByRole('navigation', { name: 'Situações de DTCs' });
@@ -357,7 +665,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       expect(await pagina.getByRole('button', { name: /^(Nova DTC|DTC Comissionado|DTC INSS)/ }).count()).toBe(0);
       expect(estado.gravacoes).toEqual([]);
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
   // Restaurado da fatia 7 (a reescrita da fatia 12 o tinha tirado): a busca com próxima página não abre a ficha direto,
@@ -370,14 +680,27 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
     let papel: 'analista' | 'admin' = 'analista';
     let paginaExtra = false;
     pagina.on('pageerror', (erro) => erros.push(erro.message));
-    const segundo = { ...vinculoFicha, id: '77777777-7777-4777-8777-777777777777', numeroVinculo: 2, admissao: '2021-01-01' };
+    const segundo = {
+      ...vinculoFicha,
+      id: '77777777-7777-4777-8777-777777777777',
+      numeroVinculo: 2,
+      admissao: '2021-01-01',
+    };
     await pagina.route('**/api/v1/**', async (rota) => {
       const url = new URL(rota.request().url());
       leituras.push(url.pathname);
       let resposta: unknown;
       if (url.pathname === '/api/v1/auth/me') {
-        resposta = { usuario: { id: usuarioId, matricula: 'ANALISTA-FICTICIO', nome: 'Analista fictício',
-          papel, trocaSenhaObrigatoria: false }, csrf };
+        resposta = {
+          usuario: {
+            id: usuarioId,
+            matricula: 'ANALISTA-FICTICIO',
+            nome: 'Analista fictício',
+            papel,
+            trocaSenhaObrigatoria: false,
+          },
+          csrf,
+        };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (rotaDoInicio(url.pathname)) {
@@ -386,21 +709,52 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
         resposta = situacaoSincronizacao;
       } else if (url.pathname === '/api/v1/servidores') {
         // Uma pessoa na primeira página, mas com próxima página: a busca mostra os resultados em vez de abrir a ficha.
-        resposta = { itens: [{ pessoaId, vinculoId, nome, matricula: '15-1', cpfMascarado, orgao: 'Órgão fictício',
-          numeroVinculo: 1, situacao: 'ATIVO', cargo: 'Cargo fictício' }],
-          proximoCursor: paginaExtra && !url.searchParams.has('cursor') ? segundo.id : null };
+        resposta = {
+          itens: [
+            {
+              pessoaId,
+              vinculoId,
+              nome,
+              matricula: '15-1',
+              cpfMascarado,
+              orgao: 'Órgão fictício',
+              numeroVinculo: 1,
+              situacao: 'ATIVO',
+              cargo: 'Cargo fictício',
+            },
+          ],
+          proximoCursor: paginaExtra && !url.searchParams.has('cursor') ? segundo.id : null,
+        };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/ficha`) {
-        resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [{ matricula: '15', matricula2: null,
-          vinculos: [vinculoFicha, segundo] }], dependentes: [], totalVinculos: 2, totalHistoricoFuncional: 73 };
+        resposta = {
+          pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
+          matriculas: [{ matricula: '15', matricula2: null, vinculos: [vinculoFicha, segundo] }],
+          dependentes: [],
+          totalVinculos: 2,
+          totalHistoricoFuncional: 73,
+        };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}`) {
-        resposta = { pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) }, matriculas: [{ matricula: '15', matricula2: null,
-          vinculos: [vinculoFicha, segundo] }] };
+        resposta = {
+          pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
+          matriculas: [{ matricula: '15', matricula2: null, vinculos: [vinculoFicha, segundo] }],
+        };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/documentos`) {
-        resposta = { itens: ['rascunho', 'emitido'].map((situacao, i) => ({
-          id: i ? segundo.id : documentoId, vinculoId, matricula: '15-1', numeroVinculo: 1, tipo: 'DOF', situacao,
-          atualizadoEm: '2026-10-31T12:00:00.000Z', numero: i ? 'DOF/2026/1' : null, emissaoId: i ? segundo.id : null,
-          abrivel: true, falhaPdf: null,
-        })), proximoCursor: null };
+        resposta = {
+          itens: ['rascunho', 'emitido'].map((situacao, i) => ({
+            id: i ? segundo.id : documentoId,
+            vinculoId,
+            matricula: '15-1',
+            numeroVinculo: 1,
+            tipo: 'DOF',
+            situacao,
+            atualizadoEm: '2026-10-31T12:00:00.000Z',
+            numero: i ? 'DOF/2026/1' : null,
+            emissaoId: i ? segundo.id : null,
+            abrivel: true,
+            falhaPdf: null,
+          })),
+          proximoCursor: null,
+        };
       } else if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
         if (!consultaReferenciaValida(url.toString())) erros.push(`consulta de referências inválida: ${url.search}`);
         resposta = referencias;
@@ -425,8 +779,11 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
         // O vínculo da busca vem escolhido na faixa; o outro vínculo da pessoa continua no seletor.
         const seletor = pagina.locator('.faixa-ficha').getByRole('combobox', { name: 'Vínculo', exact: true });
         expect(await seletor.inputValue()).toBe(vinculoId);
-        expect(await seletor.locator('option').allInnerTexts()).toEqual(['Escolha o vínculo',
-          'Matrícula 15 — vínculo 1 — Cargo fictício', 'Matrícula 15 — vínculo 2 — Cargo fictício']);
+        expect(await seletor.locator('option').allInnerTexts()).toEqual([
+          'Escolha o vínculo',
+          'Matrícula 15 — vínculo 1 — Cargo fictício',
+          'Matrícula 15 — vínculo 2 — Cargo fictício',
+        ]);
         await pagina.getByText('73 registro(s) funcional(is)', { exact: false }).waitFor();
         expect(await pagina.locator('body').evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(true);
         await calcular.click();
@@ -436,7 +793,8 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await pagina.setViewportSize({ width: 1366, height: 900 });
       await pagina.getByRole('button', { name: 'Início', exact: true }).click();
       const busca = pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
-      await busca.fill('15-1'); await busca.press('Enter');
+      await busca.fill('15-1');
+      await busca.press('Enter');
       await pagina.getByText('73 registro(s) funcional(is)', { exact: false }).waitFor();
       // Fatia 7: os documentos ficam na aba Documentos, lida só quando aberta.
       expect(leituras.filter((rota) => rota.endsWith('/documentos'))).toHaveLength(0);
@@ -452,7 +810,8 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       expect(await pagina.getByRole('heading', { name: 'Ficha do servidor' }).count()).toBe(0);
       paginaExtra = false;
       await pagina.getByRole('button', { name: 'Início', exact: true }).click();
-      await busca.fill('15-1'); await busca.press('Enter');
+      await busca.fill('15-1');
+      await busca.press('Enter');
       await pagina.getByRole('heading', { name: 'Ficha do servidor' }).waitFor();
       await pagina.getByRole('button', { name: 'Trocar servidor', exact: true }).click();
       await busca.waitFor();
@@ -460,11 +819,14 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       papel = 'admin';
       await pagina.reload();
       await busca.waitFor();
-      await busca.fill('15-1'); await busca.press('Enter');
+      await busca.fill('15-1');
+      await busca.press('Enter');
       await pagina.getByRole('heading', { name: 'Ficha do servidor' }).waitFor();
       expect(await pagina.getByRole('button', { name: /^Nova DTC/ }).count()).toBe(0);
       expect(erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
   it('a DTC nova aberta pela ficha não relê a ficha; o F5 em #/dtcs/nova lê a ficha e reabre a etapa Dados', async () => {
@@ -491,7 +853,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       expect(estado.leiturasFicha).toBe(2);
       expect(estado.gravacoes).toEqual([]);
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
   it('"Nova DTC ▾ › tipo" na ficha abre a etapa Dados com o tipo e o vínculo definidos, sem filtro escondido (US4 cena 2)', async () => {
@@ -509,8 +873,11 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
           await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} — ${nome}`, exact: true }).waitFor();
           expect(hash(pagina)).toBe(`#/dtcs/nova?vinculo=${vinculoId}&tipo=${tipo}`);
           // Etapas da DTC (FR-020): Dados, Períodos, a do tipo (se houver) e Revisar; abre em Dados.
-          expect(await etapas(pagina).getByRole('tab').allInnerTexts()).toEqual(['1. Dados', '2. Períodos',
-            ...(ETAPA_TIPO[tipo] ? [`3. ${ETAPA_TIPO[tipo].rotulo}`, '4. Revisar'] : ['3. Revisar'])]);
+          expect(await etapas(pagina).getByRole('tab').allInnerTexts()).toEqual([
+            '1. Dados',
+            '2. Períodos',
+            ...(ETAPA_TIPO[tipo] ? [`3. ${ETAPA_TIPO[tipo].rotulo}`, '4. Revisar'] : ['3. Revisar']),
+          ]);
           expect(await etapa(pagina, '1. Dados').getAttribute('aria-selected')).toBe('true');
           // Sem filtro escondido: nem o seletor de tipo da lista nem a busca de servidor.
           expect(await pagina.getByLabel('Tipo de DTC').count()).toBe(0);
@@ -519,7 +886,10 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
           expect(await pagina.locator('main').innerText()).toContain('vínculo 1');
           expect(await pagina.locator('body').evaluate((el) => el.scrollWidth <= window.innerWidth)).toBe(true);
           if (tipo === 'DTC_COMISSIONADO') {
-            const captura = path.join(process.env.SISDOC_TEST_TEMP ?? os.tmpdir(), `sisdoc-dtc-dados-${largura}-${process.pid}.png`);
+            const captura = path.join(
+              process.env.SISDOC_TEST_TEMP ?? os.tmpdir(),
+              `sisdoc-dtc-dados-${largura}-${process.pid}.png`,
+            );
             await pagina.screenshot({ path: captura, fullPage: true });
             process.stdout.write(`DTC fictícia (Dados) em ${largura}px: ${captura}\n`);
           }
@@ -534,104 +904,128 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
       expect(await pagina.getByRole('button', { name: /^Nova DTC/ }).count()).toBe(0);
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
-  it.each(TIPOS)('cria a %s pela ficha e conclui na etapa Revisar com uma gravação, sem motivo, e uma confirmação (US4 cena 3)', async (tipo) => {
-    const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-    const estado = novoEstado();
-    const nativos: string[] = [];
-    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
-    await simularApiDtc(pagina, estado);
-    try {
-      await pagina.goto(`${endereco}#/servidor/${pessoaId}?vinculo=${vinculoId}`);
-      await pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }).click();
-      await pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}`, exact: true }).click();
-      await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} — ${nome}`, exact: true }).waitFor();
-      // Aviso do tipo uma vez na tela (FR-022), em qualquer etapa.
-      const aviso = AVISO_TIPO[tipo];
-      const contar = async (texto: string) => (await pagina.locator('main').innerText()).split(texto).length - 1;
-      if (aviso) expect(await contar(aviso)).toBe(1);
-      else for (const outro of ['Totais inferidos', 'Modelo INSS provisório']) expect(await contar(outro)).toBe(0);
-      await pagina.getByRole('button', { name: 'Próximo: Períodos', exact: true }).click();
-      await pagina.getByLabel('Início do 1º período', { exact: true }).fill('2021-01-01');
-      await pagina.getByLabel('Fim do 1º período', { exact: true }).fill('2021-12-31');
-      await pagina.getByLabel('Faltas em 2021', { exact: true }).fill('3');
-      if (tipo === 'DTC_INSS') await pagina.getByLabel('Cargo/função do 1º período', { exact: true }).fill('Cargo fictício');
-      if (aviso) expect(await contar(aviso)).toBe(1);
-      const propria = ETAPA_TIPO[tipo];
-      if (propria) {
-        await pagina.getByRole('button', { name: `Próximo: ${propria.rotulo}`, exact: true }).click();
-        if (tipo === 'DTC_COMISSIONADO') {
-          await pagina.getByLabel('Cargo em comissão', { exact: true }).fill('Cargo em comissão fictício');
-          await pagina.getByLabel('Decreto de nomeação', { exact: true }).fill('Decreto fictício 1/2021');
-          await pagina.getByLabel('Publicação da nomeação', { exact: true }).fill('DOM fictício');
-          await pagina.getByLabel('Entrada em exercício', { exact: true }).fill('2021-01-01');
-        } else {
-          await pagina.getByRole('checkbox', { name: 'Registros de frequência', exact: true }).waitFor();
+  it.each(TIPOS)(
+    'cria a %s pela ficha e conclui na etapa Revisar com uma gravação, sem motivo, e uma confirmação (US4 cena 3)',
+    async (tipo) => {
+      const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
+      const estado = novoEstado();
+      const nativos: string[] = [];
+      pagina.on('dialog', (dialogo) => {
+        nativos.push(dialogo.message());
+        void dialogo.dismiss();
+      });
+      await simularApiDtc(pagina, estado);
+      try {
+        await pagina.goto(`${endereco}#/servidor/${pessoaId}?vinculo=${vinculoId}`);
+        await pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }).click();
+        await pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}`, exact: true }).click();
+        await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} — ${nome}`, exact: true }).waitFor();
+        // Aviso do tipo uma vez na tela (FR-022), em qualquer etapa.
+        const aviso = AVISO_TIPO[tipo];
+        const contar = async (texto: string) => (await pagina.locator('main').innerText()).split(texto).length - 1;
+        if (aviso) expect(await contar(aviso)).toBe(1);
+        else for (const outro of ['Totais inferidos', 'Modelo INSS provisório']) expect(await contar(outro)).toBe(0);
+        await pagina.getByRole('button', { name: 'Próximo: Períodos', exact: true }).click();
+        await pagina.getByLabel('Início do 1º período', { exact: true }).fill('2021-01-01');
+        await pagina.getByLabel('Fim do 1º período', { exact: true }).fill('2021-12-31');
+        await pagina.getByLabel('Faltas em 2021', { exact: true }).fill('3');
+        if (tipo === 'DTC_INSS')
+          await pagina.getByLabel('Cargo/função do 1º período', { exact: true }).fill('Cargo fictício');
+        if (aviso) expect(await contar(aviso)).toBe(1);
+        const propria = ETAPA_TIPO[tipo];
+        if (propria) {
+          await pagina.getByRole('button', { name: `Próximo: ${propria.rotulo}`, exact: true }).click();
+          if (tipo === 'DTC_COMISSIONADO') {
+            await pagina.getByLabel('Cargo em comissão', { exact: true }).fill('Cargo em comissão fictício');
+            await pagina.getByLabel('Decreto de nomeação', { exact: true }).fill('Decreto fictício 1/2021');
+            await pagina.getByLabel('Publicação da nomeação', { exact: true }).fill('DOM fictício');
+            await pagina.getByLabel('Entrada em exercício', { exact: true }).fill('2021-01-01');
+          } else {
+            await pagina.getByRole('checkbox', { name: 'Registros de frequência', exact: true }).waitFor();
+          }
         }
+        await pagina.getByRole('button', { name: 'Próximo: Revisar', exact: true }).click();
+        if (aviso) expect(await contar(aviso)).toBe(1);
+        // Primeiro salvamento: sem motivo (D4). A gravação de uma DTC nova exige a conferência da prévia.
+        expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
+        const conferi = pagina.getByRole('checkbox', { name: 'Conferi a prévia com os documentos', exact: true });
+        await conferi.waitFor();
+        await pagina.locator('.painel-previa iframe').waitFor();
+        let resposta: string;
+        if (tipo === 'DTC_COMISSIONADO') {
+          // Enviar para conferência: o coordenador escolhido, a marcação e um clique (uma gravação + o encaminhamento).
+          const enviar = pagina.getByRole('button', { name: 'Salvar e encaminhar', exact: true });
+          // Marcada a prévia, o botão ainda espera o coordenador, com o motivo ao lado.
+          await conferi.check();
+          expect(await enviar.isDisabled()).toBe(true);
+          expect(await pagina.locator(`[id="${await enviar.getAttribute('aria-describedby')}"]`).innerText()).toBe(
+            'Escolha o coordenador que vai conferir.',
+          );
+          await pagina.getByLabel('Coordenador destinatário').selectOption(coordenadorId);
+          await enviar.click();
+          await pagina
+            .getByText('DTC encaminhada a Coordenadora Fictícia para conferência.', { exact: false })
+            .waitFor();
+          resposta = `POST dtc/${novoId}/encaminhar`;
+          expect(estado.gravacoes.at(-1)?.corpo).toEqual({ revisao: 1, destinatarioId: coordenadorId });
+          // Encaminhada: só a retirada; as edições ficam bloqueadas.
+          await pagina.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).waitFor();
+          expect(await pagina.getByRole('button', { name: /^Salvar/ }).count()).toBe(0);
+        } else if (tipo === 'DTC_INSS') {
+          // Emitir agora: a única confirmação é o diálogo com o resumo; Cancelar não grava nada.
+          await conferi.check();
+          await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).click();
+          const dialogo = pagina.getByRole('dialog', { name: 'Emitir agora' });
+          await dialogo.waitFor();
+          for (const trecho of [ROTULOS_DTC[tipo], nome, 'vínculo 1'])
+            expect(await dialogo.innerText()).toContain(trecho);
+          await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
+          await expect.poll(() => dialogo.count()).toBe(0);
+          expect(estado.gravacoes).toEqual([]);
+          await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).click();
+          await dialogo.getByRole('button', { name: 'Emitir agora', exact: true }).click();
+          await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} emitida`, exact: true }).waitFor();
+          resposta = `POST dtc/${novoId}/emitir`;
+          expect(estado.gravacoes.at(-1)?.corpo).toEqual({
+            revisao: 1,
+            provaFonte: 'b'.repeat(64),
+            revisaoConfirmada: true,
+          });
+        } else {
+          // Conferir (o autor confere a própria): a marcação é a confirmação; volta à lista com o aviso.
+          await conferi.check();
+          await pagina.getByRole('button', { name: 'Salvar e conferir', exact: true }).click();
+          await pagina
+            .getByText('DTC IPAM conferida. Ela segue para emissão em Conferidas.', { exact: false })
+            .waitFor();
+          resposta = `POST dtc/${novoId}/conferir`;
+          expect(estado.gravacoes.at(-1)?.corpo).toEqual({ revisao: 1, provaFonte: 'b'.repeat(64), confirmar: true });
+        }
+        // Uma gravação (POST /dtc, sem motivo) e o gesto final.
+        expect(gravacoesDe(estado)).toEqual(['POST dtc', resposta]);
+        const criacao = estado.gravacoes[0].corpo;
+        expect(criacao).toMatchObject({ tipo, pessoaId, vinculoId, confirmacaoDados: true });
+        expect(criacao).not.toHaveProperty('motivo');
+        expect((criacao.periodos as Array<{ inicio: string; anos: Array<{ faltas: number }> }>)[0]).toMatchObject({
+          inicio: '2021-01-01',
+          anos: [{ faltas: 3 }],
+        });
+        if (tipo === 'DTC_COMISSIONADO') {
+          // Depois do primeiro salvamento, o endereço é o do documento, na etapa aberta.
+          expect(hash(pagina)).toBe(`#/dtcs/${novoId}?etapa=revisar`);
+        }
+        expect(nativos).toEqual([]);
+        expect(estado.erros).toEqual([]);
+      } finally {
+        await pagina.close({ runBeforeUnload: false });
       }
-      await pagina.getByRole('button', { name: 'Próximo: Revisar', exact: true }).click();
-      if (aviso) expect(await contar(aviso)).toBe(1);
-      // Primeiro salvamento: sem motivo (D4). A gravação de uma DTC nova exige a conferência da prévia.
-      expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
-      const conferi = pagina.getByRole('checkbox', { name: 'Conferi a prévia com os documentos', exact: true });
-      await conferi.waitFor();
-      await pagina.locator('.painel-previa iframe').waitFor();
-      let resposta: string;
-      if (tipo === 'DTC_COMISSIONADO') {
-        // Enviar para conferência: o coordenador escolhido, a marcação e um clique (uma gravação + o encaminhamento).
-        const enviar = pagina.getByRole('button', { name: 'Salvar e encaminhar', exact: true });
-        // Marcada a prévia, o botão ainda espera o coordenador, com o motivo ao lado.
-        await conferi.check();
-        expect(await enviar.isDisabled()).toBe(true);
-        expect(await pagina.locator(`[id="${await enviar.getAttribute('aria-describedby')}"]`).innerText())
-          .toBe('Escolha o coordenador que vai conferir.');
-        await pagina.getByLabel('Coordenador destinatário').selectOption(coordenadorId);
-        await enviar.click();
-        await pagina.getByText('DTC encaminhada a Coordenadora Fictícia para conferência.', { exact: false }).waitFor();
-        resposta = `POST dtc/${novoId}/encaminhar`;
-        expect(estado.gravacoes.at(-1)?.corpo).toEqual({ revisao: 1, destinatarioId: coordenadorId });
-        // Encaminhada: só a retirada; as edições ficam bloqueadas.
-        await pagina.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).waitFor();
-        expect(await pagina.getByRole('button', { name: /^Salvar/ }).count()).toBe(0);
-      } else if (tipo === 'DTC_INSS') {
-        // Emitir agora: a única confirmação é o diálogo com o resumo; Cancelar não grava nada.
-        await conferi.check();
-        await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).click();
-        const dialogo = pagina.getByRole('dialog', { name: 'Emitir agora' });
-        await dialogo.waitFor();
-        for (const trecho of [ROTULOS_DTC[tipo], nome, 'vínculo 1']) expect(await dialogo.innerText()).toContain(trecho);
-        await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).click();
-        await expect.poll(() => dialogo.count()).toBe(0);
-        expect(estado.gravacoes).toEqual([]);
-        await pagina.getByRole('button', { name: 'Emitir agora', exact: true }).click();
-        await dialogo.getByRole('button', { name: 'Emitir agora', exact: true }).click();
-        await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} emitida`, exact: true }).waitFor();
-        resposta = `POST dtc/${novoId}/emitir`;
-        expect(estado.gravacoes.at(-1)?.corpo).toEqual({ revisao: 1, provaFonte: 'b'.repeat(64), revisaoConfirmada: true });
-      } else {
-        // Conferir (o autor confere a própria): a marcação é a confirmação; volta à lista com o aviso.
-        await conferi.check();
-        await pagina.getByRole('button', { name: 'Salvar e conferir', exact: true }).click();
-        await pagina.getByText('DTC IPAM conferida. Ela segue para emissão em Conferidas.', { exact: false }).waitFor();
-        resposta = `POST dtc/${novoId}/conferir`;
-        expect(estado.gravacoes.at(-1)?.corpo).toEqual({ revisao: 1, provaFonte: 'b'.repeat(64), confirmar: true });
-      }
-      // Uma gravação (POST /dtc, sem motivo) e o gesto final.
-      expect(gravacoesDe(estado)).toEqual(['POST dtc', resposta]);
-      const criacao = estado.gravacoes[0].corpo;
-      expect(criacao).toMatchObject({ tipo, pessoaId, vinculoId, confirmacaoDados: true });
-      expect(criacao).not.toHaveProperty('motivo');
-      expect((criacao.periodos as Array<{ inicio: string; anos: Array<{ faltas: number }> }>)[0]).toMatchObject({ inicio: '2021-01-01', anos: [{ faltas: 3 }] });
-      if (tipo === 'DTC_COMISSIONADO') {
-        // Depois do primeiro salvamento, o endereço é o do documento, na etapa aberta.
-        expect(hash(pagina)).toBe(`#/dtcs/${novoId}?etapa=revisar`);
-      }
-      expect(nativos).toEqual([]);
-      expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
-  });
+    },
+  );
 
   it.each(TIPOS)(
     'admin abre a %s só para leitura; o analista percorre as etapas com rota, grade agrupada e uma gravação com motivo',
@@ -646,21 +1040,32 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
         await pagina.getByRole('button', { name: `Abrir ${tipo} de ${nome}` }).click();
         const quadro = pagina.frameLocator(`iframe[title="Prévia da ${ROTULOS_DTC[tipo]}"]`);
         await quadro.locator('body').waitFor();
-        expect(await quadro.locator('body').evaluate((elemento) => getComputedStyle(elemento).fontFamily)).toBe('Arial, sans-serif');
-        expect(await quadro.locator('body').evaluate((elemento) => {
-          const estilo = document.createElement('style');
-          estilo.textContent = 'body{font-family:monospace!important}';
-          document.head.append(estilo);
-          const script = document.createElement('script');
-          script.textContent = 'document.body.dataset.executou = "sim"';
-          document.body.append(script);
-          return { fonte: getComputedStyle(elemento).fontFamily, executou: elemento.dataset.executou ?? null };
-        })).toEqual({ fonte: 'Arial, sans-serif', executou: null });
+        expect(await quadro.locator('body').evaluate((elemento) => getComputedStyle(elemento).fontFamily)).toBe(
+          'Arial, sans-serif',
+        );
+        expect(
+          await quadro.locator('body').evaluate((elemento) => {
+            const estilo = document.createElement('style');
+            estilo.textContent = 'body{font-family:monospace!important}';
+            document.head.append(estilo);
+            const script = document.createElement('script');
+            script.textContent = 'document.body.dataset.executou = "sim"';
+            document.body.append(script);
+            return { fonte: getComputedStyle(elemento).fontFamily, executou: elemento.dataset.executou ?? null };
+          }),
+        ).toEqual({ fonte: 'Arial, sans-serif', executou: null });
         await pagina.getByRole('heading', { name: `${ROTULOS_DTC[tipo]} — ${nome}`, exact: true }).waitFor();
         // Fatia 2 (D1, FR-015a, SC-007): o admin consulta a DTC, sem gravar, conferir, emitir, enviar nem devolver.
         await etapa(pagina, /Revisar$/).click();
         await pagina.getByText('Consulta somente leitura', { exact: false }).waitFor();
-        for (const acao of ['Salvar alterações', 'Salvar rascunho', 'Conferir', 'Emitir agora', 'Enviar para conferência', 'Devolver ao autor']) {
+        for (const acao of [
+          'Salvar alterações',
+          'Salvar rascunho',
+          'Conferir',
+          'Emitir agora',
+          'Enviar para conferência',
+          'Devolver ao autor',
+        ]) {
           expect(await pagina.getByRole('button', { name: acao, exact: true }).count(), acao).toBe(0);
         }
         expect(await pagina.getByRole('checkbox', { name: /Conferi a prévia/ }).count()).toBe(0);
@@ -698,14 +1103,39 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
         const grade = pagina.getByRole('region', { name: 'Grade do 1º período', exact: true });
         const linhasCabecalho = grade.locator('thead tr');
         expect(await linhasCabecalho.count()).toBe(2);
-        expect(await linhasCabecalho.nth(0).locator('th').allInnerTexts()).toEqual(['Ano', 'Deduções', 'Incorporações']);
-        expect(await linhasCabecalho.nth(1).locator('th').allInnerTexts()).toEqual(['Faltas', 'T/S', 'P/F', 'I/P', 'Outros', 'PB', 'PV', 'Licença-prêmio']);
+        expect(await linhasCabecalho.nth(0).locator('th').allInnerTexts()).toEqual([
+          'Ano',
+          'Deduções',
+          'Incorporações',
+        ]);
+        expect(await linhasCabecalho.nth(1).locator('th').allInnerTexts()).toEqual([
+          'Faltas',
+          'T/S',
+          'P/F',
+          'I/P',
+          'Outros',
+          'PB',
+          'PV',
+          'Licença-prêmio',
+        ]);
         expect(await linhasCabecalho.nth(0).locator('th[scope="colgroup"]').count()).toBe(2);
-        expect(await grade.locator('tbody th').first().evaluate((celula) => getComputedStyle(celula).position)).toBe('sticky');
-        expect(await grade.locator('thead th').first().evaluate((celula) => getComputedStyle(celula).position)).toBe('sticky');
+        expect(
+          await grade
+            .locator('tbody th')
+            .first()
+            .evaluate((celula) => getComputedStyle(celula).position),
+        ).toBe('sticky');
+        expect(
+          await grade
+            .locator('thead th')
+            .first()
+            .evaluate((celula) => getComputedStyle(celula).position),
+        ).toBe('sticky');
         // A coluna Ano fixa segue as cores da tabela: o cabeçalho "Ano" como os demais e a célula do ano no zebrado da linha.
         const fundo = (celula: Locator) => celula.evaluate((elemento) => getComputedStyle(elemento).backgroundColor);
-        expect(await fundo(grade.locator('thead th.coluna-ano'))).toBe(await fundo(grade.locator('thead th[scope="colgroup"]').first()));
+        expect(await fundo(grade.locator('thead th.coluna-ano'))).toBe(
+          await fundo(grade.locator('thead th[scope="colgroup"]').first()),
+        );
         const linhaPar = grade.locator('tbody tr').nth(1);
         expect(await fundo(linhaPar.locator('th.coluna-ano'))).toBe(await fundo(linhaPar));
         await pagina.getByRole('region', { name: 'Legenda das siglas' }).filter({ visible: true }).first().waitFor();
@@ -722,8 +1152,14 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
         if (propria) {
           await pagina.getByRole('button', { name: `Próximo: ${propria.rotulo}`, exact: true }).click();
           await expect.poll(() => hash(pagina)).toBe(`#/dtcs/${documentoId}?etapa=${propria.codigo}`);
-          if (tipo === 'DTC_COMISSIONADO') expect(await pagina.getByLabel('Decreto de nomeação', { exact: true }).inputValue()).toBe('Decreto fictício');
-          else expect(await pagina.getByRole('checkbox', { name: 'Registros de frequência', exact: true }).isChecked()).toBe(true);
+          if (tipo === 'DTC_COMISSIONADO')
+            expect(await pagina.getByLabel('Decreto de nomeação', { exact: true }).inputValue()).toBe(
+              'Decreto fictício',
+            );
+          else
+            expect(
+              await pagina.getByRole('checkbox', { name: 'Registros de frequência', exact: true }).isChecked(),
+            ).toBe(true);
         }
         await pagina.getByRole('button', { name: 'Próximo: Revisar', exact: true }).click();
         await expect.poll(() => hash(pagina)).toBe(`#/dtcs/${documentoId}?etapa=revisar`);
@@ -736,11 +1172,21 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
         await pagina.keyboard.press('Control+s');
         await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
         expect(gravacoesDe(estado)).toEqual([`PATCH dtc/${documentoId}`]);
-        expect(estado.gravacoes[0].corpo).toMatchObject({ revisao: 1, motivo: 'Conferência fictícia das incorporações',
-          ajustesCadastro: { nome: 'Nome ajustado na DTC fictícia' }, periodos: [{ fim: '2022-12-31', anos: [
-            { ano: 2020, faltas: 1, ts: 2, pf: 3, ip: 4, outros: 5, pb: 40, pv: 50, licencaPremio: 60 },
-            { ano: 2021, pb: 10, pv: 20, licencaPremio: 30 }, { ano: 2022, pb: 0, pv: 0, licencaPremio: 0 },
-          ] }] });
+        expect(estado.gravacoes[0].corpo).toMatchObject({
+          revisao: 1,
+          motivo: 'Conferência fictícia das incorporações',
+          ajustesCadastro: { nome: 'Nome ajustado na DTC fictícia' },
+          periodos: [
+            {
+              fim: '2022-12-31',
+              anos: [
+                { ano: 2020, faltas: 1, ts: 2, pf: 3, ip: 4, outros: 5, pb: 40, pv: 50, licencaPremio: 60 },
+                { ano: 2021, pb: 10, pv: 20, licencaPremio: 30 },
+                { ano: 2022, pb: 0, pv: 0, licencaPremio: 0 },
+              ],
+            },
+          ],
+        });
         expect(estado.documentos[0].resultado.totais).toMatchObject({ pb: 50, pv: 70, licencaPremio: 90 });
         expect(await pagina.getByLabel('Motivo da alteração').count()).toBe(0);
         // Alterar e desfazer não pede motivo.
@@ -765,11 +1211,7 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
   // Fatia 11 (T165, T169): o bloco "Emitir em lote" virou a fila de emissão (#/dtcs/lote), uma autorização por documento.
   it('emite DTCs na fila somente com fonte validada e autorização individual, preservando a chave no retry', async () => {
     const pagina = await navegador.newPage();
-    const ids = [
-      documentoId,
-      '77777777-7777-4777-8777-777777777777',
-      '88888888-8888-4888-8888-888888888888',
-    ];
+    const ids = [documentoId, '77777777-7777-4777-8777-777777777777', '88888888-8888-4888-8888-888888888888'];
     const documentos = ids.map((id, indice) => ({
       ...documentoSintetico('DTC_IPAM', conteudoSintetico('DTC_IPAM')),
       id,
@@ -785,14 +1227,25 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
     const erros: string[] = [];
     pagina.on('pageerror', (erro) => erros.push(erro.message));
     const nativos: string[] = [];
-    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    pagina.on('dialog', (dialogo) => {
+      nativos.push(dialogo.message());
+      void dialogo.dismiss();
+    });
     await pagina.route('**/api/v1/**', async (rota) => {
       const requisicao = rota.request();
       const url = new URL(requisicao.url());
       let resposta: unknown;
       if (url.pathname === '/api/v1/auth/me') {
-        resposta = { usuario: { id: usuarioId, matricula: 'COORD-FICTICIO', nome: 'Coordenador fictício',
-          papel: 'coordenador', trocaSenhaObrigatoria: false }, csrf };
+        resposta = {
+          usuario: {
+            id: usuarioId,
+            matricula: 'COORD-FICTICIO',
+            nome: 'Coordenador fictício',
+            papel: 'coordenador',
+            trocaSenhaObrigatoria: false,
+          },
+          csrf,
+        };
       } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
         resposta = { encaminhados: 0, retornos: 0 };
       } else if (rotaDoInicio(url.pathname)) {
@@ -808,12 +1261,25 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
         const emissao = /^\/api\/v1\/dtc\/([^/]+)\/emitir$/.exec(url.pathname);
         if (previa) {
           const documento = documentos.find((item) => item.id === previa[1]);
-          if (!documento) return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Documento não encontrado"}' });
-          resposta = { documento, fonte: { ...fontePrevia(documento), matricula: documento.matricula },
-            fonteSelecionadaAlterada: fontePorDocumento.get(documento.id) };
+          if (!documento)
+            return rota.fulfill({
+              status: 404,
+              contentType: 'application/json',
+              body: '{"detail":"Documento não encontrado"}',
+            });
+          resposta = {
+            documento,
+            fonte: { ...fontePrevia(documento), matricula: documento.matricula },
+            fonteSelecionadaAlterada: fontePorDocumento.get(documento.id),
+          };
         } else if (emissao) {
           const documento = documentos.find((item) => item.id === emissao[1]);
-          if (!documento) return rota.fulfill({ status: 404, contentType: 'application/json', body: '{"detail":"Documento não encontrado"}' });
+          if (!documento)
+            return rota.fulfill({
+              status: 404,
+              contentType: 'application/json',
+              body: '{"detail":"Documento não encontrado"}',
+            });
           const numeroTentativa = (tentativas.get(documento.id) ?? 0) + 1;
           tentativas.set(documento.id, numeroTentativa);
           chamadas.push({
@@ -824,14 +1290,28 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
           if (documento.id === ids[1] && numeroTentativa === 1) return rota.abort('failed');
           // Segunda tentativa: recusa por modelo sem aprovação, com a mensagem técnica do serviço.
           if (documento.id === ids[1] && numeroTentativa === 2) {
-            return rota.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ detail:
-              'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.' }) });
+            return rota.fulfill({
+              status: 409,
+              contentType: 'application/json',
+              body: JSON.stringify({
+                detail:
+                  'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.',
+              }),
+            });
           }
           resposta = {
             emissaoId: '99999999-9999-4999-8999-999999999999',
-            documentoId: documento.id, tipo: documento.tipo, numero: `N° ${numeroTentativa}/2026`,
-            emitidoEm: '2026-10-31T12:00:00.000Z', emitidoPorNome: 'Coordenador fictício', autorNome: 'Autor fictício', conferencia: 'coordenador', conferidoPorNome: 'Conferente fictício', conferidoEm: '2026-01-02T11:00:00.000Z',
-            status: 'emitido', canceladoEm: null,
+            documentoId: documento.id,
+            tipo: documento.tipo,
+            numero: `N° ${numeroTentativa}/2026`,
+            emitidoEm: '2026-10-31T12:00:00.000Z',
+            emitidoPorNome: 'Coordenador fictício',
+            autorNome: 'Autor fictício',
+            conferencia: 'coordenador',
+            conferidoPorNome: 'Conferente fictício',
+            conferidoEm: '2026-01-02T11:00:00.000Z',
+            status: 'emitido',
+            canceladoEm: null,
             pdf: { status: 'pendente', tentativas: 0, erro: null, disponivel: false },
           };
         } else {
@@ -859,10 +1339,15 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await pagina.getByRole('alert').getByText('Não foi possível confirmar a emissão.', { exact: false }).waitFor();
       await autorizar.click();
       await pagina.getByRole('heading', { name: 'DTC IPAM — Pessoa DTC fictícia 3', exact: true }).waitFor();
-      await expect.poll(async () => {
-        const descricao = await autorizar.getAttribute('aria-describedby');
-        return descricao ? pagina.locator(`[id="${descricao}"]`).innerText() : null;
-      }, { timeout: 10000 }).toBe('Dados mudaram: devolver.');
+      await expect
+        .poll(
+          async () => {
+            const descricao = await autorizar.getAttribute('aria-describedby');
+            return descricao ? pagina.locator(`[id="${descricao}"]`).innerText() : null;
+          },
+          { timeout: 10000 },
+        )
+        .toBe('Dados mudaram: devolver.');
       expect(await autorizar.isDisabled()).toBe(true);
       await pagina.getByRole('button', { name: 'Pular', exact: true }).click();
       const resumo = pagina.getByRole('region', { name: 'Resumo da fila', exact: true });
@@ -871,7 +1356,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       expect(await pagina.locator('main').innerText()).not.toMatch(/npm run|template/);
       expect(nativos).toEqual([]);
       expect(chamadas).toHaveLength(3);
-      expect(chamadas.map((chamada) => chamada.corpo)).toEqual(Array.from({ length: 3 }, () => ({ revisao: 1, provaFonte: 'b'.repeat(64) })));
+      expect(chamadas.map((chamada) => chamada.corpo)).toEqual(
+        Array.from({ length: 3 }, () => ({ revisao: 1, provaFonte: 'b'.repeat(64) })),
+      );
       expect(chamadas.every((chamada) => /^[A-Za-z0-9._:-]{16,200}$/.test(chamada.chave))).toBe(true);
       expect(chamadas[1].id).toBe(chamadas[2].id);
       expect(chamadas[1].chave).toBe(chamadas[2].chave);
@@ -886,7 +1373,10 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
     const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
     const estado = novoEstado([documentoSintetico('DTC_IPAM', conteudoSintetico('DTC_IPAM'))]);
     const nativos: string[] = [];
-    pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+    pagina.on('dialog', (dialogo) => {
+      nativos.push(dialogo.message());
+      void dialogo.dismiss();
+    });
     await simularApiDtc(pagina, estado);
     const abrir = async () => {
       await pagina.goto(`${endereco}#/dtcs/rascunhos`);
@@ -899,21 +1389,38 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
     try {
       // Analista autor: confere, emite (matriz da fatia 3) e envia para conferência.
       await abrir();
+      // "Enviar para conferência" depende da leitura assíncrona dos coordenadores: espera cada botão antes de contar.
       for (const rotulo of ['Conferir', 'Emitir agora', 'Enviar para conferência']) {
-        expect(await pagina.getByRole('button', { name: rotulo, exact: true }).count(), rotulo).toBe(1);
+        const botao = pagina.getByRole('button', { name: rotulo, exact: true });
+        await botao.first().waitFor();
+        expect(await botao.count(), rotulo).toBe(1);
       }
       // Analista que não é o autor: edita o rascunho compartilhado, mas não confere, não emite nem encaminha.
       estado.autor = false;
       await abrir();
       expect(await pagina.getByRole('button', { name: 'Salvar alterações', exact: true }).count()).toBe(1);
-      const gestos = async () => Object.fromEntries(await Promise.all(['Conferir', 'Emitir agora', 'Enviar para conferência',
-        'Salvar e conferir', 'Salvar e encaminhar'].map(async (rotulo) => [rotulo, await pagina.getByRole('button', { name: rotulo, exact: true }).count()])));
-      const nenhum = { 'Conferir': 0, 'Emitir agora': 0, 'Enviar para conferência': 0, 'Salvar e conferir': 0, 'Salvar e encaminhar': 0 };
+      const gestos = async () =>
+        Object.fromEntries(
+          await Promise.all(
+            ['Conferir', 'Emitir agora', 'Enviar para conferência', 'Salvar e conferir', 'Salvar e encaminhar'].map(
+              async (rotulo) => [rotulo, await pagina.getByRole('button', { name: rotulo, exact: true }).count()],
+            ),
+          ),
+        );
+      const nenhum = {
+        Conferir: 0,
+        'Emitir agora': 0,
+        'Enviar para conferência': 0,
+        'Salvar e conferir': 0,
+        'Salvar e encaminhar': 0,
+      };
       expect(await gestos()).toEqual(nenhum);
       // Depois de salvar uma alteração no rascunho compartilhado, a autoria continua a da lista: os gestos não aparecem.
       const salvarAlteracao = async (motivo: string) => {
         await etapa(pagina, '1. Dados').click();
-        await pagina.getByLabel('Nome completo', { exact: true }).fill(`Nome ajustado por quem não é o autor ${motivo}`);
+        await pagina
+          .getByLabel('Nome completo', { exact: true })
+          .fill(`Nome ajustado por quem não é o autor ${motivo}`);
         await pagina.getByLabel('Motivo da alteração').fill(motivo);
         await pagina.getByRole('button', { name: 'Salvar alterações', exact: true }).click();
         await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
@@ -934,10 +1441,14 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       estado.documentos = [documentoSintetico('DTC_IPAM', conteudoSintetico('DTC_IPAM'), estado.documentos[0].revisao)];
       estado.papel = 'coordenador';
       await abrir();
-      expect(await gestos()).toEqual({ ...nenhum, 'Conferir': 1 });
+      expect(await gestos()).toEqual({ ...nenhum, Conferir: 1 });
       await salvarAlteracao('Ajuste fictício 3');
-      expect(await gestos()).toEqual({ ...nenhum, 'Conferir': 1 });
-      expect(gravacoesDe(estado)).toEqual([`PATCH dtc/${documentoId}`, `PATCH dtc/${documentoId}`, `PATCH dtc/${documentoId}`]);
+      expect(await gestos()).toEqual({ ...nenhum, Conferir: 1 });
+      expect(gravacoesDe(estado)).toEqual([
+        `PATCH dtc/${documentoId}`,
+        `PATCH dtc/${documentoId}`,
+        `PATCH dtc/${documentoId}`,
+      ]);
       estado.gravacoes = [];
       estado.documentos = [documentoSintetico('DTC_IPAM', conteudoSintetico('DTC_IPAM'))];
       // Coordenador no próprio rascunho: "Emitir agora" pede a marcação e confirma no diálogo único, com o resumo.
@@ -953,9 +1464,14 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       const dialogo = pagina.getByRole('dialog', { name: 'Emitir agora' });
       await dialogo.waitFor();
       const resumo = await dialogo.innerText();
-      for (const trecho of [ROTULOS_DTC.DTC_IPAM, nome, matricula, 'vínculo 1', 'Rascunho']) expect(resumo).toContain(trecho);
+      for (const trecho of [ROTULOS_DTC.DTC_IPAM, nome, matricula, 'vínculo 1', 'Rascunho'])
+        expect(resumo).toContain(trecho);
       // O foco inicial nunca fica na ação irreversível (FR-031/FR-034).
-      expect(await dialogo.getByRole('button', { name: 'Cancelar', exact: true }).evaluate((botao) => botao === document.activeElement)).toBe(true);
+      expect(
+        await dialogo
+          .getByRole('button', { name: 'Cancelar', exact: true })
+          .evaluate((botao) => botao === document.activeElement),
+      ).toBe(true);
       await pagina.keyboard.press('Escape');
       await expect.poll(() => dialogo.count()).toBe(0);
       expect(estado.gravacoes).toEqual([]);
@@ -1007,12 +1523,19 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await dialogo.getByRole('button', { name: 'Retirar encaminhamento', exact: true }).click();
       await pagina.getByRole('button', { name: 'Enviar para conferência', exact: true }).waitFor();
       await expect.poll(focado).toBe('4. Revisar');
-      expect(estado.gravacoes.at(-1)).toMatchObject({ caminho: `dtc/${documentoId}/recolher`, corpo: { revisao: 2, motivo: 'Ajuste fictício no cargo' } });
+      expect(estado.gravacoes.at(-1)).toMatchObject({
+        caminho: `dtc/${documentoId}/recolher`,
+        corpo: { revisao: 2, motivo: 'Ajuste fictício no cargo' },
+      });
       // Na aba Encaminhadas, a DTC encaminhada abre ao autor no assistente, com a retirada.
-      estado.documentos = [documentoSintetico('DTC_COMISSIONADO', conteudoSintetico('DTC_COMISSIONADO'), 4, {
-        destinatarioId: coordenadorId, destinatarioNome: 'Coordenadora Fictícia', destinatarioDisponivel: true,
-        encaminhadoEm: '2026-10-31T13:00:00.000Z',
-      })];
+      estado.documentos = [
+        documentoSintetico('DTC_COMISSIONADO', conteudoSintetico('DTC_COMISSIONADO'), 4, {
+          destinatarioId: coordenadorId,
+          destinatarioNome: 'Coordenadora Fictícia',
+          destinatarioDisponivel: true,
+          encaminhadoEm: '2026-10-31T13:00:00.000Z',
+        }),
+      ];
       await pagina.goto(`${endereco}#/dtcs/encaminhadas`);
       await pagina.reload();
       await pagina.getByRole('button', { name: `Abrir DTC_COMISSIONADO de ${nome}` }).click();
@@ -1054,10 +1577,14 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       // "Recarregar a DTC" descarta o que não foi salvo nesta aba e mostra a revisão atual.
       aba2.once('dialog', (dialogo) => void dialogo.accept());
       await alerta.getByRole('button', { name: 'Recarregar a DTC', exact: true }).click();
-      await expect.poll(() => aba2.getByLabel('Nome completo', { exact: true }).inputValue()).toBe('Nome gravado na primeira aba');
+      await expect
+        .poll(() => aba2.getByLabel('Nome completo', { exact: true }).inputValue())
+        .toBe('Nome gravado na primeira aba');
       expect(await aba2.getByRole('alert').filter({ hasText: 'alterada em outra aba' }).count()).toBe(0);
       // O botão some com a recarga: o foco vai ao título da DTC, não ao <body>.
-      await expect.poll(() => aba2.evaluate(() => document.activeElement?.textContent ?? '')).toBe(`${ROTULOS_DTC.DTC_IPAM} — Nome gravado na primeira aba`);
+      await expect
+        .poll(() => aba2.evaluate(() => document.activeElement?.textContent ?? ''))
+        .toBe(`${ROTULOS_DTC.DTC_IPAM} — Nome gravado na primeira aba`);
       expect(estado.gravacoes).toHaveLength(2);
       expect(estado.erros).toEqual([]);
     } finally {
@@ -1072,7 +1599,10 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       const pagina = await navegador.newPage({ viewport: config.viewport });
       const nativos: string[] = [];
       const erros: string[] = [];
-      pagina.on('dialog', (dialogo) => { nativos.push(dialogo.message()); void dialogo.dismiss(); });
+      pagina.on('dialog', (dialogo) => {
+        nativos.push(dialogo.message());
+        void dialogo.dismiss();
+      });
       pagina.on('pageerror', (erro) => erros.push(erro.message));
       const mock = await simular(pagina, config, opcoes);
       await pagina.goto(`${endereco}${rota}`);
@@ -1086,18 +1616,31 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       const campo = sessao.pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true });
       await campo.fill('Servidor fictício');
       await campo.press('Enter');
-      await sessao.pagina.getByRole('button', { name: /^Abrir ficha de / }).first().click();
+      await sessao.pagina
+        .getByRole('button', { name: /^Abrir ficha de / })
+        .first()
+        .click();
       await sessao.pagina.getByRole('heading', { name: 'Ficha do servidor', exact: true }).waitFor();
       await sessao.pagina.locator('.faixa-ficha').getByRole('button', { name: 'Nova DTC', exact: true }).click();
       await sessao.pagina.getByRole('button', { name: 'Nova DTC IPAM', exact: true }).waitFor();
       for (const tipo of TIPOS) {
-        expect(await sessao.pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}`, exact: true }).count(), tipo).toBe(1);
+        expect(
+          await sessao.pagina.getByRole('button', { name: `Nova ${ROTULOS_DTC[tipo]}`, exact: true }).count(),
+          tipo,
+        ).toBe(1);
       }
       expect(sessao.mock.inesperadas).toEqual([]);
-    } finally { await sessao.pagina.close({ runBeforeUnload: false }); sessao.mock.liberar(); }
+    } finally {
+      await sessao.pagina.close({ runBeforeUnload: false });
+      sessao.mock.liberar();
+    }
 
     // Emissão da DTC conferida, na tela de revisão (fatia 11): diálogo único com o resumo, Esc fecha sem emitir.
-    sessao = await abrir({ ...base, perfil: 'coordenador' }, { tipo: 'DTC_IPAM', conferida: true }, '#/dtcs/conferidas?tipo=DTC_IPAM');
+    sessao = await abrir(
+      { ...base, perfil: 'coordenador' },
+      { tipo: 'DTC_IPAM', conferida: true },
+      '#/dtcs/conferidas?tipo=DTC_IPAM',
+    );
     try {
       await sessao.pagina.locator('.linha-documento').first().click();
       const emitir = sessao.pagina.getByRole('button', { name: 'Emitir DTC IPAM', exact: true });
@@ -1115,7 +1658,10 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await expect.poll(() => dialogo.count()).toBe(0);
       expect(sessao.nativos).toEqual([]);
       expect(sessao.mock.inesperadas).toEqual([]);
-    } finally { await sessao.pagina.close({ runBeforeUnload: false }); sessao.mock.liberar(); }
+    } finally {
+      await sessao.pagina.close({ runBeforeUnload: false });
+      sessao.mock.liberar();
+    }
 
     // Assistente: uma grafia de siglas com legenda (T/S, P/F, I/P) e a saída com alteração não salva protegida.
     sessao = await abrir({ ...base, perfil: 'analista' }, { tipo: 'DTC_IPAM' }, '#/dtcs/rascunhos?tipo=DTC_IPAM');
@@ -1124,18 +1670,37 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await etapa(sessao.pagina, '2. Períodos').click();
       const cabecalhos = await sessao.pagina.locator('[role="tabpanel"]:not([hidden]) thead th').allTextContents();
       for (const sigla of ['T/S', 'P/F', 'I/P', 'Deduções', 'Incorporações']) expect(cabecalhos).toContain(sigla);
-      expect(await sessao.pagina.locator('label').filter({ hasText: /FALTAS|OUTROS/ }).count()).toBe(0);
-      expect(await sessao.pagina.locator('label').filter({ hasText: /Faltas em \d{4}/ }).count()).toBeGreaterThan(0);
-      await sessao.pagina.getByRole('region', { name: 'Legenda das siglas' }).filter({ visible: true }).first().waitFor();
+      expect(
+        await sessao.pagina
+          .locator('label')
+          .filter({ hasText: /FALTAS|OUTROS/ })
+          .count(),
+      ).toBe(0);
+      expect(
+        await sessao.pagina
+          .locator('label')
+          .filter({ hasText: /Faltas em \d{4}/ })
+          .count(),
+      ).toBeGreaterThan(0);
+      await sessao.pagina
+        .getByRole('region', { name: 'Legenda das siglas' })
+        .filter({ visible: true })
+        .first()
+        .waitFor();
       await etapa(sessao.pagina, '1. Dados').click();
       await sessao.pagina.getByLabel('Nome completo', { exact: true }).fill('Nome alterado e não salvo');
       // Saída com alteração não salva: a confirmação nativa (R12); recusada, a tela e o valor ficam.
       await sessao.pagina.getByRole('button', { name: 'Voltar à lista', exact: true }).click();
       await expect.poll(() => sessao.nativos.length).toBe(1);
-      expect(await sessao.pagina.getByLabel('Nome completo', { exact: true }).inputValue()).toBe('Nome alterado e não salvo');
+      expect(await sessao.pagina.getByLabel('Nome completo', { exact: true }).inputValue()).toBe(
+        'Nome alterado e não salvo',
+      );
       expect(sessao.mock.inesperadas).toEqual([]);
       expect(sessao.erros).toEqual([]);
-    } finally { await sessao.pagina.close({ runBeforeUnload: false }); sessao.mock.liberar(); }
+    } finally {
+      await sessao.pagina.close({ runBeforeUnload: false });
+      sessao.mock.liberar();
+    }
   });
 
   // Fatia 5 (T096; US4 cena 1; FR-021): a aba Devolvidas mostra quem devolveu e quando; a DTC abre com a faixa
@@ -1143,7 +1708,10 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
   it('mostra "Devolvida por · em" na aba Devolvidas e abre a DTC com o motivo visível e "Ir para a etapa"', async () => {
     const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
     const estado = novoEstado([documentoSintetico('DTC_IPAM', conteudoSintetico('DTC_IPAM'), 3)]);
-    estado.devolucoes.set(documentoId, { devolvidoPorNome: 'Coordenador fictício', devolvidoEm: '2026-10-30T15:00:00.000Z' });
+    estado.devolucoes.set(documentoId, {
+      devolvidoPorNome: 'Coordenador fictício',
+      devolvidoEm: '2026-10-30T15:00:00.000Z',
+    });
     await simularApiDtc(pagina, estado);
     const titulo = pagina.getByRole('heading', { name: `${ROTULOS_DTC.DTC_IPAM} — ${nome}`, exact: true });
     try {
@@ -1159,7 +1727,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await titulo.waitFor();
       const faixa = pagina.locator('.faixa-devolucao');
       await faixa.waitFor();
-      expect((await faixa.innerText()).replace(/\s+/g, ' ')).toContain(`Devolvida por Coordenador fictício em 30/10: ${estado.motivoDevolucao}`);
+      expect((await faixa.innerText()).replace(/\s+/g, ' ')).toContain(
+        `Devolvida por Coordenador fictício em 30/10: ${estado.motivoDevolucao}`,
+      );
       expect(await faixa.locator('b').count()).toBe(0);
       expect(estado.leiturasMotivo).toEqual(['analista']);
       await faixa.getByRole('button', { name: 'Ir para a etapa', exact: true }).click();
@@ -1247,7 +1817,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await alertaConflito.waitFor();
       await alertaConflito.getByRole('button', { name: 'Recarregar a DTC', exact: true }).waitFor();
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
   it('na DTC nova salva, a edição concorrente também oferece "Recarregar a DTC", que abre a revisão atual', async () => {
@@ -1268,8 +1840,15 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await pagina.getByText('Tudo salvo', { exact: true }).waitFor();
       expect(hash(pagina)).toBe(`#/dtcs/${novoId}?etapa=revisar`);
       // Outra aba grava antes: a revisão gravada passa a 2.
-      estado.documentos = estado.documentos.map((item) => documentoSintetico(item.tipo, { ...item.conteudo,
-        ajustesCadastro: { nome: 'Nome gravado em outra aba' } }, 2, null, item.id));
+      estado.documentos = estado.documentos.map((item) =>
+        documentoSintetico(
+          item.tipo,
+          { ...item.conteudo, ajustesCadastro: { nome: 'Nome gravado em outra aba' } },
+          2,
+          null,
+          item.id,
+        ),
+      );
       await etapa(pagina, '2. Períodos').click();
       await pagina.getByLabel('Faltas em 2021', { exact: true }).fill('4');
       await pagina.getByLabel('Motivo da alteração').fill('Motivo fictício');
@@ -1278,12 +1857,17 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await alerta.waitFor();
       pagina.once('dialog', (dialogo) => void dialogo.accept());
       await alerta.getByRole('button', { name: 'Recarregar a DTC', exact: true }).click();
-      const titulo = pagina.getByRole('heading', { name: `${ROTULOS_DTC.DTC_IPAM} — Nome gravado em outra aba`, exact: true });
+      const titulo = pagina.getByRole('heading', {
+        name: `${ROTULOS_DTC.DTC_IPAM} — Nome gravado em outra aba`,
+        exact: true,
+      });
       await titulo.waitFor();
       await expect.poll(() => titulo.evaluate((elemento) => elemento === document.activeElement)).toBe(true);
       expect(await pagina.getByLabel('Faltas em 2021', { exact: true }).inputValue()).toBe('0');
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
   it('o 409 de revisão nos gestos da etapa Revisar avisa a edição concorrente e não segue para a ação', async () => {
@@ -1294,7 +1878,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
     const conferi = pagina.getByRole('checkbox', { name: 'Conferi a prévia com os documentos', exact: true });
     /** Outra aba grava uma revisão nova, sem esta tela saber. */
     const outraAbaGrava = () => {
-      estado.documentos = estado.documentos.map((item) => documentoSintetico(item.tipo, item.conteudo, item.revisao + 1, null, item.id));
+      estado.documentos = estado.documentos.map((item) =>
+        documentoSintetico(item.tipo, item.conteudo, item.revisao + 1, null, item.id),
+      );
     };
     const abrirRevisar = async () => {
       await pagina.goto(`${endereco}#/dtcs/${documentoId}?etapa=revisar`);
@@ -1337,7 +1923,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       expect(gravacoesDe(estado)).toEqual([`POST dtc/${documentoId}/encaminhar`]);
       expect(estado.documentos[0].encaminhamento).toBeNull();
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
   it('"Enviar para conferência" exige o coordenador mesmo com a prévia conferida', async () => {
@@ -1358,7 +1946,9 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await expect.poll(() => enviar.isDisabled()).toBe(false);
       expect(estado.gravacoes).toEqual([]);
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
   it('a etapa Dados mantém os campos durante a gravação e, depois de encaminhar, mostra os ajustes gravados', async () => {
@@ -1368,7 +1958,10 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
     let liberar: () => void = () => {};
     let segurar = false;
     await pagina.route(/\/api\/v1\/dtc\/[0-9a-f-]{36}$/, async (rota) => {
-      if (rota.request().method() === 'PATCH' && segurar) await new Promise<void>((resolve) => { liberar = resolve; });
+      if (rota.request().method() === 'PATCH' && segurar)
+        await new Promise<void>((resolve) => {
+          liberar = resolve;
+        });
       return rota.fallback();
     });
     try {
@@ -1401,15 +1994,23 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       expect(await dados.innerText()).toContain('Nome ajustado e encaminhado');
       expect(await pagina.getByText('Carregando dados do servidor', { exact: false }).count()).toBe(0);
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 
   it('na etapa Revisar e na grade, o mesmo limite aparece uma vez (FR-022)', async () => {
     const pagina = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
     const conteudo = conteudoSintetico('DTC_COMISSIONADO');
-    const segundo = { ...conteudo.periodos[0], inicio: '2022-01-01', fim: '2023-12-31',
-      anos: [2022, 2023].map((ano) => ({ ...conteudo.periodos[0].anos[0], ano })) };
-    const estado = novoEstado([documentoSintetico('DTC_COMISSIONADO', { ...conteudo, periodos: [conteudo.periodos[0], segundo] })]);
+    const segundo = {
+      ...conteudo.periodos[0],
+      inicio: '2022-01-01',
+      fim: '2023-12-31',
+      anos: [2022, 2023].map((ano) => ({ ...conteudo.periodos[0].anos[0], ano })),
+    };
+    const estado = novoEstado([
+      documentoSintetico('DTC_COMISSIONADO', { ...conteudo, periodos: [conteudo.periodos[0], segundo] }),
+    ]);
     await simularApiDtc(pagina, estado);
     const contar = async (texto: string) => (await pagina.locator('main').innerText()).split(texto).length - 1;
     try {
@@ -1425,6 +2026,8 @@ describe('DTC em tela única por etapas (fatia 12)', () => {
       await pagina.getByRole('region', { name: 'Grade do 2º período', exact: true }).waitFor();
       expect(await contar('Incorporações (PB, PV e Licença-prêmio) provisórias')).toBe(1);
       expect(estado.erros).toEqual([]);
-    } finally { await pagina.close({ runBeforeUnload: false }); }
+    } finally {
+      await pagina.close({ runBeforeUnload: false });
+    }
   });
 });

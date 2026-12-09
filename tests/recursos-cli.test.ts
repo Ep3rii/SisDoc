@@ -9,9 +9,15 @@ const carregar = createRequire(import.meta.url);
 const arquivos = carregar('node:fs/promises') as typeof import('node:fs/promises');
 const { Client } = carregar('pg') as typeof import('pg');
 const configuracao = carregar('../apps/api/dist/configuracao.js') as typeof import('../apps/api/dist/configuracao.js');
-const { lerArgumentos, texto } = carregar('../apps/api/dist/importacao/argumentos-cli.js') as typeof import('../apps/api/dist/importacao/argumentos-cli.js');
-const { conectarAplicacao, lerArquivo } = carregar('../apps/api/dist/importacao/recursos-cli.js') as typeof import('../apps/api/dist/importacao/recursos-cli.js');
-const { LIMITE_ARQUIVO_BYTES } = carregar('../apps/api/dist/importacao/planilhas.js') as typeof import('../apps/api/dist/importacao/planilhas.js');
+const { lerArgumentos, texto } = carregar(
+  '../apps/api/dist/importacao/argumentos-cli.js',
+) as typeof import('../apps/api/dist/importacao/argumentos-cli.js');
+const { conectarAplicacao, lerArquivo } = carregar(
+  '../apps/api/dist/importacao/recursos-cli.js',
+) as typeof import('../apps/api/dist/importacao/recursos-cli.js');
+const { LIMITE_ARQUIVO_BYTES } = carregar(
+  '../apps/api/dist/importacao/planilhas.js',
+) as typeof import('../apps/api/dist/importacao/planilhas.js');
 
 let temporario: string;
 let arquivo: string;
@@ -26,9 +32,12 @@ afterAll(async () => {
 });
 
 /** Fornece configuração fictícia ao módulo CommonJS e impede leitura da instalação externa durante o teste. */
-function simularConfiguracao(chaves: Configuracao['chaves'] = {
-  cifra: Buffer.alloc(32, 1).toString('base64'), hmac: Buffer.alloc(32, 2).toString('base64'),
-}): void {
+function simularConfiguracao(
+  chaves: Configuracao['chaves'] = {
+    cifra: Buffer.alloc(32, 1).toString('base64'),
+    hmac: Buffer.alloc(32, 2).toString('base64'),
+  },
+): void {
   const dados: Configuracao = {
     porta: 3443,
     banco: { host: '127.0.0.1', porta: 5432, nome: 'ficticio', usuario: 'ficticio', senha: 'somente-teste' },
@@ -40,8 +49,11 @@ function simularConfiguracao(chaves: Configuracao['chaves'] = {
 
 describe('argumentos CLI compartilhados', () => {
   it('mantém flags, valores separados, igualdade embutida e última opção repetida', () => {
-    expect(lerArgumentos(['--commit', '--arquivo', 'ficticio.csv', '--origem=a=b', '--origem', 'ultima']))
-      .toEqual({ commit: true, arquivo: 'ficticio.csv', origem: 'ultima' });
+    expect(lerArgumentos(['--commit', '--arquivo', 'ficticio.csv', '--origem=a=b', '--origem', 'ultima'])).toEqual({
+      commit: true,
+      arquivo: 'ficticio.csv',
+      origem: 'ultima',
+    });
   });
 
   it('preserva valor vazio embutido e lista sem argumentos', () => {
@@ -95,10 +107,13 @@ describe('recursos CLI sem conexão real', () => {
   it('preserva causa de conexão e encerra o cliente antes de falhar', async () => {
     simularConfiguracao();
     const causa = new Error('Falha fictícia de conexão');
-    vi.spyOn(Client.prototype, 'connect').mockImplementation(async () => { throw causa; });
+    vi.spyOn(Client.prototype, 'connect').mockImplementation(async () => {
+      throw causa;
+    });
     const encerrar = vi.spyOn(Client.prototype, 'end').mockImplementation(async () => undefined);
     await expect(conectarAplicacao()).rejects.toMatchObject({
-      message: 'Não foi possível conectar ao banco com a configuração do aplicativo.', cause: causa,
+      message: 'Não foi possível conectar ao banco com a configuração do aplicativo.',
+      cause: causa,
     });
     expect(encerrar).toHaveBeenCalledTimes(1);
   });
@@ -107,8 +122,12 @@ describe('recursos CLI sem conexão real', () => {
     simularConfiguracao();
     const causa = new Error('Falha fictícia de conexão');
     const limpeza = new Error('Falha fictícia de encerramento');
-    vi.spyOn(Client.prototype, 'connect').mockImplementation(async () => { throw causa; });
-    vi.spyOn(Client.prototype, 'end').mockImplementation(async () => { throw limpeza; });
+    vi.spyOn(Client.prototype, 'connect').mockImplementation(async () => {
+      throw causa;
+    });
+    vi.spyOn(Client.prototype, 'end').mockImplementation(async () => {
+      throw limpeza;
+    });
     const tentativa = conectarAplicacao();
     await expect(tentativa).rejects.toBeInstanceOf(AggregateError);
     await expect(tentativa).rejects.toMatchObject({ errors: [causa, limpeza] });

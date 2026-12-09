@@ -1,10 +1,14 @@
 import {
-  snapshotEmissaoDofSchema, snapshotEmissaoDtcSchema, type SnapshotEmissaoDof, type SnapshotEmissaoDtc,
+  snapshotEmissaoDofSchema,
+  snapshotEmissaoDtcSchema,
+  type SnapshotEmissaoDof,
+  type SnapshotEmissaoDtc,
 } from '@sisdoc/contratos';
 import { renderizarEmissaoDof, renderizarEmissaoDtc } from '@sisdoc/templates';
 import type { Browser } from 'playwright';
 
-const rodape = '<div style="width:100%;text-align:center;font:8px Arial,sans-serif;color:#333">Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>';
+const rodape =
+  '<div style="width:100%;text-align:center;font:8px Arial,sans-serif;color:#333">Página <span class="pageNumber"></span> de <span class="totalPages"></span></div>';
 
 export async function renderizarPdfEmissaoDof(navegador: Browser, entrada: SnapshotEmissaoDof): Promise<Buffer> {
   return htmlParaPdf(navegador, renderizarEmissaoDof(snapshotEmissaoDofSchema.parse(entrada)));

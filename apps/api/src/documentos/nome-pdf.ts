@@ -24,7 +24,9 @@ export function nomePdf(entrada: EntradaNomePdf): string {
   const validacao = entradaNomePdfSchema.safeParse(entrada);
   if (!validacao.success) throw new Error('Dados inválidos para nomear o PDF.');
   const { nome, tipo, emitidoEm, colisao } = validacao.data;
-  const normalizado = nome.normalize('NFKD').toUpperCase()
+  const normalizado = nome
+    .normalize('NFKD')
+    .toUpperCase()
     .replace(/\p{M}+/gu, '')
     .replace(/[^A-Z]+/g, '_')
     .replace(/^_+|_+$/g, '');
