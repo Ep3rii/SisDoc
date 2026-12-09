@@ -23,7 +23,7 @@ import {
 import { z } from 'zod';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { EmissoesService } from './emissoes';
-import { RascunhosService } from './rascunhos';
+import { RascunhosService } from './rascunhos/rascunhos';
 
 function identificador(valor: string, mensagem: string): string {
   const resultado = z.uuid().safeParse(valor);

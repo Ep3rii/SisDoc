@@ -163,25 +163,6 @@
       "count": 2
     }
   },
-  "apps/api/src/documentos/rascunhos.controller.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 23
-    }
-  },
-  "apps/api/src/documentos/rascunhos.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "max-depth": {
-      "count": 5
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 21
-    }
-  },
   "apps/api/src/documentos/revisao-fonte-dtc.ts": {
     "@typescript-eslint/no-unused-vars": {
       "count": 2
