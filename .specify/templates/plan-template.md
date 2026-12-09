@@ -40,7 +40,7 @@
 
 *GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
 
-Fonte: `.specify/memory/constitution.md` (v2.0.0). Marque cada gate como ✅ (cumpre),
+Fonte: `.specify/memory/constitution.md` (v2.1.0). Marque cada gate como ✅ (cumpre),
 ❌ (viola: justificar em *Complexity Tracking*) ou N/A (com motivo).
 
 | # | Princípio | Pergunta de verificação | Status |
@@ -52,6 +52,7 @@ Fonte: `.specify/memory/constitution.md` (v2.0.0). Marque cada gate como ✅ (cu
 | V | O documento reflete o banco e declara seus limites | Saída determinística? Campos vazios seguem a regra do dicionário? Documento avisa histórico possivelmente incompleto? Modelo de documento tem spec com campos, fonte e cálculo? | |
 | VI | Dossiê físico: só referências | As imagens dos dossiês ficam fora da importação e das tabelas, só com referência ou link? | |
 | VII | Dados pessoais com acesso mínimo | Dados pessoais (CPF, RG, título, PIS/PASEP, bancários, endereço, dependentes) só onde necessários? Emissão registrada (quem, quando, matrícula, vínculo)? | |
+| Q | Qualidade de código (Q1–Q13) | Os arquivos novos ou alterados cabem nos limites (300 linhas por arquivo, 60 por função, 2 níveis de aninhamento, uma classe por arquivo)? Tarefas começam pelo teste (TDD)? Dependências injetadas? Erros com contexto e logs estruturados sem dado pessoal? Algum arquivo da dívida (`eslint-suppressions.json`) tocado pela feature sai mais limpo do que entrou? | |
 
 **Restrições de modelagem**: mudanças de coluna/tipo/tamanho/obrigatoriedade atualizam
 `specs/000-baseline/data-model.md` no mesmo PR; CPF só números e único; `tipo` dos históricos

@@ -1,0 +1,97 @@
+# Qualidade de código
+
+As regras estão na constituição (`.specify/memory/constitution.md`, seção "Qualidade de código",
+Q1 a Q13, desde a versão 2.1.0, de 09/12/2026). Este documento explica três coisas: como cada
+regra é verificada, como a dívida anterior à política está registrada e em que ordem o código
+existente será refatorado.
+
+## 1. Como cada regra é verificada
+
+O CI roda `npm run formatar:conferir` (Prettier) e `npm run lint` (ESLint) no Linux, antes dos
+testes. Localmente, use `npm run formatar` para formatar e `npm run lint` para conferir.
+
+| Regra | Verificação automática (`eslint.config.mjs`) | Na revisão do PR |
+|-------|----------------------------------------------|------------------|
+| Q1 Tamanho | `max-lines` 300 (sem linhas em branco e comentários), `max-lines-per-function` 60 | Se a divisão segue responsabilidades e não é só um corte para caber no limite |
+| Q2 Responsabilidade única | `max-classes-per-file` 1 | Se o módulo tem um único motivo para mudar |
+| Q3 Nomes buscáveis | `id-denylist` (helper, helpers, util, utils, temp, tmp, handle, foo, bar, obj) | Abreviações ambíguas e nomes de arquivo genéricos |
+| Q4 Comentários | — | Se o comentário explica o porquê, sem repetir o código |
+| Q5 Tipagem | `no-explicit-any`, `explicit-module-boundary-types` | Tipos das estruturas públicas |
+| Q6 DRY | — | Se há duplicação real ou abstração prematura |
+| Q7 TDD | — | Se o PR traz o teste que falhava antes da mudança |
+| Q8 Pastas | — | Se o arquivo novo está no domínio ou camada certos |
+| Q9 Injeção de dependência | — | Se banco, relógio, HTTP e logger chegam por construtor ou parâmetro |
+| Q10 Aninhamento | `max-depth` 2, `max-nested-callbacks` 3, `no-else-return`, `no-lonely-if` | — |
+| Q11 Erros com contexto | `preserve-caught-error` (erro relançado guarda a causa) | Se a mensagem diz o que veio, o que se esperava e onde, sem dado pessoal |
+| Q12 Formatação | Prettier (`.prettierrc.json`) e ESLint no CI | — |
+| Q13 Logs estruturados | `no-console` fora de CLIs e scripts | Campos nomeados e identificadores; nada de segredo ou dado pessoal |
+
+### Exceções declaradas
+
+- **A palavra `data`** não entra na lista de nomes proibidos. Em português ela é data de
+  calendário, e o domínio usa o termo o tempo todo (`data_admissao`, `dataEmSaoPaulo`).
+- **Testes.** `describe` e `it` organizam os casos e não são funções de negócio. Por isso, nos
+  testes não se aplicam o limite de linhas por função, o de callbacks aninhados nem o de tipos
+  nas exportações. O limite de 300 linhas por arquivo continua valendo.
+- **CLIs (`*.cli.ts`) e `scripts/`** podem usar `console`, porque o terminal é a interface
+  deles com o operador.
+- **A regra `consistent-type-imports` fica fora do projeto.** A API usa `emitDecoratorMetadata`,
+  e a correção automática dessa regra transformaria em `import type` as classes que o NestJS
+  injeta, quebrando a injeção de dependência.
+- **Markdown** não passa pelo Prettier. A documentação é escrita e revisada como texto.
+
+## 2. Dívida registrada
+
+As violações que já existiam quando a política entrou estão em `eslint-suppressions.json`,
+contadas por arquivo e por regra (recurso de supressão em lote do ESLint). Em 09/12/2026 eram
+881 violações em 167 arquivos.
+
+| Área | Violações | Arquivos | Acima de 300 linhas |
+|------|-----------|----------|---------------------|
+| `tests/` | 332 | 38 | 29 |
+| `apps/api/src/documentos` | 162 | 23 | 6 |
+| `apps/api/src/importacao` | 46 | 8 | 2 |
+| `apps/web/src/dof` | 40 | 12 | 4 |
+| `apps/api/src/setup` | 36 | 6 | 2 |
+| `apps/web/src/dtc` | 31 | 5 | 2 |
+| Demais áreas da web | 124 | 42 | 12 |
+| Demais áreas da API | 57 | 17 | 3 |
+| `packages/` | 51 | 14 | 4 |
+| `scripts/` | 2 | 2 | 0 |
+
+Como o arquivo funciona:
+
+- **Violação nova falha no CI.** Isso vale também para um arquivo que já está na dívida e ganha
+  mais uma violação da mesma regra.
+- **O número de violações só diminui.** Depois de refatorar, rode `npm run lint:baixar-divida`
+  para tirar do arquivo o que deixou de existir.
+- **Nunca rode `eslint --suppress-all` nem `--suppress-rule` para encaixar código novo.** Esses
+  comandos serviram uma única vez, para registrar a dívida de 09/12/2026.
+- **Formatação inicial.** Ela foi feita nos commits listados em `.git-blame-ignore-revs`. O
+  GitHub já ignora esses commits no blame; localmente, use
+  `git blame --ignore-revs-file .git-blame-ignore-revs`.
+
+## 3. Fatias de refatoração do legado
+
+Regras comuns a todas as fatias:
+
+- Cada fatia é um PR próprio e **não muda comportamento**.
+- A suíte completa passa antes e depois.
+- Fatias que mexem na web passam também pela auditoria visual.
+- Fatias que mexem em `packages/templates` mantêm o PDF idêntico, conforme o princípio V e
+  `tests/modelos-oficiais.test.ts`.
+- Cada fatia termina com `npm run lint:baixar-divida`, que precisa reduzir o arquivo de dívida.
+
+| Fatia | Escopo | Observação |
+|-------|--------|------------|
+| R1 | `apps/api/src/documentos` (rascunhos.ts 1.118 linhas, dtcs.ts 1.055) | Maior concentração de dívida na regra de negócio |
+| R2 | `apps/web/src/dof` e `apps/web/src/dtc` (use-editor-dof.ts, assistente-dtc.tsx) | Telas mais usadas; auditoria visual |
+| R3 | Demais áreas da web (aplicacao/app.tsx 853 linhas, documentos, cadastro, revisao, transferencia, administracao, compartilhado) | Auditoria visual |
+| R4 | `apps/api/src/setup`, `seguranca`, `sincronizacao`, `servidores` e arquivos soltos da API | recriar-banco.ts e instalador.ts mexem na Produção: teste do ensaio da troca obrigatório |
+| R5 | `packages/calculo`, `packages/contratos`, `packages/templates` | Cálculo com os casos de `packages/calculo/casos`; PDF idêntico |
+| R6 | Logs estruturados (Q13) em toda a API | Logger com campos nomeados, injetado; regra transversal |
+| R7 | `tests/` (fundacao.test.ts 4.394 linhas e outros 28 acima de 300) | Divisão por assunto; mesma contagem de testes antes e depois |
+| — | `apps/api/src/importacao` | Não tem fatia própria: será reescrita pela spec da importação da base de 18 tabelas (fatia 13), já dentro da política |
+
+A ordem segue a concentração de dívida e o risco. Ela pode mudar se uma feature for mexer
+antes em uma das áreas; nesse caso, a refatoração da área vai junto com a feature.

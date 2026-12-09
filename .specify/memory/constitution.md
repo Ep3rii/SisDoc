@@ -1,25 +1,38 @@
 <!--
 Sync Impact Report
-- Versão: 1.0.1 → 2.0.0 (MAJOR: redefine os princípios I, II, III e VI)
+- Versão: 2.0.0 → 2.1.0 (MINOR: acrescenta a seção "Qualidade de código")
 - Situação: PROPOSTA de emenda, para o PR que altera este arquivo. Vale quando o PR for aprovado.
-- Justificativa: decisões do responsável de 04/12/2026 sobre a importação única da base de 18
-  tabelas (DI-1 a DI-11 em docs/DADOS_SISDOC.md, seção 6). A base foi construída a partir da
-  documentação extraída do SIARH e traz campo de origem nos atos, referências a dossiês
-  digitalizados e valores calculados prontos; a decisão também manda normalizar formatos óbvios.
-- Princípios alterados:
-  I. Fonte única: o banco local → admite o campo de origem que a própria fonte traz como dado
-     do registro (ex.: ato_funcional.origem), gravado como veio (DI-7). O uso dele (exibir,
-     filtrar, cálculo) fica para a spec da importação.
-     Revê a decisão de 25/11/2026 ("sem campo de origem").
-  II. O sistema não corrige o dado → admite normalização de FORMATO determinística, com aviso e
-     valor original registrado; continua proibido corrigir, completar ou inferir conteúdo (DI-4).
-  III. O que é calculado não se armazena → distingue valor calculado recebido da origem
-     (armazenado como dado de origem e conferido por recálculo) de valor derivado pelo SisDoc
-     (continua não armazenado) (DI-5).
-  VI. Dossiê físico fora das três tabelas → "Dossiê físico: só referências". As imagens
-     continuam fora; a importação pode trazer referências às páginas e a origem dos atos (DI-7).
-     O texto do OCR não é tratado na emenda: depende da pendência P4.
-- Seções acrescentadas ou removidas: nenhuma.
+- Justificativa: pedido do responsável em 09/12/2026 de aplicar rigorosamente uma política de
+  Clean Code, valendo para todo código novo ou editado, com o legado refatorado em fatias e a
+  verificação automática por ESLint e Prettier no CI.
+- Princípios alterados: nenhum.
+- Seções acrescentadas: "Qualidade de código" (regras Q1 a Q13).
+- Templates e documentos (2.1.0):
+  ✅ .specify/templates/plan-template.md: linha "Q" no Constitution Check e versão citada
+  ✅ docs/QUALIDADE_CODIGO.md: como cada regra é verificada, a dívida registrada e as fatias
+     de refatoração do legado
+  ✅ eslint.config.mjs, .prettierrc.json, eslint-suppressions.json e .github/workflows/ci.yml
+- Relatório da emenda anterior (2.0.0), mantido para referência:
+  - Versão: 1.0.1 → 2.0.0 (MAJOR: redefine os princípios I, II, III e VI)
+  - Situação: aprovada no PR #19 (merge 5a0b6aa2, 04/12/2026).
+  - Justificativa: decisões do responsável de 04/12/2026 sobre a importação única da base de 18
+    tabelas (DI-1 a DI-11 em docs/DADOS_SISDOC.md, seção 6). A base foi construída a partir da
+    documentação extraída do SIARH e traz campo de origem nos atos, referências a dossiês
+    digitalizados e valores calculados prontos; a decisão também manda normalizar formatos óbvios.
+  - Princípios alterados:
+    I. Fonte única: o banco local → admite o campo de origem que a própria fonte traz como dado
+       do registro (ex.: ato_funcional.origem), gravado como veio (DI-7). O uso dele (exibir,
+       filtrar, cálculo) fica para a spec da importação.
+       Revê a decisão de 25/11/2026 ("sem campo de origem").
+    II. O sistema não corrige o dado → admite normalização de FORMATO determinística, com aviso e
+       valor original registrado; continua proibido corrigir, completar ou inferir conteúdo (DI-4).
+    III. O que é calculado não se armazena → distingue valor calculado recebido da origem
+       (armazenado como dado de origem e conferido por recálculo) de valor derivado pelo SisDoc
+       (continua não armazenado) (DI-5).
+    VI. Dossiê físico fora das três tabelas → "Dossiê físico: só referências". As imagens
+       continuam fora; a importação pode trazer referências às páginas e a origem dos atos (DI-7).
+       O texto do OCR não é tratado na emenda: depende da pendência P4.
+  - Seções acrescentadas ou removidas: nenhuma.
 - Templates e documentos:
   ✅ .specify/templates/plan-template.md: perguntas dos gates I, II, III e VI e versão citada
   ✅ .specify/templates/spec-template.md e .specify/templates/tasks-template.md: sem mudança
@@ -33,7 +46,8 @@ Sync Impact Report
   ⚠ specs/000-baseline/data-model.md: muda só junto com a implementação, pela spec da
      importação da base de 18 tabelas (restrição de modelagem)
 - Histórico: 1.0.0 (2026-11-24) ratificação inicial; 1.0.1 (2026-11-26) PATCH do relatório de
-  pendências (specs/000-baseline/data-model.md passou a existir).
+  pendências (specs/000-baseline/data-model.md passou a existir); 2.0.0 (2026-12-04) importação
+  única da base de 18 tabelas; 2.1.0 (2026-12-09) seção "Qualidade de código".
 - Pendências:
   TODO(RATIFICACAO_SEMAD): ratificação formal pela SEMAD; a data abaixo é a de adoção no
   repositório.
@@ -144,6 +158,44 @@ recebido é fato da origem, e o recálculo mostra quando ele diverge.
 - Os valores de `tipo` do histórico funcional e do histórico financeiro só mudam por spec.
 - Datas são DATA, nunca texto. Valores monetários são DECIMAL(15,2).
 
+## Qualidade de código
+
+Vale para todo código novo ou editado (produção, testes e scripts). O código anterior a esta
+seção é trazido para dentro dela em fatias de refatoração, sem mudança de comportamento; a
+dívida fica registrada em `eslint-suppressions.json` e só pode diminuir. Como cada regra é
+verificada e a ordem das fatias estão em `docs/QUALIDADE_CODIGO.md`.
+
+- **Q1. Tamanho.** Arquivo com até 300 linhas de código; função legível de uma vez, com até
+  60 linhas. Passou disso, divide-se por responsabilidade.
+- **Q2. Responsabilidade única.** Cada classe, componente ou módulo tem uma responsabilidade e
+  fica no próprio arquivo; uma classe por arquivo.
+- **Q3. Nomes buscáveis.** Nomes específicos e descritivos, fáceis de achar por busca textual.
+  Proibidos nomes genéricos (`helper`, `utils`, `handle`, `temp`) e abreviações ambíguas.
+- **Q4. Comentários de contexto.** Comentário explica o porquê (regra de negócio, decisão não
+  óbvia, restrição técnica); nunca repete o que o código diz.
+- **Q5. Tipagem explícita.** Tipos declarados nas assinaturas exportadas e nas estruturas
+  públicas; `any` é proibido.
+- **Q6. DRY sem abstração prematura.** Comportamento ou regra repetidos de fato viram função ou
+  módulo compartilhado; caso único não ganha abstração.
+- **Q7. TDD.** Funcionalidade nova ou correção começa pelo teste que falha pelo motivo esperado;
+  depois o código mínimo; depois a refatoração com os testes verdes.
+- **Q8. Pastas previsíveis.** Arquivos organizados por domínio e camada, seguindo a estrutura
+  existente (`apps/api/src/<domínio>`, `apps/web/src/<área>`, `packages/<pacote>`, `tests`).
+- **Q9. Injeção de dependência.** Banco, clientes HTTP, relógio, logger e repositórios chegam
+  por construtor ou parâmetro, nunca instanciados dentro da regra.
+- **Q10. Pouco aninhamento.** No máximo 2 níveis de blocos; guard clauses e retorno antecipado
+  em vez de `else` desnecessário.
+- **Q11. Erros com contexto.** Erro de validação, formato ou estado diz o que foi recebido
+  (quando seguro), o que era esperado e onde; erro relançado preserva a causa. Nunca expõe dado
+  pessoal (princípio VII).
+- **Q12. Formatação automática.** Prettier e ESLint do repositório; o CI recusa código fora
+  deles.
+- **Q13. Logs estruturados.** Log com campos nomeados e identificadores da operação ou entidade,
+  sem frases montadas por concatenação; nunca segredo, senha, token ou dado pessoal.
+
+Refatoração do legado não muda comportamento: a suíte completa passa antes e depois, e os
+modelos de documento aprovados (princípio V) continuam produzindo o mesmo PDF.
+
 ## Fluxo de desenvolvimento (SDD)
 
 1. `/speckit-constitution`: mantém este arquivo.
@@ -169,6 +221,7 @@ recebido é fato da origem, e o recálculo mostra quando ele diverge.
   Sync Impact Report.
 - Versionamento semântico: MAJOR remove ou redefine um princípio; MINOR acrescenta princípio
   ou seção; PATCH ajusta redação.
-- Toda revisão de PR verifica a conformidade com esta constituição.
+- Toda revisão de PR verifica a conformidade com esta constituição, inclusive a seção
+  "Qualidade de código".
 
-**Versão**: 2.0.0 | **Ratificada**: 2026-11-24 | **Última emenda**: 2026-12-04
+**Versão**: 2.1.0 | **Ratificada**: 2026-11-24 | **Última emenda**: 2026-12-09
