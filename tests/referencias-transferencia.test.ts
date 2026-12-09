@@ -396,13 +396,11 @@ it('envia um XLSX de uma tabela com a aba escolhida e a carga completa', async (
     });
     await page.goto(origem);
     await abrirAdministracao(page, 'Importar planilhas');
-    await page
-      .getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true })
-      .setInputFiles({
-        name: 'pessoas.xlsx',
-        mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-        buffer,
-      });
+    await page.getByLabel('Arquivo CSV, XLSX ou ZIP', { exact: true }).setInputFiles({
+      name: 'pessoas.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer,
+    });
     await page.getByLabel(/^Planilha do arquivo/).selectOption('pessoa');
     await page.getByRole('button', { name: 'Consultar abas do arquivo' }).click();
     await page.getByLabel('Aba a importar').selectOption('Outra');
