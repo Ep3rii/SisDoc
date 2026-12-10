@@ -4,6 +4,15 @@ export type Props = { onErro: (erro: unknown) => void; onLimpar: () => void };
 
 export type ProtecaoEdicao = { onPendente: (valor: boolean) => void; confirmarSaida: () => boolean };
 
+/** Troca de contexto que descarta a edição pendente só se o operador confirmar a saída. */
+export function trocaProtegida({ confirmarSaida, onPendente }: ProtecaoEdicao): (acao: () => void) => void {
+  return (acao) => {
+    if (!confirmarSaida()) return;
+    onPendente(false);
+    acao();
+  };
+}
+
 /**
  * Sem tipo: 11 dígitos sem pontuação, que podem ser CPF ou matrícula 2 (a API procura pelos dois).
  * `termo` é o texto como o operador digitou, para continuar no campo depois da busca; fica só na
@@ -35,34 +44,24 @@ let memoria: MemoriaBusca | null = null;
 export const memoriaBusca = {
   ler: (): MemoriaBusca | null => memoria,
   /** Nova busca: guarda só o termo; a página chega depois. */
-  iniciar(consulta: Consulta) {
+  iniciar(consulta: Consulta): void {
     memoria = { consulta, pagina: null, lidoEm: null, pilha: [undefined], focoVinculo: null, rolagem: 0 };
   },
-  atualizar(parcial: Partial<Omit<MemoriaBusca, 'consulta'>>) {
+  atualizar(parcial: Partial<Omit<MemoriaBusca, 'consulta'>>): void {
     if (memoria) memoria = { ...memoria, ...parcial };
   },
   /** Fim da sessão, troca de usuário ou sessão expirada: nada da busca anterior sobra na aba. */
-  limpar() {
+  limpar(): void {
     memoria = null;
   },
 };
 
 /** Chave do history.state com a pilha de cursores da busca (só identificadores). */
-export const CHAVE_CURSORES = 'cursoresBusca';
+const CHAVE_CURSORES = 'cursoresBusca';
 const IDENTIFICADOR = /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}|\d{1,20})$/i;
 
-/** Lê a pilha de cursores do history.state, aceitando só UUIDs e números. */
-export function cursoresDoHistorico(): string[] {
-  const estado: unknown = window.history.state;
-  if (!estado || typeof estado !== 'object' || !(CHAVE_CURSORES in estado)) return [];
-  const lista = (estado as Record<string, unknown>)[CHAVE_CURSORES];
-  return Array.isArray(lista)
-    ? lista.filter((item): item is string => typeof item === 'string' && IDENTIFICADOR.test(item))
-    : [];
-}
-
 /** Grava a pilha de cursores no history.state da entrada atual, sem mudar o endereço. */
-export function gravarCursoresNoHistorico(pilha: ReadonlyArray<string | undefined>) {
+export function gravarCursoresNoHistorico(pilha: ReadonlyArray<string | undefined>): void {
   const cursores = pilha.filter((item): item is string => typeof item === 'string' && IDENTIFICADOR.test(item));
   const atual: unknown = window.history.state;
   const base = atual && typeof atual === 'object' ? (atual as Record<string, unknown>) : {};

@@ -220,93 +220,6 @@
       "count": 1
     }
   },
-  "apps/web/src/administracao/auditoria.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/administracao/usuarios.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/cadastro/busca-global.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/cadastro/contexto.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 4
-    }
-  },
-  "apps/web/src/cadastro/detalhe.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "apps/web/src/cadastro/documentos-servidor.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/cadastro/referencias.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 3
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "apps/web/src/cadastro/rotulos-historico.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    }
-  },
-  "apps/web/src/cadastro/servidores.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "apps/web/src/compartilhado/abas.tsx": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
@@ -411,28 +324,6 @@
   "apps/web/src/infraestrutura/http.ts": {
     "max-depth": {
       "count": 1
-    }
-  },
-  "apps/web/src/transferencia/importacao.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "apps/web/src/transferencia/sincronizacao.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 4
     }
   },
   "packages/calculo/src/adaptador-dof.ts": {
