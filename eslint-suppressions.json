@@ -137,60 +137,6 @@
       "count": 4
     }
   },
-  "apps/api/src/setup/aprovar-modelo.cli.ts": {
-    "max-depth": {
-      "count": 3
-    }
-  },
-  "apps/api/src/setup/cli.ts": {
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/api/src/setup/exportar-usuarios.cli.ts": {
-    "id-denylist": {
-      "count": 4
-    }
-  },
-  "apps/api/src/setup/instalador.ts": {
-    "id-denylist": {
-      "count": 4
-    },
-    "max-depth": {
-      "count": 4
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "apps/api/src/setup/recriar-banco.cli.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/api/src/setup/recriar-banco.ts": {
-    "id-denylist": {
-      "count": 4
-    },
-    "max-classes-per-file": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 7
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
   "apps/api/src/sincronizacao/cliente-api.ts": {
     "max-classes-per-file": {
       "count": 1
