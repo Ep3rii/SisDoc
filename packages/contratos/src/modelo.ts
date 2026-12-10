@@ -6,12 +6,15 @@ import { cpfSchema, dataFuncionalSchema } from './dominio';
 
 /** Texto opcional com tamanho máximo do dicionário; sem caracteres de controle. */
 function texto(maximo: number) {
-  return z
-    .string()
-    .trim()
-    .min(1)
-    .max(maximo)
-    .regex(/^[^\x00-\x1f\x7f]+$/, 'Remova caracteres de controle.');
+  return (
+    z
+      .string()
+      .trim()
+      .min(1)
+      .max(maximo)
+      // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no texto do modelo
+      .regex(/^[^\x00-\x1f\x7f]+$/, 'Remova caracteres de controle.')
+  );
 }
 const opcional = (maximo: number) => texto(maximo).nullable();
 

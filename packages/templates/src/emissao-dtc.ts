@@ -1,52 +1,37 @@
 import { ROTULOS_CATEGORIA_INSS, type PreviaDtc, type SnapshotEmissaoDtc } from '@sisdoc/contratos';
 import { BRASAO_MUNICIPAL } from './brasao';
-import { CNPJ_SEMAD, TEXTO_SEM_EMENDAS, renderizarEmissaoDtcV1, type DadosDocumentoDtc } from './emissao-dtc-v1';
+import { celulaModelo } from './celula-modelo';
+import { CNPJ_SEMAD, TEXTO_SEM_EMENDAS, type DadosDocumentoDtc } from './dtc/dados-documento-dtc';
+import { fonteSemCamposDeProva } from './dtc/fonte-previa-dtc';
+import { renderizarEmissaoDtcV1 } from './emissao-dtc-v1';
+import { celulasDaLinha, formatarCpf, MESES_POR_EXTENSO } from './formatacao';
 import { campo, data, escapar } from './html';
 import { ESTILO_MODELOS_OFICIAIS, TEMPLATES_OFICIAIS } from './versoes';
 
-export { CNPJ_SEMAD, TEXTO_SEM_EMENDAS, MARCA_INSS_PROVISORIO } from './emissao-dtc-v1';
-export type { DadosDocumentoDtc } from './emissao-dtc-v1';
+export { CNPJ_SEMAD, TEXTO_SEM_EMENDAS, MARCA_INSS_PROVISORIO } from './dtc/dados-documento-dtc';
+export type { DadosDocumentoDtc } from './dtc/dados-documento-dtc';
 export const ESTILO_DOCUMENTO_DTC = ESTILO_MODELOS_OFICIAIS;
-const MESES = [
-  'JANEIRO',
-  'FEVEREIRO',
-  'MARÇO',
-  'ABRIL',
-  'MAIO',
-  'JUNHO',
-  'JULHO',
-  'AGOSTO',
-  'SETEMBRO',
-  'OUTUBRO',
-  'NOVEMBRO',
-  'DEZEMBRO',
-];
 
 /** Mantém campos vazios e formata somente datas presentes na fonte validada. */
 function dataCampo(valor: string | null | undefined): string {
   return valor ? campo(data(valor)) : '&nbsp;';
 }
 
-/** Monta célula com conteúdo já escapado e rótulo escapado, sem inserir valores em atributos dinâmicos. */
-function celula(rotulo: string, valor: string, colspan = 1): string {
-  return `<td colspan="${colspan}"><span class="rotulo">${escapar(rotulo)}</span><span class="valor">${valor}</span></td>`;
-}
-
 /** Renderiza dados pessoais completos; INSS utiliza identificação conjunta e filiação no formulário próprio. */
 function pessoais(dados: DadosDocumentoDtc): string {
   const f = dados.fonte;
-  const cpf = campo(f.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4'));
+  const cpf = campo(formatarCpf(f.cpf));
   const inss = dados.tipo === 'DTC_INSS';
   return `<h2 class="secao-titulo">DADOS PESSOAIS</h2><table class="dados-modelo"><tbody>
-<tr>${celula('Nome do servidor', campo(f.nome), 3)}${celula('Matrícula nº', campo(f.matricula))}${celula('Vínculo', campo(String(f.numeroVinculo)))}${celula('Situação', campo(f.situacao))}</tr>
+<tr>${celulaModelo('Nome do servidor', campo(f.nome), 3)}${celulaModelo('Matrícula nº', campo(f.matricula))}${celulaModelo('Vínculo', campo(String(f.numeroVinculo)))}${celulaModelo('Situação', campo(f.situacao))}</tr>
 ${
   inss
-    ? `<tr>${celula('Documento de identificação/Órgão expedidor', campo([f.rg, f.rgOrgao].filter(Boolean).join(' / ')), 3)}${celula('CPF', cpf)}${celula('PIS/PASEP', campo(f.pisPasep), 2)}</tr>
-<tr>${celula('Nome do pai / Nome da mãe', campo([f.nomePai, f.nomeMae].map((v) => v ?? 'Não informado').join('\n')), 4)}${celula('Data de nascimento', dataCampo(f.nascimento), 2)}</tr>`
-    : `<tr>${celula('RG', campo(f.rg), 2)}${celula('Órgão expedidor', campo(f.rgOrgao), 2)}${celula('Data de expedição', dataCampo(f.rgExpedicao), 2)}</tr>
-<tr>${celula('CPF', cpf, 2)}${celula('Título de eleitor', campo(f.tituloEleitor), 2)}${celula('PIS/PASEP', campo(f.pisPasep), 2)}</tr>
-<tr>${celula('Data de nascimento', dataCampo(f.nascimento), 2)}${celula('Nome da mãe', campo(f.nomeMae), 4)}</tr>
-<tr>${celula('Endereço', campo(f.endereco), 6)}</tr>`
+    ? `<tr>${celulaModelo('Documento de identificação/Órgão expedidor', campo([f.rg, f.rgOrgao].filter(Boolean).join(' / ')), 3)}${celulaModelo('CPF', cpf)}${celulaModelo('PIS/PASEP', campo(f.pisPasep), 2)}</tr>
+<tr>${celulaModelo('Nome do pai / Nome da mãe', campo([f.nomePai, f.nomeMae].map((v) => v ?? 'Não informado').join('\n')), 4)}${celulaModelo('Data de nascimento', dataCampo(f.nascimento), 2)}</tr>`
+    : `<tr>${celulaModelo('RG', campo(f.rg), 2)}${celulaModelo('Órgão expedidor', campo(f.rgOrgao), 2)}${celulaModelo('Data de expedição', dataCampo(f.rgExpedicao), 2)}</tr>
+<tr>${celulaModelo('CPF', cpf, 2)}${celulaModelo('Título de eleitor', campo(f.tituloEleitor), 2)}${celulaModelo('PIS/PASEP', campo(f.pisPasep), 2)}</tr>
+<tr>${celulaModelo('Data de nascimento', dataCampo(f.nascimento), 2)}${celulaModelo('Nome da mãe', campo(f.nomeMae), 4)}</tr>
+<tr>${celulaModelo('Endereço', campo(f.endereco), 6)}</tr>`
 }
 </tbody></table>`;
 }
@@ -58,8 +43,8 @@ function cargos(dados: DadosDocumentoDtc): string {
   return `<table class="dados-modelo cargo-modelo"><tbody>${Array.from({ length: quantidade }, (_, indice) => {
     const c = dados.conteudo.cargos[indice];
     return `<tr><td rowspan="2"><span class="rotulo">Cargo em Comissão Exercido:</span><span class="valor">${campo(c?.cargo)}</span></td>
-${celula('Decreto de Nomeação', campo(c?.decretoNomeacao))}${celula('Publicação no Diário Oficial', campo(c?.publicacaoNomeacao))}${celula('Data de Entrada em Exercício', dataCampo(c?.dataEntradaExercicio))}</tr>
-<tr>${celula('Decreto de Exoneração', campo(c?.decretoExoneracao))}${celula('Publicação no Diário Oficial', campo(c?.publicacaoExoneracao))}${celula('Data de Encerramento / Afastamento', dataCampo(c?.dataEncerramento))}</tr>`;
+${celulaModelo('Decreto de Nomeação', campo(c?.decretoNomeacao))}${celulaModelo('Publicação no Diário Oficial', campo(c?.publicacaoNomeacao))}${celulaModelo('Data de Entrada em Exercício', dataCampo(c?.dataEntradaExercicio))}</tr>
+<tr>${celulaModelo('Decreto de Exoneração', campo(c?.decretoExoneracao))}${celulaModelo('Publicação no Diário Oficial', campo(c?.publicacaoExoneracao))}${celulaModelo('Data de Encerramento / Afastamento', dataCampo(c?.dataEncerramento))}</tr>`;
   }).join('')}</tbody></table>`;
 }
 
@@ -96,7 +81,7 @@ function ipam(dados: DadosDocumentoDtc): string {
       ? dados.fonte.periodosIpam
           .map(
             (p) =>
-              `<p>${MESES[Number(p.inicio.slice(5, 7)) - 1]}/${escapar(p.inicio.slice(0, 4))} A ${MESES[Number(p.fim.slice(5, 7)) - 1]}/${escapar(p.fim.slice(0, 4))}</p>`,
+              `<p>${MESES_POR_EXTENSO[Number(p.inicio.slice(5, 7)) - 1]}/${escapar(p.inicio.slice(0, 4))} A ${MESES_POR_EXTENSO[Number(p.fim.slice(5, 7)) - 1]}/${escapar(p.fim.slice(0, 4))}</p>`,
           )
           .join('')
       : '<p>Não há períodos de contribuição ao IPAM registrados na fonte.</p>'
@@ -137,7 +122,7 @@ function assinaturas(dados: DadosDocumentoDtc): string {
   return `<table class="assinaturas-modelo"><tbody><tr>
 <td>RESPONSÁVEL PELAS INFORMAÇÕES<span class="linha-assinatura">ASSINATURA DO SERVIDOR</span></td>
 <td>VISTO<span class="linha-assinatura">ASSINATURA E CARIMBO DO SERVIDOR</span></td></tr>
-<tr>${celula('LOCAL E DATA', campo(local), 2)}</tr></tbody></table>`;
+<tr>${celulaModelo('LOCAL E DATA', campo(local), 2)}</tr></tbody></table>`;
 }
 
 /** Mantém o demonstrativo calculado disponível após o formulário, sem comprimir ou cortar períodos extensos. */
@@ -150,9 +135,7 @@ ${dados.resultado.periodos
 <tbody>${p.linhas
       .map(
         (l) =>
-          `<tr>${[l.ano, l.diasBrutos, l.faltas, l.ts, l.pf, l.ip, l.outros, l.contribuicao, l.efetivoExercicio]
-            .map((v) => `<td>${escapar(v)}</td>`)
-            .join('')}</tr>`,
+          `<tr>${celulasDaLinha([l.ano, l.diasBrutos, l.faltas, l.ts, l.pf, l.ip, l.outros, l.contribuicao, l.efetivoExercicio])}</tr>`,
       )
       .join('')}</tbody></table>`,
   )
@@ -184,7 +167,7 @@ ${aviso}<header class="cabecalho-modelo"><img class="brasao" src="${BRASAO_MUNIC
 ${!inss ? `<p>ANEXO ${comissionado ? 'VIII' : 'III'}</p>` : ''}<h1>${titulo}</h1>
 ${comissionado ? '<p class="fundamento">PARA FINS DE OBTENÇÃO DE BENEFÍCIO JUNTO AO INSS</p>' : ''}
 <p>${escapar(dados.numeroFormatado ?? 'SEM NÚMERO (PRÉVIA)')}</p></header>
-<table class="dados-modelo"><tr>${celula('Órgão emitente', campo('SECRETARIA MUNICIPAL DE ADMINISTRAÇÃO - SEMAD'), 4)}${celula('CNPJ', campo(CNPJ_SEMAD), 2)}</tr></table>
+<table class="dados-modelo"><tr>${celulaModelo('Órgão emitente', campo('SECRETARIA MUNICIPAL DE ADMINISTRAÇÃO - SEMAD'), 4)}${celulaModelo('CNPJ', campo(CNPJ_SEMAD), 2)}</tr></table>
 ${pessoais(dados)}
 <h2 class="secao-titulo">DADOS FUNCIONAIS &nbsp; PROCESSO Nº ${escapar(dados.processo ?? 'não informado')}</h2>
 ${
@@ -193,7 +176,7 @@ ${
     : comissionado
       ? cargos(dados)
       : `<table class="dados-modelo"><tbody>
-<tr>${celula('Cargo exercido', campo(dados.fonte.cargo))}</tr><tr><td><span class="rotulo">PERÍODO COMPREENDIDO NESTA DECLARAÇÃO:</span>${periodos(dados)}</td></tr></tbody></table>`
+<tr>${celulaModelo('Cargo exercido', campo(dados.fonte.cargo))}</tr><tr><td><span class="rotulo">PERÍODO COMPREENDIDO NESTA DECLARAÇÃO:</span>${periodos(dados)}</td></tr></tbody></table>`
 }
 ${
   inss
@@ -225,14 +208,13 @@ export function renderizarEmissaoDtc(dados: SnapshotEmissaoDtc): string {
 
 /** Usa dados da revisão salva em formulário sem número, data ou assinatura simulados. */
 export function renderizarPreviaDtc(previa: Pick<PreviaDtc, 'documento' | 'fonte'>): string {
-  const { documentoId: _documentoId, revisao: _revisao, provaFonte: _prova, ...fonte } = previa.fonte;
   return renderizarDocumentoDtc({
     classificacao: 'previa',
     tipo: previa.documento.tipo,
     numeroFormatado: null,
     dataEmissao: null,
     processo: previa.documento.conteudo.processo,
-    fonte,
+    fonte: fonteSemCamposDeProva(previa.fonte),
     conteudo: previa.documento.conteudo,
     resultado: previa.documento.resultado,
     rodape: `Prévia da revisão ${previa.documento.revisao}; regra provisória ${previa.documento.resultado.regra.codigo} ${previa.documento.resultado.regra.versao}.`,

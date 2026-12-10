@@ -4,9 +4,10 @@ import { cpfSchema, tipoDocumentoSchema } from './dominio';
 import { normalizarNomeBusca } from './identificadores';
 import { limitePaginaSchema } from './paginacao';
 import { numeroProcessoSchema } from './processo';
-import { blocoRascunhoDofSchema, dadosFontePreviaDofSchema, provaFonteDofSchema } from './rascunho-dof';
+import { blocoRascunhoDofSchema } from './blocos-dof';
+import { revisaoSchema } from './internos/campos-documento';
+import { dadosFontePreviaDofSchema, provaFonteDofSchema } from './previa-dof';
 
-const revisaoSchema = z.number().int().min(1).max(2147483647);
 const motivoSchema = z.string().trim().min(1, 'Informe o motivo.').max(2000);
 
 export const grupoHistoricoSchema = z.enum(['DOF', 'DTC']);
@@ -177,6 +178,7 @@ export const consultaEmissoesSchema = z
       .trim()
       .min(1)
       .max(200)
+      // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no texto de busca
       .regex(/^[^\x00-\x1f\x7f]+$/)
       .optional(),
     tipoBusca: z.enum(['nome', 'cpf', 'matricula']).optional(),

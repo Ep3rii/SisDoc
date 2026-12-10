@@ -6,6 +6,7 @@ const texto = z
   .trim()
   .min(1)
   .max(200)
+  // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no texto de cadastro
   .regex(/^[^\x00-\x1f\x7f]+$/);
 export const ajustesCadastroSchema = z.strictObject({
   nome: texto.optional(),
