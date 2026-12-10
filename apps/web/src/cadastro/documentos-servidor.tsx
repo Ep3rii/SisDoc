@@ -1,4 +1,4 @@
-import { ROTULOS_DTC, type DocumentosServidor } from '@sisdoc/contratos';
+import { ROTULOS_DTC } from '@sisdoc/contratos';
 import { useRef, type JSX } from 'react';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { EstadoConteudo } from '../compartilhado/estado-conteudo';
@@ -6,13 +6,11 @@ import { NOME_DOF, PDF_FALHOU, SITUACOES } from '../compartilhado/glossario';
 import { Paginacao } from '../compartilhado/paginacao';
 import type { Props } from './contexto';
 import { PainelEmissaoServidor } from './documentos-da-pessoa/painel-emissao-servidor';
-import { useDocumentosServidor } from './documentos-da-pessoa/use-documentos-servidor';
+import { useDocumentosServidor, type ItemDocumentoServidor } from './documentos-da-pessoa/use-documentos-servidor';
 import { useEmissaoServidor, type EmissaoServidor } from './documentos-da-pessoa/use-emissao-servidor';
 
-type Item = DocumentosServidor['itens'][number];
-
 /** Situação no feminino (glossário). */
-const situacoes: Record<Item['situacao'], string> = {
+const situacoes: Record<ItemDocumentoServidor['situacao'], string> = {
   rascunho: SITUACOES.rascunho,
   encaminhado: SITUACOES.encaminhada,
   conferido: SITUACOES.conferida,
@@ -21,17 +19,18 @@ const situacoes: Record<Item['situacao'], string> = {
 };
 
 /** Nome do documento: a DOF por extenso igual ao modelo aprovado (D7); as DTCs pelo rótulo do contrato. */
-const nomeDocumento = (tipo: Item['tipo']): string => (tipo === 'DOF' ? `DOF — ${NOME_DOF}` : ROTULOS_DTC[tipo]);
+const nomeDocumento = (tipo: ItemDocumentoServidor['tipo']): string =>
+  tipo === 'DOF' ? `DOF — ${NOME_DOF}` : ROTULOS_DTC[tipo];
 
 /** Falha do PDF na coluna Situação, com o texto do componente único (PainelEmissao, rotuloPdf). */
-const falhasPdf: Record<NonNullable<Item['falhaPdf']>, string> = {
+const falhasPdf: Record<NonNullable<ItemDocumentoServidor['falhaPdf']>, string> = {
   nova_tentativa: PDF_FALHOU,
   persistente: 'Falha persistente',
 };
 
 /** Abre um documento não emitido na lista do grupo, na aba da situação (fatia 5). */
 export type AbrirDocumentoServidor = (
-  tipo: Item['tipo'],
+  tipo: ItemDocumentoServidor['tipo'],
   id: string,
   situacao: 'rascunho' | 'encaminhado' | 'conferido',
 ) => void;
@@ -103,7 +102,7 @@ export function DocumentosDaPessoa({
   );
 }
 
-type PropsTabela = { itens: Item[]; controle: EmissaoServidor };
+type PropsTabela = { itens: ItemDocumentoServidor[]; controle: EmissaoServidor };
 
 function TabelaDocumentosServidor({ itens, controle }: PropsTabela): JSX.Element {
   return (
@@ -128,7 +127,13 @@ function TabelaDocumentosServidor({ itens, controle }: PropsTabela): JSX.Element
   );
 }
 
-function LinhaDocumentoServidor({ item, controle }: { item: Item; controle: EmissaoServidor }): JSX.Element {
+function LinhaDocumentoServidor({
+  item,
+  controle,
+}: {
+  item: ItemDocumentoServidor;
+  controle: EmissaoServidor;
+}): JSX.Element {
   const { abrivel, abrir } = controle;
   return (
     <tr className={abrivel(item) ? 'linha-documento' : undefined} onClick={() => abrir(item)}>

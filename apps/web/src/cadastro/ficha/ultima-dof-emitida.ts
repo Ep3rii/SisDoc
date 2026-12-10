@@ -1,7 +1,6 @@
 import { api } from '../../infraestrutura/api';
+import type { ItemDocumentoServidor } from '../documentos-da-pessoa/use-documentos-servidor';
 import { PAGINAS_DOCUMENTOS } from './tipos-ficha';
-
-export type ItemDocumentoServidor = Awaited<ReturnType<typeof api.documentosServidor>>['itens'][number];
 
 /**
  * DOF emitida mais recente do vínculo entre os documentos que a sessão vê: lê as páginas em sequência, no máximo

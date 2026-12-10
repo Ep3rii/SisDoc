@@ -2,6 +2,7 @@ import type { UsuarioAdministrativo } from '@sisdoc/contratos';
 import type { FormEvent, JSX } from 'react';
 import { Perfis } from './campo-perfil';
 import { BotoesDialogo } from './dialogo-usuario';
+import type { GravacaoComUsuario } from './gravacao-usuario';
 
 type PropsFormulario = {
   ocupado: boolean;
@@ -11,7 +12,7 @@ type PropsFormulario = {
 
 type PropsComUsuario = PropsFormulario & {
   usuario: UsuarioAdministrativo;
-  onEnviar: (evento: FormEvent<HTMLFormElement>, usuario: UsuarioAdministrativo) => Promise<void>;
+  onEnviar: GravacaoComUsuario;
 };
 
 export function FormularioNovoUsuario({

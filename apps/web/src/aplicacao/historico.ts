@@ -29,9 +29,12 @@ export function indiceDoHistorico(): number | undefined {
   return typeof valor === 'number' && Number.isInteger(valor) ? valor : undefined;
 }
 
-/** Estado da entrada com a posição na pilha, preservando o resto (pessoaNova, cursoresBusca). */
+/**
+ * Estado da entrada com a posição na pilha, preservando o resto (pessoaNova, cursoresBusca). Sem estado, só o índice:
+ * o `?? null` impede o padrão de `estadoDoHistorico` de copiar as chaves da entrada atual para a nova.
+ */
 export function comIndice(estado: unknown, indice: number): EstadoHistorico {
-  return { ...(estadoDoHistorico(estado) ?? {}), [CHAVE_INDICE]: indice };
+  return { ...(estadoDoHistorico(estado ?? null) ?? {}), [CHAVE_INDICE]: indice };
 }
 
 /** Rota do endereço atual; o caminho antigo sem hash (`/rascunhos`) também vale. */

@@ -31,7 +31,7 @@ export type EntradaGravacaoUsuario = {
   falhou: (erro: unknown, padrao: string) => void;
 };
 
-type GravacaoComUsuario = (evento: FormEvent<HTMLFormElement>, usuario: UsuarioAdministrativo) => Promise<void>;
+export type GravacaoComUsuario = (evento: FormEvent<HTMLFormElement>, usuario: UsuarioAdministrativo) => Promise<void>;
 
 export function texto(formulario: FormData, campo: string): string {
   const valor = formulario.get(campo);

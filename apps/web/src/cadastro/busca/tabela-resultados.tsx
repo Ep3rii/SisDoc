@@ -1,9 +1,7 @@
-import type { PaginaBuscaServidores } from '@sisdoc/contratos';
 import type { JSX } from 'react';
 import type { Rota } from '../../aplicacao/rotas';
 import { memoriaBusca } from '../contexto';
-
-type ItemBusca = PaginaBuscaServidores['itens'][number];
+import type { ItemBusca } from './leitura-busca';
 
 type GrupoPessoa = { pessoaId: string; nome: string; cpfMascarado: string; vinculos: ItemBusca[] };
 

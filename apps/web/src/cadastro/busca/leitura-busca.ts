@@ -4,7 +4,8 @@ import type { Rota } from '../../aplicacao/rotas';
 import { api } from '../../infraestrutura/api';
 import { memoriaBusca, type Consulta } from '../contexto';
 
-type ItemBusca = PaginaBuscaServidores['itens'][number];
+/** Um vínculo da página de resultados da busca de servidores. */
+export type ItemBusca = PaginaBuscaServidores['itens'][number];
 
 /** Página guardada na memória: Voltar e Avançar não refazem a busca. */
 export type PaginaLida = { consulta: Consulta; cursor: string | undefined; versao: number };

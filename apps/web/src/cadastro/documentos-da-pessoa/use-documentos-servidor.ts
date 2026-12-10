@@ -5,6 +5,9 @@ import { usePaginacaoCursor } from '../../compartilhado/paginacao';
 import { api } from '../../infraestrutura/api';
 import type { Props } from '../contexto';
 
+/** Um documento da lista "Documentos deste servidor". */
+export type ItemDocumentoServidor = DocumentosServidor['itens'][number];
+
 export type DocumentosServidorCarregados = {
   pagina: DocumentosServidor | null;
   paginacao: ReturnType<typeof usePaginacaoCursor>;

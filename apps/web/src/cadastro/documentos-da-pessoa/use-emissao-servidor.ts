@@ -1,14 +1,13 @@
-import type { DocumentosServidor, SituacaoEmissao } from '@sisdoc/contratos';
+import type { SituacaoEmissao } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { falhaDaLista } from '../../compartilhado/estado-conteudo';
 import { api } from '../../infraestrutura/api';
 import type { Props } from '../contexto';
 import type { AbrirDocumentoServidor } from '../documentos-servidor';
-
-export type ItemDocumentoPessoa = DocumentosServidor['itens'][number];
+import type { ItemDocumentoServidor } from './use-documentos-servidor';
 
 export type EmissaoAberta = {
-  item: ItemDocumentoPessoa;
+  item: ItemDocumentoServidor;
   numero: string;
   situacao: SituacaoEmissao | null;
   falha: string | null;
@@ -24,8 +23,8 @@ type EntradaEmissao = {
 export type EmissaoServidor = {
   emissao: EmissaoAberta | null;
   tituloEmissao: RefObject<HTMLHeadingElement | null>;
-  abrivel: (item: ItemDocumentoPessoa) => boolean;
-  abrir: (item: ItemDocumentoPessoa) => void;
+  abrivel: (item: ItemDocumentoServidor) => boolean;
+  abrir: (item: ItemDocumentoServidor) => void;
   fecharEmissao: () => void;
 };
 
@@ -38,7 +37,7 @@ export function useEmissaoServidor({ secao, onErro, onAbrirDocumento, onLimpar }
   useEffect(() => {
     if (numeroAberto) tituloEmissao.current?.focus();
   }, [numeroAberto]);
-  const abrivel = (item: ItemDocumentoPessoa): boolean =>
+  const abrivel = (item: ItemDocumentoServidor): boolean =>
     item.abrivel &&
     (Boolean(item.emissaoId) ||
       (Boolean(onAbrirDocumento) && item.situacao !== 'emitido' && item.situacao !== 'cancelado'));
@@ -51,7 +50,7 @@ export function useEmissaoServidor({ secao, onErro, onAbrirDocumento, onLimpar }
         secao.current?.querySelector<HTMLButtonElement>(`button[data-documento="${origem}"]`)?.focus();
       }, 0);
   }
-  function abrirEmissao(item: ItemDocumentoPessoa, emissaoId: string, numero: string): void {
+  function abrirEmissao(item: ItemDocumentoServidor, emissaoId: string, numero: string): void {
     onLimpar?.();
     setEmissao({ item, numero, situacao: null, falha: null });
     api
@@ -64,7 +63,7 @@ export function useEmissaoServidor({ secao, onErro, onAbrirDocumento, onLimpar }
         setEmissao((atual) => (atual?.numero === numero ? { ...atual, falha } : atual));
       });
   }
-  function abrir(item: ItemDocumentoPessoa): void {
+  function abrir(item: ItemDocumentoServidor): void {
     if (!abrivel(item)) return;
     if (item.emissaoId && item.numero) {
       abrirEmissao(item, item.emissaoId, item.numero);

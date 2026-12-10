@@ -3,7 +3,8 @@ import { dataTabela } from '../../compartilhado/datas-tabela';
 import { useConfirmacao, type ItemResumo } from '../../compartilhado/dialogo-confirmacao';
 import { api, ErroApi } from '../../infraestrutura/api';
 import type { PropsDetalhe, VinculoComMatricula } from './tipos-ficha';
-import { buscarUltimaDofEmitida, type ItemDocumentoServidor } from './ultima-dof-emitida';
+import type { ItemDocumentoServidor } from '../documentos-da-pessoa/use-documentos-servidor';
+import { buscarUltimaDofEmitida } from './ultima-dof-emitida';
 
 type EntradaCopia = Pick<
   PropsDetalhe,

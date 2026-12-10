@@ -1,10 +1,7 @@
-import type { UsuarioAdministrativo } from '@sisdoc/contratos';
 import type { FormEvent, JSX } from 'react';
 import { DialogoUsuario, ErroDialogo } from './dialogo-usuario';
 import { FormularioEdicaoUsuario, FormularioNovoUsuario, FormularioSenhaUsuario } from './formularios-usuario';
-import type { DialogoUsuarioAberto } from './gravacao-usuario';
-
-type GravacaoComUsuario = (evento: FormEvent<HTMLFormElement>, usuario: UsuarioAdministrativo) => Promise<void>;
+import type { DialogoUsuarioAberto, GravacaoComUsuario } from './gravacao-usuario';
 
 type PropsDialogos = {
   aberto: DialogoUsuarioAberto | null;
