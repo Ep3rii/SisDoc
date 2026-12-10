@@ -242,36 +242,6 @@
       "count": 1
     }
   },
-  "apps/web/src/aplicacao/app.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "apps/web/src/aplicacao/rotas.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 3
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "apps/web/src/autenticacao/acesso.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 2
-    }
-  },
   "apps/web/src/cadastro/busca-global.tsx": {
     "@typescript-eslint/explicit-module-boundary-types": {
       "count": 1
@@ -489,22 +459,6 @@
   },
   "apps/web/src/infraestrutura/http.ts": {
     "max-depth": {
-      "count": 1
-    }
-  },
-  "apps/web/src/inicio/inicio.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/inicio/painel-admin.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

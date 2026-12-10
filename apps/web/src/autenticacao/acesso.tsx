@@ -1,5 +1,5 @@
 import type { RespostaSessao } from '@sisdoc/contratos';
-import { useId, useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent, type JSX } from 'react';
 import { api, ErroApi } from '../infraestrutura/api';
 
 /** Lê um campo textual obrigatório sem converter arquivos ou valores ausentes silenciosamente. */
@@ -9,7 +9,7 @@ function campo(formulario: FormData, nome: string): string {
   return valor;
 }
 /** Campo de senha: colar e soltar ficam livres (gerenciador de senhas); copiar e recortar continuam bloqueados. */
-function CampoSenha({ nome, titulo, nova = false }: { nome: string; titulo: string; nova?: boolean }) {
+function CampoSenha({ nome, titulo, nova = false }: { nome: string; titulo: string; nova?: boolean }): JSX.Element {
   const [visivel, setVisivel] = useState(false);
   const id = useId();
   return (
@@ -60,7 +60,7 @@ export function Login({
 }: {
   onEntrar: (sessao: RespostaSessao) => void;
   onErro: (erro: unknown) => void;
-}) {
+}): JSX.Element {
   const [ocupado, setOcupado] = useState(false);
   /** Envia credenciais e mantém erro explícito sem persistir senha no estado global. */
   async function entrar(evento: FormEvent<HTMLFormElement>) {
@@ -102,7 +102,7 @@ export function TrocaSenha({
   sessao: RespostaSessao;
   onConcluir: () => void;
   onErro: (erro: unknown) => void;
-}) {
+}): JSX.Element {
   const [ocupado, setOcupado] = useState(false);
   /** Confere as duas entradas antes de solicitar troca autenticada e limpar o formulário. */
   async function trocar(evento: FormEvent<HTMLFormElement>) {
