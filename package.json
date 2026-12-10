@@ -21,7 +21,7 @@
     "verificar-instalacao": "node scripts/verificar-instalacao.cjs",
     "aprovar-modelo": "node apps/api/dist/setup/aprovar-modelo.cli.js",
     "importacao": "node apps/api/dist/importacao/importacao.cli.js",
-    "test:visual": "npm run build && tsc -p tsconfig.tests.json --noEmit && node scripts/executar-testes.cjs tests/visual/auditoria.test.ts tests/modelos-oficiais.test.ts tests/nome-pdf.test.ts tests/interface-usuarios- tests/interface-rascunhos- tests/interface-dtc.test.ts tests/interface-ajustes-visuais-",
+    "test:visual": "npm run build && tsc -p tsconfig.tests.json --noEmit && node scripts/executar-testes.cjs tests/visual/auditoria.test.ts tests/modelos-oficiais.test.ts tests/nome-pdf.test.ts tests/interface-usuarios- tests/interface-rascunhos- tests/interface-dtc- tests/interface-ajustes-visuais-",
     "test": "npm run build && node scripts/executar-testes.cjs --exclude \"tests/visual/**\"",
     "lint": "eslint .",
     "lint:baixar-divida": "eslint . --prune-suppressions",

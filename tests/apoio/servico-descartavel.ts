@@ -1,5 +1,5 @@
 // Instalação descartável do SisDoc (PostgreSQL temporário + API em loopback) para suítes de API pequenas.
-// Mesmo roteiro de tests/emissao.test.ts e tests/dtc.test.ts, reunido aqui para não ser copiado de novo.
+// Mesmo roteiro das suítes de emissão e de DTC (tests/apoio/suite-emissao.ts e suite-dtc.ts), reunido aqui.
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
@@ -15,17 +15,22 @@ import { carregarConfiguracao } from '../../apps/api/dist/configuracao.js';
 import { ProtetorDados } from '../../apps/api/dist/seguranca/protecao-dados.js';
 import { gerarHashSenha } from '../../apps/api/dist/seguranca/senhas.js';
 import { instalar } from '../../apps/api/dist/setup/instalador.js';
+import { expect } from 'vitest';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
 
 export type SessaoTeste = { cookie: string; csrf: string };
-export type RespostaTeste = { status: number | undefined; corpo: string; headers: IncomingHttpHeaders };
+export type RespostaTeste = { status: number | undefined; corpo: string; bruto: Buffer; headers: IncomingHttpHeaders };
 export type PedidoTeste = {
   metodo: 'GET' | 'POST' | 'PATCH';
   rota: string;
   corpo?: unknown;
   sessao?: SessaoTeste;
+  /** Cookie sem CSRF, para conferir a recusa de escrita só com o cookie. */
+  cookie?: string;
   provaFonte?: string;
   chave?: string;
+  /** Rota da web (prefixo "/") em vez da API ("/api/v1/"). */
+  web?: boolean;
 };
 
 async function portaLivre(): Promise<number> {
@@ -40,6 +45,12 @@ async function portaLivre(): Promise<number> {
 export type ServicoDescartavel = {
   banco: Client;
   protetor: ProtetorDados;
+  /** Pool com a conta da aplicação, a mesma que a API usa. */
+  pool: Pool;
+  config: Configuracao;
+  raiz: string;
+  /** Nova conexão, já aberta, com a conta do migrador ou da aplicação; quem pede encerra. */
+  conectar: (conta: 'migrador' | 'aplicativo') => Promise<Client>;
   requisitar: (pedido: PedidoTeste) => Promise<RespostaTeste>;
   criarUsuario: (
     chave: string,
@@ -48,8 +59,16 @@ export type ServicoDescartavel = {
   encerrar: () => Promise<void>;
 };
 
+export type OpcoesServicoDescartavel = {
+  /** Tempo-limite de cada requisição HTTP, em ms; os PDFs nos máximos pedem mais folga. */
+  tempoLimite?: number;
+};
+
 /** Instala o SisDoc em pasta e banco temporários; o worker de PDF fica desligado. */
-export async function iniciarServicoDescartavel(prefixo: string): Promise<ServicoDescartavel> {
+export async function iniciarServicoDescartavel(
+  prefixo: string,
+  opcoes: OpcoesServicoDescartavel = {},
+): Promise<ServicoDescartavel> {
   const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
   // eslint-disable-next-line no-control-regex -- o PostgreSQL embutido exige caminho ASCII; a faixa \x00-\x7f é intencional
   if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
@@ -116,6 +135,17 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
     password: senhaMigrador,
   });
   await banco.connect();
+  const conectar = async (conta: 'migrador' | 'aplicativo') => {
+    const conexao = new Client({
+      host: '127.0.0.1',
+      port: portaBanco,
+      database: nomeBanco,
+      user: conta === 'migrador' ? 'sisdoc_migrador' : config.banco.usuario,
+      password: conta === 'migrador' ? senhaMigrador : config.banco.senha,
+    });
+    await conexao.connect();
+    return conexao;
+  };
   const pool = new Pool({
     host: config.banco.host,
     port: config.banco.porta,
@@ -131,19 +161,21 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
 
   const requisitar = (pedido: PedidoTeste): Promise<RespostaTeste> => {
     const conteudo = pedido.corpo === undefined ? undefined : JSON.stringify(pedido.corpo);
+    const cookie = pedido.sessao?.cookie ?? pedido.cookie;
     return new Promise((resolve, reject) => {
       const requisicao = http.request(
         {
           host: '127.0.0.1',
           port: portaHttp,
-          path: `/api/v1/${pedido.rota}`,
+          path: `${pedido.web ? '/' : '/api/v1/'}${pedido.rota}`,
           method: pedido.metodo,
           agent: false,
-          timeout: 20000,
+          timeout: opcoes.tempoLimite ?? 20000,
           headers: {
             Origin: origemTeste,
             ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
-            ...(pedido.sessao ? { Cookie: pedido.sessao.cookie, 'X-CSRF-Token': pedido.sessao.csrf } : {}),
+            ...(cookie ? { Cookie: cookie } : {}),
+            ...(pedido.sessao ? { 'X-CSRF-Token': pedido.sessao.csrf } : {}),
             ...(pedido.provaFonte === undefined ? {} : { 'X-Sisdoc-Fonte-Dof': pedido.provaFonte }),
             ...(pedido.chave === undefined ? {} : { 'Idempotency-Key': pedido.chave }),
           },
@@ -151,13 +183,10 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
         (resposta) => {
           const partes: Buffer[] = [];
           resposta.on('data', (parte: Buffer) => partes.push(parte));
-          resposta.on('end', () =>
-            resolve({
-              status: resposta.statusCode,
-              corpo: Buffer.concat(partes).toString('utf8'),
-              headers: resposta.headers,
-            }),
-          );
+          resposta.on('end', () => {
+            const bruto = Buffer.concat(partes);
+            resolve({ status: resposta.statusCode, corpo: bruto.toString('utf8'), bruto, headers: resposta.headers });
+          });
           resposta.on('error', reject);
         },
       );
@@ -180,7 +209,7 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
       [id, matricula, `Operador sintético ${chave}`, await gerarHashSenha(senhaUsuarios), papel],
     );
     const login = await requisitar({ metodo: 'POST', rota: 'auth/login', corpo: { matricula, senha: senhaUsuarios } });
-    if (login.status !== 200) throw new Error(`Login sintético recusado: ${login.corpo}`);
+    expect(login.status, login.corpo).toBe(200);
     const cookie = login.headers['set-cookie']?.[0].split(';')[0];
     if (!cookie) throw new Error('Cookie sintético ausente.');
     return { id, sessao: { cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf } };
@@ -200,5 +229,5 @@ export async function iniciarServicoDescartavel(prefixo: string): Promise<Servic
       await rm(temporario, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
     }
   };
-  return { banco, protetor, requisitar, criarUsuario, encerrar };
+  return { banco, protetor, pool, config, raiz, conectar, requisitar, criarUsuario, encerrar };
 }

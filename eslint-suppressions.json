@@ -78,46 +78,6 @@
       "count": 1
     }
   },
-  "tests/dtc.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 17
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "tests/emissao.test.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "tests/emissoes-busca.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
-  "tests/encaminhamento-dof.test.ts": {
-    "max-lines": {
-      "count": 1
-    }
-  },
-  "tests/gravacao-dof.test.ts": {
-    "max-lines": {
-      "count": 1
-    }
-  },
   "tests/importacao.test.ts": {
     "max-depth": {
       "count": 1
@@ -129,36 +89,10 @@
       "count": 1
     }
   },
-  "tests/interface-dtc.test.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 4
-    },
-    "max-depth": {
-      "count": 11
-    },
-    "max-lines": {
-      "count": 1
-    }
-  },
   "tests/leitura-planilhas.test.ts": {
     "max-depth": {
       "count": 2
     },
-    "max-lines": {
-      "count": 1
-    }
-  },
-  "tests/modelos-oficiais.test.ts": {
-    "max-depth": {
-      "count": 2
-    }
-  },
-  "tests/pdf-provisorio-dof.test.ts": {
-    "no-console": {
-      "count": 1
-    }
-  },
-  "tests/pendencias.test.ts": {
     "max-lines": {
       "count": 1
     }
