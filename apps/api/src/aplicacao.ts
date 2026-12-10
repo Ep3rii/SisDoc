@@ -8,6 +8,7 @@ import type { Configuracao } from '@sisdoc/contratos';
 import { ESTILO_DOCUMENTO_DTC, ESTILO_PREVIA_DOF } from '@sisdoc/templates';
 import type { Pool } from 'pg';
 import { AppModule } from './app.module';
+import { RegistroEventos } from './infraestrutura/registro-eventos';
 import { FiltroProblemas } from './problemas';
 
 /** Autoriza apenas os estilos fixos dos templates; srcDoc herda esta política, sem liberar CSS arbitrário. */
@@ -25,7 +26,7 @@ export async function criarAplicacao(configuracao: Configuracao, banco: Pool): P
     logger: ['error', 'warn'],
   });
   app.setGlobalPrefix('api/v1');
-  app.useGlobalFilters(new FiltroProblemas());
+  app.useGlobalFilters(new FiltroProblemas(app.get(RegistroEventos)));
   app.use((_req: IncomingMessage, res: ServerResponse, next: () => void) => {
     res.setHeader('Content-Security-Policy', CSP_APLICACAO);
     res.setHeader('Strict-Transport-Security', 'max-age=31536000');

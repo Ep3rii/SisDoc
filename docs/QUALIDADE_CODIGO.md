@@ -24,7 +24,7 @@ testes. Localmente, use `npm run formatar` para formatar e `npm run lint` para c
 | Q10 Aninhamento | `max-depth` 2, `max-nested-callbacks` 3, `no-else-return`, `no-lonely-if` | — |
 | Q11 Erros com contexto | `preserve-caught-error` (erro relançado guarda a causa) | Se a mensagem diz o que veio, o que se esperava e onde, sem dado pessoal |
 | Q12 Formatação | Prettier (`.prettierrc.json`) e ESLint no CI | — |
-| Q13 Logs estruturados | `no-console` fora de CLIs e scripts | Campos nomeados e identificadores; nada de segredo ou dado pessoal |
+| Q13 Logs estruturados | `no-console` fora de CLIs e scripts; na API, `no-restricted-properties` (`process.stdout`/`process.stderr`) e `no-restricted-imports` (`Logger` do Nest) fora de `main.ts`, CLIs, `entrada-interativa.ts`, `saida-leitura.ts` e `infraestrutura/registro-eventos.ts`; formato da linha em `tests/registro-eventos.test.ts` | Evento em código estável (`snake_case`) e campos nomeados pelo `RegistroEventos`; nada de segredo, dado pessoal ou mensagem de erro do banco |
 
 ### Exceções declaradas
 
@@ -89,7 +89,7 @@ Regras comuns a todas as fatias:
 | R3 | Demais áreas da web (aplicacao/app.tsx 853 linhas, documentos, cadastro, revisao, transferencia, administracao, compartilhado) | Auditoria visual. **Concluída na v0.14.4**: 124 → 0 violações; dívida total 648 → 524 |
 | R4 | `apps/api/src/setup`, `seguranca`, `sincronizacao`, `servidores` e arquivos soltos da API | recriar-banco.ts e instalador.ts mexem na Produção: teste do ensaio da troca obrigatório. **Concluída na v0.14.5**: 93 → 0 violações; dívida total 524 → 431 |
 | R5 | `packages/calculo`, `packages/contratos`, `packages/templates` | Cálculo com os casos de `packages/calculo/casos`; PDF idêntico. **Concluída na v0.14.6**: 51 → 0 violações; dívida total 431 → 380 |
-| R6 | Logs estruturados (Q13) em toda a API | Logger com campos nomeados, injetado; regra transversal |
+| R6 | Logs estruturados (Q13) em toda a API | Logger com campos nomeados, injetado; regra transversal. **Concluída na v0.14.7**: 11 pontos de log do serviço em JSON com campos nomeados; regra de lint contra saída direta |
 | R7 | `tests/` (fundacao.test.ts 4.394 linhas e outros 28 acima de 300) | Divisão por assunto; mesma contagem de testes antes e depois |
 | — | `apps/api/src/importacao` | Não tem fatia própria: será reescrita pela spec da importação da base de 18 tabelas (fatia 13), já dentro da política |
 

@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http';
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, Logger } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
+import { RegistroEventos } from './infraestrutura/registro-eventos';
 
 const titulos: Record<number, string> = {
   400: 'Requisição inválida',
@@ -34,16 +35,18 @@ export function diagnosticoErro(erro: unknown, profundidade = 0): string[] {
 
 @Catch()
 export class FiltroProblemas implements ExceptionFilter {
-  private readonly logger = new Logger('HTTP');
+  private readonly registro: RegistroEventos;
+
+  constructor(registro: RegistroEventos) {
+    this.registro = registro.paraContexto('HTTP');
+  }
 
   /** Converte falhas em problem+json e impede vazamento de erros internos ou respostas parciais. */
   catch(erro: unknown, contexto: ArgumentsHost): void {
     const resposta = contexto.switchToHttp().getResponse<ServerResponse>();
     const status = erro instanceof HttpException ? erro.getStatus() : 500;
     if (status >= 500) {
-      this.logger.error(
-        `Falha interna ou de infraestrutura [${diagnosticoErro(erro).join(' <- ') || 'desconhecida'}]; consulte o responsável.`,
-      );
+      this.registro.erro('falha_interna', { status, diagnostico: diagnosticoErro(erro) });
     }
     if (resposta.headersSent) {
       resposta.destroy();

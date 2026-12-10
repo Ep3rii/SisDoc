@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { Configuracao } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
+import { RegistroEventos } from '../infraestrutura/registro-eventos';
 import { BANCO, CONFIGURACAO } from '../injecao';
 import { SincronizacaoService } from './sincronizacao';
 import { SincronizacaoController } from './sincronizacao.controller';
@@ -11,8 +12,9 @@ import { SincronizacaoController } from './sincronizacao.controller';
   providers: [
     {
       provide: SincronizacaoService,
-      useFactory: (banco: Pool, configuracao: Configuracao) => new SincronizacaoService(banco, configuracao),
-      inject: [BANCO, CONFIGURACAO],
+      useFactory: (banco: Pool, configuracao: Configuracao, registro: RegistroEventos) =>
+        new SincronizacaoService(banco, configuracao, registro),
+      inject: [BANCO, CONFIGURACAO, RegistroEventos],
     },
   ],
 })
