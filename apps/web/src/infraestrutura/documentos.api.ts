@@ -10,6 +10,7 @@ import {
   type Recentes,
   listaDocumentosSchema,
   type ConsultaListaDocumentos,
+  type ListaDocumentos,
   resultadoCopiaEmitidoSchema,
   resultadoExclusaoDocumentoSchema,
   situacaoEmissaoSchema,
@@ -20,7 +21,7 @@ import {
   type SituacaoEmissao,
   type TipoDtc,
 } from '@sisdoc/contratos';
-import { ErroApi, requisitar, validar } from './http';
+import { buscarArquivo, ErroApi, requisitar, validar } from './http';
 
 /** Filtros da busca de emissões que a tela manda (sem cursor nem limite; o limite padrão é 25). */
 export type FiltrosBuscaEmissoes = Pick<ConsultaEmissoes, 'escopo'> &
@@ -41,7 +42,7 @@ export const documentosApi = {
   async painelAdmin(): Promise<PainelAdmin> {
     return validar(painelAdminSchema, await requisitar('admin/painel'));
   },
-  async listarDocumentos(consulta: ConsultaListaDocumentos) {
+  async listarDocumentos(consulta: ConsultaListaDocumentos): Promise<ListaDocumentos> {
     const parametros = new URLSearchParams({
       grupo: consulta.grupo,
       aba: consulta.aba,
@@ -103,28 +104,11 @@ export const documentosApi = {
   },
   /** Baixa PDF autenticado, validando tipo de conteúdo e nome seguro retornado. */
   async baixarPdf(emissaoId: string): Promise<{ nome: string; arquivo: Blob }> {
-    let resposta: Response;
-    try {
-      resposta = await fetch(`/api/v1/emissoes/${emissaoId}/pdf`, {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { Accept: 'application/pdf' },
-      });
-    } catch {
-      throw new ErroApi(0, 'Não foi possível conectar ao SisDoc. Verifique a conexão e tente novamente.');
-    }
-    if (!resposta.ok) {
-      let detalhe = 'Não foi possível baixar o PDF. Tente novamente mais tarde.';
-      try {
-        const dados: unknown = await resposta.json();
-        if (typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string') {
-          detalhe = dados.detail;
-        }
-      } catch {
-        // Mantém a mensagem genérica quando o corpo não é JSON.
-      }
-      throw new ErroApi(resposta.status, detalhe);
-    }
+    const resposta = await buscarArquivo(
+      `emissoes/${emissaoId}/pdf`,
+      'application/pdf',
+      'Não foi possível baixar o PDF. Tente novamente mais tarde.',
+    );
     const nome = /filename="([A-Za-z0-9_.-]+\.pdf)"/.exec(resposta.headers.get('Content-Disposition') ?? '')?.[1];
     if (!nome || resposta.headers.get('Content-Type') !== 'application/pdf') {
       throw new ErroApi(0, 'O servidor retornou um arquivo inválido. Contate o administrador.');

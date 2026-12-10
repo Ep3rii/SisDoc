@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 
+export type PendenciasTela = {
+  parte: (chave: string) => (valor: boolean) => void;
+  limpar: () => void;
+};
+
 /**
  * Soma as pendências de várias partes da mesma tela: uma parte que conclui ou cancela limpa só a sua,
  * sem apagar o aviso de alterações não salvas de outra (ex.: exclusão em uma linha e cancelamento em outra).
  */
-export function usePendencias(onPendente: (valor: boolean) => void) {
+export function usePendencias(onPendente: (valor: boolean) => void): PendenciasTela {
   const avisar = useRef(onPendente);
   useEffect(() => {
     avisar.current = onPendente;

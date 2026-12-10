@@ -3,54 +3,24 @@ import {
   useCallback,
   useContext,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
+  type JSX,
   type ReactNode,
 } from 'react';
-import { createPortal } from 'react-dom';
-import { MotivoBloqueio } from './motivo-bloqueio';
+import { JanelaConfirmacao } from './janela-confirmacao';
+import type {
+  Confirmar,
+  Contexto,
+  OpcoesComMotivo,
+  OpcoesConfirmacao,
+  Pedido,
+  RespostaConfirmacao,
+} from './tipos-confirmacao';
 
-/** Linha do resumo do objeto da ação (FR-031): rótulo e valor. */
-export type ItemResumo = readonly [rotulo: string, valor: ReactNode];
+export type { Confirmar, ItemResumo, OpcoesComMotivo, OpcoesConfirmacao } from './tipos-confirmacao';
 
-export type OpcoesConfirmacao = {
-  titulo: string;
-  /** Resumo do objeto da ação (tipo, servidor, número, totais...), sempre visível antes da confirmação. */
-  resumo: ReadonlyArray<ItemResumo>;
-  /** Rótulo do botão que executa a ação; nunca recebe o foco inicial (FR-034). */
-  rotuloAcao: string;
-  /** Ação destrutiva (desfazer, desativar): o botão da ação usa a variante de perigo. */
-  perigo?: boolean;
-  /** Efeito da ação, em frase afirmativa, antes do resumo. */
-  descricao?: ReactNode;
-};
-/** `inicial`: o motivo digitado numa tentativa anterior que falhou, para não ser digitado de novo. */
-export type OpcoesComMotivo = OpcoesConfirmacao & { motivo: { rotulo: string; maximo?: number; inicial?: string } };
-
-/**
- * `confirmar(opcoes)` resolve `true` só pelo botão da ação; Esc, "Cancelar" ou outro pedido resolvem `false`.
- * Com `motivo`, resolve o texto digitado (obrigatório) ou `null`.
- */
-export type Confirmar = {
-  (opcoes: OpcoesComMotivo): Promise<string | null>;
-  (opcoes: OpcoesConfirmacao): Promise<boolean>;
-};
-
-type Pedido = {
-  opcoes: OpcoesConfirmacao | OpcoesComMotivo;
-  resolver: (resposta: boolean | string | null) => void;
-  origem: HTMLElement | null;
-  /** Identifica o pedido: cada confirmação monta um diálogo novo. */
-  id: number;
-};
-
-type Contexto = {
-  pedir: (opcoes: OpcoesConfirmacao | OpcoesComMotivo) => { id: number; resposta: Promise<boolean | string | null> };
-  /** Recusa o pedido, se ainda for o aberto. */
-  cancelar: (id: number) => void;
-};
 const ContextoConfirmacao = createContext<Contexto | null>(null);
 
 /**
@@ -84,7 +54,7 @@ export function useConfirmacao(): Confirmar {
  * executar; ao fechar, o foco volta ao controle de origem, se ainda estiver na tela. A confirmação de saída
  * (alterações não salvas) continua nativa e síncrona (R12).
  */
-export function ProvedorConfirmacao({ children }: { children: ReactNode }) {
+export function ProvedorConfirmacao({ children }: { children: ReactNode }): JSX.Element {
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const atual = useRef<Pedido | null>(null);
   const contador = useRef(0);
@@ -94,14 +64,14 @@ export function ProvedorConfirmacao({ children }: { children: ReactNode }) {
     const origem = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     contador.current += 1;
     const id = contador.current;
-    const resposta = new Promise<boolean | string | null>((resolver) => {
+    const resposta = new Promise<RespostaConfirmacao>((resolver) => {
       const novo: Pedido = { opcoes, resolver, origem, id };
       atual.current = novo;
       setPedido(novo);
     });
     return { id, resposta };
   }, []);
-  const encerrar = useCallback((resposta: boolean | string | null) => {
+  const encerrar = useCallback((resposta: RespostaConfirmacao) => {
     const corrente = atual.current;
     if (!corrente) return;
     atual.current = null;
@@ -117,7 +87,7 @@ export function ProvedorConfirmacao({ children }: { children: ReactNode }) {
   );
   // Voltar/Avançar do navegador troca a tela por trás do diálogo modal: o pedido aberto é recusado.
   useEffect(() => {
-    const recusar = () => {
+    const recusar = (): void => {
       const corrente = atual.current;
       if (corrente) cancelar(corrente.id);
     };
@@ -128,97 +98,7 @@ export function ProvedorConfirmacao({ children }: { children: ReactNode }) {
   return (
     <ContextoConfirmacao.Provider value={valor}>
       {children}
-      {pedido && <DialogoConfirmacao key={pedido.id} pedido={pedido} onEncerrar={encerrar} />}
+      {pedido && <JanelaConfirmacao key={pedido.id} pedido={pedido} onEncerrar={encerrar} />}
     </ContextoConfirmacao.Provider>
-  );
-}
-
-function DialogoConfirmacao({
-  pedido,
-  onEncerrar,
-}: {
-  pedido: Pedido;
-  onEncerrar: (resposta: boolean | string | null) => void;
-}) {
-  const { opcoes, origem } = pedido;
-  const comMotivo = 'motivo' in opcoes ? opcoes.motivo : null;
-  const dialogo = useRef<HTMLDialogElement>(null);
-  const cancelar = useRef<HTMLButtonElement>(null);
-  const titulo = useId();
-  const descricao = useId();
-  const idMotivo = useId();
-  const [motivo, setMotivo] = useState(comMotivo?.inicial ?? '');
-
-  useEffect(() => {
-    const elemento = dialogo.current;
-    if (!elemento) return undefined;
-    elemento.showModal();
-    // showModal() focaria o primeiro controle (a ação); o foco inicial fica em "Cancelar".
-    cancelar.current?.focus();
-    return () => {
-      elemento.close();
-      if (origem?.isConnected) origem.focus();
-    };
-  }, [origem]);
-
-  const recusar = () => onEncerrar(comMotivo ? null : false);
-  const motivoFaltando = comMotivo !== null && !motivo.trim();
-  return createPortal(
-    <dialog
-      ref={dialogo}
-      data-dialogo="confirmacao"
-      className="painel dialogo-usuario dialogo-confirmacao"
-      aria-labelledby={titulo}
-      aria-describedby={descricao}
-      onCancel={(evento) => {
-        evento.preventDefault();
-        recusar();
-      }}
-    >
-      <h2 id={titulo}>{opcoes.titulo}</h2>
-      <div id={descricao}>
-        {opcoes.descricao && <p>{opcoes.descricao}</p>}
-        <dl className="dados-servidor resumo-confirmacao">
-          {opcoes.resumo.map(([rotulo, valor]) => (
-            <div key={rotulo}>
-              <dt>{rotulo}</dt>
-              <dd>{valor}</dd>
-            </div>
-          ))}
-        </dl>
-      </div>
-      {comMotivo && (
-        <label>
-          {comMotivo.rotulo}
-          <textarea
-            value={motivo}
-            maxLength={comMotivo.maximo ?? 2000}
-            required
-            onChange={(evento) => setMotivo(evento.target.value)}
-          />
-        </label>
-      )}
-      <div className="acoes">
-        <button
-          type="button"
-          className={opcoes.perigo ? 'perigo' : undefined}
-          disabled={motivoFaltando}
-          aria-describedby={motivoFaltando ? idMotivo : undefined}
-          onClick={() => onEncerrar(comMotivo ? motivo.trim() : true)}
-        >
-          {opcoes.rotuloAcao}
-        </button>
-        {comMotivo && (
-          <MotivoBloqueio
-            id={idMotivo}
-            motivo={motivoFaltando ? `Informe: ${comMotivo.rotulo.toLocaleLowerCase('pt-BR')}.` : null}
-          />
-        )}
-        <button type="button" ref={cancelar} className="secundario" onClick={recusar}>
-          Cancelar
-        </button>
-      </div>
-    </dialog>,
-    document.body,
   );
 }
