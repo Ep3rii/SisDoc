@@ -2,6 +2,8 @@ import {
   documentosServidorSchema,
   fichaServidorSchema,
   paginaBuscaServidoresSchema,
+  type DocumentosServidor,
+  type FichaServidor,
   type PaginaBuscaServidores,
   type TipoBuscaServidor,
 } from '@sisdoc/contratos';
@@ -9,10 +11,10 @@ import { parametros, requisitar, validar } from './http';
 
 /** Consulta do cadastro (somente leitura; a correção acontece na origem). */
 export const cadastroApi = {
-  async fichaServidor(id: string) {
+  async fichaServidor(id: string): Promise<FichaServidor> {
     return validar(fichaServidorSchema, await requisitar(`servidores/${id}/ficha`));
   },
-  async documentosServidor(id: string, cursor?: string) {
+  async documentosServidor(id: string, cursor?: string): Promise<DocumentosServidor> {
     return validar(documentosServidorSchema, await requisitar(`servidores/${id}/documentos?${parametros(cursor)}`));
   },
   /**

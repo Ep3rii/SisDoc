@@ -110,7 +110,7 @@ export function valorExibicao(tabela: TabelaHistorico, campo: string, valor: str
 export function colunasComValor(
   tabela: TabelaHistorico,
   registros: ReadonlyArray<{ campos: Record<string, string | null> }>,
-) {
+): ReadonlyArray<readonly [campo: string, rotulo: string]> {
   return COLUNAS[tabela].filter(
     ([campo]) =>
       campo === 'data_inicio' ||

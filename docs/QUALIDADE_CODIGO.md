@@ -86,7 +86,7 @@ Regras comuns a todas as fatias:
 |-------|--------|------------|
 | R1 | `apps/api/src/documentos` (rascunhos.ts 1.118 linhas, dtcs.ts 1.055) | Maior concentração de dívida na regra de negócio. **Concluída na v0.14.2**: 162 → 0 violações; dívida total 881 → 719 |
 | R2 | `apps/web/src/dof` e `apps/web/src/dtc` (use-editor-dof.ts, assistente-dtc.tsx) | Telas mais usadas; auditoria visual. **Concluída na v0.14.3**: 71 → 0 violações; dívida total 719 → 648 |
-| R3 | Demais áreas da web (aplicacao/app.tsx 853 linhas, documentos, cadastro, revisao, transferencia, administracao, compartilhado) | Auditoria visual |
+| R3 | Demais áreas da web (aplicacao/app.tsx 853 linhas, documentos, cadastro, revisao, transferencia, administracao, compartilhado) | Auditoria visual. **Concluída na v0.14.4**: 124 → 0 violações; dívida total 648 → 524 |
 | R4 | `apps/api/src/setup`, `seguranca`, `sincronizacao`, `servidores` e arquivos soltos da API | recriar-banco.ts e instalador.ts mexem na Produção: teste do ensaio da troca obrigatório |
 | R5 | `packages/calculo`, `packages/contratos`, `packages/templates` | Cálculo com os casos de `packages/calculo/casos`; PDF idêntico |
 | R6 | Logs estruturados (Q13) em toda a API | Logger com campos nomeados, injetado; regra transversal |

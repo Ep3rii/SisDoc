@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { JSX, ReactNode } from 'react';
 import { ErroApi } from '../infraestrutura/api';
 
 /** A quem recorrer, por perfil (FR-030): o operador procura o administrador; o administrador, o registro e a TI. */
@@ -34,7 +34,7 @@ type Props =
  * `role="alert"`; vazio com frase própria e a próxima ação. Durante erro ou carregamento, a tela esconde
  * filtros, contadores e paginação.
  */
-export function EstadoConteudo(props: Props) {
+export function EstadoConteudo(props: Props): JSX.Element {
   if (props.tipo === 'carregando') {
     return (
       <div className="estado-conteudo carregando" role="status">

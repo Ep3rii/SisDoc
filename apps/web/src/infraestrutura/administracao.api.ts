@@ -9,7 +9,7 @@ import {
   type PaginaUsuarios,
   type UsuarioAdministrativo,
 } from '@sisdoc/contratos';
-import { confirmar, ErroApi, parametros, requisitar, validar } from './http';
+import { buscarArquivo, confirmar, ErroApi, parametros, requisitar, validar } from './http';
 
 /** Filtros preenchidos, em ordem fixa (fatia 9; contracts/auditoria.md §1). */
 function filtrosAuditoria(filtros: FiltrosConsultaAuditoria): URLSearchParams {
@@ -46,27 +46,11 @@ export const administracaoApi = {
   },
   /** Exportação da auditoria em CSV com os mesmos filtros (fatia 9; contracts/auditoria.md §2). */
   async exportarAuditoria(filtros: FiltrosConsultaAuditoria): Promise<{ nome: string; arquivo: Blob }> {
-    let resposta: Response;
-    try {
-      resposta = await fetch(`/api/v1/admin/auditoria/exportacao?${filtrosAuditoria(filtros).toString()}`, {
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: { Accept: 'text/csv' },
-      });
-    } catch {
-      throw new ErroApi(0, 'Não foi possível conectar ao SisDoc. Verifique a conexão e tente novamente.');
-    }
-    if (!resposta.ok) {
-      let detalhe = 'Não foi possível exportar a auditoria. Tente novamente mais tarde.';
-      try {
-        const dados: unknown = await resposta.json();
-        if (typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string')
-          detalhe = dados.detail;
-      } catch {
-        // Mantém a mensagem genérica quando o corpo não é JSON.
-      }
-      throw new ErroApi(resposta.status, detalhe);
-    }
+    const resposta = await buscarArquivo(
+      `admin/auditoria/exportacao?${filtrosAuditoria(filtros).toString()}`,
+      'text/csv',
+      'Não foi possível exportar a auditoria. Tente novamente mais tarde.',
+    );
     const nome = /filename="(auditoria-\d{8}-\d{6}\.csv)"/.exec(resposta.headers.get('Content-Disposition') ?? '')?.[1];
     if (!nome || !(resposta.headers.get('Content-Type') ?? '').startsWith('text/csv')) {
       throw new ErroApi(0, 'O servidor retornou um arquivo inválido. Contate o administrador.');

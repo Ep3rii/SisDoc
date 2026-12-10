@@ -45,11 +45,10 @@ export async function requisitar(
     throw new ErroApi(resposta.status, RESPOSTA_INVALIDA);
   }
   if (!resposta.ok) {
-    const detalhe =
-      typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string'
-        ? dados.detail
-        : 'Não foi possível concluir a operação. Contate o administrador.';
-    throw new ErroApi(resposta.status, detalhe);
+    throw new ErroApi(
+      resposta.status,
+      detalheDoCorpo(dados) ?? 'Não foi possível concluir a operação. Contate o administrador.',
+    );
   }
   if (metodo !== 'GET') window.dispatchEvent(new Event('sisdoc:alteracao'));
   return dados;
@@ -78,18 +77,43 @@ export async function enviarBruto(
   } catch {
     throw new ErroApi(0, SEM_CONEXAO);
   }
-  if (!resposta.ok) {
-    let detalhe = falha;
-    try {
-      const dados: unknown = await resposta.json();
-      if (typeof dados === 'object' && dados !== null && 'detail' in dados && typeof dados.detail === 'string')
-        detalhe = dados.detail;
-    } catch {
-      // Corpo não JSON: mantém a mensagem da operação.
-    }
-    throw new ErroApi(resposta.status, detalhe);
-  }
+  if (!resposta.ok) throw new ErroApi(resposta.status, await detalheDaFalha(resposta, falha));
   return resposta;
+}
+
+/**
+ * GET autenticado de um arquivo (PDF, CSV), sem cache. Falha de rede e resposta de erro viram ErroApi com o detalhe
+ * do servidor ou a mensagem própria do download; o nome e o tipo do arquivo são validados por quem chama.
+ */
+export async function buscarArquivo(rota: string, aceito: string, falha: string): Promise<Response> {
+  let resposta: Response;
+  try {
+    resposta = await fetch(`/api/v1/${rota}`, {
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: aceito },
+    });
+  } catch {
+    throw new ErroApi(0, SEM_CONEXAO);
+  }
+  if (!resposta.ok) throw new ErroApi(resposta.status, await detalheDaFalha(resposta, falha));
+  return resposta;
+}
+
+/** Mensagem `detail` de um corpo de erro da API, quando houver. */
+export function detalheDoCorpo(dados: unknown): string | null {
+  if (typeof dados !== 'object' || dados === null || !('detail' in dados)) return null;
+  return typeof dados.detail === 'string' ? dados.detail : null;
+}
+
+/** Detalhe de uma resposta de erro cujo corpo pode não ser JSON (ex.: erro do proxy). */
+export async function detalheDaFalha(resposta: Response, padrao: string): Promise<string> {
+  try {
+    return detalheDoCorpo(await resposta.json()) ?? padrao;
+  } catch {
+    // Corpo não JSON: mantém a mensagem da operação.
+    return padrao;
+  }
 }
 
 /** Lê o JSON de uma resposta bem-sucedida de enviarBruto, comunicando corpo inválido. */

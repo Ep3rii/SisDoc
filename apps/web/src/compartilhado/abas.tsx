@@ -1,4 +1,75 @@
-import { useId, useRef, type ReactNode } from 'react';
+import { useId, useRef, type JSX, type ReactNode } from 'react';
+import { indiceAbaPorTecla } from './teclas-abas';
+
+type ItemAba = { id: string; titulo: string; conteudo: ReactNode };
+
+type PropsListaAbas = {
+  itens: ReadonlyArray<ItemAba>;
+  atual: string;
+  base: string;
+  rotulo: string;
+  classe: string;
+  onSelecionar: (id: string) => void;
+};
+
+/** Botões das abas, com roving tabindex: só a aba atual entra na ordem do Tab. */
+function ListaAbas({ itens, atual, base, rotulo, classe, onSelecionar }: PropsListaAbas): JSX.Element {
+  return (
+    <div className={classe} role="tablist" aria-label={rotulo}>
+      {itens.map((item, indice) => (
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          id={`${base}-aba-${item.id}`}
+          aria-controls={`${base}-painel-${item.id}`}
+          aria-selected={atual === item.id}
+          tabIndex={atual === item.id ? 0 : -1}
+          onClick={() => onSelecionar(item.id)}
+          onKeyDown={(evento) => {
+            const destino = indiceAbaPorTecla(evento.key, indice, itens.length);
+            if (destino === null) return;
+            evento.preventDefault();
+            const proxima = itens[destino];
+            onSelecionar(proxima.id);
+            document.getElementById(`${base}-aba-${proxima.id}`)?.focus();
+          }}
+        >
+          {item.titulo}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+type PropsPaineisAbas = {
+  itens: ReadonlyArray<ItemAba>;
+  atual: string;
+  base: string;
+  /** Abas já abertas, com a atual incluída antes desta renderização. */
+  abertas: ReadonlySet<string>;
+  montarAoAbrir: boolean;
+};
+
+/** Painéis das abas: o oculto continua montado (atributo `hidden`), preservando o estado. */
+function PaineisAbas({ itens, atual, base, abertas, montarAoAbrir }: PropsPaineisAbas): JSX.Element {
+  return (
+    <>
+      {itens.map((item) => (
+        <div
+          key={item.id}
+          role="tabpanel"
+          className="conteudo-aba"
+          id={`${base}-painel-${item.id}`}
+          aria-labelledby={`${base}-aba-${item.id}`}
+          hidden={atual !== item.id}
+        >
+          {!montarAoAbrir || abertas.has(item.id) ? item.conteudo : null}
+        </div>
+      ))}
+    </>
+  );
+}
 
 /**
  * Alterna painéis por clique ou teclado (setas, Home e End) mantendo componentes montados e estado preservado.
@@ -15,58 +86,20 @@ export function Abas({
   classe = 'abas-dof',
   montarAoAbrir = false,
 }: {
-  itens: ReadonlyArray<{ id: string; titulo: string; conteudo: ReactNode }>;
+  itens: ReadonlyArray<ItemAba>;
   atual: string;
   onSelecionar: (id: string) => void;
   rotulo: string;
   classe?: string;
   montarAoAbrir?: boolean;
-}) {
+}): JSX.Element {
   const base = useId();
   const abertas = useRef(new Set<string>());
   abertas.current.add(atual);
   return (
     <>
-      <div className={classe} role="tablist" aria-label={rotulo}>
-        {itens.map((item, indice) => (
-          <button
-            key={item.id}
-            type="button"
-            role="tab"
-            id={`${base}-aba-${item.id}`}
-            aria-controls={`${base}-painel-${item.id}`}
-            aria-selected={atual === item.id}
-            tabIndex={atual === item.id ? 0 : -1}
-            onClick={() => onSelecionar(item.id)}
-            onKeyDown={(evento) => {
-              let destino: number;
-              if (evento.key === 'ArrowRight') destino = (indice + 1) % itens.length;
-              else if (evento.key === 'ArrowLeft') destino = (indice + itens.length - 1) % itens.length;
-              else if (evento.key === 'Home') destino = 0;
-              else if (evento.key === 'End') destino = itens.length - 1;
-              else return;
-              evento.preventDefault();
-              const proxima = itens[destino];
-              onSelecionar(proxima.id);
-              document.getElementById(`${base}-aba-${proxima.id}`)?.focus();
-            }}
-          >
-            {item.titulo}
-          </button>
-        ))}
-      </div>
-      {itens.map((item) => (
-        <div
-          key={item.id}
-          role="tabpanel"
-          className="conteudo-aba"
-          id={`${base}-painel-${item.id}`}
-          aria-labelledby={`${base}-aba-${item.id}`}
-          hidden={atual !== item.id}
-        >
-          {!montarAoAbrir || abertas.current.has(item.id) ? item.conteudo : null}
-        </div>
-      ))}
+      <ListaAbas itens={itens} atual={atual} base={base} rotulo={rotulo} classe={classe} onSelecionar={onSelecionar} />
+      <PaineisAbas itens={itens} atual={atual} base={base} abertas={abertas.current} montarAoAbrir={montarAoAbrir} />
     </>
   );
 }

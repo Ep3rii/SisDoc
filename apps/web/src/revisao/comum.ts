@@ -1,27 +1,22 @@
-import { nivelDof } from '@sisdoc/calculo';
 import {
-  aplicarAjustesCadastro,
   ROTULOS_DTC,
   type AbaDocumentos,
+  type ConsultaListaDocumentos,
   type ListaDocumentos,
   type SituacaoEmissao,
   type TipoDtc,
 } from '@sisdoc/contratos';
-import { renderizarPreviaDof, renderizarPreviaDtc } from '@sisdoc/templates';
+import type { OpcoesComMotivo } from '../compartilhado/dialogo-confirmacao';
+import { dataCivil } from '../documentos/texto-conferencia';
 import { api, ErroApi } from '../infraestrutura/api';
+import type { PreviaRevisao } from './previa-revisao';
 
 /** Item das listas de documentos: as ações vêm das flags da API (matriz + regra de linha), nunca de papel fixo aqui. */
 export type ItemDocumento = ListaDocumentos['itens'][number];
 export type GrupoDocumento = 'DOF' | 'DTC';
 
 /** Sigla do tipo na revisão e na fila (a lista de DTCs reúne IPAM, Comissionado e INSS). */
-export const rotuloTipo = (tipo: 'DOF' | TipoDtc) => (tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[tipo]);
-export const grupoDoTipo = (tipo: 'DOF' | TipoDtc): GrupoDocumento => (tipo === 'DOF' ? 'DOF' : 'DTC');
-
-/** Data civil dd/mm/aaaa no fuso da instalação. */
-export function dataCivil(iso: string): string {
-  return new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
-}
+export const rotuloTipo = (tipo: 'DOF' | TipoDtc): string => (tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[tipo]);
 
 /** Conferência vigente do item, em texto literal (FR-015b): quem conferiu e quando. */
 export function textoConferenciaItem(item: ItemDocumento): string | null {
@@ -43,6 +38,15 @@ export function abreNaRevisao(item: ItemDocumento): boolean {
   );
 }
 
+/** Primeira página de uma aba, na ordem padrão das listas (mais recentes primeiro, 50 por página). */
+export function primeiraPaginaDaAba(
+  grupo: GrupoDocumento,
+  aba: AbaDocumentos,
+  tipo?: TipoDtc,
+): ConsultaListaDocumentos {
+  return { grupo, aba, ...(tipo ? { tipo } : {}), pagina: 1, ordem: 'atualizadoEm', direcao: 'desc', limite: 50 };
+}
+
 /**
  * Procura o item nas listas do grupo (sem endpoint novo; contracts/listas-documentos.md §3): primeiro a aba dada, depois as
  * demais, só a primeira página de cada uma. `null` quando o documento saiu das listas desta sessão (emitido, por exemplo).
@@ -56,115 +60,34 @@ export async function procurarItem(
   const abas: AbaDocumentos[] = ['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas'];
   const ordem = primeira ? [primeira, ...abas.filter((aba) => aba !== primeira)] : abas;
   for (const aba of ordem) {
-    const lista = await api.listarDocumentos({
-      grupo,
-      aba,
-      ...(tipo ? { tipo } : {}),
-      pagina: 1,
-      ordem: 'atualizadoEm',
-      direcao: 'desc',
-      limite: 50,
-    });
+    const lista = await api.listarDocumentos(primeiraPaginaDaAba(grupo, aba, tipo));
     const item = lista.itens.find((linha) => linha.id === id);
     if (item) return item;
   }
   return null;
 }
 
-/** Prévia legível do documento e o que a decisão precisa: prova da fonte, prova da verificação, alertas e pendências. */
-export type PreviaRevisao = {
-  documentoId: string;
-  revisao: number;
-  html: string;
-  provaFonte: string;
-  /** Prova da verificação de pendências (DOF em rascunho), exigida para conferir e para a emissão direta. */
-  provaRelatorio: string | null;
-  fonteAlterada: boolean;
-  avisos: string[];
-  pendencias: string[];
-};
-
 /**
- * Carrega a prévia da revisão. DOF conferida: `GET /documentos/:id/dados-previa-conferida`. DOF em rascunho: o rascunho,
- * a fonte (`dados-previa`) e a pré-conferência vinculada a ela (só para quem confere ou emite). DTC: a prévia da DTC.
- * A revisão devolvida precisa ser a do item: outra revisão é conflito (409), e a tela recarrega o documento.
+ * Conferência do documento com a prova da fonte (e, na DOF, a da verificação de pendências). A resposta precisa ser a do
+ * mesmo documento, já na revisão seguinte.
  */
-export async function carregarPrevia(item: ItemDocumento, verificar: boolean): Promise<PreviaRevisao> {
-  const conflito = () =>
-    new ErroApi(409, 'O documento mudou desde que a lista foi carregada. A revisão foi recarregada.');
-  if (item.tipo !== 'DOF') {
-    const previa = await api.previaDtc(item.id);
-    if (previa.documento.id !== item.id || previa.documento.revisao !== item.revisao) throw conflito();
-    return {
-      documentoId: item.id,
-      revisao: item.revisao,
-      html: renderizarPreviaDtc({ documento: previa.documento, fonte: previa.fonte }),
-      // Na DTC conferida, a fonte que não pôde ser comparada (null) também bloqueia a emissão (menos risco).
-      provaFonte: previa.fonte.provaFonte,
-      provaRelatorio: null,
-      fonteAlterada:
-        item.situacao === 'conferidas'
-          ? previa.fonteSelecionadaAlterada !== false
-          : previa.fonteSelecionadaAlterada === true,
-      avisos: previa.documento.resultado.avisos.map((aviso) => aviso.mensagem),
-      pendencias: previa.documento.pendencias,
-    };
+export async function conferirDocumento(csrf: string, item: ItemDocumento, previa: PreviaRevisao): Promise<void> {
+  const resposta =
+    item.tipo === 'DOF'
+      ? await api.conferirDof(csrf, item.id, {
+          revisao: item.revisao,
+          provaFonte: previa.provaFonte,
+          provaRelatorio: previa.provaRelatorio ?? '',
+          confirmar: true,
+        })
+      : await api.conferirDtc(csrf, item.id, {
+          revisao: item.revisao,
+          provaFonte: previa.provaFonte,
+          confirmar: true,
+        });
+  if (resposta.documentoId !== item.id || resposta.revisao !== item.revisao + 1) {
+    throw new ErroApi(0, 'Não foi possível confirmar a conferência. Consulte as listas antes de tentar novamente.');
   }
-  if (item.situacao === 'conferidas') {
-    const previa = await api.obterPreviaConferidaDof(item.id);
-    if (previa.documentoId !== item.id || previa.revisao !== item.revisao) throw conflito();
-    return {
-      documentoId: item.id,
-      revisao: item.revisao,
-      html: renderizarPreviaDof(previa),
-      provaFonte: previa.fonte.provaFonte,
-      provaRelatorio: null,
-      fonteAlterada: previa.fonteSelecionadaAlterada,
-      avisos: previa.resultado.avisos.map((aviso) => aviso.mensagem),
-      pendencias: [],
-    };
-  }
-  const rascunho = await api.obterRascunhoDof(item.id);
-  const fonte = await api.obterPreviaDof(item.id);
-  if (
-    rascunho.id !== item.id ||
-    rascunho.revisao !== item.revisao ||
-    fonte.documentoId !== item.id ||
-    fonte.revisao !== item.revisao
-  ) {
-    throw conflito();
-  }
-  const relatorio = verificar ? await api.verificarPreconferenciaDof(item.id, fonte.provaFonte) : null;
-  if (relatorio && (relatorio.documentoId !== item.id || relatorio.revisao !== item.revisao)) throw conflito();
-  const { documentoId: _documento, revisao: _revisao, provaFonte, ...dadosFonte } = fonte;
-  // Os ajustes desta declaração (gravados no rascunho) valem na prévia, como no assistente.
-  const comAjustes = aplicarAjustesCadastro(dadosFonte, rascunho.entrada.ajustesCadastro);
-  const nivel = nivelDof(comAjustes.referencia ?? '');
-  const ajustada =
-    rascunho.entrada.ajustesCadastro?.referencia !== undefined
-      ? { ...comAjustes, nivel: nivel.nivel || null, avisoNivel: nivel.avisos.join(' ') || null }
-      : comAjustes;
-  return {
-    documentoId: item.id,
-    revisao: item.revisao,
-    provaFonte,
-    html: renderizarPreviaDof({
-      nome: rascunho.nome,
-      matricula: rascunho.matricula,
-      revisao: rascunho.revisao,
-      resultado: rascunho.resultado,
-      blocos: rascunho.blocos,
-      processo: rascunho.processo,
-      fonte: ajustada,
-    }),
-    provaRelatorio: relatorio?.provaRelatorio ?? null,
-    fonteAlterada: false,
-    avisos: [
-      ...rascunho.resultado.avisos.map((aviso) => aviso.mensagem),
-      ...(relatorio?.avisos ?? []).map((aviso) => aviso.mensagem),
-    ],
-    pendencias: (relatorio?.bloqueios ?? []).map((bloqueio) => bloqueio.mensagem),
-  };
 }
 
 /**
@@ -216,6 +139,31 @@ export async function devolverDocumento(csrf: string, item: ItemDocumento, motiv
         : { documentoId: (await api.devolverEncaminhamentoDtc(csrf, item.id, dados)).id };
   if (resposta.documentoId !== item.id)
     throw new ErroApi(0, 'Não foi possível confirmar a devolução. Consulte as listas antes de tentar novamente.');
+}
+
+/**
+ * Diálogo da devolução ao autor, o mesmo na revisão e na fila: o conferido volta como rascunho; o encaminhado, para
+ * ajustes. `motivoInicial` é o de uma devolução que falhou, para não ser digitado de novo.
+ */
+export function opcoesDevolucao(
+  item: ItemDocumento,
+  rotulo: string,
+  conferida: boolean,
+  motivoInicial: string,
+): OpcoesComMotivo {
+  return {
+    titulo: 'Devolver ao autor',
+    rotuloAcao: 'Devolver ao autor',
+    descricao: conferida
+      ? `A ${rotulo} volta ao autor como rascunho, com o motivo. A conferência anterior fica preservada no registro.`
+      : `A ${rotulo} volta ao autor para ajustes, com o motivo. Ela continua não conferida.`,
+    resumo: [
+      ['Documento', rotulo],
+      ['Servidor', item.nome],
+      ['Autor', item.autorNome],
+    ],
+    motivo: { rotulo: 'Motivo da devolução', inicial: motivoInicial },
+  };
 }
 
 /** Chave de idempotência nova (uma por documento e revisão; repetida na nova tentativa do mesmo pedido). */

@@ -1,7 +1,7 @@
 import type { SituacaoEmissao } from '@sisdoc/contratos';
 
 /** Data civil dd/mm/aaaa no fuso da instalação. */
-function dataCivil(iso: string): string {
+export function dataCivil(iso: string): string {
   return new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 }
 

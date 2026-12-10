@@ -1,4 +1,5 @@
 import type { TipoDtc } from '@sisdoc/contratos';
+import type { JSX } from 'react';
 import { EMISSAO_INDISPONIVEL_MODELO } from './glossario';
 
 export type TipoDocumento = 'DOF' | TipoDtc;
@@ -24,7 +25,7 @@ const TITULOS_TIPO: Partial<Record<TipoDocumento, string>> = {
  * Aviso do limite do tipo, uma vez por tela (FR-022; princípio V): no assistente da DTC fica no cabeçalho, visível em
  * todas as etapas, sem repetição nas etapas nem na prévia. Estático (nada mudou quando a tela abre): sem região viva.
  */
-export function AvisoDoTipo({ tipo }: { tipo: TipoDocumento }) {
+export function AvisoDoTipo({ tipo }: { tipo: TipoDocumento }): JSX.Element | null {
   const titulo = TITULOS_TIPO[tipo];
   const trecho = TRECHOS_TIPO[tipo];
   if (!titulo || !trecho) return null;
@@ -42,7 +43,7 @@ export function AvisoDoTipo({ tipo }: { tipo: TipoDocumento }) {
  * item (`emissao.motivo = 'modelo_sem_aprovacao'`). O selo é estático, sem região viva: nada mudou quando a
  * tela abre.
  */
-export function AvisoSituacao({ selo }: { selo: string }) {
+export function AvisoSituacao({ selo }: { selo: string }): JSX.Element {
   return (
     <p className="aviso-situacao selo-documento">
       <strong>{selo}</strong>
@@ -51,7 +52,7 @@ export function AvisoSituacao({ selo }: { selo: string }) {
 }
 
 /** Estado que muda depois da tentativa de emissão: anunciado como status. */
-export function AvisoModeloSemAprovacao({ tipo, id }: { tipo: string; id?: string }) {
+export function AvisoModeloSemAprovacao({ tipo, id }: { tipo: string; id?: string }): JSX.Element {
   return (
     <p id={id} className="aviso-situacao bloqueio-modelo" role="status">
       <strong>{EMISSAO_INDISPONIVEL_MODELO}</strong>. O modelo de {tipo} ainda não tem aprovação formal registrada; a

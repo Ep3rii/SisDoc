@@ -1,5 +1,5 @@
 import { interpretarNumeroEmissao, type ResultadoExclusaoDocumento } from '@sisdoc/contratos';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type JSX } from 'react';
 import { api } from '../infraestrutura/api';
 import { falhaDaLista } from '../compartilhado/estado-conteudo';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
@@ -26,25 +26,50 @@ type Props = {
  * O número digitado vale pelas partes, como na busca: "Nº" (ordinal) ou "N°" (grau), com ou sem o prefixo, maiúsculas
  * ou minúsculas; número, sufixo P e ano têm de ser os do documento, e o ano é obrigatório.
  */
-export function mesmoNumeroEmissao(digitado: string, oficial: string): boolean {
+function mesmoNumeroEmissao(digitado: string, oficial: string): boolean {
   const lido = interpretarNumeroEmissao(digitado);
   const esperado = interpretarNumeroEmissao(oficial);
   if (!lido || !esperado || lido.ano === null) return false;
   return lido.numero === esperado.numero && lido.somenteDof === esperado.somenteDof && lido.ano === esperado.ano;
 }
 
-export function ExclusaoDocumento({
+type FormularioExclusao = {
+  motivo: string;
+  setMotivo: (valor: string) => void;
+  confirmacao: string;
+  setConfirmacao: (valor: string) => void;
+  ocupado: boolean;
+  falha: string;
+  frase: string;
+  confirmado: boolean;
+  idMotivo: string;
+  motivoBloqueio: string | null;
+  excluir: (evento: FormEvent<HTMLFormElement>) => Promise<void>;
+};
+
+/** Por que a exclusão não pode ser confirmada ainda, na ordem em que o operador resolve. */
+function motivoBloqueioExclusao(
+  ocupado: boolean,
+  motivo: string,
+  confirmado: boolean,
+  numeroConfirmacao: string | undefined,
+): string | null {
+  if (ocupado) return null;
+  if (motivo.trim().length < 15) return 'Informe o motivo com ao menos 15 caracteres.';
+  if (confirmado) return null;
+  return numeroConfirmacao ? 'Digite o número do documento, com o ano.' : 'Digite a frase de confirmação exatamente.';
+}
+
+function useFormularioExclusao({
   csrf,
   documentoId,
   revisao,
-  descricao,
   onErro,
   onPendente,
   onConcluido,
-  inicialmenteAberto = false,
   numeroConfirmacao,
   emDialogo = false,
-}: Props) {
+}: Props): FormularioExclusao {
   const [motivo, setMotivo] = useState('');
   const [confirmacao, setConfirmacao] = useState('');
   const [ocupado, setOcupado] = useState(false);
@@ -55,15 +80,7 @@ export function ExclusaoDocumento({
     ? mesmoNumeroEmissao(confirmacao, numeroConfirmacao)
     : confirmacao.trim() === frase;
   const idMotivo = useId();
-  const motivoBloqueio = ocupado
-    ? null
-    : motivo.trim().length < 15
-      ? 'Informe o motivo com ao menos 15 caracteres.'
-      : !confirmado
-        ? numeroConfirmacao
-          ? 'Digite o número do documento, com o ano.'
-          : 'Digite a frase de confirmação exatamente.'
-        : null;
+  const motivoBloqueio = motivoBloqueioExclusao(ocupado, motivo, confirmado, numeroConfirmacao);
   const avisar = useRef(onPendente);
   useEffect(() => {
     avisar.current = onPendente;
@@ -71,7 +88,7 @@ export function ExclusaoDocumento({
   // Ao sair da tela (lista recarregada, linha removida), a exclusão não deixa pendência órfã.
   useEffect(() => () => avisar.current(false), []);
 
-  async function excluir(evento: FormEvent<HTMLFormElement>) {
+  async function excluir(evento: FormEvent<HTMLFormElement>): Promise<void> {
     evento.preventDefault();
     if (!confirmado || motivo.trim().length < 15) return;
     try {
@@ -90,8 +107,73 @@ export function ExclusaoDocumento({
     }
   }
 
-  const formulario = (
-    <form onSubmit={(evento) => void excluir(evento)}>
+  return {
+    motivo,
+    setMotivo,
+    confirmacao,
+    setConfirmacao,
+    ocupado,
+    falha,
+    frase,
+    confirmado,
+    idMotivo,
+    motivoBloqueio,
+    excluir,
+  };
+}
+
+function CampoConfirmacaoExclusao({
+  formulario,
+  numeroConfirmacao,
+  onPendente,
+}: {
+  formulario: FormularioExclusao;
+  numeroConfirmacao: string | undefined;
+  onPendente: (valor: boolean) => void;
+}): JSX.Element {
+  const { confirmacao, setConfirmacao, motivo, ocupado, frase } = formulario;
+  return (
+    <label>
+      {numeroConfirmacao ? (
+        <>
+          Digite o número <span className="nowrap">{numeroConfirmacao}</span> para confirmar
+        </>
+      ) : (
+        <>
+          Digite exatamente <code>{frase}</code>
+        </>
+      )}
+      <input
+        value={confirmacao}
+        maxLength={100}
+        required
+        disabled={ocupado}
+        autoComplete="off"
+        onChange={(evento) => {
+          setConfirmacao(evento.target.value);
+          onPendente(evento.target.value.length > 0 || motivo.trim().length > 0);
+        }}
+      />
+    </label>
+  );
+}
+
+function FormularioExclusaoDocumento({
+  formulario,
+  descricao,
+  revisao,
+  numeroConfirmacao,
+  onPendente,
+}: {
+  formulario: FormularioExclusao;
+  descricao: string;
+  revisao: number;
+  numeroConfirmacao: string | undefined;
+  onPendente: (valor: boolean) => void;
+}): JSX.Element {
+  const { motivo, setMotivo, confirmacao, ocupado, falha, confirmado, idMotivo, motivoBloqueio } = formulario;
+  return (
+    <form onSubmit={(evento) => void formulario.excluir(evento)}>
       <p>
         Exclusão física de {descricao}, revisão {revisao}. Esta ação é irreversível e não reutiliza números oficiais.
       </p>
@@ -109,28 +191,7 @@ export function ExclusaoDocumento({
           }}
         />
       </label>
-      <label>
-        {numeroConfirmacao ? (
-          <>
-            Digite o número <span className="nowrap">{numeroConfirmacao}</span> para confirmar
-          </>
-        ) : (
-          <>
-            Digite exatamente <code>{frase}</code>
-          </>
-        )}
-        <input
-          value={confirmacao}
-          maxLength={100}
-          required
-          disabled={ocupado}
-          autoComplete="off"
-          onChange={(evento) => {
-            setConfirmacao(evento.target.value);
-            onPendente(evento.target.value.length > 0 || motivo.trim().length > 0);
-          }}
-        />
-      </label>
+      <CampoConfirmacaoExclusao formulario={formulario} numeroConfirmacao={numeroConfirmacao} onPendente={onPendente} />
       <div className="acoes">
         <button
           type="submit"
@@ -149,11 +210,24 @@ export function ExclusaoDocumento({
       )}
     </form>
   );
-  if (emDialogo) return <div className="exclusao-documento">{formulario}</div>;
+}
+
+export function ExclusaoDocumento(props: Props): JSX.Element {
+  const formulario = useFormularioExclusao(props);
+  const conteudo = (
+    <FormularioExclusaoDocumento
+      formulario={formulario}
+      descricao={props.descricao}
+      revisao={props.revisao}
+      numeroConfirmacao={props.numeroConfirmacao}
+      onPendente={props.onPendente}
+    />
+  );
+  if (props.emDialogo) return <div className="exclusao-documento">{conteudo}</div>;
   return (
-    <details className="exclusao-documento zona-perigo" open={inicialmenteAberto || undefined}>
+    <details className="exclusao-documento zona-perigo" open={props.inicialmenteAberto || undefined}>
       <summary>Excluir</summary>
-      {formulario}
+      {conteudo}
     </details>
   );
 }

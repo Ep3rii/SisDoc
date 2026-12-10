@@ -1,10 +1,11 @@
 import type { SituacaoSincronizacao } from '@sisdoc/contratos';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState, type JSX } from 'react';
 import { dataTabela } from '../compartilhado/datas-tabela';
-import { useConfirmacao } from '../compartilhado/dialogo-confirmacao';
+import { useConfirmacao, type OpcoesConfirmacao } from '../compartilhado/dialogo-confirmacao';
 import { EstadoConteudo, RECORRER_ADMIN } from '../compartilhado/estado-conteudo';
-import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 import { api, ErroApi } from '../infraestrutura/api';
+import { useConsultaSincronizacao, useSituacaoSincronizacao } from './atualizacao/consulta-sincronizacao';
+import { PainelAtualizacao, type TipoAtualizacao } from './atualizacao/painel-atualizacao';
 
 // Glossário (FR-033): "pull" e "sincronização" aparecem para o operador como "atualização automática".
 
@@ -23,9 +24,13 @@ const TRADUCOES: ReadonlyArray<readonly [RegExp, string | ((trecho: string) => s
   [/em um pull/g, 'em uma atualização'],
   [/Falha ao gravar o pull/g, 'Falha ao gravar a atualização'],
   [/credencial da sincronização/g, 'credencial da atualização automática'],
+  // eslint-disable-next-line no-control-regex -- o caractere U+0008 literal vem da versão original; trocá-lo por \b passaria a traduzir textos que hoje aparecem sem tradução (refatoração R3 sem mudança de comportamento)
   [/à API externa/g, 'ao sistema de origem'],
+  // eslint-disable-next-line no-control-regex -- o caractere U+0008 literal vem da versão original; trocá-lo por \b passaria a traduzir textos que hoje aparecem sem tradução (refatoração R3 sem mudança de comportamento)
   [/da API externa/g, 'do sistema de origem'],
+  // eslint-disable-next-line no-control-regex -- o caractere U+0008 literal vem da versão original; trocá-lo por \b passaria a traduzir textos que hoje aparecem sem tradução (refatoração R3 sem mudança de comportamento)
   [/A API externa/g, 'O sistema de origem'],
+  // eslint-disable-next-line no-control-regex -- o caractere U+0008 literal vem da versão original; trocá-lo por \b passaria a traduzir textos que hoje aparecem sem tradução (refatoração R3 sem mudança de comportamento)
   [/a API externa/g, 'o sistema de origem'],
   [/\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z/g, (iso) => dataTabela(iso)],
 ];
@@ -39,40 +44,8 @@ export function textoAtualizacao(texto: string): string {
   );
 }
 
-/** Situação da atualização automática; `falhou` indica que a última consulta não respondeu (sem dado anterior válido). */
-function useConsultaSincronizacao(versao = 0): { situacao: SituacaoSincronizacao | null; falhou: boolean } {
-  const [situacao, setSituacao] = useState<SituacaoSincronizacao | null>(null);
-  const [falhou, setFalhou] = useState(false);
-  useEffect(() => {
-    let ativa = true;
-    setFalhou(false);
-    api
-      .situacaoSincronizacao()
-      .then((resultado) => {
-        if (ativa) setSituacao(resultado);
-      })
-      .catch(() => {
-        if (ativa) setFalhou(true);
-      });
-    return () => {
-      ativa = false;
-    };
-  }, [versao]);
-  return { situacao, falhou };
-}
-
-function useSituacaoSincronizacao(versao = 0): SituacaoSincronizacao | null {
-  return useConsultaSincronizacao(versao).situacao;
-}
-
-function agenda(situacao: SituacaoSincronizacao): string {
-  if (situacao.horarios) return `nos horários ${situacao.horarios.join(', ')}`;
-  const minutos = situacao.intervaloMinutos ?? 0;
-  return minutos % 60 === 0 ? `a cada ${minutos / 60} h` : `a cada ${minutos} min`;
-}
-
 // Estado discreto no cabeçalho, sem ocupar espaço na área de trabalho.
-export function EstadoSincronizacao() {
+export function EstadoSincronizacao(): JSX.Element {
   const situacao = useSituacaoSincronizacao();
   let texto = 'Consulta local; situação da atualização automática desconhecida.';
   let emAtencao = true;
@@ -93,7 +66,7 @@ export function EstadoSincronizacao() {
 }
 
 // Aviso informativo: só com atraso (> 2× o intervalo) ou atualização suspensa; nunca bloqueia o trabalho.
-export function AvisoSincronizacao() {
+export function AvisoSincronizacao(): JSX.Element | null {
   const situacao = useSituacaoSincronizacao();
   if (!situacao || !situacao.configurada || (!situacao.avisoAtraso && !situacao.suspensoAte)) return null;
   return (
@@ -108,41 +81,44 @@ export function AvisoSincronizacao() {
   );
 }
 
-/** Cartão da atualização automática para o administrador: agenda, último resultado, falhas e atualização manual. */
-export function SincronizacaoAdmin({
-  csrf,
-  onErro,
-  onMensagem,
-}: {
+function resultadoTraduzido(situacao: SituacaoSincronizacao): string {
+  return situacao.ultimoResultado ? textoAtualizacao(situacao.ultimoResultado) : '—';
+}
+
+/** Ação com efeito no cadastro: confirmação no diálogo único, com o resumo (FR-031). */
+function confirmacaoDaAtualizacao(tipo: TipoAtualizacao, situacao: SituacaoSincronizacao): OpcoesConfirmacao {
+  const completa = tipo === 'completa';
+  return {
+    titulo: completa ? 'Atualizar e conferir ausências' : 'Atualizar agora',
+    rotuloAcao: completa ? 'Atualizar e conferir ausências' : 'Atualizar agora',
+    descricao: completa
+      ? 'Lê todas as páginas do sistema de origem. Registros do cadastro ausentes na origem viram ocorrência para conferir; nada é apagado.'
+      : 'Traz do sistema de origem as alterações desde a última atualização. Com mudanças, vira uma importação que pode ser desfeita.',
+    resumo: [
+      ['Última atualização concluída', dataTabela(situacao.ultimoSucessoEm)],
+      ['Resultado anterior', resultadoTraduzido(situacao)],
+      ['Próxima prevista', dataTabela(situacao.proximoPrevistoEm)],
+    ],
+  };
+}
+
+type PropsSincronizacao = {
   csrf: string;
   onErro: (erro: unknown) => void;
   onMensagem: (mensagem: string) => void;
-}) {
+};
+
+/** Cartão da atualização automática para o administrador: agenda, último resultado, falhas e atualização manual. */
+export function SincronizacaoAdmin({ csrf, onErro, onMensagem }: PropsSincronizacao): JSX.Element {
   const [versao, setVersao] = useState(0);
   const [enviando, setEnviando] = useState(false);
   const { situacao, falhou } = useConsultaSincronizacao(versao);
   const atualizar = useCallback(() => setVersao((atual) => atual + 1), []);
   const confirmar = useConfirmacao();
 
-  const iniciar = async (tipo: 'completa' | 'incremental') => {
+  const iniciar = async (tipo: TipoAtualizacao): Promise<void> => {
     if (!situacao) return;
-    const completa = tipo === 'completa';
-    // Ação com efeito no cadastro: confirmação no diálogo único, com o resumo (FR-031).
-    if (
-      !(await confirmar({
-        titulo: completa ? 'Atualizar e conferir ausências' : 'Atualizar agora',
-        rotuloAcao: completa ? 'Atualizar e conferir ausências' : 'Atualizar agora',
-        descricao: completa
-          ? 'Lê todas as páginas do sistema de origem. Registros do cadastro ausentes na origem viram ocorrência para conferir; nada é apagado.'
-          : 'Traz do sistema de origem as alterações desde a última atualização. Com mudanças, vira uma importação que pode ser desfeita.',
-        resumo: [
-          ['Última atualização concluída', dataTabela(situacao.ultimoSucessoEm)],
-          ['Resultado anterior', situacao.ultimoResultado ? textoAtualizacao(situacao.ultimoResultado) : '—'],
-          ['Próxima prevista', dataTabela(situacao.proximoPrevistoEm)],
-        ],
-      }))
-    )
-      return;
+    if (!(await confirmar(confirmacaoDaAtualizacao(tipo, situacao)))) return;
     setEnviando(true);
     try {
       await api.iniciarSincronizacao(csrf, tipo);
@@ -157,24 +133,6 @@ export function SincronizacaoAdmin({
       setEnviando(false);
     }
   };
-
-  /**
-   * Motivo dos botões bloqueados, em texto ao lado deles (FR-032). Sem configuração, o aviso acima já explica;
-   * com uma atualização em andamento, o motivo aparece junto dos botões; nada durante o envio.
-   */
-  const motivoAtualizar =
-    !situacao?.configurada || enviando
-      ? null
-      : situacao.emAndamento
-        ? 'Há uma atualização em andamento; aguarde e recarregue a situação.'
-        : null;
-  const descricaoAtualizar = !situacao
-    ? undefined
-    : !situacao.configurada
-      ? 'aviso-pull-nao-configurado'
-      : motivoAtualizar
-        ? 'motivo-atualizar'
-        : undefined;
 
   return (
     <section aria-labelledby="sincronizacao-titulo">
@@ -197,63 +155,13 @@ export function SincronizacaoAdmin({
           <EstadoConteudo tipo="carregando" texto="Carregando situação..." />
         )
       ) : (
-        <div className="painel">
-          {!situacao.configurada ? (
-            <p className="aviso atraso" id="aviso-pull-nao-configurado">
-              A atualização automática não está configurada. Preencha o bloco <code>sincronizacao</code> da configuração
-              externa e reinicie o serviço. A importação por arquivo continua funcionando.
-            </p>
-          ) : (
-            <dl>
-              <dt>Agenda</dt>
-              <dd>Atualização {agenda(situacao)}</dd>
-              <dt>Próxima prevista</dt>
-              <dd>{dataTabela(situacao.proximoPrevistoEm)}</dd>
-              <dt>Última atualização concluída</dt>
-              <dd>
-                {dataTabela(situacao.ultimoSucessoEm)}
-                {situacao.avisoAtraso && <span className="etiqueta"> · atrasada</span>}
-              </dd>
-              <dt>Última tentativa</dt>
-              <dd>
-                {dataTabela(situacao.ultimaTentativaEm)}
-                {situacao.emAndamento && <span className="etiqueta"> · em andamento</span>}
-              </dd>
-              <dt>Resultado</dt>
-              <dd>{situacao.ultimoResultado ? textoAtualizacao(situacao.ultimoResultado) : '—'}</dd>
-              <dt>Falhas seguidas</dt>
-              <dd>
-                {situacao.falhasConsecutivas}
-                {situacao.suspensoAte && (
-                  <span className="etiqueta"> · suspensa até {dataTabela(situacao.suspensoAte)}</span>
-                )}
-              </dd>
-            </dl>
-          )}
-          <div className="acoes">
-            <button
-              type="button"
-              disabled={enviando || !situacao.configurada || situacao.emAndamento}
-              aria-describedby={descricaoAtualizar}
-              onClick={() => void iniciar('incremental')}
-            >
-              Atualizar agora
-            </button>
-            <button
-              type="button"
-              className="secundario"
-              disabled={enviando || !situacao.configurada || situacao.emAndamento}
-              aria-describedby={descricaoAtualizar}
-              onClick={() => void iniciar('completa')}
-            >
-              Atualizar e conferir ausências
-            </button>
-            <MotivoBloqueio id="motivo-atualizar" motivo={motivoAtualizar} />
-            <button type="button" className="secundario" onClick={atualizar}>
-              Recarregar situação
-            </button>
-          </div>
-        </div>
+        <PainelAtualizacao
+          situacao={situacao}
+          enviando={enviando}
+          resultadoTraduzido={resultadoTraduzido(situacao)}
+          onIniciar={(tipo) => void iniciar(tipo)}
+          onAtualizar={atualizar}
+        />
       )}
     </section>
   );

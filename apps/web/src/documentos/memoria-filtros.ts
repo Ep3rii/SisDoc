@@ -21,19 +21,19 @@ let coordenador: string | null = null;
 
 export const memoriaFiltros = {
   emitidos: (): MemoriaEmitidos => ({ ...emitidos }),
-  guardarEmitidos: (valor: MemoriaEmitidos) => {
+  guardarEmitidos: (valor: MemoriaEmitidos): void => {
     emitidos = { ...valor };
   },
   auditoria: (): MemoriaAuditoria => ({ ...auditoria }),
-  guardarAuditoria: (valor: MemoriaAuditoria) => {
+  guardarAuditoria: (valor: MemoriaAuditoria): void => {
     auditoria = { ...valor };
   },
   ultimoCoordenador: (): string | null => coordenador,
-  guardarCoordenador: (id: string) => {
+  guardarCoordenador: (id: string): void => {
     coordenador = id;
   },
   /** Apaga tudo ("Sair", sessão expirada, login de outro usuário). */
-  limpar: () => {
+  limpar: (): void => {
     emitidos = vaziaEmitidos();
     auditoria = vaziaAuditoria();
     coordenador = null;

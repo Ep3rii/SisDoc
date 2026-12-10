@@ -2,7 +2,9 @@
 // fonte da verdade. `lerRota(hashRota(r))` = `r` para toda rota válida; aliases antigos chegam ao destino; nenhum
 // parâmetro aceita CPF, nome, matrícula de servidor ou termo livre. Só identificadores fictícios.
 import { describe, expect, it } from 'vitest';
-import { hashRota, lerRota, podeAbrirRota, tituloRota, type Rota } from '../apps/web/src/aplicacao/rotas.js';
+import { podeAbrirRota } from '../apps/web/src/aplicacao/permissoes-rota.js';
+import { hashRota, lerRota, type Rota } from '../apps/web/src/aplicacao/rotas.js';
+import { tituloRota } from '../apps/web/src/aplicacao/titulos-rota.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
 
 const pessoa = '11111111-1111-4111-8111-111111111111';

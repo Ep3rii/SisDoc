@@ -1,7 +1,9 @@
-import { ROTULOS_DTC, type SituacaoEmissao } from '@sisdoc/contratos';
-import { useEffect, useId, useState } from 'react';
+import type { SituacaoEmissao } from '@sisdoc/contratos';
+import { useEffect, useId, useState, type JSX } from 'react';
 import { api } from '../infraestrutura/api';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
+import { rotuloTipo } from '../revisao/comum';
+import { useAcompanhamentoPdf } from './acompanhamento-pdf';
 import { textoConferencia } from './texto-conferencia';
 import { PDF_FALHOU } from '../compartilhado/glossario';
 
@@ -42,39 +44,29 @@ type Props = {
   onLimpar: () => void;
 };
 
+/** Por que "Baixar PDF" está bloqueado, ou `null` quando pode baixar (ou já está baixando). */
+function motivoPdfIndisponivel(situacao: SituacaoEmissao, baixando: boolean, aguardando: boolean): string | null {
+  if (baixando || situacao.pdf.disponivel) return null;
+  if (situacao.status === 'cancelado') return 'Emissão cancelada: PDF indisponível.';
+  if (aguardando) return 'O PDF ainda não está disponível.';
+  return 'A geração do PDF falhou; veja o aviso acima.';
+}
+
 /** Acompanha PDF de emissão existente sem repetir a operação de emissão. */
-export function PainelEmissao({ situacao: inicial, onErro, onLimpar }: Props) {
+export function PainelEmissao({ situacao: inicial, onErro, onLimpar }: Props): JSX.Element {
   const [situacao, setSituacao] = useState(inicial);
   const [baixando, setBaixando] = useState(false);
   const [mensagem, setMensagem] = useState('');
   const idMotivo = useId();
-  const aguardando = !situacao.pdf.disponivel && !(situacao.pdf.status === 'falhou' && situacao.pdf.tentativas >= 5);
 
   useEffect(() => {
     setSituacao(inicial);
   }, [inicial]);
 
-  useEffect(() => {
-    if (!aguardando) return undefined;
-    let corrente = true;
-    const temporizador = setTimeout(() => {
-      api
-        .situacaoEmissao(situacao.emissaoId)
-        .then((atual) => {
-          if (corrente && atual.emissaoId === situacao.emissaoId) setSituacao(atual);
-        })
-        .catch((erro: unknown) => {
-          if (corrente) onErro(erro);
-        });
-    }, 2000);
-    return () => {
-      corrente = false;
-      clearTimeout(temporizador);
-    };
-  }, [aguardando, situacao, onErro]);
+  const aguardando = useAcompanhamentoPdf(situacao, setSituacao, onErro);
 
   /** Baixa o PDF pronto e informa falhas sem perder o estado da emissão. */
-  async function baixar() {
+  async function baixar(): Promise<void> {
     try {
       onLimpar();
       setBaixando(true);
@@ -90,7 +82,7 @@ export function PainelEmissao({ situacao: inicial, onErro, onLimpar }: Props) {
   return (
     <div className="painel-emissao" aria-live="polite">
       <p className="aviso sucesso" role="status">
-        {situacao.tipo === 'DOF' ? 'DOF' : ROTULOS_DTC[situacao.tipo]} emitida: {situacao.numero}, em{' '}
+        {rotuloTipo(situacao.tipo)} emitida: {situacao.numero}, em{' '}
         {new Date(situacao.emitidoEm).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })} por{' '}
         {situacao.emitidoPorNome}.
       </p>
@@ -111,18 +103,7 @@ export function PainelEmissao({ situacao: inicial, onErro, onLimpar }: Props) {
         >
           {baixando ? 'Baixando PDF...' : 'Baixar PDF'}
         </button>
-        <MotivoBloqueio
-          id={idMotivo}
-          motivo={
-            baixando || situacao.pdf.disponivel
-              ? null
-              : situacao.status === 'cancelado'
-                ? 'Emissão cancelada: PDF indisponível.'
-                : aguardando
-                  ? 'O PDF ainda não está disponível.'
-                  : 'A geração do PDF falhou; veja o aviso acima.'
-          }
-        />
+        <MotivoBloqueio id={idMotivo} motivo={motivoPdfIndisponivel(situacao, baixando, aguardando)} />
       </div>
     </div>
   );
