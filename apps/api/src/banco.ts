@@ -9,9 +9,7 @@ async function desfazerTransacao(cliente: PoolClient, erro: unknown): Promise<Fa
     return { lancar: erro };
   } catch (erroRollback) {
     return {
-      lancar: new AggregateError([erro, erroRollback], 'Não foi possível reverter a transação.', {
-        cause: erroRollback,
-      }),
+      lancar: new AggregateError([erro, erroRollback], 'Não foi possível reverter a transação.'),
       descartar: new Error('Conexão descartada após falha ao reverter a transação.'),
     };
   }

@@ -1,4 +1,5 @@
-// Consulta filtrada da auditoria e exportação em CSV (fatia 9; contracts/auditoria.md §1-§2; research.md R9).
+// Consulta filtrada da auditoria (fatia 9; contracts/auditoria.md §1-§2; research.md R9). A exportação em CSV fica em
+// auditoria-exportacao.ts e a busca binária dos limites de `id` em auditoria-periodo.ts.
 // Sem índice em `em` nem em `acao` (e sem mudar o esquema): usuário → auditoria_usuario_data; matrícula do servidor e
 // documento → auditoria_pessoa_data; só período (com ou sem ação) → limites de `id` achados por busca binária na PK,
 // com 1 dia de folga, e o filtro exato por `em`. A transação usa `SET LOCAL statement_timeout = '5s'`.
