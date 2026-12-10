@@ -81,12 +81,15 @@ export const dadosPdfProvisorioDofSchema = z
     }
   });
 
-/**
- * Retira a prova transacional (documentoId, revisao, provaFonte) da fonte já validada. O z.object não estrito
- * descarta essas chaves; os valores restantes já passaram pela mesma validação, e a transformação do CPF é idempotente.
- */
-function removerProvaDaFonte(fonte: DadosFontePreviaDof): z.infer<typeof fontePdfProvisorioDofSchema> {
-  return z.object(fontePdfProvisorioDofSchema.shape).parse(fonte);
+type FonteSemProvaDof = Omit<DadosFontePreviaDof, 'documentoId' | 'revisao' | 'provaFonte'>;
+
+/** Retira a prova transacional (documentoId, revisao, provaFonte) da fonte já validada, sem revalidar o resto. */
+function removerProvaDaFonte(fonte: DadosFontePreviaDof): FonteSemProvaDof {
+  const copia: Partial<DadosFontePreviaDof> = { ...fonte };
+  delete copia.documentoId;
+  delete copia.revisao;
+  delete copia.provaFonte;
+  return copia as FonteSemProvaDof;
 }
 
 /** Captura prévia validada para PDF provisório, removendo a prova transacional e sem emitir documento oficial. */
