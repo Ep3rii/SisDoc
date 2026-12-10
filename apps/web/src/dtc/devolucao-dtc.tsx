@@ -1,5 +1,5 @@
 import type { UltimaDevolucaoDtc } from '@sisdoc/contratos';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import { diaMes } from '../compartilhado/glossario';
 import { api, ErroApi } from '../infraestrutura/api';
 
@@ -20,7 +20,7 @@ export function FaixaDevolucaoDtc({
   /** Abre a etapa de edição; sem ela (documento que a sessão não edita), o botão não aparece. */
   onIrParaEtapa: (() => void) | null;
   onLida?: (devolucao: DevolucaoLida) => void;
-}) {
+}): JSX.Element | null {
   const [resultado, setResultado] = useState<UltimaDevolucaoDtc | null>(null);
   const [falhou, setFalhou] = useState(false);
   const [tentativa, setTentativa] = useState(0);
@@ -43,7 +43,7 @@ export function FaixaDevolucaoDtc({
     return () => {
       ativa = false;
     };
-    // onLida fica fora: trocar a função não pode refazer a leitura auditada.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onLida fica fora: trocar a função não pode refazer a leitura auditada de GET /dtc/:id/ultima-devolucao
   }, [id, revisao, tentativa]);
 
   if (falhou) {
@@ -70,7 +70,7 @@ export function FaixaDevolucao({
 }: {
   devolucao: DevolucaoLida;
   onIrParaEtapa: (() => void) | null;
-}) {
+}): JSX.Element {
   const { devolvidoPorNome, devolvidoEm, motivo } = devolucao;
   return (
     <section className="aviso faixa-devolucao" aria-label="Devolução para ajustes">
