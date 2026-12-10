@@ -13,8 +13,8 @@ import {
 } from './rascunhos-dados.js';
 import { verificarVariaveisDof } from '@sisdoc/templates';
 
-export async function responderDocumento(c: ContextoRota) {
-  const { rota, metodo, caminho, estado } = c;
+export async function responderDocumento(contexto: ContextoRota) {
+  const { rota, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}` && metodo === 'GET' && estado.rascunho && !estado.conferido))
     return PROXIMA;
   // Como a API: o admin lê tudo; o rascunho não encaminhado é compartilhado entre os perfis de edição.
@@ -29,8 +29,8 @@ export async function responderDocumento(c: ContextoRota) {
   return responder(rota, 200, { ...estado.rascunho, admissao: estado.admissao });
 }
 
-export async function responderUltimaDevolucao(c: ContextoRota) {
-  const { rota, metodo, caminho, estado } = c;
+export async function responderUltimaDevolucao(contexto: ContextoRota) {
+  const { rota, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/ultima-devolucao` && metodo === 'GET' && estado.rascunho))
     return PROXIMA;
   if (estado.autorId !== usuarioAtual(estado) && (estado.papel === 'admin' || estado.rascunho.encaminhamento)) {
@@ -46,8 +46,8 @@ export async function responderUltimaDevolucao(c: ContextoRota) {
   return responder(rota, 200, resposta);
 }
 
-export async function responderDadosPrevia(c: ContextoRota) {
-  const { rota, metodo, caminho, estado } = c;
+export async function responderDadosPrevia(contexto: ContextoRota) {
+  const { rota, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/dados-previa` && metodo === 'GET' && estado.rascunho))
     return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');
@@ -61,8 +61,8 @@ export async function responderDadosPrevia(c: ContextoRota) {
   return responder(rota, 200, fonte);
 }
 
-export async function responderDadosPreviaConferida(c: ContextoRota) {
-  const { rota, metodo, caminho, estado } = c;
+export async function responderDadosPreviaConferida(contexto: ContextoRota) {
+  const { rota, metodo, caminho, estado } = contexto;
   if (!(
     caminho === `/api/v1/documentos/${documentoId}/dados-previa-conferida` &&
     metodo === 'GET' &&
@@ -87,8 +87,8 @@ export async function responderDadosPreviaConferida(c: ContextoRota) {
   });
 }
 
-export async function responderPreconferencia(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function responderPreconferencia(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/preconferencia` && metodo === 'GET' && estado.rascunho))
     return PROXIMA;
   const provaFonte = requisicao.headers()['x-sisdoc-fonte-dof'];

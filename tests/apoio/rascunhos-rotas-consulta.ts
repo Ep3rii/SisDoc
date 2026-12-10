@@ -17,8 +17,8 @@ import { cpfSintetico } from './dados-sinteticos.js';
 import { consultaReferenciaValida } from './consulta-referencia.js';
 import { respostaDoInicio, rotaDoInicio } from './inicio-simulado';
 
-export async function responderSessao(c: ContextoRota) {
-  const { rota, caminho, estado } = c;
+export async function responderSessao(contexto: ContextoRota) {
+  const { rota, caminho, estado } = contexto;
   if (!(caminho === '/api/v1/auth/me')) return PROXIMA;
   return responder(rota, 200, {
     usuario: {
@@ -32,14 +32,14 @@ export async function responderSessao(c: ContextoRota) {
   });
 }
 
-export async function responderUsuariosAdmin(c: ContextoRota) {
-  const { rota, caminho } = c;
+export async function responderUsuariosAdmin(contexto: ContextoRota) {
+  const { rota, caminho } = contexto;
   if (!(caminho === '/api/v1/admin/usuarios')) return PROXIMA;
   return responder(rota, 200, { itens: [], proximoCursor: null });
 }
 
-export async function responderNotificacoes(c: ContextoRota) {
-  const { rota, caminho, estado } = c;
+export async function responderNotificacoes(contexto: ContextoRota) {
+  const { rota, caminho, estado } = contexto;
   if (!(caminho === '/api/v1/notificacoes/declaracoes')) return PROXIMA;
   return responder(rota, 200, {
     encaminhados: estado.rascunho?.encaminhamento && !estado.conferido ? 1 : 0,
@@ -47,8 +47,8 @@ export async function responderNotificacoes(c: ContextoRota) {
   });
 }
 
-export async function responderHistorico(c: ContextoRota) {
-  const { rota, caminho } = c;
+export async function responderHistorico(contexto: ContextoRota) {
+  const { rota, caminho } = contexto;
   if (!(caminho === `/api/v1/servidores/${pessoaId}/historico`)) return PROXIMA;
   return responder(rota, 200, {
     itens: [],
@@ -63,14 +63,14 @@ export async function responderHistorico(c: ContextoRota) {
   });
 }
 
-export async function responderInicio(c: ContextoRota) {
-  const { rota, caminho } = c;
+export async function responderInicio(contexto: ContextoRota) {
+  const { rota, caminho } = contexto;
   if (!rotaDoInicio(caminho)) return PROXIMA;
   return responder(rota, 200, respostaDoInicio(caminho));
 }
 
-export async function responderSincronizacao(c: ContextoRota) {
-  const { rota, caminho } = c;
+export async function responderSincronizacao(contexto: ContextoRota) {
+  const { rota, caminho } = contexto;
   if (!(caminho === '/api/v1/sincronizacao/situacao')) return PROXIMA;
   return responder(rota, 200, {
     configurada: false,
@@ -88,8 +88,8 @@ export async function responderSincronizacao(c: ContextoRota) {
   });
 }
 
-export async function responderBuscaServidores(c: ContextoRota) {
-  const { rota, caminho } = c;
+export async function responderBuscaServidores(contexto: ContextoRota) {
+  const { rota, caminho } = contexto;
   if (!(caminho === '/api/v1/servidores')) return PROXIMA;
   return responder(rota, 200, {
     itens: [
@@ -109,8 +109,8 @@ export async function responderBuscaServidores(c: ContextoRota) {
   });
 }
 
-export async function responderEmissoes(c: ContextoRota) {
-  const { rota, metodo, caminho } = c;
+export async function responderEmissoes(contexto: ContextoRota) {
+  const { rota, metodo, caminho } = contexto;
   if (!(caminho === '/api/v1/emissoes' && metodo === 'GET')) return PROXIMA;
   return responder(rota, 200, {
     proximoCursor: null,
@@ -142,14 +142,14 @@ export async function responderEmissoes(c: ContextoRota) {
   });
 }
 
-export async function responderDocumentosServidor(c: ContextoRota) {
-  const { rota, caminho } = c;
+export async function responderDocumentosServidor(contexto: ContextoRota) {
+  const { rota, caminho } = contexto;
   if (!(caminho === `/api/v1/servidores/${pessoaId}/documentos`)) return PROXIMA;
   return responder(rota, 200, { itens: [], proximoCursor: null });
 }
 
-export async function responderFicha(c: ContextoRota) {
-  const { rota, caminho, estado } = c;
+export async function responderFicha(contexto: ContextoRota) {
+  const { rota, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/servidores/${pessoaId}` || caminho === `/api/v1/servidores/${pessoaId}/ficha`))
     return PROXIMA;
   return responder(rota, 200, {
@@ -185,8 +185,8 @@ export async function responderFicha(c: ContextoRota) {
   });
 }
 
-export async function responderReferencias(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function responderReferencias(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/servidores/${pessoaId}/referencias` && metodo === 'GET')) return PROXIMA;
   if (!consultaReferenciaValida(requisicao.url()))
     return responder(rota, 400, { detail: 'Consulta de referências inválida.' });

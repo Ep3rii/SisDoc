@@ -5,7 +5,7 @@ import path from 'node:path';
 import EmbeddedPostgres from 'embedded-postgres';
 import { Client } from 'pg';
 import { afterAll, beforeAll, expect } from 'vitest';
-import { instalar, type OpcoesInstalacao } from '../../../apps/api/dist/setup/instalador.js';
+import type { OpcoesInstalacao } from '../../../apps/api/dist/setup/instalador.js';
 import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from '../ambiente-servico';
 import { administradorTeste, senhaAdmin, senhaAplicativo, senhaComum, senhaMigrador } from './constantes';
 import { portaLivre } from './processos';
@@ -25,11 +25,11 @@ export type AmbienteFundacao = {
 type RecursosLocais = { pararPostgres?: () => Promise<void> };
 
 /**
- * Registra o beforeAll/afterAll que sobem o PostgreSQL embutido com os papéis e bancos da fundação.
- * Com `instalado`, o beforeAll também instala a base, como o `npm run setup` faria com as mesmas respostas.
+ * Registra o beforeAll/afterAll que sobem o PostgreSQL embutido com os papéis e bancos da fundação, sem instalar
+ * a base: a instalação é o próprio teste do `npm run setup`.
  * Devolve uma referência: leia os campos dentro dos testes, nunca no corpo do describe.
  */
-export function registrarAmbienteFundacao({ instalado }: { instalado: boolean }): AmbienteFundacao {
+export function registrarAmbienteFundacao(): AmbienteFundacao {
   const ambiente: AmbienteFundacao = {
     temporario: '',
     raiz: '',
@@ -44,9 +44,6 @@ export function registrarAmbienteFundacao({ instalado }: { instalado: boolean })
 
   beforeAll(async () => {
     await prepararAmbiente(ambiente, recursos);
-    if (!instalado) return;
-    await instalar(ambiente.opcoes);
-    ambiente.arquivoConfig = path.join(ambiente.raiz, 'config', 'aplicacao.json');
   });
 
   afterAll(async () => {

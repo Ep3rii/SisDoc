@@ -53,7 +53,7 @@ import {
   salvarProcesso,
 } from './rascunhos-rotas-gravacao.js';
 
-const tratadores: Array<(c: ContextoRota) => Promise<unknown>> = [
+const tratadores: Array<(contexto: ContextoRota) => Promise<unknown>> = [
   responderSessao,
   responderUsuariosAdmin,
   responderNotificacoes,
@@ -94,12 +94,12 @@ const tratadores: Array<(c: ContextoRota) => Promise<unknown>> = [
   copiarEmissao,
 ];
 
-async function despachar(c: ContextoRota) {
+async function despachar(contexto: ContextoRota) {
   for (const tratar of tratadores) {
-    if ((await tratar(c)) !== PROXIMA) return;
+    if ((await tratar(contexto)) !== PROXIMA) return;
   }
-  c.estado.erros.push(`Rota sintética não prevista: ${c.metodo} ${c.caminho}`);
-  return responder(c.rota, 500, { detail: 'Rota sintética não prevista.' });
+  contexto.estado.erros.push(`Rota sintética não prevista: ${contexto.metodo} ${contexto.caminho}`);
+  return responder(contexto.rota, 500, { detail: 'Rota sintética não prevista.' });
 }
 
 export async function simularApi(pagina: Page): Promise<Simulacao> {

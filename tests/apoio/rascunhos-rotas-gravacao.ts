@@ -25,8 +25,8 @@ import {
   solicitarCalculoDofSchema,
 } from '@sisdoc/contratos';
 
-export async function criarRascunho(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function criarRascunho(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === '/api/v1/documentos' && metodo === 'POST')) return PROXIMA;
   estado.ultimaCriacao = requisicao.postDataJSON() as Record<string, unknown>;
   const dados = criarRascunhoDofSchema.parse(estado.ultimaCriacao);
@@ -61,8 +61,8 @@ export async function criarRascunho(c: ContextoRota) {
   return responder(rota, 201, estado.rascunho);
 }
 
-export async function salvarBlocos(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function salvarBlocos(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/blocos` && metodo === 'PATCH' && estado.rascunho))
     return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');
@@ -80,8 +80,8 @@ export async function salvarBlocos(c: ContextoRota) {
   return responder(rota, 200, estado.rascunho);
 }
 
-export async function salvarProcesso(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function salvarProcesso(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/processo` && metodo === 'PATCH' && estado.rascunho))
     return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');
@@ -107,8 +107,8 @@ export async function salvarProcesso(c: ContextoRota) {
 }
 
 /** Gravação única da fatia 10 (PATCH /completo): só as seções que mudaram. */
-export async function salvarCompleto(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function salvarCompleto(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/completo` && metodo === 'PATCH' && estado.rascunho))
     return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');
@@ -177,8 +177,8 @@ export async function salvarCompleto(c: ContextoRota) {
 }
 
 /** PATCH legado do cálculo, anterior à gravação única. */
-export async function salvarCalculoLegado(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function salvarCalculoLegado(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}` && metodo === 'PATCH' && estado.rascunho)) return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');
   const dados = atualizarRascunhoDofSchema.parse(requisicao.postDataJSON());
@@ -211,8 +211,8 @@ export async function salvarCalculoLegado(c: ContextoRota) {
 }
 
 /** Cópia da emissão de origem como rascunho novo. */
-export async function copiarEmissao(c: ContextoRota) {
-  const { rota, metodo, caminho, estado } = c;
+export async function copiarEmissao(contexto: ContextoRota) {
+  const { rota, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoOrigemId}/copia` && metodo === 'POST')) return PROXIMA;
   if (!estado.admissao) return responder(rota, 400, { detail: 'Admissão ausente na fixture.' });
   const calculo = solicitarCalculoDofSchema.parse({

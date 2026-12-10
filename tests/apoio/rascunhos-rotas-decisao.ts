@@ -44,8 +44,8 @@ export function situacaoEmissao(estado: Simulacao) {
     conferidoEm: conferencia === 'sem_conferencia' ? null : '2026-01-02T15:00:00.000Z',
   };
 }
-export async function conferirRascunho(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function conferirRascunho(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(
     caminho === `/api/v1/documentos/${documentoId}/conferir` &&
     metodo === 'POST' &&
@@ -83,8 +83,8 @@ export async function conferirRascunho(c: ContextoRota) {
   });
 }
 
-export async function devolverConferido(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function devolverConferido(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(
     caminho === `/api/v1/documentos/${documentoId}/devolver-conferido` &&
     metodo === 'POST' &&
@@ -109,8 +109,8 @@ export async function devolverConferido(c: ContextoRota) {
   return responder(rota, 201, { documentoId, revisao: estado.rascunho.revisao, status: 'rascunho', devolvidoEm });
 }
 
-export async function emitirDocumento(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function emitirDocumento(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/emitir` && metodo === 'POST' && estado.rascunho)) return PROXIMA;
   if (estado.papel !== 'coordenador') return responder(rota, 403, { detail: 'Seu perfil não permite esta ação.' });
   const corpo = emitirDofSchema.parse(requisicao.postDataJSON());
@@ -128,14 +128,14 @@ export async function emitirDocumento(c: ContextoRota) {
   return responder(rota, 200, situacaoEmissao(estado));
 }
 
-export async function responderEmissao(c: ContextoRota) {
-  const { rota, metodo, caminho, estado } = c;
+export async function responderEmissao(contexto: ContextoRota) {
+  const { rota, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/emissoes/${emissaoOrigemId}` && metodo === 'GET')) return PROXIMA;
   return responder(rota, 200, situacaoEmissao(estado));
 }
 
-export async function confirmarInicio(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function confirmarInicio(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/confirmar-inicio` && metodo === 'POST' && estado.rascunho))
     return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');
@@ -161,8 +161,8 @@ export async function confirmarInicio(c: ContextoRota) {
   return responder(rota, 201, estado.rascunho);
 }
 
-export async function encaminharRascunho(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function encaminharRascunho(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/encaminhar` && metodo === 'POST' && estado.rascunho))
     return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');
@@ -189,8 +189,8 @@ export async function encaminharRascunho(c: ContextoRota) {
   return responder(rota, 201, estado.rascunho);
 }
 
-export async function recolherRascunho(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function recolherRascunho(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/recolher` && metodo === 'POST' && estado.rascunho))
     return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');
@@ -208,8 +208,8 @@ export async function recolherRascunho(c: ContextoRota) {
   return responder(rota, 201, estado.rascunho);
 }
 
-export async function devolverRascunho(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function devolverRascunho(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === `/api/v1/documentos/${documentoId}/devolver` && metodo === 'POST' && estado.rascunho))
     return PROXIMA;
   if (estado.falhaRede) return rota.abort('failed');

@@ -1,5 +1,14 @@
 import { describe, it } from 'vitest';
 import { registrarAmbienteFundacao } from './apoio/fundacao/ambiente';
+import { conferirRegistrosImutaveis } from './apoio/fundacao/banco/estados-documento-imutaveis';
+import { abrirTransacaoDosEstados, conferirEstadosIniciaisDoDocumento } from './apoio/fundacao/banco/estados-documento';
+import {
+  conferirGatilhoDeConferenciaEDevolucao,
+  conferirGatilhoDeEmissao,
+  conferirGatilhoDeEncaminhamento,
+} from './apoio/fundacao/banco/gatilhos-fatia3';
+import { persistirCpfCifrado, validarModeloNovo } from './apoio/fundacao/banco/modelo-novo';
+import { conferirSchemasPrivados, impedirPeriodosSobrepostos } from './apoio/fundacao/banco/privilegios-e-concorrencia';
 import {
   conferirPermissoesDoCalculo,
   inserirFonteDoCalculo,
@@ -18,6 +27,7 @@ import {
   prepararConferenciaDof,
 } from './apoio/fundacao/conferencia-dof/preparacao-e-bloqueios';
 import { conferirPreviaConferidaEDevolucao } from './apoio/fundacao/conferencia-dof/previa-conferida-e-devolucao';
+import { caPem } from './apoio/fundacao/constantes';
 import { conferirConfirmacaoDeInicio } from './apoio/fundacao/encaminhamento-dof/confirmacao-inicio';
 import { devolverEConferirMotivo } from './apoio/fundacao/encaminhamento-dof/devolucao';
 import { encaminharEConferirRecebidos } from './apoio/fundacao/encaminhamento-dof/encaminhar-e-receber';
@@ -31,26 +41,147 @@ import {
 import { recolherEConferirConcorrencia } from './apoio/fundacao/encaminhamento-dof/recolher-e-concorrencia';
 import { conferirReencaminhamentoEEventos } from './apoio/fundacao/encaminhamento-dof/reencaminhamento-e-eventos';
 import { conferirRegraELeituraConcorrente } from './apoio/fundacao/encaminhamento-dof/regra-e-leitura-concorrente';
+import {
+  impedirSobreposicaoDaInstalacao,
+  preservarBancoNaoVazio,
+  reconhecerCaminhosDoRepositorioEPerfil,
+  recusarBancoSemEsquema,
+  recusarPapelSemAcessoAoEsquema,
+  rejeitarSenhasComunsEOrigemInvalida,
+  reverterSemPermissoes,
+} from './apoio/fundacao/instalacao/recusas-instalacao';
+import { autenticarPorHttps, iniciarServicoComHealth } from './apoio/fundacao/instalacao/sessao-autenticacao';
+import { executarSetupInterativo, reverterTransacaoSemCommit } from './apoio/fundacao/instalacao/setup-interativo';
+import {
+  conferirCriacaoEPerfisDeUsuarios,
+  prepararAdministracaoDeUsuarios,
+} from './apoio/fundacao/instalacao/usuarios-administracao';
+import { conferirBloqueiosEUltimoAdmin } from './apoio/fundacao/instalacao/usuarios-bloqueios';
+import {
+  conferirHealthSemDetalhes,
+  instalarBancoComUsuariosExportados,
+  recusarReinstalacao,
+} from './apoio/fundacao/instalacao/usuarios-exportados';
 import { conferirFonteAlterada } from './apoio/fundacao/preconferencia-dof/fonte-alterada';
 import {
   conferirProvaDaFonte,
   inserirFonteDaPreconferencia,
   prepararPreconferenciaDof,
 } from './apoio/fundacao/preconferencia-dof/prova-fonte';
+import { iniciarServico } from './apoio/fundacao/processos';
 import { conferirFichaEReferencias } from './apoio/fundacao/servidores/busca-ficha-referencias';
 import {
   carregarVolumeDeBusca,
   conferirBuscaPorTermos,
   prepararBusca,
 } from './apoio/fundacao/servidores/busca-preparacao';
-import { caPem } from './apoio/fundacao/constantes';
-import { iniciarServico } from './apoio/fundacao/processos';
 
-// Busca de servidores e fluxos HTTP da DOF sobre a base recém-instalada. A busca carrega ~35 mil pessoas
-// primeiro, e os fluxos da DOF rodam depois, sobre o mesmo volume. Cada it é uma sequência de fases que
-// dependem do estado deixado pelas anteriores; serviço e cliente fecham nos mesmos finally do original.
+// Um só arquivo e um só banco, de propósito: cada teste usa o estado deixado pelos anteriores. A base vem do
+// próprio npm run setup; a senha do admin muda na sessão; e a exportação de usuários no fim só prova que não
+// copia servidores porque roda depois da busca (~35 mil pessoas gravadas) e dos fluxos da DOF, com os usuários
+// de todos os papéis criados até ali. Os corpos dos testes ficam em tests/apoio/fundacao, um módulo por assunto.
 describe('fundação em recursos descartáveis', () => {
-  const ambiente = registrarAmbienteFundacao({ instalado: true });
+  const ambiente = registrarAmbienteFundacao();
+
+  it('rejeita senhas da lista local e origem pública não HTTPS sem criar a instalação', async () => {
+    await rejeitarSenhasComunsEOrigemInvalida(ambiente);
+  });
+
+  it('impede o executor de testes de sobrepor a instalação configurada', async () => {
+    await impedirSobreposicaoDaInstalacao(ambiente);
+  });
+
+  it('reconhece caminhos longos e 8.3 como o mesmo repositório e perfil', async () => {
+    await reconhecerCaminhosDoRepositorioEPerfil(ambiente);
+  });
+
+  it('preserva um banco não vazio e não cria a raiz', async () => {
+    await preservarBancoNaoVazio(ambiente);
+  });
+
+  it('reverte a inicialização se não conseguir aplicar as permissões', async () => {
+    await reverterSemPermissoes(ambiente);
+  });
+
+  it('executa npm run setup de forma interativa, sem exibir senhas', async () => {
+    await executarSetupInterativo(ambiente);
+  });
+
+  it('reverte erros e descarta a conexão quando o commit não pode ser confirmado', async () => {
+    await reverterTransacaoSemCommit(ambiente);
+  });
+
+  it('recusa inicialização em banco sem o esquema do SisDoc', async () => {
+    await recusarBancoSemEsquema(ambiente);
+  });
+
+  it('recusa inicialização quando o papel do aplicativo não acessa o esquema', async () => {
+    await recusarPapelSemAcessoAoEsquema(ambiente);
+  });
+
+  it('mantém schemas privados e restringe escritas da conta do aplicativo', async () => {
+    await conferirSchemasPrivados(ambiente);
+  });
+
+  it('valida pessoa, matrícula, vínculo, dependente e históricos do modelo novo', async () => {
+    await validarModeloNovo(ambiente);
+  });
+
+  it('persiste CPF cifrado e usa HMAC normalizado para a unicidade', async () => {
+    await persistirCpfCifrado(ambiente);
+  });
+
+  it('protege os estados do documento, períodos e registros imutáveis', async () => {
+    const preparo = await abrirTransacaoDosEstados(ambiente);
+    try {
+      const estados = await conferirEstadosIniciaisDoDocumento(preparo);
+      await conferirRegistrosImutaveis(estados);
+    } finally {
+      await preparo.cliente.query('ROLLBACK');
+      await preparo.cliente.end();
+    }
+  });
+
+  // Fatia 3 da 002 (contracts/bloqueio-banco.md; research R3, R4, R14): gatilhos da emissão pelo analista autor,
+  // do encaminhamento da DTC, dos cargos protegidos e da devolução por qualquer coordenador, sem o admin (D1).
+  // Os gatilhos não dependem do papel do banco; o caminho pelo papel do aplicativo é coberto pelos testes de API.
+  describe('gatilhos da fatia 3 (analista emite; DTC encaminhada)', () => {
+    it('emissão: o banco aceita o analista autor e recusa o analista não autor e o admin (23514)', async () => {
+      await conferirGatilhoDeEmissao(ambiente);
+    });
+
+    it('encaminhamento: o banco aceita a DTC, recusa documento sem tipo e o admin, e protege os cargos', async () => {
+      await conferirGatilhoDeEncaminhamento(ambiente);
+    });
+
+    it('conferência e devolução: qualquer coordenador devolve a DOF conferida e o admin é recusado', async () => {
+      await conferirGatilhoDeConferenciaEDevolucao(ambiente);
+    });
+  });
+
+  it('impede períodos sobrepostos em transações concorrentes', async () => {
+    await impedirPeriodosSobrepostos(ambiente);
+  });
+
+  it('inicia npm start em HTTP loopback para o proxy, com health e página inicial', async () => {
+    await iniciarServicoComHealth(ambiente);
+  });
+
+  it('autentica por HTTPS, exige CSRF e revoga a sessão ao trocar a senha ou sair', async () => {
+    await autenticarPorHttps(ambiente);
+  });
+
+  it('administra usuários com perfis isolados, auditoria, expiração e proteção do último admin', async () => {
+    const encerrar = await iniciarServico(ambiente.portaHttps, caPem, ambiente.arquivoConfig);
+    const preparo = await prepararAdministracaoDeUsuarios(ambiente);
+    try {
+      const criados = await conferirCriacaoEPerfisDeUsuarios(preparo);
+      await conferirBloqueiosEUltimoAdmin(criados);
+    } finally {
+      await preparo.cliente.end();
+      await encerrar();
+    }
+  });
 
   it('busca por CPF, matrícula e nome, lista matrículas e vínculos e consulta históricos em menos de um segundo', async () => {
     const preparo = await prepararBusca(ambiente);
@@ -143,5 +274,17 @@ describe('fundação em recursos descartáveis', () => {
     } finally {
       await preparo.cliente.end();
     }
+  });
+
+  it('instala um banco novo preservando os usuários de um arquivo exportado', async () => {
+    await instalarBancoComUsuariosExportados(ambiente);
+  });
+
+  it('não expõe detalhes de erro no health', async () => {
+    await conferirHealthSemDetalhes();
+  });
+
+  it('não substitui a instalação ou o banco já inicializados', async () => {
+    await recusarReinstalacao(ambiente);
   });
 });

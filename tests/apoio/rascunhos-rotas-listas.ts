@@ -39,14 +39,14 @@ export function acoesItem(estado: Simulacao, situacao: string) {
   };
 }
 /** Escrita sem o token CSRF é recusada antes das rotas de escrita. */
-export async function recusarSemCsrf(c: ContextoRota) {
-  const { rota, requisicao, metodo } = c;
+export async function recusarSemCsrf(contexto: ContextoRota) {
+  const { rota, requisicao, metodo } = contexto;
   if (!(metodo !== 'GET' && requisicao.headers()['x-csrf-token'] !== csrf)) return PROXIMA;
   return responder(rota, 403, { detail: 'CSRF inválido na fixture.' });
 }
 
-export async function responderCalculo(c: ContextoRota) {
-  const { rota, requisicao, metodo, caminho, estado } = c;
+export async function responderCalculo(contexto: ContextoRota) {
+  const { rota, requisicao, metodo, caminho, estado } = contexto;
   if (!(caminho === '/api/v1/calculos' && metodo === 'POST')) return PROXIMA;
   if (!estado.admissao) return responder(rota, 400, { detail: 'Admissão ausente na fixture.' });
   return responder(
@@ -57,15 +57,15 @@ export async function responderCalculo(c: ContextoRota) {
 }
 
 /** Perfil fora da matriz não chega às rotas de /documentos. */
-export async function recusarPerfilSemRascunhos(c: ContextoRota) {
-  const { rota, caminho, estado } = c;
+export async function recusarPerfilSemRascunhos(contexto: ContextoRota) {
+  const { rota, caminho, estado } = contexto;
   if (!(caminho.startsWith('/api/v1/documentos') && !['analista', 'coordenador', 'admin'].includes(estado.papel)))
     return PROXIMA;
   return responder(rota, 403, { detail: 'Perfil sem permissão para rascunhos.' });
 }
 
-export async function responderCoordenadores(c: ContextoRota) {
-  const { rota, metodo, caminho } = c;
+export async function responderCoordenadores(contexto: ContextoRota) {
+  const { rota, metodo, caminho } = contexto;
   if (!(caminho === '/api/v1/documentos/coordenadores' && metodo === 'GET')) return PROXIMA;
   return responder(rota, 200, {
     itens: [{ id: coordenadorId, nome: 'Coordenador Ficticio', matricula: 'COORD-FICTICIO' }],
@@ -74,8 +74,8 @@ export async function responderCoordenadores(c: ContextoRota) {
 }
 
 /** Lista paginada das abas de DOFs, com as ações por item da matriz real. */
-export async function responderListaDocumentos(c: ContextoRota) {
-  const { rota, endereco, metodo, caminho, estado } = c;
+export async function responderListaDocumentos(contexto: ContextoRota) {
+  const { rota, endereco, metodo, caminho, estado } = contexto;
   if (!(caminho === '/api/v1/documentos/lista' && metodo === 'GET')) return PROXIMA;
   if (estado.falhaListagem) return responder(rota, 503, { detail: 'Falha sintética de listagem.' });
   const rascunho = estado.rascunho;
@@ -203,8 +203,8 @@ export async function responderListaDocumentos(c: ContextoRota) {
   });
 }
 
-export async function responderEncaminhados(c: ContextoRota) {
-  const { rota, metodo, caminho, estado } = c;
+export async function responderEncaminhados(contexto: ContextoRota) {
+  const { rota, metodo, caminho, estado } = contexto;
   if (!(caminho === '/api/v1/documentos/encaminhados' && metodo === 'GET')) return PROXIMA;
   if (estado.papel !== 'coordenador') return responder(rota, 403, { detail: 'Perfil sem permissão.' });
   const encaminhamento = estado.rascunho?.encaminhamento;
@@ -221,8 +221,8 @@ export async function responderEncaminhados(c: ContextoRota) {
   return responder(rota, 200, { itens, proximoCursor: null });
 }
 
-export async function responderConferidos(c: ContextoRota) {
-  const { rota, metodo, caminho, estado } = c;
+export async function responderConferidos(contexto: ContextoRota) {
+  const { rota, metodo, caminho, estado } = contexto;
   if (!(caminho === '/api/v1/documentos/conferidos' && metodo === 'GET')) return PROXIMA;
   const itens =
     estado.rascunho &&
@@ -241,8 +241,8 @@ export async function responderConferidos(c: ContextoRota) {
   return responder(rota, 200, { itens, proximoCursor: null });
 }
 
-export async function responderRascunhosProprios(c: ContextoRota) {
-  const { rota, endereco, metodo, caminho, estado } = c;
+export async function responderRascunhosProprios(contexto: ContextoRota) {
+  const { rota, endereco, metodo, caminho, estado } = contexto;
   if (!(caminho === '/api/v1/documentos' && metodo === 'GET')) return PROXIMA;
   if (estado.falhaListagem) return responder(rota, 503, { detail: 'Falha sintética de listagem.' });
   const extras = Array.from({ length: estado.extras }, (_, indice) => ({
