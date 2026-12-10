@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
-import { iniciarSincronizacaoSchema } from '@sisdoc/contratos';
+import { iniciarSincronizacaoSchema, type SituacaoSincronizacao } from '@sisdoc/contratos';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { SincronizacaoService } from './sincronizacao';
 
@@ -12,7 +12,7 @@ export class SincronizacaoController {
   @ExigirAcao('administrar_sincronizacao')
   @Post('admin/sincronizacoes')
   @HttpCode(202)
-  iniciar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  iniciar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada): Promise<SituacaoSincronizacao> {
     const dados = iniciarSincronizacaoSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe o tipo do pull: completa ou incremental.');
     return this.sincronizacao.iniciar(exigirSessao(req), ipRequisicao(req), dados.data.tipo);
@@ -20,7 +20,7 @@ export class SincronizacaoController {
 
   @ExigirAcao('consultar_situacao_sincronizacao')
   @Get('sincronizacao/situacao')
-  situacao(@Req() req: RequisicaoAutenticada) {
+  situacao(@Req() req: RequisicaoAutenticada): Promise<SituacaoSincronizacao> {
     return this.sincronizacao.situacao(exigirSessao(req));
   }
 }

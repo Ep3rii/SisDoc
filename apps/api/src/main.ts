@@ -19,12 +19,16 @@ async function iniciar(): Promise<void> {
   } catch (erro) {
     await banco.end();
     if (erro instanceof DatabaseError && (erro.code === '3F000' || erro.code === '42P01')) {
-      throw new Error('O banco configurado não contém o esquema do SisDoc; crie-o com npm run setup.');
+      throw new Error('O banco configurado não contém o esquema do SisDoc; crie-o com npm run setup.', {
+        cause: erro,
+      });
     }
     if (erro instanceof DatabaseError && erro.code === '42501') {
-      throw new Error('O papel do aplicativo não tem acesso ao esquema do SisDoc; confira os privilégios.');
+      throw new Error('O papel do aplicativo não tem acesso ao esquema do SisDoc; confira os privilégios.', {
+        cause: erro,
+      });
     }
-    throw new Error('Não foi possível acessar o banco; confira a conexão e o banco configurado.');
+    throw new Error('Não foi possível acessar o banco; confira a conexão e o banco configurado.', { cause: erro });
   }
   let app;
   try {

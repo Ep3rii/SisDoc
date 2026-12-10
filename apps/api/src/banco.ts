@@ -1,5 +1,20 @@
 import type { Pool, PoolClient } from 'pg';
 
+type FalhaTransacao = { lancar: unknown; descartar?: Error };
+
+/** Desfaz a transação aberta; se o ROLLBACK falhar, a conexão é descartada e as duas falhas sobem juntas. */
+async function desfazerTransacao(cliente: PoolClient, erro: unknown): Promise<FalhaTransacao> {
+  try {
+    await cliente.query('ROLLBACK');
+    return { lancar: erro };
+  } catch (erroRollback) {
+    return {
+      lancar: new AggregateError([erro, erroRollback], 'Não foi possível reverter a transação.'),
+      descartar: new Error('Conexão descartada após falha ao reverter a transação.'),
+    };
+  }
+}
+
 /**
  * Executa trabalho em uma conexão e garante sua liberação, descartando-a se o estado transacional for incerto.
  * Falha no COMMIT não permite assumir que nada foi gravado; o chamador deve conferir antes de repetir a operação.
@@ -24,17 +39,13 @@ export async function transacao<T>(banco: Pool, executar: (cliente: PoolClient) 
         cause: erro,
       });
     }
-    if (aberta) {
-      try {
-        await cliente.query('ROLLBACK');
-      } catch (erroRollback) {
-        erroLiberacao = new Error('Conexão descartada após falha ao reverter a transação.');
-        throw new AggregateError([erro, erroRollback], 'Não foi possível reverter a transação.');
-      }
-    } else {
+    if (!aberta) {
       erroLiberacao = new Error('Conexão descartada após falha ao iniciar a transação.');
+      throw erro;
     }
-    throw erro;
+    const falha = await desfazerTransacao(cliente, erro);
+    erroLiberacao = falha.descartar;
+    throw falha.lancar;
   } finally {
     cliente.release(erroLiberacao);
   }

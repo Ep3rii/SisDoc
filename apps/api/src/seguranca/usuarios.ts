@@ -14,14 +14,8 @@ import {
 import { DatabaseError, type Pool, type PoolClient } from 'pg';
 import { transacao } from '../banco';
 import { escreverCsv } from '../importacao/planilhas';
-import {
-  consultarEventos,
-  LIMITE_EXPORTACAO,
-  linhasCsv,
-  nomeArquivoExportacao,
-  nomesFiltros,
-  traduzirTempoEsgotado,
-} from './auditoria-consulta';
+import { consultarEventos, nomesFiltros, traduzirTempoEsgotado } from './auditoria-consulta';
+import { LIMITE_EXPORTACAO, linhasCsv, nomeArquivoExportacao } from './auditoria-exportacao';
 import { AutenticacaoService, type SessaoAutenticada } from './autenticacao';
 import { papeisPermitidos } from './permissoes';
 import { gerarHashSenha } from './senhas';

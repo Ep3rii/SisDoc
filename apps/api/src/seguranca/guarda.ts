@@ -3,6 +3,7 @@ import { isIP } from 'node:net';
 import {
   BadRequestException,
   CanActivate,
+  type CustomDecorator,
   ExecutionContext,
   ForbiddenException,
   Inject,
@@ -21,8 +22,8 @@ const PUBLICA = 'sisdoc.publica';
 const ACAO = 'sisdoc.acao';
 export type AcaoRota = Acao | 'sessao' | 'trocar_senha' | 'sair';
 
-export const Publica = () => SetMetadata(PUBLICA, true);
-export const ExigirAcao = (acao: AcaoRota) => SetMetadata(ACAO, acao);
+export const Publica = (): CustomDecorator<string> => SetMetadata(PUBLICA, true);
+export const ExigirAcao = (acao: AcaoRota): CustomDecorator<string> => SetMetadata(ACAO, acao);
 
 export interface RequisicaoAutenticada extends IncomingMessage {
   sessao?: SessaoAutenticada;

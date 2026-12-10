@@ -1,14 +1,5 @@
 import { createInterface } from 'node:readline/promises';
-import { Writable } from 'node:stream';
-
-class SaidaLeitura extends Writable {
-  silenciosa = false;
-
-  override _write(chunk: Buffer, _encoding: BufferEncoding, callback: (erro?: Error | null) => void): void {
-    if (this.silenciosa) callback();
-    else process.stdout.write(chunk, callback);
-  }
-}
+import { SaidaLeitura } from './saida-leitura';
 
 export class EntradaInterativa {
   private readonly saida = new SaidaLeitura();

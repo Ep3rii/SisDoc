@@ -4,15 +4,18 @@ import {
   MENSAGEM_SEM_TERMO,
   paginaUuidQuerySchema,
   referenciaServidorQuerySchema,
+  type DetalheServidor,
+  type DocumentosServidor,
+  type FichaServidor,
+  type PaginaBuscaServidores,
+  type ReferenciaServidor,
 } from '@sisdoc/contratos';
-import { z } from 'zod';
+import { identificadorUuid } from '../identificador-uuid';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { ServidoresService } from './servidores';
 
 function pessoaId(valor: string): string {
-  const resultado = z.uuid().safeParse(valor);
-  if (!resultado.success) throw new BadRequestException('Identificador de pessoa inválido.');
-  return resultado.data;
+  return identificadorUuid(valor, 'Identificador de pessoa inválido.');
 }
 
 /** Consulta do cadastro (somente leitura; a correção acontece na origem). */
@@ -22,7 +25,7 @@ export class ServidoresController {
 
   @ExigirAcao('consultar_pessoa')
   @Get()
-  buscar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  buscar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<PaginaBuscaServidores> {
     const dados = buscarServidoresQuerySchema.safeParse(consulta);
     if (!dados.success) {
       // Sem termo, a recusa diz só isso (FR-005); o corpo nunca traz `itens`.
@@ -40,7 +43,11 @@ export class ServidoresController {
 
   @ExigirAcao('consultar_pessoa')
   @Get(':id/referencias')
-  referencia(@Param('id') id: string, @Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  referencia(
+    @Param('id') id: string,
+    @Query() consulta: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<ReferenciaServidor> {
     const dados = referenciaServidorQuerySchema.safeParse(consulta);
     if (!dados.success)
       throw new BadRequestException('Informe vínculo, tipo de consulta e paginação válida (máximo 50).');
@@ -49,13 +56,17 @@ export class ServidoresController {
 
   @ExigirAcao('consultar_pessoa')
   @Get(':id/ficha')
-  ficha(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+  ficha(@Param('id') id: string, @Req() req: RequisicaoAutenticada): Promise<FichaServidor> {
     return this.servidores.ficha(exigirSessao(req), ipRequisicao(req), pessoaId(id));
   }
 
   @ExigirAcao('consultar_documentos')
   @Get(':id/documentos')
-  documentos(@Param('id') id: string, @Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  documentos(
+    @Param('id') id: string,
+    @Query() consulta: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<DocumentosServidor> {
     const dados = paginaUuidQuerySchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
     return this.servidores.documentos(
@@ -69,7 +80,7 @@ export class ServidoresController {
 
   @ExigirAcao('consultar_pessoa')
   @Get(':id')
-  detalhar(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
+  detalhar(@Param('id') id: string, @Req() req: RequisicaoAutenticada): Promise<DetalheServidor> {
     return this.servidores.detalhar(exigirSessao(req), ipRequisicao(req), pessoaId(id));
   }
 }

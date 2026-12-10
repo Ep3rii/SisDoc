@@ -1,4 +1,4 @@
-import { createHmac, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { isIP } from 'node:net';
 import {
   BadRequestException,
@@ -11,6 +11,7 @@ import { papelSchema, type Configuracao } from '@sisdoc/contratos';
 import { verify } from 'argon2';
 import type { Pool, PoolClient } from 'pg';
 import { transacao } from '../banco';
+import { falharLimites, prepararLimites, zerarLimiteMatricula, type LimiteLogin } from './limites-login';
 import { ErroPoliticaSenha, gerarHashSenha, verificarSenha } from './senhas';
 import { hashSessao, novoTokenSessao, tokenCsrf } from './tokens';
 import type { Papel } from './permissoes';
@@ -43,8 +44,6 @@ export type SessaoAutenticada = {
   csrf: string;
 };
 
-type Limite = { escopo: 'ip' | 'matricula'; hash: Buffer; maximo: number };
-
 function usuarioPublico(usuario: UsuarioIdentidade): UsuarioSessao {
   return {
     id: usuario.id,
@@ -53,6 +52,97 @@ function usuarioPublico(usuario: UsuarioIdentidade): UsuarioSessao {
     papel: papelSchema.parse(usuario.papel),
     trocaSenhaObrigatoria: usuario.troca_senha_obrigatoria,
   };
+}
+
+async function verificarHashSenha(hash: string, senha: string): Promise<boolean> {
+  try {
+    return await verify(hash, senha);
+  } catch {
+    throw new ServiceUnavailableException('Não foi possível verificar a credencial. Contate o administrador.');
+  }
+}
+
+// O nome registrarAuditoria e a união 'login' | 'troca_senha' escrita nas assinaturas são lidos pela análise
+// estática dos códigos de auditoria (tests/apoio/codigos-auditoria.ts); um alias de tipo não seria resolvido.
+async function registrarAuditoria(
+  cliente: PoolClient,
+  usuarioId: string | null,
+  acao: string,
+  ip: string,
+): Promise<void> {
+  await cliente.query(
+    "INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, ip) VALUES ($1, $2, 'autenticacao', $3)",
+    [usuarioId, acao, ip],
+  );
+}
+
+async function lerUsuarioParaLogin(cliente: PoolClient, matricula: string): Promise<UsuarioBanco | undefined> {
+  const consulta = await cliente.query<UsuarioBanco>(
+    `
+        SELECT id, matricula, nome, papel, senha_hash, ativo, troca_senha_obrigatoria, tentativas_falhas,
+          COALESCE(bloqueado_ate > now(), false) AS bloqueado,
+          COALESCE(bloqueado_ate <= now(), false) AS bloqueio_expirado
+        FROM seguranca.usuario WHERE upper(btrim(matricula)) = upper(btrim($1::text)) FOR UPDATE
+      `,
+    [matricula],
+  );
+  return consulta.rows[0];
+}
+
+function credencialAceita(
+  usuario: UsuarioBanco | undefined,
+  senhaValida: boolean,
+  usuarioObrigatorio: string | undefined,
+): usuario is UsuarioBanco {
+  return !(
+    !usuario ||
+    !senhaValida ||
+    !usuario.ativo ||
+    usuario.bloqueado ||
+    (usuarioObrigatorio && usuario.id !== usuarioObrigatorio)
+  );
+}
+
+/** Conta a falha nos limites e no usuário (bloqueio de 15 min a partir de 5) e audita a tentativa. */
+async function recusarCredencial(
+  cliente: PoolClient,
+  limites: LimiteLogin[],
+  usuario: UsuarioBanco | undefined,
+  usuarioObrigatorio: string | undefined,
+  acao: 'login' | 'troca_senha',
+  ip: string,
+): Promise<void> {
+  await falharLimites(cliente, limites);
+  if (usuario && !usuario.bloqueado) {
+    const falhas = usuario.bloqueio_expirado ? 1 : usuario.tentativas_falhas + 1;
+    await cliente.query(
+      `
+            UPDATE seguranca.usuario SET tentativas_falhas = $2,
+              bloqueado_ate = CASE WHEN $2 >= 5 THEN now() + interval '15 minutes' ELSE NULL END
+            WHERE id = $1
+          `,
+      [usuario.id, falhas],
+    );
+  }
+  await registrarAuditoria(cliente, usuarioObrigatorio ?? null, `${acao}_falhou`, ip);
+}
+
+/** Zera o limite da matrícula (limites[1]) e as tentativas do usuário; o último login só conta no login. */
+async function aceitarCredencial(
+  cliente: PoolClient,
+  limites: LimiteLogin[],
+  usuario: UsuarioBanco,
+  acao: 'login' | 'troca_senha',
+): Promise<void> {
+  await zerarLimiteMatricula(cliente, limites[1]);
+  await cliente.query(
+    `
+        UPDATE seguranca.usuario SET tentativas_falhas = 0, bloqueado_ate = NULL,
+          ultimo_login = CASE WHEN $2 = 'login' THEN now() ELSE ultimo_login END
+        WHERE id = $1
+      `,
+    [usuario.id, acao],
+  );
 }
 
 @Injectable()
@@ -72,94 +162,6 @@ export class AutenticacaoService implements OnModuleInit {
     await this.hashFicticio;
   }
 
-  private hashLimite(escopo: Limite['escopo'], valor: string): Buffer {
-    return createHmac('sha256', this.chaveHmac)
-      .update(`sisdoc/limite/${escopo}/v1\0`, 'utf8')
-      .update(valor, 'utf8')
-      .digest();
-  }
-
-  private async verificarHash(hash: string, senha: string): Promise<boolean> {
-    try {
-      return await verify(hash, senha);
-    } catch {
-      throw new ServiceUnavailableException('Não foi possível verificar a credencial. Contate o administrador.');
-    }
-  }
-
-  private async registrarAuditoria(
-    cliente: PoolClient,
-    usuarioId: string | null,
-    acao: string,
-    ip: string,
-  ): Promise<void> {
-    await cliente.query(
-      "INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, ip) VALUES ($1, $2, 'autenticacao', $3)",
-      [usuarioId, acao, ip],
-    );
-  }
-
-  private async prepararLimites(
-    cliente: PoolClient,
-    matricula: string,
-    ip: string,
-  ): Promise<{ limites: Limite[]; bloqueado: boolean }> {
-    const normalizada = (await cliente.query<{ valor: string }>('SELECT upper(btrim($1::text)) AS valor', [matricula]))
-      .rows[0].valor;
-    const limites: Limite[] = [
-      { escopo: 'ip', hash: this.hashLimite('ip', ip), maximo: 20 },
-      { escopo: 'matricula', hash: this.hashLimite('matricula', normalizada), maximo: 5 },
-    ];
-    let bloqueado = false;
-    for (const limite of limites) {
-      await cliente.query(
-        'INSERT INTO seguranca.limite_login (escopo, identificador_hash) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-        [limite.escopo, limite.hash],
-      );
-      const resultado = await cliente.query<{
-        falhas: number;
-        bloqueado: boolean;
-        janela_expirada: boolean;
-        bloqueio_expirado: boolean;
-      }>(
-        `
-        SELECT falhas, COALESCE(bloqueado_ate > now(), false) AS bloqueado,
-          janela_inicio <= now() - interval '15 minutes' AS janela_expirada,
-          COALESCE(bloqueado_ate <= now(), false) AS bloqueio_expirado
-        FROM seguranca.limite_login WHERE escopo = $1 AND identificador_hash = $2 FOR UPDATE
-      `,
-        [limite.escopo, limite.hash],
-      );
-      const estado = resultado.rows[0];
-      if (!estado.bloqueado && (estado.janela_expirada || estado.bloqueio_expirado)) {
-        await cliente.query(
-          `
-          UPDATE seguranca.limite_login SET falhas = 0, janela_inicio = now(), bloqueado_ate = NULL
-          WHERE escopo = $1 AND identificador_hash = $2
-        `,
-          [limite.escopo, limite.hash],
-        );
-      } else if (estado.bloqueado || estado.falhas >= limite.maximo) {
-        bloqueado = true;
-      }
-    }
-    return { limites, bloqueado };
-  }
-
-  private async falharLimites(cliente: PoolClient, limites: Limite[]): Promise<void> {
-    for (const limite of limites) {
-      await cliente.query(
-        `
-        UPDATE seguranca.limite_login
-        SET falhas = falhas + 1,
-          bloqueado_ate = CASE WHEN falhas + 1 >= $3 THEN now() + interval '15 minutes' ELSE bloqueado_ate END
-        WHERE escopo = $1 AND identificador_hash = $2
-      `,
-        [limite.escopo, limite.hash, limite.maximo],
-      );
-    }
-  }
-
   private async conferirCredencial<T>(
     matricula: string,
     senha: string,
@@ -169,63 +171,24 @@ export class AutenticacaoService implements OnModuleInit {
     aoValidar: (cliente: PoolClient, usuario: UsuarioBanco) => Promise<T>,
   ): Promise<T> {
     if (!isIP(ip)) throw new BadRequestException('Não foi possível identificar o endereço do cliente.');
+    // A falha devolve null para a transação confirmar os contadores; a recusa só é lançada depois.
     const resultado = await transacao(this.banco, async (cliente) => {
-      const { limites, bloqueado } = await this.prepararLimites(cliente, matricula, ip);
+      const { limites, bloqueado } = await prepararLimites(cliente, this.chaveHmac, matricula, ip);
       if (bloqueado) {
-        await this.verificarHash(await this.hashFicticio, senha);
-        await this.registrarAuditoria(cliente, usuarioObrigatorio ?? null, `${acao}_falhou`, ip);
+        // Mesmo bloqueado, a verificação roda para o tempo de resposta não revelar o bloqueio.
+        await verificarHashSenha(await this.hashFicticio, senha);
+        await registrarAuditoria(cliente, usuarioObrigatorio ?? null, `${acao}_falhou`, ip);
         return null;
       }
-      const consulta = await cliente.query<UsuarioBanco>(
-        `
-        SELECT id, matricula, nome, papel, senha_hash, ativo, troca_senha_obrigatoria, tentativas_falhas,
-          COALESCE(bloqueado_ate > now(), false) AS bloqueado,
-          COALESCE(bloqueado_ate <= now(), false) AS bloqueio_expirado
-        FROM seguranca.usuario WHERE upper(btrim(matricula)) = upper(btrim($1::text)) FOR UPDATE
-      `,
-        [matricula],
-      );
-      const usuario = consulta.rows[0];
-      const senhaValida = await this.verificarHash(usuario?.senha_hash ?? (await this.hashFicticio), senha);
-      if (
-        !usuario ||
-        !senhaValida ||
-        !usuario.ativo ||
-        usuario.bloqueado ||
-        (usuarioObrigatorio && usuario.id !== usuarioObrigatorio)
-      ) {
-        await this.falharLimites(cliente, limites);
-        if (usuario && !usuario.bloqueado) {
-          const falhas = usuario.bloqueio_expirado ? 1 : usuario.tentativas_falhas + 1;
-          await cliente.query(
-            `
-            UPDATE seguranca.usuario SET tentativas_falhas = $2,
-              bloqueado_ate = CASE WHEN $2 >= 5 THEN now() + interval '15 minutes' ELSE NULL END
-            WHERE id = $1
-          `,
-            [usuario.id, falhas],
-          );
-        }
-        await this.registrarAuditoria(cliente, usuarioObrigatorio ?? null, `${acao}_falhou`, ip);
+      const usuario = await lerUsuarioParaLogin(cliente, matricula);
+      const senhaValida = await verificarHashSenha(usuario?.senha_hash ?? (await this.hashFicticio), senha);
+      if (!credencialAceita(usuario, senhaValida, usuarioObrigatorio)) {
+        await recusarCredencial(cliente, limites, usuario, usuarioObrigatorio, acao, ip);
         return null;
       }
-      await cliente.query(
-        `
-        UPDATE seguranca.limite_login SET falhas = 0, janela_inicio = now(), bloqueado_ate = NULL
-        WHERE escopo = 'matricula' AND identificador_hash = $1
-      `,
-        [limites[1].hash],
-      );
-      await cliente.query(
-        `
-        UPDATE seguranca.usuario SET tentativas_falhas = 0, bloqueado_ate = NULL,
-          ultimo_login = CASE WHEN $2 = 'login' THEN now() ELSE ultimo_login END
-        WHERE id = $1
-      `,
-        [usuario.id, acao],
-      );
+      await aceitarCredencial(cliente, limites, usuario, acao);
       const saida = await aoValidar(cliente, usuario);
-      await this.registrarAuditoria(cliente, usuario.id, acao, ip);
+      await registrarAuditoria(cliente, usuario.id, acao, ip);
       return saida;
     });
     if (resultado === null) throw new UnauthorizedException('Matrícula ou senha inválida.');
@@ -289,7 +252,7 @@ export class AutenticacaoService implements OnModuleInit {
   async sair(sessao: SessaoAutenticada, ip: string): Promise<void> {
     await transacao(this.banco, async (cliente) => {
       await cliente.query('DELETE FROM seguranca.sessao WHERE id_hash = $1', [sessao.hash]);
-      await this.registrarAuditoria(cliente, sessao.usuario.id, 'logout', ip);
+      await registrarAuditoria(cliente, sessao.usuario.id, 'logout', ip);
     });
   }
 
@@ -313,7 +276,7 @@ export class AutenticacaoService implements OnModuleInit {
       'troca_senha',
       sessao.usuario.id,
       async (cliente, usuario) => {
-        if (await this.verificarHash(usuario.senha_hash, senhaNova)) {
+        if (await verificarHashSenha(usuario.senha_hash, senhaNova)) {
           throw new BadRequestException('A nova senha deve ser diferente da atual.');
         }
         await cliente.query(

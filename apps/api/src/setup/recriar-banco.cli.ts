@@ -6,8 +6,15 @@ import path from 'node:path';
 import { promisify } from 'node:util';
 import { arquivoConfiguracao, raizRepositorio } from '../configuracao';
 import { EntradaInterativa } from '../entrada-interativa';
+import { caminhoSistemaWindows } from './programas-windows';
 import { arquivoProvisionamento, lerProvisionamento, type Provisionamento } from './provisionamento';
-import { ErroRecriacao, recriarBanco, type ServicosTroca } from './recriar-banco';
+import {
+  ErroRecriacao,
+  type InteracaoTroca,
+  recriarBanco,
+  type ResultadoRecriacao,
+  type ServicosTroca,
+} from './recriar-banco';
 
 const execFile = promisify(execFileCallback);
 const windows = process.platform === 'win32';
@@ -25,40 +32,34 @@ function caddyfilePadrao(): string {
 }
 
 async function powershell(comando: string): Promise<string> {
-  const exe = path.win32.join(
-    process.env.SystemRoot ?? 'C:\\Windows',
-    'System32',
-    'WindowsPowerShell',
-    'v1.0',
-    'powershell.exe',
-  );
+  const exe = caminhoSistemaWindows('WindowsPowerShell', 'v1.0', 'powershell.exe');
   const { stdout } = await execFile(exe, ['-NoProfile', '-NonInteractive', '-Command', comando], { windowsHide: true });
   return stdout.trim();
 }
 
-/** SisDoc, SisDocCaddy e PostgreSQL: WinSW no Windows, systemd no Linux. */
-function servicosDoSistema(): ServicosTroca {
-  if (windows) {
-    return {
-      async verificarPresentes() {
-        try {
-          await powershell("Get-Service -Name 'SisDoc','SisDocCaddy','postgresql-x64-16' -ErrorAction Stop | Out-Null");
-        } catch {
-          throw new ErroRecriacao('Os serviços SisDoc, SisDocCaddy e postgresql-x64-16 precisam existir.');
-        }
-      },
-      async parar() {
-        await powershell('Stop-Service SisDocCaddy -ErrorAction Stop; Stop-Service SisDoc -ErrorAction Stop');
-        const estado = await powershell(
-          "(Get-Service 'SisDoc','SisDocCaddy' | Where-Object Status -ne 'Stopped').Count",
-        );
-        if (estado !== '0') throw new ErroRecriacao('Os serviços não pararam.');
-      },
-      async iniciar() {
-        await powershell('Start-Service SisDoc -ErrorAction Stop; Start-Service SisDocCaddy -ErrorAction Stop');
-      },
-    };
-  }
+/** SisDoc, SisDocCaddy e PostgreSQL como serviços WinSW. */
+function servicosWindows(): ServicosTroca {
+  return {
+    async verificarPresentes() {
+      try {
+        await powershell("Get-Service -Name 'SisDoc','SisDocCaddy','postgresql-x64-16' -ErrorAction Stop | Out-Null");
+      } catch {
+        throw new ErroRecriacao('Os serviços SisDoc, SisDocCaddy e postgresql-x64-16 precisam existir.');
+      }
+    },
+    async parar() {
+      await powershell('Stop-Service SisDocCaddy -ErrorAction Stop; Stop-Service SisDoc -ErrorAction Stop');
+      const estado = await powershell("(Get-Service 'SisDoc','SisDocCaddy' | Where-Object Status -ne 'Stopped').Count");
+      if (estado !== '0') throw new ErroRecriacao('Os serviços não pararam.');
+    },
+    async iniciar() {
+      await powershell('Start-Service SisDoc -ErrorAction Stop; Start-Service SisDocCaddy -ErrorAction Stop');
+    },
+  };
+}
+
+/** sisdoc, caddy e postgresql como unidades do systemd. */
+function servicosLinux(): ServicosTroca {
   const systemctl = (...argumentos: string[]) => execFile('systemctl', argumentos);
   return {
     async verificarPresentes() {
@@ -77,9 +78,61 @@ function servicosDoSistema(): ServicosTroca {
   };
 }
 
+/** SisDoc, SisDocCaddy e PostgreSQL: WinSW no Windows, systemd no Linux. */
+function servicosDoSistema(): ServicosTroca {
+  return windows ? servicosWindows() : servicosLinux();
+}
+
 async function git(repositorio: string, ...argumentos: string[]): Promise<string> {
   const { stdout } = await execFile('git', ['-C', repositorio, ...argumentos], { windowsHide: true });
   return stdout.trim();
+}
+
+async function lerProvisionamentoDaTroca(): Promise<Provisionamento> {
+  try {
+    return await lerProvisionamento(arquivoProvisionamento());
+  } catch (erro) {
+    throw new ErroRecriacao(
+      `${erro instanceof Error ? erro.message : 'Provisionamento ilegível.'} Corrija o arquivo antes de recriar o banco.`,
+    );
+  }
+}
+
+function interacaoDoTerminal(entrada: EntradaInterativa): InteracaoTroca {
+  return {
+    confirmar: async (texto, esperado) => (await entrada.perguntar(texto)).trim() === esperado,
+    informar: (texto) => process.stdout.write(`${texto}\n`),
+  };
+}
+
+/** A troca só roda a partir de main limpo e compilado. */
+function verificacaoDoCheckout(repositorio: string): () => Promise<void> {
+  return async () => {
+    const ramo = await git(repositorio, 'rev-parse', '--abbrev-ref', 'HEAD');
+    const pendencias = await git(repositorio, 'status', '--porcelain');
+    if (ramo !== 'main' || pendencias !== '')
+      throw new ErroRecriacao('O checkout precisa estar em main, sem alterações locais.');
+    if (!existsSync(path.join(repositorio, 'apps', 'api', 'dist', 'esquema', 'esquema.sql'))) {
+      throw new ErroRecriacao('Compile o código (npm run build) antes de recriar o banco.');
+    }
+  };
+}
+
+function imprimirResultado(resultado: ResultadoRecriacao): void {
+  process.stdout.write(
+    `\nResultado: ${resultado.situacao}. Log: ${resultado.arquivoLog}\n` +
+      (resultado.indisponibilidadeMs === null
+        ? ''
+        : `Indisponibilidade: ${Math.round(resultado.indisponibilidadeMs / 60000)} min.\n`),
+  );
+  if (resultado.situacao !== 'concluida') {
+    process.exitCode = 1;
+    return;
+  }
+  process.stdout.write(
+    'Próximos passos: registre a aprovação de cada modelo (npm run aprovar-modelo DOF, DTC_IPAM, DTC_COMISSIONADO, DTC_INSS),\n' +
+      'configure o pull e faça a primeira carga (docs/OPERACAO.md). Guarde a pasta da operação até o responsável decidir o descarte.\n',
+  );
 }
 
 async function executar(): Promise<void> {
@@ -87,14 +140,7 @@ async function executar(): Promise<void> {
   try {
     const repositorio = await raizRepositorio();
     const raiz = path.dirname(path.dirname(arquivoConfiguracao()));
-    let provisionamento: Provisionamento;
-    try {
-      provisionamento = await lerProvisionamento(arquivoProvisionamento());
-    } catch (erro) {
-      throw new ErroRecriacao(
-        `${erro instanceof Error ? erro.message : 'Provisionamento ilegível.'} Corrija o arquivo antes de recriar o banco.`,
-      );
-    }
+    const provisionamento = await lerProvisionamentoDaTroca();
     const commitAnterior = await git(repositorio, 'rev-parse', '--short', 'ORIG_HEAD').catch(() => undefined);
     process.stdout.write(
       'Recriação do banco do SisDoc pelo esquema novo (spec 000-baseline).\n' +
@@ -115,34 +161,10 @@ async function executar(): Promise<void> {
       contaServico,
       servicos: servicosDoSistema(),
       commitAnterior,
-      interacao: {
-        confirmar: async (texto, esperado) => (await entrada.perguntar(texto)).trim() === esperado,
-        informar: (texto) => process.stdout.write(`${texto}\n`),
-      },
-      verificarCheckout: async () => {
-        const ramo = await git(repositorio, 'rev-parse', '--abbrev-ref', 'HEAD');
-        const pendencias = await git(repositorio, 'status', '--porcelain');
-        if (ramo !== 'main' || pendencias !== '')
-          throw new ErroRecriacao('O checkout precisa estar em main, sem alterações locais.');
-        if (!existsSync(path.join(repositorio, 'apps', 'api', 'dist', 'esquema', 'esquema.sql'))) {
-          throw new ErroRecriacao('Compile o código (npm run build) antes de recriar o banco.');
-        }
-      },
+      interacao: interacaoDoTerminal(entrada),
+      verificarCheckout: verificacaoDoCheckout(repositorio),
     });
-    process.stdout.write(
-      `\nResultado: ${resultado.situacao}. Log: ${resultado.arquivoLog}\n` +
-        (resultado.indisponibilidadeMs === null
-          ? ''
-          : `Indisponibilidade: ${Math.round(resultado.indisponibilidadeMs / 60000)} min.\n`),
-    );
-    if (resultado.situacao === 'concluida') {
-      process.stdout.write(
-        'Próximos passos: registre a aprovação de cada modelo (npm run aprovar-modelo DOF, DTC_IPAM, DTC_COMISSIONADO, DTC_INSS),\n' +
-          'configure o pull e faça a primeira carga (docs/OPERACAO.md). Guarde a pasta da operação até o responsável decidir o descarte.\n',
-      );
-    } else {
-      process.exitCode = 1;
-    }
+    imprimirResultado(resultado);
   } finally {
     entrada.fechar();
   }
