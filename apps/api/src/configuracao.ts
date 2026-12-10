@@ -46,12 +46,39 @@ export function arquivoConfiguracao(
     : path.posix.join(raiz, 'config', 'aplicacao.json');
 }
 
-/** Valida configuração externa e destinos de arquivos sem registrar credenciais. */
-export async function carregarConfiguracao(arquivo: string = arquivoConfiguracao()): Promise<Configuracao> {
-  if (!path.isAbsolute(arquivo)) {
-    throw new Error('SISDOC_CONFIG deve indicar o caminho absoluto da configuração externa.');
+type MensagensArquivoExterno = { relativo: string; ausente: string; dentro: string };
+
+/** Arquivo citado pela configuração: caminho absoluto, existente e fora do repositório. */
+async function exigirArquivoExterno(
+  caminho: string,
+  repositorio: string,
+  mensagens: MensagensArquivoExterno,
+): Promise<void> {
+  if (!path.isAbsolute(caminho)) throw new Error(mensagens.relativo);
+  let real: string;
+  try {
+    real = await caminhoReal(caminho);
+  } catch {
+    throw new Error(mensagens.ausente);
   }
-  const repositorio = await raizRepositorio();
+  if (estaDentro(real, repositorio)) throw new Error(mensagens.dentro);
+}
+
+async function lerJsonConfiguracao(arquivoReal: string): Promise<unknown> {
+  let conteudo: string;
+  try {
+    conteudo = await readFile(arquivoReal, 'utf8');
+  } catch {
+    throw new Error('Não foi possível ler a configuração externa.');
+  }
+  try {
+    return JSON.parse(conteudo);
+  } catch {
+    throw new Error('A configuração externa não contém JSON válido.');
+  }
+}
+
+async function localizarConfiguracao(arquivo: string, repositorio: string): Promise<string> {
   let arquivoReal: string;
   try {
     arquivoReal = await caminhoReal(arquivo);
@@ -63,57 +90,44 @@ export async function carregarConfiguracao(arquivo: string = arquivoConfiguracao
   if (estaDentro(arquivoReal, repositorio)) {
     throw new Error('A configuração deve ficar fora do repositório.');
   }
+  return arquivoReal;
+}
 
-  let conteudo: string;
-  try {
-    conteudo = await readFile(arquivoReal, 'utf8');
-  } catch {
-    throw new Error('Não foi possível ler a configuração externa.');
+/** Sem diretório informado, usa <pasta acima da configuração>/pdf; devolve o caminho resolvido. */
+function diretorioPdfValidado(pdf: string | undefined, arquivoReal: string, repositorio: string): string {
+  const diretorioPdf = pdf ?? path.join(path.dirname(path.dirname(arquivoReal)), 'pdf');
+  if (!path.isAbsolute(diretorioPdf) || estaDentro(path.resolve(diretorioPdf), repositorio)) {
+    throw new Error('O diretório de PDF deve usar caminho absoluto fora do repositório.');
   }
+  return path.resolve(diretorioPdf);
+}
 
-  let dados: unknown;
-  try {
-    dados = JSON.parse(conteudo);
-  } catch {
-    throw new Error('A configuração externa não contém JSON válido.');
+/** Valida configuração externa e destinos de arquivos sem registrar credenciais. */
+export async function carregarConfiguracao(arquivo: string = arquivoConfiguracao()): Promise<Configuracao> {
+  if (!path.isAbsolute(arquivo)) {
+    throw new Error('SISDOC_CONFIG deve indicar o caminho absoluto da configuração externa.');
   }
-  const resultado = configuracaoSchema.safeParse(dados);
+  const repositorio = await raizRepositorio();
+  const arquivoReal = await localizarConfiguracao(arquivo, repositorio);
+  const resultado = configuracaoSchema.safeParse(await lerJsonConfiguracao(arquivoReal));
   if (!resultado.success) {
     throw new Error('A configuração externa está incompleta ou inválida.');
   }
   if (resultado.data.seguranca) {
-    const lista = resultado.data.seguranca.listaSenhas;
-    if (!path.isAbsolute(lista)) {
-      throw new Error('A lista de senhas deve usar caminho absoluto fora do repositório.');
-    }
-    let listaReal: string;
-    try {
-      listaReal = await caminhoReal(lista);
-    } catch {
-      throw new Error('Não foi possível localizar a lista local de senhas comuns.');
-    }
-    if (estaDentro(listaReal, repositorio)) {
-      throw new Error('A lista de senhas deve ficar fora do repositório.');
-    }
+    await exigirArquivoExterno(resultado.data.seguranca.listaSenhas, repositorio, {
+      relativo: 'A lista de senhas deve usar caminho absoluto fora do repositório.',
+      ausente: 'Não foi possível localizar a lista local de senhas comuns.',
+      dentro: 'A lista de senhas deve ficar fora do repositório.',
+    });
   }
   const credencialSincronizacao = resultado.data.sincronizacao?.credencialArquivo;
   if (credencialSincronizacao !== undefined) {
-    if (!path.isAbsolute(credencialSincronizacao)) {
-      throw new Error('A credencial da sincronização deve usar caminho absoluto fora do repositório.');
-    }
-    let credencialReal: string;
-    try {
-      credencialReal = await caminhoReal(credencialSincronizacao);
-    } catch {
-      throw new Error('Não foi possível localizar o arquivo de credencial da sincronização.');
-    }
-    if (estaDentro(credencialReal, repositorio)) {
-      throw new Error('A credencial da sincronização deve ficar fora do repositório.');
-    }
+    await exigirArquivoExterno(credencialSincronizacao, repositorio, {
+      relativo: 'A credencial da sincronização deve usar caminho absoluto fora do repositório.',
+      ausente: 'Não foi possível localizar o arquivo de credencial da sincronização.',
+      dentro: 'A credencial da sincronização deve ficar fora do repositório.',
+    });
   }
-  const diretorioPdf = resultado.data.pdf?.diretorio ?? path.join(path.dirname(path.dirname(arquivoReal)), 'pdf');
-  if (!path.isAbsolute(diretorioPdf) || estaDentro(path.resolve(diretorioPdf), repositorio)) {
-    throw new Error('O diretório de PDF deve usar caminho absoluto fora do repositório.');
-  }
-  return { ...resultado.data, pdf: { diretorio: path.resolve(diretorioPdf) } };
+  const diretorio = diretorioPdfValidado(resultado.data.pdf?.diretorio, arquivoReal, repositorio);
+  return { ...resultado.data, pdf: { diretorio } };
 }
