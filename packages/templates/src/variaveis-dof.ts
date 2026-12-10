@@ -1,3 +1,4 @@
+import { formatarCpf } from './formatacao';
 import { data } from './html';
 import type { DadosFontePreviaDof, RascunhoDof } from '@sisdoc/contratos';
 
@@ -32,7 +33,7 @@ export function valoresVariaveisDof(dados: DadosVariaveisDof): ReadonlyMap<strin
   return new Map<string, string>([
     ['nome', fonte?.nome ?? dados.nome],
     ['matricula', fonte?.matricula ?? dados.matricula],
-    ['cpf', fonte?.cpf ? fonte.cpf.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, '$1.$2.$3-$4') : ''],
+    ['cpf', fonte?.cpf ? formatarCpf(fonte.cpf) : ''],
     ['nascimento', fonte?.nascimento ? data(fonte.nascimento) : ''],
     ['nome_mae', fonte?.nomeMae ?? ''],
     ['regime_juridico', fonte?.regimeJuridico ?? ''],
@@ -50,6 +51,23 @@ export function valoresVariaveisDof(dados: DadosVariaveisDof): ReadonlyMap<strin
   ]);
 }
 
+/** Acrescenta o texto comum acumulado entre o início pendente e o cursor, se houver. */
+function acrescentarTextoPendente(partes: ParteTextoDof[], texto: string, inicio: number, cursor: number): void {
+  if (cursor > inicio) partes.push({ tipo: 'texto', conteudo: texto.slice(inicio, cursor) });
+}
+
+/** Lê a expressão aberta por '{{' no cursor até o fechamento; uma terceira chave torna a expressão malformada. */
+function lerExpressaoDof(texto: string, cursor: number, fechamento: number): { parte: ParteTextoDof; fim: number } {
+  const chaveExtra = texto[fechamento + 2] === '}';
+  const fim = fechamento + 2 + Number(chaveExtra);
+  const conteudo = texto.slice(cursor, fim);
+  const nome = texto.slice(cursor + 2, fechamento).trim();
+  if (!chaveExtra && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(nome)) {
+    return { parte: { tipo: 'variavel', conteudo, nome }, fim };
+  }
+  return { parte: { tipo: 'malformada', conteudo }, fim };
+}
+
 /** Tokeniza delimitadores em passagem progressiva, distinguindo texto, variável válida e expressão malformada. */
 export function analisarTextoDof(texto: string): ParteTextoDof[] {
   const partes: ParteTextoDof[] = [];
@@ -57,7 +75,7 @@ export function analisarTextoDof(texto: string): ParteTextoDof[] {
   let cursor = 0;
   while (cursor < texto.length) {
     if (texto.startsWith('}}', cursor)) {
-      if (cursor > inicio) partes.push({ tipo: 'texto', conteudo: texto.slice(inicio, cursor) });
+      acrescentarTextoPendente(partes, texto, inicio, cursor);
       partes.push({ tipo: 'malformada', conteudo: '}}' });
       cursor += 2;
       inicio = cursor;
@@ -67,22 +85,15 @@ export function analisarTextoDof(texto: string): ParteTextoDof[] {
       cursor += 1;
       continue;
     }
-    if (cursor > inicio) partes.push({ tipo: 'texto', conteudo: texto.slice(inicio, cursor) });
+    acrescentarTextoPendente(partes, texto, inicio, cursor);
     const fechamento = texto.indexOf('}}', cursor + 2);
     if (fechamento < 0) {
       partes.push({ tipo: 'malformada', conteudo: texto.slice(cursor) });
       inicio = texto.length;
       break;
     }
-    const chaveExtra = texto[fechamento + 2] === '}';
-    const fim = fechamento + 2 + Number(chaveExtra);
-    const conteudo = texto.slice(cursor, fim);
-    const nome = texto.slice(cursor + 2, fechamento).trim();
-    if (!chaveExtra && /^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(nome)) {
-      partes.push({ tipo: 'variavel', conteudo, nome });
-    } else {
-      partes.push({ tipo: 'malformada', conteudo });
-    }
+    const { parte, fim } = lerExpressaoDof(texto, cursor, fechamento);
+    partes.push(parte);
     cursor = fim;
     inicio = cursor;
   }
@@ -98,12 +109,10 @@ export function verificarVariaveisDof(dados: DadosVariaveisDof & Pick<RascunhoDo
   const valores = valoresVariaveisDof(dados);
   const indisponiveis = new Set<string>();
   let malformadas = false;
-  for (const bloco of dados.blocos) {
-    if (!bloco.ativo) continue;
-    for (const parte of analisarTextoDof(bloco.texto)) {
-      if (parte.tipo === 'malformada') malformadas = true;
-      if (parte.tipo === 'variavel' && !valores.get(parte.nome)?.trim()) indisponiveis.add(parte.nome);
-    }
+  const partes = dados.blocos.filter((bloco) => bloco.ativo).flatMap((bloco) => analisarTextoDof(bloco.texto));
+  for (const parte of partes) {
+    if (parte.tipo === 'malformada') malformadas = true;
+    if (parte.tipo === 'variavel' && !valores.get(parte.nome)?.trim()) indisponiveis.add(parte.nome);
   }
   return { indisponiveis: [...indisponiveis].sort(), malformadas };
 }
