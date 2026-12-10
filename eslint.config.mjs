@@ -50,6 +50,38 @@ export default defineConfig(
     rules: { 'no-console': 'off' },
   },
   {
+    // Q13: na API, log só pelo RegistroEventos (uma linha JSON com campos nomeados). Escrever direto
+    // no terminal ou usar o Logger do Nest fica restrito aos arquivos que conversam com o operador.
+    files: ['apps/api/src/**/*.ts'],
+    ignores: [
+      'apps/api/src/main.ts',
+      'apps/api/src/**/*.cli.ts',
+      'apps/api/src/setup/cli.ts',
+      'apps/api/src/entrada-interativa.ts',
+      'apps/api/src/saida-leitura.ts',
+      'apps/api/src/infraestrutura/registro-eventos.ts',
+    ],
+    rules: {
+      'no-restricted-properties': [
+        'error',
+        { object: 'process', property: 'stdout', message: 'Registre eventos com RegistroEventos (Q13).' },
+        { object: 'process', property: 'stderr', message: 'Registre eventos com RegistroEventos (Q13).' },
+      ],
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@nestjs/common',
+              importNames: ['Logger', 'ConsoleLogger'],
+              message: 'Registre eventos com RegistroEventos (Q13).',
+            },
+          ],
+        },
+      ],
+    },
+  },
+  {
     // Nos testes, describe/it são blocos de organização, não funções de negócio; o limite de
     // tamanho vale para o arquivo e para as funções auxiliares, que ficam fora desses blocos.
     files: ['tests/**/*.{ts,tsx}'],

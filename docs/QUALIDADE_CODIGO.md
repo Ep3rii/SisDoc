@@ -24,7 +24,7 @@ testes. Localmente, use `npm run formatar` para formatar e `npm run lint` para c
 | Q10 Aninhamento | `max-depth` 2, `max-nested-callbacks` 3, `no-else-return`, `no-lonely-if` | — |
 | Q11 Erros com contexto | `preserve-caught-error` (erro relançado guarda a causa) | Se a mensagem diz o que veio, o que se esperava e onde, sem dado pessoal |
 | Q12 Formatação | Prettier (`.prettierrc.json`) e ESLint no CI | — |
-| Q13 Logs estruturados | `no-console` fora de CLIs e scripts | Campos nomeados e identificadores; nada de segredo ou dado pessoal |
+| Q13 Logs estruturados | `no-console` fora de CLIs e scripts; na API, `no-restricted-properties` (`process.stdout`/`process.stderr`) e `no-restricted-imports` (`Logger` do Nest) fora de `main.ts`, CLIs, `entrada-interativa.ts`, `saida-leitura.ts` e `infraestrutura/registro-eventos.ts`; formato da linha em `tests/registro-eventos.test.ts` | Evento em código estável (`snake_case`) e campos nomeados pelo `RegistroEventos`; nada de segredo, dado pessoal ou mensagem de erro do banco |
 
 ### Exceções declaradas
 

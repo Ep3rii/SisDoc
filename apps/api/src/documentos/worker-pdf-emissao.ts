@@ -2,6 +2,7 @@ import type { OnModuleDestroy, OnApplicationBootstrap } from '@nestjs/common';
 import { snapshotEmissaoDofSchema, snapshotEmissaoDtcSchema, type Configuracao, type TipoDtc } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
 import type { Browser } from 'playwright';
+import { RegistroEventos } from '../infraestrutura/registro-eventos';
 import { ProtetorDados } from '../seguranca/protecao-dados';
 import { ArmazenamentoPdf } from './armazenamento-pdf';
 import { renderizarPdfEmissaoDof, renderizarPdfEmissaoDtc } from './pdf-emissao-dof';
@@ -17,8 +18,10 @@ export class WorkerPdfEmissao implements OnApplicationBootstrap, OnModuleDestroy
   private navegador: Promise<Browser> | undefined;
   private encerrando = false;
   private readonly processador: ProcessadorPdfEmissao | undefined;
+  private readonly registro: RegistroEventos;
 
-  constructor(banco: Pool, configuracao: Configuracao) {
+  constructor(banco: Pool, configuracao: Configuracao, registro: RegistroEventos = new RegistroEventos()) {
+    this.registro = registro.paraContexto('PDF');
     if (!configuracao.pdf) return;
     const dtc =
       (tipo: TipoDtc): RenderizadorEmissao =>
@@ -84,7 +87,7 @@ export class WorkerPdfEmissao implements OnApplicationBootstrap, OnModuleDestroy
       await this.processador.reagendarFalhos();
       await this.processarLote(this.processador);
     } catch {
-      process.stderr.write('Falha no processamento de PDFs de emissão; nova tentativa no próximo ciclo.\n');
+      this.registro.erro('pdf_ciclo_falhou');
     }
   }
 
@@ -94,9 +97,7 @@ export class WorkerPdfEmissao implements OnApplicationBootstrap, OnModuleDestroy
       const resultado = await processador.processarUm();
       if (resultado.estado === 'sem_trabalho') break;
       if (resultado.estado === 'falhou') {
-        process.stderr.write(
-          `PDF da emissão ${resultado.emissaoId} falhou; nova tentativa será feita automaticamente.\n`,
-        );
+        this.registro.aviso('pdf_emissao_falhou', { emissaoId: resultado.emissaoId });
       }
     }
   }

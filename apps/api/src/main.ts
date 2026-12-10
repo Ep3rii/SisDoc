@@ -1,6 +1,7 @@
 import { DatabaseError, Pool } from 'pg';
 import { criarAplicacao } from './aplicacao';
 import { carregarConfiguracao } from './configuracao';
+import { RegistroEventos } from './infraestrutura/registro-eventos';
 
 /** Valida a configuração, confirma o acesso ao banco, cria o pool único e atende o proxy em loopback. */
 async function iniciar(): Promise<void> {
@@ -13,7 +14,10 @@ async function iniciar(): Promise<void> {
     password: configuracao.banco.senha,
     connectionTimeoutMillis: 5000,
   });
-  banco.on('error', () => process.stderr.write('Conexão de banco indisponível.\n'));
+  // O pool existe antes do container do Nest, então o registro é criado aqui; ele não tem estado,
+  // e a instância do container escreve no mesmo formato e nos mesmos destinos.
+  const registroBanco = new RegistroEventos().paraContexto('Banco');
+  banco.on('error', () => registroBanco.erro('conexao_banco_indisponivel'));
   try {
     await banco.query('SELECT 1 FROM seguranca.usuario LIMIT 1');
   } catch (erro) {

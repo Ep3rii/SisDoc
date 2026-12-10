@@ -1,17 +1,12 @@
 // Pull da API externa (spec 000-baseline, US6; contracts/api-pull.md).
 // O pull lê todas as páginas, monta um pacote interno e grava pela importação única
 // (`processarCarga`, canal `api`): mesmo bloqueio, mesmo relatório e mesmo desfazer das cargas de arquivo.
-import {
-  ConflictException,
-  Injectable,
-  Logger,
-  type OnApplicationBootstrap,
-  type OnModuleDestroy,
-} from '@nestjs/common';
+import { ConflictException, Injectable, type OnApplicationBootstrap, type OnModuleDestroy } from '@nestjs/common';
 import type { Configuracao, ConfiguracaoSincronizacao, ModoPull, SituacaoSincronizacao } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
 import { transacao } from '../banco';
 import { atualizarEstatisticasNucleo } from '../importacao/estatisticas';
+import { RegistroEventos } from '../infraestrutura/registro-eventos';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos } from '../seguranca/permissoes';
 import { ProtetorDados } from '../seguranca/protecao-dados';
@@ -43,7 +38,7 @@ const VERIFICACAO_AGENDA_MS = 60000;
 
 @Injectable()
 export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDestroy {
-  private readonly logger = new Logger('Pull');
+  private readonly registro: RegistroEventos;
   private readonly protetor: ProtetorDados;
   private readonly config: ConfiguracaoSincronizacao | undefined;
   private execucao: Promise<void> | null = null;
@@ -57,7 +52,9 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
   constructor(
     private readonly banco: Pool,
     configuracao: Configuracao,
+    registro: RegistroEventos = new RegistroEventos(),
   ) {
+    this.registro = registro.paraContexto('Pull');
     this.protetor = new ProtetorDados(configuracao.chaves);
     this.config = configuracao.sincronizacao;
   }
@@ -65,9 +62,9 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
   /** Sem configuração não há agenda. Ao subir, faz no máximo um pull de recuperação. */
   onApplicationBootstrap(): void {
     if (!this.config || process.env.SISDOC_SINCRONIZACAO_AGENDADA === 'desligado') return;
-    void this.recuperarAoSubir().catch(() => this.logger.error('Falha ao verificar a agenda do pull ao subir.'));
+    void this.recuperarAoSubir().catch(() => this.registro.erro('pull_agenda_inicial_falhou'));
     this.temporizador = setInterval(() => {
-      void this.verificarAgenda().catch(() => this.logger.error('Falha ao verificar a agenda do pull.'));
+      void this.verificarAgenda().catch(() => this.registro.erro('pull_agenda_falhou'));
     }, VERIFICACAO_AGENDA_MS);
     this.temporizador.unref();
   }
@@ -145,7 +142,7 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
   private disparar(modo: ModoPull, usuarioId: string | null): void {
     const execucao: Promise<void> = this.executar(modo, usuarioId)
       .catch(() => {
-        this.logger.error('Falha inesperada ao registrar o resultado do pull.');
+        this.registro.erro('pull_resultado_nao_registrado', { modo });
       })
       .finally(() => {
         if (this.execucao === execucao) this.execucao = null;
@@ -194,8 +191,12 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
       falha instanceof ErroApiExterna
         ? falha.message
         : 'Falha ao gravar o pull; nada foi gravado. Consulte o registro do serviço.';
-    if (!(falha instanceof ErroApiExterna))
-      this.logger.error(`Falha ao gravar o pull: ${falha instanceof Error ? falha.name : 'erro'}.`);
+    if (!(falha instanceof ErroApiExterna)) {
+      this.registro.erro('pull_gravacao_falhou', {
+        modo: modoEfetivo,
+        erro: falha instanceof Error ? falha.constructor.name : 'desconhecido',
+      });
+    }
     const agora = this.relogio();
     await registrarFalhaPull(this.banco, {
       agora,
@@ -204,6 +205,8 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
       proximoPrevisto: proximoPull(config, agora),
     });
     await auditarPullFalhou(this.banco, usuarioId, modoEfetivo);
-    this.logger.warn(`Pull ${modoEfetivo} falhou: ${motivo}`);
+    // O motivo é sempre um texto fixo do código: ErroApiExterna só é criado com mensagens fixas
+    // (no máximo com o status HTTP numérico), nunca com corpo ou cabeçalhos da API externa.
+    this.registro.aviso('pull_falhou', { modo: modoEfetivo, motivo });
   }
 }

@@ -4,6 +4,7 @@ import type { Configuracao } from '@sisdoc/contratos';
 import { DatabaseError, type Pool, type PoolClient } from 'pg';
 import { z } from 'zod';
 import { transacao } from '../banco';
+import { RegistroEventos } from '../infraestrutura/registro-eventos';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos } from '../seguranca/permissoes';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
@@ -53,11 +54,14 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
   private temporizador: NodeJS.Timeout | undefined;
   private execucao: Promise<void> | undefined;
   private encerrando = false;
+  private readonly registro: RegistroEventos;
 
   constructor(
     private readonly banco: Pool,
     configuracao: Configuracao,
+    registro: RegistroEventos = new RegistroEventos(),
   ) {
+    this.registro = registro.paraContexto('Exclusao');
     this.armazenamento = configuracao.pdf ? new ArmazenamentoPdf(configuracao.pdf.diretorio) : null;
   }
 
@@ -127,7 +131,7 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
       });
       await this.processarPendentes(ids);
     } catch {
-      process.stderr.write('Falha ao processar exclusões administrativas; nova tentativa no próximo ciclo.\n');
+      this.registro.erro('exclusao_ciclo_falhou');
     }
   }
 
@@ -176,7 +180,7 @@ export class AdminDocumentosService implements OnApplicationBootstrap, OnModuleD
           await cliente.query('SELECT documentos.registrar_falha_exclusao_documento_admin($1)', [id]);
         });
       } catch {
-        process.stderr.write('A exclusão administrativa permanece pendente e será verificada novamente.\n');
+        this.registro.erro('exclusao_falha_nao_registrada', { solicitacaoId: id });
       }
       return false;
     }

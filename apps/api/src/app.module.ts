@@ -5,6 +5,7 @@ import { CalculosModule } from './calculos/calculos.module';
 import { DocumentosModule } from './documentos/documentos.module';
 import { ImportacaoModule } from './importacao/importacao.module';
 import { InfraestruturaModule } from './infraestrutura/infraestrutura.module';
+import { RegistroEventosModule } from './infraestrutura/registro-eventos.module';
 import { SegurancaModule } from './seguranca/seguranca.module';
 import { ServidoresModule } from './servidores/servidores.module';
 import { SincronizacaoModule } from './sincronizacao/sincronizacao.module';
@@ -17,6 +18,7 @@ export class AppModule {
       module: AppModule,
       imports: [
         InfraestruturaModule.registrar(banco, configuracao),
+        RegistroEventosModule,
         SegurancaModule,
         ServidoresModule,
         CalculosModule,

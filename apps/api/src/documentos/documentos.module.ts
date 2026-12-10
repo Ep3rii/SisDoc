@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import type { Configuracao } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
+import { RegistroEventos } from '../infraestrutura/registro-eventos';
 import { BANCO, CONFIGURACAO } from '../injecao';
 import { AdminDocumentosService } from './admin-documentos';
 import { AdminDocumentosController } from './admin-documentos.controller';
@@ -51,8 +52,9 @@ import { PendenciasController } from './pendencias.controller';
     },
     {
       provide: AdminDocumentosService,
-      useFactory: (banco: Pool, configuracao: Configuracao) => new AdminDocumentosService(banco, configuracao),
-      inject: [BANCO, CONFIGURACAO],
+      useFactory: (banco: Pool, configuracao: Configuracao, registro: RegistroEventos) =>
+        new AdminDocumentosService(banco, configuracao, registro),
+      inject: [BANCO, CONFIGURACAO, RegistroEventos],
     },
     {
       provide: DtcService,
@@ -61,8 +63,9 @@ import { PendenciasController } from './pendencias.controller';
     },
     {
       provide: WorkerPdfEmissao,
-      useFactory: (banco: Pool, configuracao: Configuracao) => new WorkerPdfEmissao(banco, configuracao),
-      inject: [BANCO, CONFIGURACAO],
+      useFactory: (banco: Pool, configuracao: Configuracao, registro: RegistroEventos) =>
+        new WorkerPdfEmissao(banco, configuracao, registro),
+      inject: [BANCO, CONFIGURACAO, RegistroEventos],
     },
   ],
 })
