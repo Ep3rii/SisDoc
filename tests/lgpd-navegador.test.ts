@@ -1,14 +1,12 @@
 // Fatia 6 (T109; FR-002; SC-005; contracts/rotas-web.md §4): percorre as telas com a massa fictícia e prova que o
 // endereço, o título, o localStorage, o sessionStorage e o history.state não guardam CPF (com ou sem pontuação), nome
 // nem o termo de busca digitado. O history.state só pode levar identificadores internos (UUIDs e números).
-import path from 'node:path';
-import { chromium, type Browser, type Page } from 'playwright';
-import { preview, type PreviewServer } from 'vite';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import type { Browser, Page } from 'playwright';
+import { beforeAll, describe, expect, it } from 'vitest';
 import { mascararCpf } from '@sisdoc/contratos';
-import { CSP_APLICACAO } from '../apps/api/dist/aplicacao.js';
 import { cpfSintetico } from './apoio/dados-sinteticos.js';
-import { documentoId, pessoaId, simular, uuid, vinculoId } from './visual/fixtures';
+import { usarPreviaWeb } from './apoio/previa-web.js';
+import { documentoId, pessoaId, simular, uuid } from './visual/fixtures';
 import type { PerfilVisual } from './visual/tipos';
 
 const cpf = cpfSintetico();
@@ -40,29 +38,10 @@ const proibidos = [
 
 type Rastro = { onde: string; href: string; titulo: string; local: string; sessao: string; estado: string };
 
+const previa = usarPreviaWeb();
 let navegador: Browser;
-let servidor: PreviewServer;
 let endereco: string;
-
-beforeAll(async () => {
-  servidor = await preview({
-    configFile: false,
-    root: path.join(process.cwd(), 'apps', 'web'),
-    logLevel: 'silent',
-    preview: { host: '127.0.0.1', port: 0, strictPort: true, headers: { 'Content-Security-Policy': CSP_APLICACAO } },
-  });
-  const porta = servidor.httpServer.address();
-  if (!porta || typeof porta === 'string') throw new Error('Prévia fictícia não iniciou.');
-  endereco = `http://127.0.0.1:${porta.port}/`;
-  navegador = await chromium.launch({ headless: true });
-});
-afterAll(async () => {
-  await navegador?.close();
-  if (servidor)
-    await new Promise<void>((resolve, reject) =>
-      servidor.httpServer.close((erro) => (erro ? reject(erro) : resolve())),
-    );
-});
+beforeAll(() => ({ navegador, endereco } = previa));
 
 /** Lê tudo o que o navegador guarda ou mostra fora da página. */
 async function rastro(pagina: Page, onde: string): Promise<Rastro> {
@@ -94,15 +73,19 @@ async function rastro(pagina: Page, onde: string): Promise<Rastro> {
   };
 }
 
+function conferirCampos(item: Rastro) {
+  for (const [campo, valor] of Object.entries(item)) {
+    if (campo === 'onde') continue;
+    for (const proibido of proibidos) expect(valor, `${item.onde}: ${campo}`).not.toContain(proibido);
+    // UUIDs fictícios têm sequências de dígitos; fora deles, nada com cara de CPF.
+    const semUuids = valor.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '');
+    expect(semUuids, `${item.onde}: ${campo}`).not.toMatch(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/);
+  }
+}
+
 function conferir(rastros: Rastro[]) {
   for (const item of rastros) {
-    for (const [campo, valor] of Object.entries(item)) {
-      if (campo === 'onde') continue;
-      for (const proibido of proibidos) expect(valor, `${item.onde}: ${campo}`).not.toContain(proibido);
-      // UUIDs fictícios têm sequências de dígitos; fora deles, nada com cara de CPF.
-      const semUuids = valor.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '');
-      expect(semUuids, `${item.onde}: ${campo}`).not.toMatch(/\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)/);
-    }
+    conferirCampos(item);
     // Só identificadores no history.state: nenhuma letra fora de UUIDs, chaves e números.
     const semUuid = item.estado.replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, '');
     expect(semUuid, `${item.onde}: history.state`).toMatch(/^[\s\w":,{}[\]-]*$/);
@@ -113,6 +96,44 @@ function conferir(rastros: Rastro[]) {
     for (const campo of ['titulo', 'local', 'sessao', 'estado'] as const)
       expect(item[campo], `${item.onde}: ${campo}`).not.toMatch(/15-\d/);
   }
+}
+
+/** Telas só do admin: cargas, usuários e a auditoria filtrada, também depois do Voltar e do F5. */
+async function percorrerTelasAdmin(pagina: Page, rastros: Rastro[]) {
+  for (const hash of [
+    '#/dados/importar',
+    '#/dados/importacoes',
+    '#/dados/atualizacao',
+    '#/admin/usuarios',
+    '#/admin/auditoria',
+  ]) {
+    await pagina.goto(`${endereco}${hash}`);
+    await pagina.locator('.conteudo h2').first().waitFor();
+    rastros.push(await rastro(pagina, hash));
+  }
+  // Fatia 9: usuário e matrícula do servidor filtram a auditoria só pela memória da tela; nem o endereço, nem o
+  // history.state, nem o armazenamento os guardam, também depois do Voltar e do F5.
+  await pagina.getByLabel('Usuário (matrícula)', { exact: true }).fill('15-1');
+  await pagina.getByLabel('Matrícula do servidor', { exact: true }).fill('15-1');
+  await pagina.getByRole('button', { name: 'Filtrar', exact: true }).click();
+  await pagina.getByRole('region', { name: 'Eventos de auditoria', exact: true }).locator('tbody tr').first().waitFor();
+  const hashAuditoria = decodeURIComponent(new URL(pagina.url()).hash);
+  expect(hashAuditoria.startsWith('#/admin/auditoria')).toBe(true);
+  expect(hashAuditoria).not.toMatch(/15-1|usuario=|matricula=/);
+  rastros.push(await rastro(pagina, 'auditoria filtrada por usuário e matrícula'));
+  await pagina.goBack();
+  await pagina.locator('.conteudo h2').first().waitFor();
+  rastros.push(await rastro(pagina, 'auditoria filtrada depois do Voltar'));
+  await pagina.goto(`${endereco}#/admin/auditoria`);
+  await pagina.getByLabel('Usuário (matrícula)', { exact: true }).fill('15-1');
+  await pagina.getByLabel('Matrícula do servidor', { exact: true }).fill('15-1');
+  await pagina.getByRole('button', { name: 'Filtrar', exact: true }).click();
+  await pagina.getByRole('region', { name: 'Eventos de auditoria', exact: true }).locator('tbody tr').first().waitFor();
+  await pagina.reload();
+  await pagina.getByRole('heading', { name: 'Auditoria', exact: true }).waitFor();
+  expect(await pagina.getByLabel('Usuário (matrícula)', { exact: true }).inputValue()).toBe('');
+  expect(await pagina.getByLabel('Matrícula do servidor', { exact: true }).inputValue()).toBe('');
+  rastros.push(await rastro(pagina, 'auditoria filtrada depois do F5'));
 }
 
 describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal (SC-005)', () => {
@@ -242,50 +263,7 @@ describe('LGPD no navegador: endereço, título e armazenamento sem dado pessoal
         rastros.push(await rastro(pagina, `documentos emitidos por ${onde}`));
       }
 
-      if (perfil === 'admin') {
-        for (const hash of [
-          '#/dados/importar',
-          '#/dados/importacoes',
-          '#/dados/atualizacao',
-          '#/admin/usuarios',
-          '#/admin/auditoria',
-        ]) {
-          await pagina.goto(`${endereco}${hash}`);
-          await pagina.locator('.conteudo h2').first().waitFor();
-          rastros.push(await rastro(pagina, hash));
-        }
-        // Fatia 9: usuário e matrícula do servidor filtram a auditoria só pela memória da tela; nem o endereço, nem o
-        // history.state, nem o armazenamento os guardam, também depois do Voltar e do F5.
-        await pagina.getByLabel('Usuário (matrícula)', { exact: true }).fill('15-1');
-        await pagina.getByLabel('Matrícula do servidor', { exact: true }).fill('15-1');
-        await pagina.getByRole('button', { name: 'Filtrar', exact: true }).click();
-        await pagina
-          .getByRole('region', { name: 'Eventos de auditoria', exact: true })
-          .locator('tbody tr')
-          .first()
-          .waitFor();
-        const hashAuditoria = decodeURIComponent(new URL(pagina.url()).hash);
-        expect(hashAuditoria.startsWith('#/admin/auditoria')).toBe(true);
-        expect(hashAuditoria).not.toMatch(/15-1|usuario=|matricula=/);
-        rastros.push(await rastro(pagina, 'auditoria filtrada por usuário e matrícula'));
-        await pagina.goBack();
-        await pagina.locator('.conteudo h2').first().waitFor();
-        rastros.push(await rastro(pagina, 'auditoria filtrada depois do Voltar'));
-        await pagina.goto(`${endereco}#/admin/auditoria`);
-        await pagina.getByLabel('Usuário (matrícula)', { exact: true }).fill('15-1');
-        await pagina.getByLabel('Matrícula do servidor', { exact: true }).fill('15-1');
-        await pagina.getByRole('button', { name: 'Filtrar', exact: true }).click();
-        await pagina
-          .getByRole('region', { name: 'Eventos de auditoria', exact: true })
-          .locator('tbody tr')
-          .first()
-          .waitFor();
-        await pagina.reload();
-        await pagina.getByRole('heading', { name: 'Auditoria', exact: true }).waitFor();
-        expect(await pagina.getByLabel('Usuário (matrícula)', { exact: true }).inputValue()).toBe('');
-        expect(await pagina.getByLabel('Matrícula do servidor', { exact: true }).inputValue()).toBe('');
-        rastros.push(await rastro(pagina, 'auditoria filtrada depois do F5'));
-      }
+      if (perfil === 'admin') await percorrerTelasAdmin(pagina, rastros);
 
       // Voltar e F5 nos resultados: a lista volta da memória; depois do F5, nada do termo sobrevive.
       await pagina.goto(`${endereco}#/servidores`);
