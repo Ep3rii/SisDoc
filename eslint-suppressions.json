@@ -57,51 +57,6 @@
       "count": 1
     }
   },
-  "packages/contratos/src/ajustes-cadastro.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/contratos/src/dtc.ts": {
-    "max-depth": {
-      "count": 3
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 2
-    }
-  },
-  "packages/contratos/src/emissao.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/contratos/src/modelo.ts": {
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/contratos/src/rascunho-dof.ts": {
-    "@typescript-eslint/no-unused-vars": {
-      "count": 3
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "no-control-regex": {
-      "count": 1
-    }
-  },
-  "packages/contratos/src/servidores.ts": {
-    "no-control-regex": {
-      "count": 3
-    }
-  },
   "packages/templates/src/emissao-dof-v1.ts": {
     "max-lines-per-function": {
       "count": 1

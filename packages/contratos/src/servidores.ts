@@ -20,6 +20,7 @@ export const buscarServidoresQuerySchema = z
       .trim()
       .min(1, MENSAGEM_SEM_TERMO)
       .max(200)
+      // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no termo de busca
       .regex(/^[^\x00-\x1f\x7f]+$/),
     tipo: tipoBuscaSchema.optional(),
     cursor: z.uuid().optional(),
@@ -49,6 +50,7 @@ const textoOpcionalCadastro = (maximo = 200) =>
     .string()
     .trim()
     .max(maximo)
+    // eslint-disable-next-line no-control-regex -- aceita tabulação e quebras de linha no texto opcional de cadastro, mas recusa os demais caracteres de controle ASCII
     .regex(/^[^\x00-\x08\x0b\x0c\x0e-\x1f\x7f]*$/)
     .nullable()
     .transform((valor) => valor || null);
@@ -59,6 +61,7 @@ const textoCadastro = (maximo: number) =>
     .trim()
     .min(1)
     .max(maximo)
+    // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no texto de cadastro
     .regex(/^[^\x00-\x1f\x7f]+$/);
 
 /** CPF mascarado da busca (D8): só os seis dígitos centrais, como `***.000.001-**`. */
