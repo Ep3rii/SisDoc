@@ -12,6 +12,7 @@ import { randomUUID } from 'node:crypto';
 import { calcularDtc } from '../../apps/api/dist/calculos/calculo-dtc.js';
 import { cpfSintetico } from './dados-sinteticos';
 import { previaDofSintetica } from './dof-sintetica';
+import { semCampos } from './objetos';
 
 /** Gera metadados de emissão inteiramente fictícios sem registrar aprovação no banco. */
 function metadados() {
@@ -37,7 +38,7 @@ function metadados() {
 /** Monta snapshot DOF validado com 45 anos e texto HTML fictício para testar formulário e escape. */
 export function snapshotDofModelo(): SnapshotEmissaoDof {
   const previa = previaDofSintetica();
-  const { documentoId: _id, revisao: _revisao, provaFonte: _prova, ...fonte } = previa.fonte;
+  const fonte = semCampos(previa.fonte, ['documentoId', 'revisao', 'provaFonte']);
   return snapshotEmissaoDofSchema.parse({
     ...metadados(),
     classificacao: 'emissao',

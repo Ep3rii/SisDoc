@@ -26,6 +26,7 @@ const { ambientePowerShell } = require('./ambiente-powershell.cjs');
 const { pathToFileURL } = require('node:url');
 
 const windows = process.platform === 'win32';
+// eslint-disable-next-line no-control-regex -- o PostgreSQL embutido exige caminho ASCII; a faixa \x00-\x7f é intencional
 const ascii = (valor) => !/[^\x00-\x7f]/.test(valor);
 const log = (mensagem) => process.stdout.write(`[dev] ${mensagem}\n`);
 

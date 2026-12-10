@@ -90,8 +90,13 @@ Regras comuns a todas as fatias:
 | R4 | `apps/api/src/setup`, `seguranca`, `sincronizacao`, `servidores` e arquivos soltos da API | recriar-banco.ts e instalador.ts mexem na Produção: teste do ensaio da troca obrigatório. **Concluída na v0.14.5**: 93 → 0 violações; dívida total 524 → 431 |
 | R5 | `packages/calculo`, `packages/contratos`, `packages/templates` | Cálculo com os casos de `packages/calculo/casos`; PDF idêntico. **Concluída na v0.14.6**: 51 → 0 violações; dívida total 431 → 380 |
 | R6 | Logs estruturados (Q13) em toda a API | Logger com campos nomeados, injetado; regra transversal. **Concluída na v0.14.7**: 11 pontos de log do serviço em JSON com campos nomeados; regra de lint contra saída direta |
-| R7 | `tests/` (fundacao.test.ts 4.394 linhas e outros 28 acima de 300) | Divisão por assunto; mesma contagem de testes antes e depois |
+| R7 | `tests/` (fundacao.test.ts 4.394 linhas e outros 28 acima de 300) | Divisão por assunto; mesma contagem de testes antes e depois. **Concluída na v0.14.8**: 334 → 0 violações; dívida total 380 → 46 (só `importacao`); mesmos 494 testes listados |
 | — | `apps/api/src/importacao` | Não tem fatia própria: será reescrita pela spec da importação da base de 18 tabelas (fatia 13), já dentro da política |
+
+**Dívida conhecida após a R7.** O limite de 60 linhas por função (Q1) não é verificado em `tests/**`,
+porque o ESLint não separa os blocos `describe`/`it` das funções de apoio. Na R7, boa parte dos testes
+virou funções de apoio, e 84 delas passam de 60 linhas (medição de 10/12/2026). Dividi-las e criar uma
+verificação que as alcance fica para uma fatia futura, que ainda precisa ser aprovada.
 
 A ordem segue a concentração de dívida e o risco. Ela pode mudar se uma feature for mexer
 antes em uma das áreas; nesse caso, a refatoração da área vai junto com a feature.

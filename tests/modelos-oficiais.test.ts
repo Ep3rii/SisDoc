@@ -12,6 +12,35 @@ import { renderizarEmissaoDofV1 } from '../packages/templates/src/emissao-dof-v1
 import { renderizarEmissaoDtcV1 } from '../packages/templates/src/emissao-dtc-v1';
 import { snapshotDofModelo, snapshotDtcModelo } from './apoio/modelos-sinteticos';
 
+type DocumentoPdf = Awaited<ReturnType<typeof getDocument>['promise']>;
+type TamanhoFolha = { width: number; height: number };
+
+/** Confere que o item de texto fica dentro das margens da folha A4 e devolve o texto para juntar. */
+function textoDentroDaFolha(item: unknown, tamanho: TamanhoFolha): string {
+  if (!item || typeof item !== 'object' || !('str' in item)) return '';
+  const trecho = item as { str: string; transform: number[]; width: number; height: number };
+  if (!trecho.str.trim()) return '';
+  expect(trecho.transform[4]).toBeGreaterThanOrEqual(24);
+  expect(trecho.transform[4] + trecho.width).toBeLessThanOrEqual(tamanho.width - 24);
+  expect(trecho.transform[5]).toBeGreaterThanOrEqual(15);
+  expect(trecho.transform[5] + trecho.height).toBeLessThanOrEqual(tamanho.height);
+  return trecho.str + ' ';
+}
+
+/** Junta o texto de todas as folhas, conferindo o tamanho A4 de cada uma e as margens de cada trecho. */
+async function textoDasFolhasA4(documento: DocumentoPdf): Promise<string> {
+  let texto = '';
+  for (let indice = 1; indice <= documento.numPages; indice += 1) {
+    const folha = await documento.getPage(indice);
+    const tamanho = folha.getViewport({ scale: 1 });
+    expect(Math.abs(tamanho.width - 595.28)).toBeLessThan(1);
+    expect(Math.abs(tamanho.height - 841.89)).toBeLessThan(1);
+    const conteudo = await folha.getTextContent();
+    for (const item of conteudo.items) texto += textoDentroDaFolha(item, tamanho);
+  }
+  return texto;
+}
+
 describe('modelos oficiais versionados com dados fictícios', () => {
   let navegador: Browser;
   beforeAll(async () => {
@@ -126,22 +155,7 @@ describe('modelos oficiais versionados com dados fictícios', () => {
       const documento = await tarefa.promise;
       try {
         expect(documento.numPages).toBe(tipo === 'DTC_INSS' ? 3 : 2);
-        let texto = '';
-        for (let indice = 1; indice <= documento.numPages; indice += 1) {
-          const folha = await documento.getPage(indice);
-          const tamanho = folha.getViewport({ scale: 1 });
-          expect(Math.abs(tamanho.width - 595.28)).toBeLessThan(1);
-          expect(Math.abs(tamanho.height - 841.89)).toBeLessThan(1);
-          const conteudo = await folha.getTextContent();
-          for (const item of conteudo.items) {
-            if (!('str' in item) || !item.str.trim()) continue;
-            texto += item.str + ' ';
-            expect(item.transform[4]).toBeGreaterThanOrEqual(24);
-            expect(item.transform[4] + item.width).toBeLessThanOrEqual(tamanho.width - 24);
-            expect(item.transform[5]).toBeGreaterThanOrEqual(15);
-            expect(item.transform[5] + item.height).toBeLessThanOrEqual(tamanho.height);
-          }
-        }
+        const texto = await textoDasFolhasA4(documento);
         expect(texto).toContain('N° 1P/2026');
         expect(texto).not.toContain('SEM VALIDADE OFICIAL');
         expect(texto).toContain(tipo === 'DOF' ? 'DESCRIÇÃO DAS OCORRÊNCIAS FUNCIONAIS' : 'DADOS PESSOAIS');

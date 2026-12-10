@@ -40,6 +40,25 @@ function tiposFisicos(tipo: string): string[] {
   }
 }
 
+/** Colunas físicas de uma linha do dicionário: a cifrada ganha o sufixo e, com #, a coluna de hash. */
+function colunasDaLinha(tabela: string, nome: string, tipoBruto: string, obr: string): ColunaEsperada[] {
+  const cifrada = tipoBruto.includes('🔒');
+  const hmac = tipoBruto.includes('#');
+  const tipo = tipoBruto.replace(/[🔒#]/gu, '').trim();
+  const obrigatoria = obr === 'S';
+  if (!cifrada) return [{ tabela, coluna: nome, tipos: tiposFisicos(tipo), obrigatoria }];
+  const colunas: ColunaEsperada[] = [
+    {
+      tabela,
+      coluna: `${nome}_${FEMININAS.has(nome) ? 'cifrada' : 'cifrado'}`,
+      tipos: ['bytea'],
+      obrigatoria,
+    },
+  ];
+  if (hmac) colunas.push({ tabela, coluna: `${nome}_hash`, tipos: ['bytea'], obrigatoria });
+  return colunas;
+}
+
 export function colunasEsperadas(): ColunaEsperada[] {
   const texto = readFileSync(ARQUIVO, 'utf8').replace(/\r\n/g, '\n');
   const colunas: ColunaEsperada[] = [];
@@ -67,21 +86,7 @@ export function colunasEsperadas(): ColunaEsperada[] {
       .split('|')
       .slice(1, 4)
       .map((parte) => parte.trim());
-    const cifrada = tipoBruto.includes('🔒');
-    const hmac = tipoBruto.includes('#');
-    const tipo = tipoBruto.replace(/[🔒#]/gu, '').trim();
-    const obrigatoria = obr === 'S';
-    if (cifrada) {
-      colunas.push({
-        tabela,
-        coluna: `${nome}_${FEMININAS.has(nome) ? 'cifrada' : 'cifrado'}`,
-        tipos: ['bytea'],
-        obrigatoria,
-      });
-      if (hmac) colunas.push({ tabela, coluna: `${nome}_hash`, tipos: ['bytea'], obrigatoria });
-    } else {
-      colunas.push({ tabela, coluna: nome, tipos: tiposFisicos(tipo), obrigatoria });
-    }
+    colunas.push(...colunasDaLinha(tabela, nome, tipoBruto, obr));
   }
   return colunas;
 }

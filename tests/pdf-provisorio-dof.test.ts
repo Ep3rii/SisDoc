@@ -282,8 +282,8 @@ describe('PDF provisório de DOF sem emissão', () => {
       const mediana = (ordenadas[9] + ordenadas[10]) / 2;
       const p95 = ordenadas[18];
       const maximo = ordenadas[19];
-      console.info(
-        `PDF provisório aquecido, com gravação e sem fila: mediana ${mediana.toFixed(1)} ms; p95 ${p95.toFixed(1)} ms; máximo ${maximo.toFixed(1)} ms.`,
+      process.stdout.write(
+        `PDF provisório aquecido, com gravação e sem fila: mediana ${mediana.toFixed(1)} ms; p95 ${p95.toFixed(1)} ms; máximo ${maximo.toFixed(1)} ms.\n`,
       );
       expect(maximo).toBeLessThan(limiteTempo(5000));
     } finally {

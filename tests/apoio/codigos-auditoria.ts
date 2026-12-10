@@ -34,13 +34,11 @@ function valores(texto: string, inicio: number): string[] {
     const c = texto[i];
     if (c === "'") aspas = !aspas;
     if (!aspas && c === '(') profundidade += 1;
-    if (!aspas && c === ')') {
-      if (profundidade === 0) {
-        partes.push(atual.trim());
-        return partes;
-      }
-      profundidade -= 1;
+    if (!aspas && c === ')' && profundidade === 0) {
+      partes.push(atual.trim());
+      return partes;
     }
+    if (!aspas && c === ')') profundidade -= 1;
     if (!aspas && c === ',' && profundidade === 0) {
       partes.push(atual.trim());
       atual = '';
@@ -66,6 +64,17 @@ function acaoDoInsert(texto: string): { literal?: string; parametro?: number } |
   return {};
 }
 
+/** Códigos dos INSERT em seguranca.auditoria de um arquivo SQL; o INSERT sem literal vai para `naoResolvidos`. */
+function codigosDoSql(arquivo: string, texto: string, codigos: Set<string>, naoResolvidos: string[]): void {
+  let resto = texto;
+  for (let achado = INSERT.exec(resto); achado; achado = INSERT.exec(resto)) {
+    const acao = acaoDoInsert(resto.slice(achado.index));
+    if (acao?.literal) codigos.add(acao.literal);
+    else naoResolvidos.push(`${path.basename(arquivo)}: INSERT sem código literal`);
+    resto = resto.slice(achado.index + achado[0].length);
+  }
+}
+
 export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; naoResolvidos: string[] } {
   const codigos = new Set<string>();
   const naoResolvidos: string[] = [];
@@ -74,13 +83,7 @@ export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; n
   for (const arquivo of fontes) {
     const texto = readFileSync(arquivo, 'utf8');
     if (arquivo.endsWith('.sql')) {
-      let resto = texto;
-      for (let achado = INSERT.exec(resto); achado; achado = INSERT.exec(resto)) {
-        const acao = acaoDoInsert(resto.slice(achado.index));
-        if (acao?.literal) codigos.add(acao.literal);
-        else naoResolvidos.push(`${path.basename(arquivo)}: INSERT sem código literal`);
-        resto = resto.slice(achado.index + achado[0].length);
-      }
+      codigosDoSql(arquivo, texto, codigos, naoResolvidos);
       continue;
     }
     arvores.push(ts.createSourceFile(arquivo, texto, ts.ScriptTarget.Latest, true));
@@ -138,38 +141,59 @@ export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; n
       const nao = resolver(expressao.whenFalse, local, profundidade + 1);
       return sim && nao ? [...sim, ...nao] : null;
     }
-    if (ts.isTemplateExpression(expressao)) {
-      let parciais = [expressao.head.text];
-      for (const trecho of expressao.templateSpans) {
-        const opcoes = resolver(trecho.expression, local, profundidade + 1);
-        if (!opcoes) return null;
-        parciais = parciais.flatMap((parcial) => opcoes.map((opcao) => `${parcial}${opcao}${trecho.literal.text}`));
-      }
-      return parciais;
-    }
-    if (ts.isIdentifier(expressao)) {
-      const nome = expressao.text;
-      // Parâmetro de uma função que envolve o uso: vale o tipo dele (união de literais); no auxiliar, os chamadores.
-      for (let funcao = funcaoDe(expressao); funcao; funcao = funcaoDe(funcao)) {
-        const parametro = funcao.parameters.find((item) => ts.isIdentifier(item.name) && item.name.text === nome);
-        if (!parametro) continue;
-        if (AUXILIARES[nomeFuncao(funcao) ?? ''] !== undefined) return [];
-        const literais = uniaoDe(parametro);
-        return literais.length ? literais : null;
-      }
-      const achados = [...(propriedades.get(nome) ?? [])];
-      for (const inicial of variaveis.get(nome) ?? []) {
-        const valores = resolver(inicial, local, profundidade + 1);
-        if (valores) achados.push(...valores);
-      }
-      return achados.length ? achados : null;
-    }
+    if (ts.isTemplateExpression(expressao)) return resolverModelo(expressao, local, profundidade);
+    if (ts.isIdentifier(expressao)) return resolverIdentificador(expressao, local, profundidade);
     return null;
+  };
+  /** Combinações de texto de um template literal; nulo se algum trecho não for resolvível. */
+  const resolverModelo = (expressao: ts.TemplateExpression, local: string, profundidade: number): string[] | null => {
+    let parciais = [expressao.head.text];
+    for (const trecho of expressao.templateSpans) {
+      const opcoes = resolver(trecho.expression, local, profundidade + 1);
+      if (!opcoes) return null;
+      parciais = parciais.flatMap((parcial) => opcoes.map((opcao) => `${parcial}${opcao}${trecho.literal.text}`));
+    }
+    return parciais;
+  };
+  const resolverIdentificador = (expressao: ts.Identifier, local: string, profundidade: number): string[] | null => {
+    const nome = expressao.text;
+    // Parâmetro de uma função que envolve o uso: vale o tipo dele (união de literais); no auxiliar, os chamadores.
+    for (let funcao = funcaoDe(expressao); funcao; funcao = funcaoDe(funcao)) {
+      const parametro = funcao.parameters.find((item) => ts.isIdentifier(item.name) && item.name.text === nome);
+      if (!parametro) continue;
+      if (AUXILIARES[nomeFuncao(funcao) ?? ''] !== undefined) return [];
+      const literais = uniaoDe(parametro);
+      return literais.length ? literais : null;
+    }
+    const achados = [...(propriedades.get(nome) ?? [])];
+    for (const inicial of variaveis.get(nome) ?? []) {
+      const valores = resolver(inicial, local, profundidade + 1);
+      if (valores) achados.push(...valores);
+    }
+    return achados.length ? achados : null;
   };
   const registrar = (expressao: ts.Expression, local: string) => {
     const valores = resolver(expressao, local);
     if (valores) valores.forEach((valor) => codigos.add(valor));
     else naoResolvidos.push(`${local}: ${expressao.getText()}`);
+  };
+
+  /** INSERT escrito no TypeScript: literal na coluna acao ou parâmetro `$n` resolvido na lista da chamada. */
+  const registrarInsert = (no: ts.Node, local: string) => {
+    const acao = acaoDoInsert(no.getText());
+    if (acao?.literal) {
+      codigos.add(acao.literal);
+      return;
+    }
+    if (acao?.parametro === undefined) {
+      naoResolvidos.push(`${local}: INSERT sem coluna acao legível`);
+      return;
+    }
+    const chamada = no.parent;
+    const lista = ts.isCallExpression(chamada) ? chamada.arguments[1] : undefined;
+    const valor = lista && ts.isArrayLiteralExpression(lista) ? lista.elements[acao.parametro - 1] : undefined;
+    if (valor) registrar(valor, local);
+    else naoResolvidos.push(`${local}: INSERT com parâmetro sem lista`);
   };
 
   for (const arvore of arvores) {
@@ -183,15 +207,7 @@ export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; n
         if (posicao !== undefined && no.arguments[posicao]) registrar(no.arguments[posicao], local());
       }
       if ((ts.isStringLiteralLike(no) || ts.isTemplateExpression(no)) && INSERT.test(no.getText())) {
-        const acao = acaoDoInsert(no.getText());
-        if (acao?.literal) codigos.add(acao.literal);
-        else if (acao?.parametro !== undefined) {
-          const chamada = no.parent;
-          const lista = ts.isCallExpression(chamada) ? chamada.arguments[1] : undefined;
-          const valor = lista && ts.isArrayLiteralExpression(lista) ? lista.elements[acao.parametro - 1] : undefined;
-          if (valor) registrar(valor, local());
-          else naoResolvidos.push(`${local()}: INSERT com parâmetro sem lista`);
-        } else naoResolvidos.push(`${local()}: INSERT sem coluna acao legível`);
+        registrarInsert(no, local());
       }
       ts.forEachChild(no, visitar);
     };

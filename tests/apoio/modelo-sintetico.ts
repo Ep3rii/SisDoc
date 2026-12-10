@@ -105,6 +105,63 @@ function vinculo(matricula: string, numero: number, indice: number): VinculoMode
   };
 }
 
+/** Vínculos de uma matrícula com seus históricos; devolve o último id de histórico usado, para a sequência seguir. */
+function adicionarVinculos(
+  pacote: PacoteSintetico,
+  {
+    matricula,
+    indice,
+    vinculos,
+    historicos,
+  }: { matricula: string; indice: number; vinculos: number; historicos: number },
+  ultimoHistorico: number,
+): number {
+  let proximoHistorico = ultimoHistorico;
+  for (let numero = 1; numero <= vinculos; numero += 1) {
+    pacote.vinculo.push(vinculo(matricula, numero, indice));
+    for (let h = 0; h < historicos; h += 1) {
+      proximoHistorico += 1;
+      pacote.historico_funcional.push({
+        id: proximoHistorico,
+        matricula,
+        numero_vinculo: numero,
+        tipo: h % 2 === 0 ? 'FALTA' : 'FERIAS',
+        data_inicio: data(2015 + h, 3, 1),
+        data_fim: data(2015 + h, 3, h % 2 === 0 ? 2 : 30),
+        dias: h % 2 === 0 ? 2 : 30,
+        descricao: null,
+        codigo_ocorrencia: null,
+        portaria: null,
+        aquisitivo_inicio: h % 2 === 0 ? null : data(2014 + h, 3, 1),
+        aquisitivo_fim: h % 2 === 0 ? null : data(2015 + h, 2, 28),
+        situacao: h % 2 === 0 ? null : 'GOZADAS',
+        terco_constitucional: h % 2 === 0 ? null : 'S',
+        evento_setor: null,
+        evento_cargo: null,
+        evento_referencia: null,
+        evento_jornada_semanal: null,
+        observacao: null,
+      });
+      pacote.historico_financeiro.push({
+        id: proximoHistorico,
+        matricula,
+        numero_vinculo: numero,
+        tipo: 'SALARIO',
+        data_inicio: data(2015 + h, 1, 1),
+        data_fim: h + 1 < historicos ? data(2015 + h, 12, 31) : null,
+        referencia: 'I-A',
+        vigencia_tabela: data(2015 + h, 1, 1),
+        codigo: null,
+        simbolo: null,
+        descricao: null,
+        valor: `${1500 + h * 100}.00`,
+        observacao: null,
+      });
+    }
+  }
+  return proximoHistorico;
+}
+
 /** Gera um pacote completo e coerente (toda referência aponta para algo do próprio pacote). */
 export function gerarPacoteSintetico(opcoes: OpcoesSinteticas = {}): PacoteSintetico {
   const total = opcoes.pessoas ?? 10;
@@ -129,48 +186,7 @@ export function gerarPacoteSintetico(opcoes: OpcoesSinteticas = {}): PacoteSinte
     for (const matricula of matriculas) {
       pacote.matricula.push({ matricula, cpf: pessoa.cpf, matricula_2: null });
       const vinculos = segundoVinculo && indice % segundoVinculo === 0 ? 2 : 1;
-      for (let numero = 1; numero <= vinculos; numero += 1) {
-        pacote.vinculo.push(vinculo(matricula, numero, indice));
-        for (let h = 0; h < historicos; h += 1) {
-          proximoHistorico += 1;
-          pacote.historico_funcional.push({
-            id: proximoHistorico,
-            matricula,
-            numero_vinculo: numero,
-            tipo: h % 2 === 0 ? 'FALTA' : 'FERIAS',
-            data_inicio: data(2015 + h, 3, 1),
-            data_fim: data(2015 + h, 3, h % 2 === 0 ? 2 : 30),
-            dias: h % 2 === 0 ? 2 : 30,
-            descricao: null,
-            codigo_ocorrencia: null,
-            portaria: null,
-            aquisitivo_inicio: h % 2 === 0 ? null : data(2014 + h, 3, 1),
-            aquisitivo_fim: h % 2 === 0 ? null : data(2015 + h, 2, 28),
-            situacao: h % 2 === 0 ? null : 'GOZADAS',
-            terco_constitucional: h % 2 === 0 ? null : 'S',
-            evento_setor: null,
-            evento_cargo: null,
-            evento_referencia: null,
-            evento_jornada_semanal: null,
-            observacao: null,
-          });
-          pacote.historico_financeiro.push({
-            id: proximoHistorico,
-            matricula,
-            numero_vinculo: numero,
-            tipo: 'SALARIO',
-            data_inicio: data(2015 + h, 1, 1),
-            data_fim: h + 1 < historicos ? data(2015 + h, 12, 31) : null,
-            referencia: 'I-A',
-            vigencia_tabela: data(2015 + h, 1, 1),
-            codigo: null,
-            simbolo: null,
-            descricao: null,
-            valor: `${1500 + h * 100}.00`,
-            observacao: null,
-          });
-        }
-      }
+      proximoHistorico = adicionarVinculos(pacote, { matricula, indice, vinculos, historicos }, proximoHistorico);
     }
     if (indice % 3 === 0) {
       pacote.dependente.push({

@@ -1,22 +1,12 @@
 // Fatia 9 (T139; contracts/auditoria.md §1-§3; research.md R9; FR-029; US8 cena 2): auditoria filtrada no servidor,
 // com frase, nome e matrícula do usuário, alvo legível e exportação em CSV, num cluster descartável com dados fictícios.
-import {
-  FRASES_AUDITORIA,
-  paginaAuditoriaSchema,
-  previaDtcSchema,
-  documentoDtcSchema,
-  situacaoEmissaoSchema,
-  type SituacaoEmissao,
-} from '@sisdoc/contratos';
+import { FRASES_AUDITORIA, paginaAuditoriaSchema, type SituacaoEmissao } from '@sisdoc/contratos';
 import { randomUUID } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { registrarAprovacaoModelo } from '../apps/api/dist/setup/aprovacao-modelo.js';
 import { codigosAuditoriaDoFonte } from './apoio/codigos-auditoria';
-import { cpfSintetico } from './apoio/dados-sinteticos.js';
-import { inserirFonteSintetica } from './apoio/fonte-sintetica.js';
 import { iniciarServicoDescartavel, type ServicoDescartavel, type SessaoTeste } from './apoio/servico-descartavel';
+import { semearAuditoriaFiltrada, type Chave } from './apoio/auditoria-filtrada.js';
 
-type Chave = 'analista' | 'coordenador' | 'admin' | 'formula';
 const SEM_PERIODO = 'Informe um período de até 92 dias ou filtre por usuário, matrícula ou documento.';
 
 /** Data de hoje (aaaa-mm-dd) no fuso de São Paulo. */
@@ -52,7 +42,6 @@ describe('todo código de auditoria do código-fonte tem frase (contracts/audito
 describe('auditoria filtrada no servidor e exportação em CSV (fatia 9)', () => {
   let servico: ServicoDescartavel | undefined;
   const usuarios = new Map<Chave, { id: string; sessao: SessaoTeste }>();
-  let marcadorId = '';
   let emitida: SituacaoEmissao;
   const pessoas: Array<{ pessoaId: string; vinculoId: string; matricula: string }> = [];
   const api = () => {
@@ -97,117 +86,7 @@ describe('auditoria filtrada no servidor e exportação em CSV (fatia 9)', () =>
   beforeAll(async () => {
     process.on('warning', ouvirAviso);
     servico = await iniciarServicoDescartavel('auditoriafiltros');
-    // Eventos antigos, gravados antes de tudo (o id cresce com o tempo, como na Produção): limites do dia em São Paulo
-    // (UTC-3) e um lote de 10.001 eventos para o limite da exportação.
-    marcadorId = randomUUID();
-    await servico.banco.query(
-      `INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
-      VALUES ($1, 'MARCADOR-FICTICIO', 'Operador marcador fictício', 'x', 'analista', false)`,
-      [marcadorId],
-    );
-    await servico.banco.query(
-      `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, ip, detalhes, em) VALUES
-      ($1, 'logout', 'autenticacao', '10.9.8.7', '{"segredo":"Detalhe fictício que nunca sai"}', '2024-01-16T02:59:59Z'),
-      ($1, 'logout', 'autenticacao', '10.9.8.7', '{}', '2024-01-16T03:00:00Z')`,
-      [marcadorId],
-    );
-    await servico.banco.query(
-      `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, em)
-      SELECT $1, 'login', 'autenticacao', '2024-02-20T12:00:00Z'::timestamptz + (n || ' milliseconds')::interval
-      FROM generate_series(1, 10001) AS n`,
-      [marcadorId],
-    );
-
-    for (const [chave, papel] of [
-      ['analista', 'analista'],
-      ['coordenador', 'coordenador'],
-      ['admin', 'admin'],
-      ['formula', 'analista'],
-    ] as const) {
-      usuarios.set(chave, await servico.criarUsuario(chave, papel));
-    }
-    // Nomes que começam como fórmula de planilha: o CSV os escapa.
-    await servico.banco.query("UPDATE seguranca.usuario SET nome = '=SOMA(1;2) fictícia' WHERE id = $1", [
-      usuarios.get('formula')!.id,
-    ]);
-    await registrarAprovacaoModelo(servico.banco, {
-      tipo: 'DTC_IPAM',
-      aprovadoPor: 'Aprovador fictício',
-      referenciaDecisao: 'Decisão sintética',
-    });
-    for (const [indice, matricula] of ['AUD1', 'AUD2'].entries()) {
-      const fonte = await inserirFonteSintetica(servico.banco, servico.protetor, {
-        nome: `Pessoa Auditoria ${indice + 1} Fictícia`,
-        cpf: cpfSintetico(960000000 + indice),
-        matricula,
-      });
-      pessoas.push(fonte);
-    }
-    // O coordenador cria e emite direto uma DTC IPAM da pessoa 1.
-    const criada = await servico.requisitar({
-      metodo: 'POST',
-      rota: 'dtc',
-      sessao: sessao('coordenador'),
-      corpo: {
-        tipo: 'DTC_IPAM',
-        pessoaId: pessoas[0].pessoaId,
-        vinculoId: pessoas[0].vinculoId,
-        confirmacaoDados: true,
-        periodos: [
-          {
-            inicio: '1980-01-01',
-            fim: '1981-12-31',
-            categoria: null,
-            cargo: null,
-            anos: [1980, 1981].map((ano) => ({
-              ano,
-              abrangencia: 'intervalo_declarado',
-              faltas: 0,
-              ts: 0,
-              pf: 0,
-              ip: 0,
-              outros: 0,
-              pb: 0,
-              pv: 0,
-              licencaPremio: 0,
-            })),
-          },
-        ],
-        cargos: [],
-        processo: '1234/5678',
-        confirmarInicioAjustado: false,
-        inss: null,
-      },
-    });
-    expect(criada.status, criada.corpo).toBe(201);
-    const documento = documentoDtcSchema.parse(JSON.parse(criada.corpo));
-    const previa = previaDtcSchema.parse(
-      JSON.parse(
-        (
-          await servico.requisitar({
-            metodo: 'GET',
-            rota: `dtc/${documento.id}/previa`,
-            sessao: sessao('coordenador'),
-          })
-        ).corpo,
-      ),
-    );
-    const resposta = await servico.requisitar({
-      metodo: 'POST',
-      rota: `dtc/${documento.id}/emitir`,
-      sessao: sessao('coordenador'),
-      chave: randomUUID(),
-      corpo: { revisao: previa.documento.revisao, provaFonte: previa.fonte.provaFonte, revisaoConfirmada: true },
-    });
-    expect(resposta.status, resposta.corpo).toBe(200);
-    emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
-    // O analista abre a ficha da pessoa 2.
-    const ficha = await servico.requisitar({
-      metodo: 'GET',
-      rota: `servidores/${pessoas[1].pessoaId}/ficha`,
-      sessao: sessao('analista'),
-    });
-    expect(ficha.status, ficha.corpo).toBe(200);
+    emitida = await semearAuditoriaFiltrada(servico, usuarios, pessoas);
   }, 600000);
 
   afterAll(async () => {
@@ -329,6 +208,7 @@ describe('auditoria filtrada no servidor e exportação em CSV (fatia 9)', () =>
     expect(resposta.status, resposta.corpo).toBe(200);
     expect(resposta.headers['content-type']).toBe('text/csv; charset=utf-8');
     expect(resposta.headers['content-disposition']).toMatch(/^attachment; filename="auditoria-\d{8}-\d{6}\.csv"$/);
+    // eslint-disable-next-line no-irregular-whitespace -- BOM do CSV exportado, retirado antes de comparar as linhas
     const linhas = resposta.corpo.replace(/^﻿/, '').trimEnd().split('\r\n');
     expect(linhas[0]).toBe('Data;Usuário;Matrícula do usuário;Ação;Alvo');
     expect(linhas.length).toBeGreaterThan(5);
@@ -346,6 +226,7 @@ describe('auditoria filtrada no servidor e exportação em CSV (fatia 9)', () =>
 
     const marcador = await exportar('admin', { usuario: 'MARCADOR-FICTICIO', de: '2024-01-15', ate: '2024-01-16' });
     expect(marcador.status, marcador.corpo).toBe(200);
+    // eslint-disable-next-line no-irregular-whitespace -- BOM do CSV exportado, retirado antes de comparar as linhas
     expect(marcador.corpo.replace(/^﻿/, '').trimEnd().split('\r\n').slice(1)).toEqual([
       '16/01/2024 00:00:00;Operador marcador fictício;MARCADOR-FICTICIO;Saiu do sistema;',
       '15/01/2024 23:59:59;Operador marcador fictício;MARCADOR-FICTICIO;Saiu do sistema;',

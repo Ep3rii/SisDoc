@@ -4,6 +4,7 @@ const path = require('node:path');
 const { ambientePowerShell } = require('./ambiente-powershell.cjs');
 const { validarDestinos } = require('./isolar-testes.cjs');
 
+// eslint-disable-next-line no-control-regex -- o PostgreSQL embutido exige caminho ASCII; a faixa \x00-\x7f é intencional
 const ascii = (caminho) => !/[^\x00-\x7f]/.test(caminho);
 
 /**
