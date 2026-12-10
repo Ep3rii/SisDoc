@@ -390,55 +390,6 @@
       "count": 1
     }
   },
-  "apps/web/src/documentos/emissao.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/documentos/emitidos.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
-  "apps/web/src/documentos/exclusao-documento.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/documentos/lista-documentos.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 2
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 3
-    }
-  },
-  "apps/web/src/documentos/memoria-filtros.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 4
-    }
-  },
   "apps/web/src/infraestrutura/administracao.api.ts": {
     "max-depth": {
       "count": 1
@@ -459,50 +410,6 @@
   },
   "apps/web/src/infraestrutura/http.ts": {
     "max-depth": {
-      "count": 1
-    }
-  },
-  "apps/web/src/revisao/comum.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "@typescript-eslint/no-unused-vars": {
-      "count": 2
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/revisao/fila-emissao.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-depth": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/revisao/painel-decisao.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/web/src/revisao/revisao.tsx": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    },
-    "max-lines-per-function": {
       "count": 1
     }
   },

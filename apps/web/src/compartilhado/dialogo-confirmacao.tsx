@@ -27,7 +27,7 @@ export type OpcoesConfirmacao = {
   descricao?: ReactNode;
 };
 /** `inicial`: o motivo digitado numa tentativa anterior que falhou, para não ser digitado de novo. */
-type OpcoesComMotivo = OpcoesConfirmacao & { motivo: { rotulo: string; maximo?: number; inicial?: string } };
+export type OpcoesComMotivo = OpcoesConfirmacao & { motivo: { rotulo: string; maximo?: number; inicial?: string } };
 
 /**
  * `confirmar(opcoes)` resolve `true` só pelo botão da ação; Esc, "Cancelar" ou outro pedido resolvem `false`.
