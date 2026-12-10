@@ -19,15 +19,17 @@ import {
   paginaAuditoriaQuerySchema,
   paginaUsuariosQuerySchema,
   redefinirSenhaSchema,
+  type PaginaAuditoria,
+  type PaginaUsuarios,
+  type UsuarioAdministrativo,
 } from '@sisdoc/contratos';
-import { z } from 'zod';
+import type { z } from 'zod';
+import { identificadorUuid } from '../identificador-uuid';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from './guarda';
 import { UsuariosService } from './usuarios';
 
 function idUsuario(valor: string): string {
-  const resultado = z.uuid().safeParse(valor);
-  if (!resultado.success) throw new BadRequestException('Identificador de usuário inválido.');
-  return resultado.data;
+  return identificadorUuid(valor, 'Identificador de usuário inválido.');
 }
 
 /** Mensagem das regras dos filtros (período, janela, datas), nunca o valor recebido; senão, a mensagem padrão. */
@@ -41,7 +43,7 @@ export class UsuariosController {
 
   @ExigirAcao('gerenciar_usuarios')
   @Get('usuarios')
-  listar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  listar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<PaginaUsuarios> {
     const dados = paginaUsuariosQuerySchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
     return this.usuarios.listar(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
@@ -49,7 +51,7 @@ export class UsuariosController {
 
   @ExigirAcao('gerenciar_usuarios')
   @Post('usuarios')
-  criar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  criar(@Body() corpo: unknown, @Req() req: RequisicaoAutenticada): Promise<UsuarioAdministrativo> {
     const dados = criarUsuarioSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Confira matrícula, nome, perfil, e-mail e senha do usuário.');
     return this.usuarios.criar(exigirSessao(req), ipRequisicao(req), dados.data);
@@ -57,7 +59,11 @@ export class UsuariosController {
 
   @ExigirAcao('gerenciar_usuarios')
   @Patch('usuarios/:id')
-  atualizar(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  atualizar(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<UsuarioAdministrativo> {
     const dados = atualizarUsuarioSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe campos válidos para atualizar o usuário.');
     return this.usuarios.atualizar(exigirSessao(req), ipRequisicao(req), idUsuario(id), dados.data);
@@ -66,7 +72,11 @@ export class UsuariosController {
   @ExigirAcao('gerenciar_usuarios')
   @Post('usuarios/:id/redefinir-senha')
   @HttpCode(200)
-  async redefinir(@Param('id') id: string, @Body() corpo: unknown, @Req() req: RequisicaoAutenticada) {
+  async redefinir(
+    @Param('id') id: string,
+    @Body() corpo: unknown,
+    @Req() req: RequisicaoAutenticada,
+  ): Promise<{ redefinida: true }> {
     const dados = redefinirSenhaSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe uma nova senha válida.');
     await this.usuarios.redefinirSenha(exigirSessao(req), ipRequisicao(req), idUsuario(id), dados.data.senha);
@@ -75,7 +85,7 @@ export class UsuariosController {
 
   @ExigirAcao('consultar_auditoria')
   @Get('auditoria')
-  auditoria(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  auditoria(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<PaginaAuditoria> {
     const dados = paginaAuditoriaQuerySchema.safeParse(consulta);
     if (!dados.success)
       throw new BadRequestException(mensagemFiltros(dados.error, 'Paginação inválida; o limite máximo é 50.'));
@@ -89,7 +99,7 @@ export class UsuariosController {
     @Query() consulta: unknown,
     @Req() req: RequisicaoAutenticada,
     @Res() resposta: ServerResponse,
-  ) {
+  ): Promise<void> {
     const dados = exportacaoAuditoriaQuerySchema.safeParse(consulta);
     if (!dados.success)
       throw new BadRequestException(mensagemFiltros(dados.error, 'Confira os filtros da exportação.'));

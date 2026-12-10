@@ -90,53 +90,6 @@
       "count": 3
     }
   },
-  "apps/api/src/seguranca/auditoria-consulta.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 2
-    }
-  },
-  "apps/api/src/seguranca/autenticacao.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/api/src/seguranca/guarda.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 2
-    }
-  },
-  "apps/api/src/seguranca/usuarios.cli.ts": {
-    "max-depth": {
-      "count": 3
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "apps/api/src/seguranca/usuarios.controller.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 6
-    }
-  },
-  "apps/api/src/servidores/servidores.controller.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 5
-    }
-  },
-  "apps/api/src/servidores/servidores.ts": {
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 4
-    }
-  },
   "apps/api/src/sincronizacao/cliente-api.ts": {
     "max-classes-per-file": {
       "count": 1
