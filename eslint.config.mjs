@@ -82,8 +82,10 @@ export default defineConfig(
     },
   },
   {
-    // Nos testes, describe/it são blocos de organização, não funções de negócio; o limite de
-    // tamanho vale para o arquivo e para as funções auxiliares, que ficam fora desses blocos.
+    // Nos testes, describe/it são blocos de organização, não funções de negócio. O ESLint não
+    // distingue esses blocos das funções de apoio, então o limite por função fica desligado em
+    // tests/** e só vale o limite por arquivo. As funções de apoio acima de 60 linhas são dívida
+    // registrada em docs/QUALIDADE_CODIGO.md (seção 3).
     files: ['tests/**/*.{ts,tsx}'],
     rules: {
       'max-lines-per-function': 'off',

@@ -51,7 +51,7 @@ Esperado: pelo CPF, lista as matrículas; pela matrícula, lista os vínculos; r
 ## 5. Cálculo e documentos (US5, SC-006)
 
 ```bash
-npm test -- tests/calculo.test.ts tests/emissao.test.ts tests/dtc.test.ts
+npm test -- tests/calculo.test.ts tests/emissao- tests/dtc-
 ```
 
 Esperado: casos GT-01, GT-REF e GT-02…GT-11 inalterados; DOF e DTCs emitidas para um

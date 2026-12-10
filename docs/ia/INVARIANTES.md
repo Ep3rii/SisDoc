@@ -101,7 +101,7 @@ Referências: decisões [027](../decisoes/emissao-pdf-e-modelos.md#exclusao-fisi
 Cobertura representativa a consultar:
 [cálculo](../../tests/calculo.test.ts),
 [API/navegador](../../tests/calculo-navegador.test.ts),
-[emissão](../../tests/emissao.test.ts) e
+[emissão](../../tests/emissao-numeracao.test.ts) e
 [transações](../../tests/resultado-transacao.test.ts).
 
 ## Autenticação, permissões e auditoria

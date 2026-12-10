@@ -24,7 +24,7 @@ node scripts/executar-testes.cjs --exclude "tests/visual/**" <arquivos>
 ```bash
 node scripts/executar-testes.cjs --exclude "tests/visual/**" \
   tests/fundacao.test.ts tests/referencias-transferencia.test.ts tests/contratos.test.ts \
-  tests/interface-busca-servidor.test.ts tests/interface-ajustes-visuais.test.ts
+  tests/interface-busca-servidor- tests/interface-ajustes-visuais-
 ```
 
 Esperado:
@@ -41,8 +41,8 @@ Esperado:
 
 ```bash
 node scripts/executar-testes.cjs --exclude "tests/visual/**" \
-  tests/permissoes.test.ts tests/emissao.test.ts tests/dtc.test.ts tests/fundacao.test.ts \
-  tests/encaminhamento-dof.test.ts tests/interface-rascunhos.test.ts tests/interface-dtc.test.ts
+  tests/permissoes.test.ts tests/emissao- tests/dtc- tests/fundacao.test.ts \
+  tests/encaminhamento-dof.test.ts tests/interface-rascunhos- tests/interface-dtc-
 ```
 
 Esperado:
@@ -64,7 +64,7 @@ Esperado:
 Mesmo comando do roteiro 2, filtrando os casos de emissão:
 
 ```bash
-node scripts/executar-testes.cjs --exclude "tests/visual/**" tests/emissao.test.ts tests/dtc.test.ts -t "confer"
+node scripts/executar-testes.cjs --exclude "tests/visual/**" tests/emissao- tests/dtc- -t "confer"
 ```
 
 O filtro `-t "confer"` vale para os casos novos da fatia 2, que levam "conferência" no
@@ -90,7 +90,7 @@ Esperado, com documentos fictícios:
 ```bash
 node scripts/executar-testes.cjs --exclude "tests/visual/**" \
   tests/contratos.test.ts tests/encaminhamento-dof.test.ts tests/blocos-dof.test.ts tests/processo.test.ts \
-  tests/dtc.test.ts
+  tests/dtc-
 ```
 
 Esperado:
@@ -105,7 +105,7 @@ Esperado:
 ## 5. DTC: motivo da devolução e encaminhamento (fatias 5 e 3; FR-021, SC-008)
 
 ```bash
-node scripts/executar-testes.cjs --exclude "tests/visual/**" tests/dtc.test.ts tests/encaminhamento-dof.test.ts
+node scripts/executar-testes.cjs --exclude "tests/visual/**" tests/dtc- tests/encaminhamento-dof.test.ts
 ```
 
 Esperado:
@@ -193,7 +193,7 @@ Esperado:
 ## 9. Contagem de cliques dos objetivos (a)–(j) (fatias 7 a 12; SC-001, SC-002, SC-004, SC-009)
 
 ```bash
-node scripts/executar-testes.cjs --exclude "tests/visual/**" tests/fluxos-cliques.test.ts
+node scripts/executar-testes.cjs --exclude "tests/visual/**" tests/fluxos-cliques-
 ```
 
 *(novo, cresce a cada fatia)*. O teste roda no Playwright, com a massa fictícia, e conta

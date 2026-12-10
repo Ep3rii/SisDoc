@@ -9,8 +9,8 @@ import {
 
 const web = prepararNavegadorWebEstatica();
 
-// Fatia 9: Auditoria e Documentos emitidos passaram a filtrar no servidor (tests/interface-usuarios.test.ts e
-// tests/interface-emitidos.test.ts); o filtro da lista carregada continua em Usuários.
+// Fatia 9: Auditoria e Documentos emitidos passaram a filtrar no servidor (tests/interface-usuarios-auditoria.test.ts e
+// tests/interface-emitidos-busca.test.ts); o filtro da lista carregada continua em Usuários.
 it('padroniza filtro e atualização em Usuários sem gravar dados', async () => {
   const page = await web.navegador.newPage();
   let leituras = 0;

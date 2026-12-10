@@ -136,7 +136,7 @@ export class EmissoesController {
 
   /**
    * @deprecated Substituído por `GET /emissoes` (fatia 9; contracts/emitidos-busca.md): a web não o usa mais. Mantido,
-   * com os tetos de 5 e 50, para os clientes e testes atuais (tests/emissao.test.ts, tests/dtc.test.ts).
+   * com os tetos de 5 e 50, para os clientes e testes atuais (tests/emissao-*.test.ts, tests/dtc-*.test.ts).
    */
   @ExigirAcao('consultar_emissoes')
   @Get('historico')
