@@ -51,6 +51,7 @@ export type ServicoDescartavel = {
 /** Instala o SisDoc em pasta e banco temporários; o worker de PDF fica desligado. */
 export async function iniciarServicoDescartavel(prefixo: string): Promise<ServicoDescartavel> {
   const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
+  // eslint-disable-next-line no-control-regex -- o PostgreSQL embutido exige caminho ASCII; a faixa \x00-\x7f é intencional
   if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
     throw new Error(
       'Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.',
