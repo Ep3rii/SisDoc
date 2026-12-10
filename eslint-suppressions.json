@@ -57,27 +57,6 @@
       "count": 1
     }
   },
-  "packages/calculo/src/adaptador-dof.ts": {
-    "@typescript-eslint/explicit-module-boundary-types": {
-      "count": 1
-    }
-  },
-  "packages/calculo/src/adaptador-dtc.ts": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
-  "packages/calculo/src/motor.ts": {
-    "max-depth": {
-      "count": 17
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "packages/contratos/src/ajustes-cadastro.ts": {
     "no-control-regex": {
       "count": 1

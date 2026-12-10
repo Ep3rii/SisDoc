@@ -1,13 +1,19 @@
-import { resultadoCalculoDofSchema, type SolicitarCalculoDof } from '@sisdoc/contratos';
+import { resultadoCalculoDofSchema, type ResultadoCalculoDof, type SolicitarCalculoDof } from '@sisdoc/contratos';
 import { calcular } from './motor';
 import { REGRAS_PLANILHA } from './regras';
+import { mensagensUnicas, referenciaRegra } from './resumo-calculo';
 import { linhasDeclaracaoDof } from './texto';
 
-export function calcularPreviaDof(dados: SolicitarCalculoDof, admissao: string, dataReferencia: string) {
-  admissao = dados.ajustesCadastro?.admissao ?? admissao;
+/** Prévia da DOF; as propriedades opostas ficam opcionais para a web ler .resultado e .erro sem estreitar. */
+export function calcularPreviaDof(
+  dados: SolicitarCalculoDof,
+  admissao: string,
+  dataReferencia: string,
+): { resultado: ResultadoCalculoDof; erro?: undefined } | { erro: string; resultado?: undefined } {
+  const admissaoConsiderada = dados.ajustesCadastro?.admissao ?? admissao;
   const calculo = calcular({
     tipo: 'DOF',
-    posse: admissao,
+    posse: admissaoConsiderada,
     dataReferencia,
     periodos: [
       {
@@ -19,16 +25,12 @@ export function calcularPreviaDof(dados: SolicitarCalculoDof, admissao: string, 
     ],
     regras: REGRAS_PLANILHA,
   });
-  if (!calculo.sucesso) return { erro: [...new Set(calculo.erros.map((erro) => erro.mensagem))].join(' ') };
+  if (!calculo.sucesso) return { erro: mensagensUnicas(calculo.erros.map((erro) => erro.mensagem)) };
   const periodo = calculo.periodos[0];
   return {
     resultado: resultadoCalculoDofSchema.parse({
-      admissaoConsiderada: admissao,
-      regra: {
-        codigo: calculo.regras.codigo,
-        versao: calculo.regras.versao,
-        classificacao: calculo.regras.classificacao,
-      },
+      admissaoConsiderada,
+      regra: referenciaRegra(calculo.regras),
       periodo: {
         inicioInformado: periodo.inicioInformado,
         inicioEfetivo: periodo.inicioEfetivo,
