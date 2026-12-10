@@ -160,14 +160,16 @@ export type SituacaoSalvamento = {
 };
 
 /** Por que "Salvar" não grava agora (FR-032), ao lado do botão. */
-export function bloqueioDoSalvamento(s: SituacaoSalvamento): string | null {
-  if (!s.podeEditar || s.ocupado) return null;
-  if (s.pendenciasLocais.length || s.pendencias.some((item) => item.id === 'calculo'))
+export function bloqueioDoSalvamento(situacao: SituacaoSalvamento): string | null {
+  if (!situacao.podeEditar || situacao.ocupado) return null;
+  if (situacao.pendenciasLocais.length || situacao.pendencias.some((item) => item.id === 'calculo'))
     return 'Resolva as pendências da etapa Revisar para salvar.';
-  if (!s.documento)
-    return s.conferiu ? null : 'Para criar o rascunho, marque "Conferi a prévia com os documentos" na etapa Revisar.';
-  if (!s.alterado) return 'Nenhuma alteração para salvar.';
-  if (!s.motivo.trim()) return 'Informe o motivo da alteração.';
+  if (!situacao.documento)
+    return situacao.conferiu
+      ? null
+      : 'Para criar o rascunho, marque "Conferi a prévia com os documentos" na etapa Revisar.';
+  if (!situacao.alterado) return 'Nenhuma alteração para salvar.';
+  if (!situacao.motivo.trim()) return 'Informe o motivo da alteração.';
   return null;
 }
 
@@ -185,15 +187,16 @@ export type SituacaoGesto = {
 };
 
 /** Por que o gesto não pode rodar agora (FR-032), ao lado do botão. */
-export function motivoDoGesto(acao: GestoDtc, s: SituacaoGesto): string | null {
-  if (s.ocupado) return null;
-  if (s.salvarAntes && s.pendenciasLocais.length) return 'Resolva as pendências acima antes de concluir.';
-  if (s.salvarAntes && s.documento && !s.motivo.trim()) return 'Informe o motivo da alteração no rodapé.';
-  if (acao !== 'encaminhar' && s.pendencias.length)
+export function motivoDoGesto(acao: GestoDtc, situacao: SituacaoGesto): string | null {
+  if (situacao.ocupado) return null;
+  if (situacao.salvarAntes && situacao.pendenciasLocais.length) return 'Resolva as pendências acima antes de concluir.';
+  if (situacao.salvarAntes && situacao.documento && !situacao.motivo.trim())
+    return 'Informe o motivo da alteração no rodapé.';
+  if (acao !== 'encaminhar' && situacao.pendencias.length)
     return `Resolva as pendências acima para ${acao === 'emitir' ? 'emitir' : 'conferir'}.`;
-  if (acao === 'emitir' && s.modeloSemAprovacao) return `${EMISSAO_INDISPONIVEL_MODELO}.`;
-  if (acao === 'encaminhar' && !s.temDestinatario) return 'Escolha o coordenador que vai conferir.';
-  if (!s.temPrevia) return 'Aguarde a prévia para concluir.';
-  if (!s.conferiu) return 'Marque "Conferi a prévia com os documentos" para concluir.';
+  if (acao === 'emitir' && situacao.modeloSemAprovacao) return `${EMISSAO_INDISPONIVEL_MODELO}.`;
+  if (acao === 'encaminhar' && !situacao.temDestinatario) return 'Escolha o coordenador que vai conferir.';
+  if (!situacao.temPrevia) return 'Aguarde a prévia para concluir.';
+  if (!situacao.conferiu) return 'Marque "Conferi a prévia com os documentos" para concluir.';
   return null;
 }

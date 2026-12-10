@@ -28,38 +28,38 @@ export type AlteracoesDof = {
 };
 
 /** Cola um bloco de valores (linhas e colunas de planilha) a partir da célula; só números inteiros não negativos. */
-function colar(c: ContextoAlteracoesDof, ano: number, campo: Campo, texto: string): boolean {
+function colar(contexto: ContextoAlteracoesDof, ano: number, campo: Campo, texto: string): boolean {
   const matriz = lerColagem(texto);
   if (!colagemValida(matriz)) {
-    c.onErro(new ErroApi(400, 'Só é possível colar números inteiros de dias (sem letras, datas ou sinais).'));
+    contexto.onErro(new ErroApi(400, 'Só é possível colar números inteiros de dias (sem letras, datas ou sinais).'));
     return false;
   }
   if (matriz.length === 1 && matriz[0].length === 1) return false;
   const coluna = campos.findIndex(([atual]) => atual === campo);
-  const linhaInicial = c.anos.indexOf(ano);
-  c.setValores((anteriores) => colarNaTabela(anteriores, matriz, c.anos, linhaInicial, coluna));
+  const linhaInicial = contexto.anos.indexOf(ano);
+  contexto.setValores((anteriores) => colarNaTabela(anteriores, matriz, contexto.anos, linhaInicial, coluna));
   return true;
 }
 
 /** As alterações feitas pelo operador nas etapas; refeitas a cada render, como os dados que leem. */
-export function criarAlteracoesDof(c: ContextoAlteracoesDof): AlteracoesDof {
+export function criarAlteracoesDof(contexto: ContextoAlteracoesDof): AlteracoesDof {
   return {
     atualizarCelula: (ano, campo, valor) => {
-      c.setValores((anteriores) => ({ ...anteriores, [ano]: { ...anteriores[ano], [campo]: valor } }));
-      c.setMensagem('');
+      contexto.setValores((anteriores) => ({ ...anteriores, [ano]: { ...anteriores[ano], [campo]: valor } }));
+      contexto.setMensagem('');
     },
-    colar: (ano, campo, texto) => colar(c, ano, campo, texto),
-    confirmarVazios: (marcado) => c.setVaziosConfirmados(marcado ? new Set(c.vazios) : new Set()),
-    alterarCadastro: (ajustes) => c.setAjustesCadastro(ajustes),
+    colar: (ano, campo, texto) => colar(contexto, ano, campo, texto),
+    confirmarVazios: (marcado) => contexto.setVaziosConfirmados(marcado ? new Set(contexto.vazios) : new Set()),
+    alterarCadastro: (ajustes) => contexto.setAjustesCadastro(ajustes),
     alterarProcesso: (numero, remover) => {
-      c.setProcesso(numero);
-      c.setRemoverProcesso(remover);
-      c.setMensagem('');
+      contexto.setProcesso(numero);
+      contexto.setRemoverProcesso(remover);
+      contexto.setMensagem('');
     },
     alterarBlocos: (novos) => {
-      c.setBlocos(novos);
-      c.setMensagem('');
+      contexto.setBlocos(novos);
+      contexto.setMensagem('');
     },
-    setRevisouPrevia: (marcado) => c.setPreviaRevisada(marcado ? c.conteudoPrevia : null),
+    setRevisouPrevia: (marcado) => contexto.setPreviaRevisada(marcado ? contexto.conteudoPrevia : null),
   };
 }

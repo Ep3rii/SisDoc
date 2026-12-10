@@ -112,11 +112,11 @@ type PropsPeriodoDtc = {
 };
 
 /** Um período: datas (e, no INSS, cargo e categoria), a grade anual e a remoção quando há mais de um. */
-function PeriodoDtcFieldset(p: PropsPeriodoDtc): JSX.Element {
-  const { id, periodo, indice } = p;
+function PeriodoDtcFieldset(props: PropsPeriodoDtc): JSX.Element {
+  const { id, periodo, indice } = props;
   const sufixo = ` do ${ordinal(indice)} período`;
   return (
-    <fieldset className="grupo-formulario periodo-dtc" disabled={p.bloqueado}>
+    <fieldset className="grupo-formulario periodo-dtc" disabled={props.bloqueado}>
       <legend>
         <strong>{ordinal(indice)} período</strong>
       </legend>
@@ -128,7 +128,7 @@ function PeriodoDtcFieldset(p: PropsPeriodoDtc): JSX.Element {
             type="date"
             required
             value={periodo.inicio}
-            onChange={(evento) => p.onAlterarPeriodo({ inicio: evento.target.value })}
+            onChange={(evento) => props.onAlterarPeriodo({ inicio: evento.target.value })}
           />
         </label>
         <label>
@@ -138,20 +138,20 @@ function PeriodoDtcFieldset(p: PropsPeriodoDtc): JSX.Element {
             type="date"
             required
             value={periodo.fim}
-            onChange={(evento) => p.onAlterarPeriodo({ fim: evento.target.value })}
+            onChange={(evento) => props.onAlterarPeriodo({ fim: evento.target.value })}
           />
         </label>
-        {p.tipo === 'DTC_INSS' && (
-          <CamposInssPeriodoDtc id={id} periodo={periodo} indice={indice} onAlterarPeriodo={p.onAlterarPeriodo} />
+        {props.tipo === 'DTC_INSS' && (
+          <CamposInssPeriodoDtc id={id} periodo={periodo} indice={indice} onAlterarPeriodo={props.onAlterarPeriodo} />
         )}
       </div>
       {periodo.anos.length > 0 ? (
-        <GradePeriodo id={id} indice={indice} anos={periodo.anos} onAlterar={p.onAlterarAno} />
+        <GradePeriodo id={id} indice={indice} anos={periodo.anos} onAlterar={props.onAlterarAno} />
       ) : (
         <p className="aviso">Informe o início e o fim para montar a grade anual deste período.</p>
       )}
-      {p.total > 1 && !p.bloqueado && (
-        <button type="button" className="perigo" onClick={p.onRemover}>
+      {props.total > 1 && !props.bloqueado && (
+        <button type="button" className="perigo" onClick={props.onRemover}>
           Remover {ordinal(indice)} período
         </button>
       )}

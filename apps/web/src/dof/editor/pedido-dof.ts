@@ -70,29 +70,34 @@ function numeroObrigatorio(valor: string): number {
 }
 
 /** Pedido de cálculo válido (o mesmo que a API recalcula ao salvar); `null` enquanto faltar algo. */
-export function montarPedidoDof(e: EntradaPedidoDof): SolicitarCalculoDof | null {
-  if (!e.periodoValido || !e.admissaoAtual || e.vazios.some((chave) => !e.vaziosConfirmados.has(chave))) return null;
+export function montarPedidoDof(entrada: EntradaPedidoDof): SolicitarCalculoDof | null {
+  if (
+    !entrada.periodoValido ||
+    !entrada.admissaoAtual ||
+    entrada.vazios.some((chave) => !entrada.vaziosConfirmados.has(chave))
+  )
+    return null;
   const validacao = solicitarCalculoDofSchema.safeParse({
-    pessoaId: e.pessoaId,
-    vinculoId: e.vinculoId,
-    inicio: e.inicio,
-    fim: e.fim,
-    anos: e.anos.map((ano) => ({
+    pessoaId: entrada.pessoaId,
+    vinculoId: entrada.vinculoId,
+    inicio: entrada.inicio,
+    fim: entrada.fim,
+    anos: entrada.anos.map((ano) => ({
       ano,
-      abrangencia: e.abrangencias[ano] ?? 'intervalo_declarado',
-      ...Object.fromEntries(campos.map(([campo]) => [campo, Number(e.valores[ano]?.[campo] || 0)])),
+      abrangencia: entrada.abrangencias[ano] ?? 'intervalo_declarado',
+      ...Object.fromEntries(campos.map(([campo]) => [campo, Number(entrada.valores[ano]?.[campo] || 0)])),
     })),
-    ...(e.acumuladoNecessario
+    ...(entrada.acumuladoNecessario
       ? {
           acumuladoAnterior: {
-            ts: numeroObrigatorio(e.anteriorTs),
-            pf: numeroObrigatorio(e.anteriorPf),
-            origem: e.origemAnterior,
+            ts: numeroObrigatorio(entrada.anteriorTs),
+            pf: numeroObrigatorio(entrada.anteriorPf),
+            origem: entrada.origemAnterior,
           },
         }
       : {}),
     confirmacaoDados: true,
-    ...(e.comAjustes ? { ajustesCadastro: e.ajustesCadastro } : {}),
+    ...(entrada.comAjustes ? { ajustesCadastro: entrada.ajustesCadastro } : {}),
   });
   return validacao.success ? validacao.data : null;
 }

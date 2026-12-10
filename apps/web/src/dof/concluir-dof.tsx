@@ -6,6 +6,7 @@ import { resumoEmitirAgoraDof, situacaoConcluirDof, type EscolhaConclusao } from
 import { ComoConcluirDof, EncaminhadaDof, PendenciasConcluirDof } from './concluir/secoes-concluir-dof';
 import { useVerificacaoConcluirDof } from './concluir/verificacao-concluir-dof';
 import { ConfirmacaoInicioDof } from './confirmacao-inicio-dof';
+import type { Coordenador } from './encaminhamento-dof';
 import type { EditorDof } from './use-editor-dof';
 
 type Props = {
@@ -18,8 +19,6 @@ type Props = {
   onEmitido: (situacao: SituacaoEmissao) => void;
   onFechar: (mensagem?: string) => void;
 };
-
-type Coordenador = { id: string; nome: string };
 
 type ContextoGestos = Pick<Props, 'e' | 'numeroVinculo' | 'onEmitido' | 'onFechar'> & {
   confirmar: Confirmar;
@@ -36,36 +35,36 @@ type GestosConcluirDof = { concluir: () => Promise<void>; retirar: () => Promise
  * Os dois gestos da etapa. "Emitir agora" passa pelo diálogo único com o resumo do documento, nunca por um confirm do
  * navegador; nada é gravado se o operador cancelar (FR-031).
  */
-function gestosConcluirDof(c: ContextoGestos): GestosConcluirDof {
-  const { e, rascunho, escolha, destinatario } = c;
+function gestosConcluirDof(contexto: ContextoGestos): GestosConcluirDof {
+  const { e, rascunho, escolha, destinatario } = contexto;
   async function concluir(): Promise<void> {
-    if (c.motivoAcao) return;
+    if (contexto.motivoAcao) return;
     if (escolha === 'enviar' && destinatario) {
       await e.encaminhar(destinatario.id, destinatario.nome);
       return;
     }
     if (escolha === 'conferir') {
       if (await e.conferir()) {
-        c.onFechar(
+        contexto.onFechar(
           'DOF conferida. Ela aparece em Conferidas para emissão, conforme as aprovações do modelo e da regra.',
         );
       }
       return;
     }
-    const confirmado = await c.confirmar({
+    const confirmado = await contexto.confirmar({
       titulo: 'Emitir agora',
       rotuloAcao: 'Emitir agora',
       descricao: DESCRICAO_EMITIR_AGORA,
-      resumo: resumoEmitirAgoraDof(e, c.numeroVinculo, c.salvarAntes, rascunho),
+      resumo: resumoEmitirAgoraDof(e, contexto.numeroVinculo, contexto.salvarAntes, rascunho),
     });
     if (!confirmado) return;
     const situacao = await e.emitir();
-    if (situacao) c.onEmitido(situacao);
+    if (situacao) contexto.onEmitido(situacao);
   }
 
   async function retirar(): Promise<void> {
     if (!rascunho?.encaminhamento) return;
-    const motivo = await c.confirmar({
+    const motivo = await contexto.confirmar({
       titulo: 'Retirar encaminhamento',
       rotuloAcao: 'Retirar encaminhamento',
       descricao: 'O rascunho volta para você e pode ser editado de novo. O coordenador deixa de vê-lo na fila dele.',

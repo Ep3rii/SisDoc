@@ -91,9 +91,9 @@ type PropsBloco = {
 };
 
 /** Um bloco da lista: ativar, editar o texto, reordenar e, se ainda não foi gravado, remover. */
-export function EditorBlocoDof(p: PropsBloco): JSX.Element {
-  const { bloco, blocos, onAlterar } = p;
-  const numero = p.indice + 1;
+export function EditorBlocoDof(props: PropsBloco): JSX.Element {
+  const { bloco, blocos, onAlterar } = props;
+  const numero = props.indice + 1;
   return (
     <section className="bloco" aria-label={`Bloco ${numero}: ${TITULOS_BLOCOS_DOF[bloco.codigo]}`}>
       <h5>
@@ -115,7 +115,7 @@ export function EditorBlocoDof(p: PropsBloco): JSX.Element {
           onChange={(evento) => onAlterar(comBlocoAlterado(blocos, bloco.id, { texto: evento.target.value }))}
         />
       </label>
-      <AcoesBlocoDof {...p} />
+      <AcoesBlocoDof {...props} />
     </section>
   );
 }

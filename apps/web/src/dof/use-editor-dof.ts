@@ -40,10 +40,20 @@ export function useEditorDof(props: Props): EditorDof {
   }, [naoSalvo, ocupado, onPendente]);
   const fontes = fontesDaPrevia({ ...lancamentos, referencia, referenciaLidaEm, rascunho, nome, matricula, admissao });
   const previa = previaNaTela({ ...edicao, ...fontes, previaLocal: calculo.previaLocal });
-  const render = { ...etapa, ...lancamentos, ...edicao, ...calculo, ...situacao, ...fontes, ...previa, id, podeSalvar };
-  const bloqueioSalvar = motivoBloqueioSalvar(render);
+  const estadoDoEditor = {
+    ...etapa,
+    ...lancamentos,
+    ...edicao,
+    ...calculo,
+    ...situacao,
+    ...fontes,
+    ...previa,
+    id,
+    podeSalvar,
+  };
+  const bloqueioSalvar = motivoBloqueioSalvar(estadoDoEditor);
   const gestos = useGestosDof({
-    ...render,
+    ...estadoDoEditor,
     csrf,
     bloqueioSalvar,
     estadoCalculo,
@@ -52,9 +62,9 @@ export function useEditorDof(props: Props): EditorDof {
     onErro,
     onLimpar,
   });
-  const alteracoes = criarAlteracoesDof({ ...render, onErro });
+  const alteracoes = criarAlteracoesDof({ ...estadoDoEditor, onErro });
   return {
-    ...render,
+    ...estadoDoEditor,
     nome,
     matricula,
     csrf,
@@ -63,7 +73,7 @@ export function useEditorDof(props: Props): EditorDof {
     somenteLeitura,
     referencia,
     bloqueioSalvar,
-    pendencias: listarPendenciasDof(render),
+    pendencias: listarPendenciasDof(estadoDoEditor),
     ...gestos,
     ...alteracoes,
   };

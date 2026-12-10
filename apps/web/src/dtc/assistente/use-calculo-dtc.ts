@@ -91,16 +91,16 @@ type EntradaCalculo = EstadoDtc & PermissoesDtc & { id: string; props: PropsAssi
  * Derivados do conteúdo: o "não salvo" (avisado ao pai), a prévia (da API ou local), os totais, as pendências e o
  * motivo de "Salvar" não gravar agora.
  */
-export function useCalculoDtc(e: EntradaCalculo): CalculoDtc {
-  const { id, conteudo, documento, previa, fonteOriginal, podeEditar } = e;
-  const { tipo, onPendente } = e.props;
+export function useCalculoDtc(entrada: EntradaCalculo): CalculoDtc {
+  const { id, conteudo, documento, previa, fonteOriginal, podeEditar } = entrada;
+  const { tipo, onPendente } = entrada.props;
   const textoConteudo = JSON.stringify(conteudo);
-  const alterado = textoConteudo !== e.base;
+  const alterado = textoConteudo !== entrada.base;
   const naoSalvo = podeEditar && alterado;
   useEffect(() => {
     onPendente(naoSalvo);
   }, [naoSalvo, onPendente]);
-  const conferiu = e.conferidoEm === textoConteudo;
+  const conferiu = entrada.conferidoEm === textoConteudo;
   const ajustes = conteudo.ajustesCadastro;
   const fonteEdicao = useMemo(
     () => (fonteOriginal ? aplicarAjustesCadastro(fonteOriginal, ajustes) : null),
@@ -123,13 +123,13 @@ export function useCalculoDtc(e: EntradaCalculo): CalculoDtc {
   const salvarAntes = !documento || alterado;
   const bloqueioSalvar = bloqueioDoSalvamento({
     podeEditar,
-    ocupado: e.ocupado !== null,
+    ocupado: entrada.ocupado !== null,
     pendenciasLocais,
     pendencias,
     documento,
     conferiu,
     alterado,
-    motivo: e.motivo,
+    motivo: entrada.motivo,
   });
   return {
     textoConteudo,
@@ -146,7 +146,7 @@ export function useCalculoDtc(e: EntradaCalculo): CalculoDtc {
     pendencias,
     salvarAntes,
     bloqueioSalvar,
-    numeroVinculo: documento?.numeroVinculo ?? fonteOriginal?.numeroVinculo ?? e.props.numeroVinculo ?? null,
-    nomeTela: documento?.nome ?? fonteEdicao?.nome ?? e.props.servidor.nome,
+    numeroVinculo: documento?.numeroVinculo ?? fonteOriginal?.numeroVinculo ?? entrada.props.numeroVinculo ?? null,
+    nomeTela: documento?.nome ?? fonteEdicao?.nome ?? entrada.props.servidor.nome,
   };
 }

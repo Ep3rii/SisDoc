@@ -47,25 +47,25 @@ function motivoConfirmarInicio({ ocupado, fonteAlterada, bloqueado, confirmar }:
 }
 
 /** Gravação da confirmação: ocupa o assistente durante o pedido e ignora a resposta se a tela já fechou. */
-function useGravacaoConfirmacaoInicio(p: Omit<Props, 'bloqueado' | 'somenteLeitura'>): GravacaoConfirmacaoInicio {
+function useGravacaoConfirmacaoInicio(props: Omit<Props, 'bloqueado' | 'somenteLeitura'>): GravacaoConfirmacaoInicio {
   const [ocupado, setOcupado] = useState(false);
   const ativa = useTelaAtiva();
   async function confirmarAjuste(): Promise<void> {
     try {
-      p.onLimpar();
+      props.onLimpar();
       setOcupado(true);
-      p.onOcupado(true);
-      const atualizado = await api.confirmarInicioDof(p.csrf, p.rascunho.id, {
-        revisao: p.rascunho.revisao,
+      props.onOcupado(true);
+      const atualizado = await api.confirmarInicioDof(props.csrf, props.rascunho.id, {
+        revisao: props.rascunho.revisao,
         confirmar: true,
       });
-      if (ativa.current) p.onAtualizar(atualizado);
+      if (ativa.current) props.onAtualizar(atualizado);
     } catch (erro) {
-      if (ativa.current) p.onErro(erroConfirmacaoInicio(erro));
+      if (ativa.current) props.onErro(erroConfirmacaoInicio(erro));
     } finally {
       if (ativa.current) {
         setOcupado(false);
-        p.onOcupado(false);
+        props.onOcupado(false);
       }
     }
   }

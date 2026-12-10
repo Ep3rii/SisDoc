@@ -1,34 +1,34 @@
 import type { ResultadoCalculoDtc } from '@sisdoc/contratos';
 import type { JSX } from 'react';
-import type { EstadoAssistenteDtc } from '../assistente/use-assistente-dtc';
+import type { PropsParteAssistenteDtc } from '../assistente/use-assistente-dtc';
 import { ConclusaoDtc, EncaminhadaDtc } from './conclusao-dtc';
 
-type PropsComEstado = { e: EstadoAssistenteDtc };
-
 /** Última etapa · Revisar: totais, avisos do cálculo, pendências com "Corrigir" e como concluir. */
-export function EtapaRevisarDtc({ e, numero }: PropsComEstado & { numero: number }): JSX.Element {
-  const { id, podeEditar, podeRetirar } = e;
+export function EtapaRevisarDtc({ assistente, numero }: PropsParteAssistenteDtc & { numero: number }): JSX.Element {
+  const { id, podeEditar, podeRetirar } = assistente;
   return (
     <>
-      <h3 id={`${id}-titulo-revisar`} ref={e.titulos.revisar} tabIndex={-1}>
+      <h3 id={`${id}-titulo-revisar`} ref={assistente.titulos.revisar} tabIndex={-1}>
         {numero}. Revisar
       </h3>
-      <TotaisRevisarDtc resultado={e.resultado} />
-      {e.avisosCalculo.length > 0 && (
+      <TotaisRevisarDtc resultado={assistente.resultado} />
+      {assistente.avisosCalculo.length > 0 && (
         <ul className="orientacoes-dof">
-          {e.avisosCalculo.map((aviso) => (
+          {assistente.avisosCalculo.map((aviso) => (
             <li key={aviso}>{aviso}</li>
           ))}
         </ul>
       )}
-      <ListaPendenciasDtc e={e} />
-      {podeEditar && (e.podeEncaminhar || e.podeConferir || e.podeEmitir) && <ConclusaoDtc e={e} />}
-      {podeRetirar && e.documento?.encaminhamento && (
-        <EncaminhadaDtc e={e} encaminhamento={e.documento.encaminhamento} />
+      <ListaPendenciasDtc assistente={assistente} />
+      {podeEditar && (assistente.podeEncaminhar || assistente.podeConferir || assistente.podeEmitir) && (
+        <ConclusaoDtc assistente={assistente} />
+      )}
+      {podeRetirar && assistente.documento?.encaminhamento && (
+        <EncaminhadaDtc assistente={assistente} encaminhamento={assistente.documento.encaminhamento} />
       )}
       {!podeEditar && !podeRetirar && (
         <p className="aviso">
-          {e.conferida
+          {assistente.conferida
             ? 'DTC conferida: a emissão ou a devolução é feita na revisão, em Conferidas.'
             : 'Consulta somente leitura: seu perfil não confere, não emite nem devolve este documento.'}
         </p>
@@ -55,8 +55,8 @@ function TotaisRevisarDtc({ resultado }: { resultado: ResultadoCalculoDtc | null
 }
 
 /** Pendências da tela e da API; "Corrigir" leva à etapa (e ao campo) de cada uma, para quem edita. */
-function ListaPendenciasDtc({ e }: PropsComEstado): JSX.Element {
-  const { id, pendencias } = e;
+function ListaPendenciasDtc({ assistente }: PropsParteAssistenteDtc): JSX.Element {
+  const { id, pendencias } = assistente;
   return (
     <section aria-labelledby={`${id}-pendencias`}>
       <h4 id={`${id}-pendencias`}>Pendências</h4>
@@ -67,14 +67,15 @@ function ListaPendenciasDtc({ e }: PropsComEstado): JSX.Element {
           {pendencias.map((pendencia) => (
             <li key={pendencia.id}>
               <span id={`${id}-pend-${pendencia.id}`}>
-                {e.etapas.find(([codigo]) => codigo === pendencia.etapa)?.[1] ?? 'Revisar'}: {pendencia.mensagem}
+                {assistente.etapas.find(([codigo]) => codigo === pendencia.etapa)?.[1] ?? 'Revisar'}:{' '}
+                {pendencia.mensagem}
               </span>
-              {pendencia.etapa !== 'revisar' && e.podeEditar && (
+              {pendencia.etapa !== 'revisar' && assistente.podeEditar && (
                 <button
                   type="button"
                   className="secundario"
                   aria-describedby={`${id}-pend-${pendencia.id}`}
-                  onClick={() => e.irPara(pendencia.etapa, pendencia.alvo)}
+                  onClick={() => assistente.irPara(pendencia.etapa, pendencia.alvo)}
                 >
                   Corrigir
                 </button>

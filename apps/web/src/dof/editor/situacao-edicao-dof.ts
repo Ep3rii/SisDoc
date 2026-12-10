@@ -26,25 +26,26 @@ export type SituacaoEdicaoDof = {
 };
 
 /** O que mudou desde a última gravação e se o rascunho ainda pode ser editado. */
-export function situacaoEdicaoDof(s: EntradaSituacaoDof): SituacaoEdicaoDof {
-  const { rascunho, pedido } = s;
+export function situacaoEdicaoDof(entrada: EntradaSituacaoDof): SituacaoEdicaoDof {
+  const { rascunho, pedido } = entrada;
   const anosExcluidos = rascunho
-    ? rascunho.entrada.anos.map((ano) => ano.ano).filter((ano) => !s.anos.includes(ano))
+    ? rascunho.entrada.anos.map((ano) => ano.ano).filter((ano) => !entrada.anos.includes(ano))
     : [];
   // Com rascunho e pedido válido, o "alterado" do cálculo é o do pedido normalizado (o que a API compara), não o do
   // texto da tela; enquanto o pedido estiver incompleto, vale o retrato do que foi digitado.
   const calculoAlterado =
-    retrato(s.estadoCalculo) !== s.base.calculo &&
+    retrato(entrada.estadoCalculo) !== entrada.base.calculo &&
     !(
       rascunho &&
       pedido &&
-      s.admissaoAtual === rascunho.resultado.admissaoConsiderada &&
+      entrada.admissaoAtual === rascunho.resultado.admissaoConsiderada &&
       mesmoPedido(pedido, rascunho.entrada)
     );
-  const blocosAlterados = retrato(s.blocos) !== s.base.blocos;
-  const processoAlterado = s.removerProcesso || s.processo.trim().toUpperCase() !== (rascunho?.processo ?? '');
+  const blocosAlterados = retrato(entrada.blocos) !== entrada.base.blocos;
+  const processoAlterado =
+    entrada.removerProcesso || entrada.processo.trim().toUpperCase() !== (rascunho?.processo ?? '');
   const naoSalvo = calculoAlterado || blocosAlterados || processoAlterado;
-  const edicaoIndisponivel = s.somenteLeitura || Boolean(rascunho?.encaminhamento);
+  const edicaoIndisponivel = entrada.somenteLeitura || Boolean(rascunho?.encaminhamento);
   const exigeMotivo = Boolean(rascunho) && naoSalvo;
   return {
     anosExcluidos,

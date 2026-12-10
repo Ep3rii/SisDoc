@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type JSX } from 'react';
 import { memoriaFiltros } from '../documentos/memoria-filtros';
 import { api } from '../infraestrutura/api';
 
-type Coordenador = { id: string; nome: string };
+/** Coordenador escolhido para conferir a DOF, no formato que a escolha recebe e devolve. */
+export type Coordenador = { id: string; nome: string };
 
 type Props = {
   id: string;

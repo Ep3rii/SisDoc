@@ -21,34 +21,38 @@ export function AssistenteDtc(props: PropsAssistenteDtc): JSX.Element {
   // O id sai daqui, uma vez: abas, painéis, campos e alvos de "Corrigir" dependem dele.
   const id = useId().replace(/:/g, '');
   const confirmar = useConfirmacao();
-  const e = useAssistenteDtc(props, id, confirmar);
-  if (e.emissao) return <DtcEmitida e={e} emissao={e.emissao} />;
+  const assistente = useAssistenteDtc(props, id, confirmar);
+  if (assistente.emissao) return <DtcEmitida assistente={assistente} emissao={assistente.emissao} />;
   return (
     <section
-      className={`estudio-dof assistente-dof assistente-dtc${e.previaRecolhida ? ' previa-recolhida' : ''}`}
+      className={`estudio-dof assistente-dof assistente-dtc${assistente.previaRecolhida ? ' previa-recolhida' : ''}`}
       aria-labelledby={`${id}-titulo`}
     >
       <div className="area-dof">
         <div className="editor-dof">
-          <CabecalhoAssistenteDtc e={e} />
-          <AbasEtapasDtc e={e} />
-          <PaineisEtapasDtc e={e} />
-          {e.mensagem && (
+          <CabecalhoAssistenteDtc assistente={assistente} />
+          <AbasEtapasDtc assistente={assistente} />
+          <PaineisEtapasDtc assistente={assistente} />
+          {assistente.mensagem && (
             <p className="aviso sucesso" role="status">
-              {e.mensagem}
+              {assistente.mensagem}
             </p>
           )}
         </div>
         <PainelPreviaAssistente
-          titulo={`Prévia da ${e.rotulo}`}
-          html={e.html}
-          rodape={e.rodape}
-          recolhida={e.previaRecolhida}
-          onRecolher={e.setPreviaRecolhida}
-          aviso={e.calculoLocal && 'erro' in e.calculoLocal ? e.calculoLocal.erro : 'Preparando a prévia...'}
+          titulo={`Prévia da ${assistente.rotulo}`}
+          html={assistente.html}
+          rodape={assistente.rodape}
+          recolhida={assistente.previaRecolhida}
+          onRecolher={assistente.setPreviaRecolhida}
+          aviso={
+            assistente.calculoLocal && 'erro' in assistente.calculoLocal
+              ? assistente.calculoLocal.erro
+              : 'Preparando a prévia...'
+          }
         />
       </div>
-      <RodapeAssistenteDtc e={e} />
+      <RodapeAssistenteDtc assistente={assistente} />
     </section>
   );
 }

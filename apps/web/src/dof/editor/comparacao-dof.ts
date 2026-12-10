@@ -60,14 +60,14 @@ export function valoresDe(entrada: SolicitarCalculoDof | undefined): Record<numb
  * Retrato dos lançamentos. A ordem das chaves é a do retrato gravado como base: trocá-la faria o "não salvo" e o
  * pedido de motivo aparecerem sem alteração nenhuma.
  */
-export function estadoDoCalculo(l: EstadoCalculoDof): EstadoCalculoDof {
+export function estadoDoCalculo(lancamentos: EstadoCalculoDof): EstadoCalculoDof {
   return {
-    inicio: l.inicio,
-    fim: l.fim,
-    valores: l.valores,
-    anteriorTs: l.anteriorTs,
-    anteriorPf: l.anteriorPf,
-    origemAnterior: l.origemAnterior,
-    ajustesCadastro: l.ajustesCadastro,
+    inicio: lancamentos.inicio,
+    fim: lancamentos.fim,
+    valores: lancamentos.valores,
+    anteriorTs: lancamentos.anteriorTs,
+    anteriorPf: lancamentos.anteriorPf,
+    origemAnterior: lancamentos.origemAnterior,
+    ajustesCadastro: lancamentos.ajustesCadastro,
   };
 }

@@ -52,15 +52,15 @@ type SituacaoAcao = {
 };
 
 /** Por que a ação final não pode rodar agora (FR-032), ao lado do botão; a ordem é a prioridade das mensagens. */
-function motivoAcaoConcluir(s: SituacaoAcao): string | null {
-  if (s.ocupado) return null;
-  if (s.salvarAntes && s.bloqueioSalvar) return s.bloqueioSalvar.mensagem;
-  if (s.escolha !== 'enviar' && s.pendencias) {
-    return `Resolva as pendências acima para ${s.escolha === 'emitir' ? 'emitir' : 'conferir'}.`;
+function motivoAcaoConcluir(situacao: SituacaoAcao): string | null {
+  if (situacao.ocupado) return null;
+  if (situacao.salvarAntes && situacao.bloqueioSalvar) return situacao.bloqueioSalvar.mensagem;
+  if (situacao.escolha !== 'enviar' && situacao.pendencias) {
+    return `Resolva as pendências acima para ${situacao.escolha === 'emitir' ? 'emitir' : 'conferir'}.`;
   }
-  if (s.escolha === 'emitir' && s.modeloSemAprovacao) return `${EMISSAO_INDISPONIVEL_MODELO}.`;
-  if (s.escolha === 'enviar' && !s.temDestinatario) return 'Escolha o coordenador que vai conferir.';
-  if (!s.revisouPrevia) return 'Marque "Revisei a prévia" para concluir.';
+  if (situacao.escolha === 'emitir' && situacao.modeloSemAprovacao) return `${EMISSAO_INDISPONIVEL_MODELO}.`;
+  if (situacao.escolha === 'enviar' && !situacao.temDestinatario) return 'Escolha o coordenador que vai conferir.';
+  if (!situacao.revisouPrevia) return 'Marque "Revisei a prévia" para concluir.';
   return null;
 }
 

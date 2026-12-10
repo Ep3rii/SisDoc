@@ -1,9 +1,7 @@
 import type { ResultadoCalculoDtc } from '@sisdoc/contratos';
 import type { JSX } from 'react';
 import { MotivoBloqueio } from '../../compartilhado/motivo-bloqueio';
-import type { EstadoAssistenteDtc } from './use-assistente-dtc';
-
-type PropsComEstado = { e: EstadoAssistenteDtc };
+import type { PropsParteAssistenteDtc } from './use-assistente-dtc';
 
 const numero = (valor: number | undefined): string => (valor === undefined ? '—' : valor.toLocaleString('pt-BR'));
 
@@ -11,22 +9,22 @@ const numero = (valor: number | undefined): string => (valor === undefined ? '�
  * Rodapé fixo: totais ao vivo, o indicador de não salvo, o motivo único (só a partir do 2º salvamento), "Salvar" (ou
  * Ctrl+S) e a navegação entre as etapas.
  */
-export function RodapeAssistenteDtc({ e }: PropsComEstado): JSX.Element {
-  const indice = e.etapas.findIndex(([codigo]) => codigo === e.etapa);
-  const anterior = e.etapas[indice - 1];
-  const proxima = e.etapas[indice + 1];
+export function RodapeAssistenteDtc({ assistente }: PropsParteAssistenteDtc): JSX.Element {
+  const indice = assistente.etapas.findIndex(([codigo]) => codigo === assistente.etapa);
+  const anterior = assistente.etapas[indice - 1];
+  const proxima = assistente.etapas[indice + 1];
   return (
-    <footer className="barra-totais rodape-assistente" ref={e.rodape} aria-label="Totais e gravação da DTC">
-      <TotaisRodapeDtc resultado={e.resultado} />
+    <footer className="barra-totais rodape-assistente" ref={assistente.rodape} aria-label="Totais e gravação da DTC">
+      <TotaisRodapeDtc resultado={assistente.resultado} />
       <div className="acoes">
-        {e.podeEditar && <GravacaoRodapeDtc e={e} />}
+        {assistente.podeEditar && <GravacaoRodapeDtc assistente={assistente} />}
         {anterior && (
-          <button type="button" className="secundario" onClick={() => e.irPara(anterior[0])}>
+          <button type="button" className="secundario" onClick={() => assistente.irPara(anterior[0])}>
             Anterior: {anterior[1]}
           </button>
         )}
         {proxima && (
-          <button type="button" onClick={() => e.irPara(proxima[0])}>
+          <button type="button" onClick={() => assistente.irPara(proxima[0])}>
             Próximo: {proxima[1]}
           </button>
         )}
@@ -61,21 +59,21 @@ function TotaisRodapeDtc({ resultado }: { resultado: ResultadoCalculoDtc | null 
 }
 
 /** Indicador de não salvo, motivo da alteração, "Salvar" e o motivo de não salvar agora (só para quem edita). */
-function GravacaoRodapeDtc({ e }: PropsComEstado): JSX.Element {
-  const { id, naoSalvo, documento, ocupado, bloqueioSalvar } = e;
+function GravacaoRodapeDtc({ assistente }: PropsParteAssistenteDtc): JSX.Element {
+  const { id, naoSalvo, documento, ocupado, bloqueioSalvar } = assistente;
   return (
     <>
       <span id={`${id}-indicador`} className={`indicador-salvo${naoSalvo ? ' nao-salvo' : ''}`} role="status">
         {naoSalvo ? 'Alterações não salvas' : documento ? 'Tudo salvo' : ''}
       </span>
-      {documento && e.alterado && (
+      {documento && assistente.alterado && (
         <label className="motivo-rodape">
           Motivo da alteração
           <input
             id={`${id}-motivo`}
-            value={e.motivo}
+            value={assistente.motivo}
             maxLength={2000}
-            onChange={(evento) => e.setMotivo(evento.target.value)}
+            onChange={(evento) => assistente.setMotivo(evento.target.value)}
           />
         </label>
       )}
@@ -85,7 +83,7 @@ function GravacaoRodapeDtc({ e }: PropsComEstado): JSX.Element {
         disabled={ocupado !== null || bloqueioSalvar !== null}
         aria-keyshortcuts="Control+S"
         aria-describedby={bloqueioSalvar ? `${id}-motivo-salvar` : undefined}
-        onClick={() => void e.gravar('salvar')}
+        onClick={() => void assistente.gravar('salvar')}
       >
         {ocupado === 'salvar' ? 'Salvando...' : documento ? 'Salvar alterações' : 'Salvar rascunho'}
       </button>

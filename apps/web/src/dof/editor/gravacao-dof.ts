@@ -66,56 +66,56 @@ export type PassosGravacaoDof = {
  * em que o gesto começou); o que o operador digitou enquanto a gravação corria continua na tela como "não salvo"
  * (achado 1 da revisão: a resposta atrasada não sobrescreve um estado mais novo).
  */
-export function criarAplicarSalvo(ctx: ContextoGestosDof): (salvo: RascunhoDof) => void {
+export function criarAplicarSalvo(contexto: ContextoGestosDof): (salvo: RascunhoDof) => void {
   return (salvo) => {
-    const blocosMudaramDepois = ctx.blocosNaTela.current !== ctx.blocos;
+    const blocosMudaramDepois = contexto.blocosNaTela.current !== contexto.blocos;
     const processoMudouDepois =
-      ctx.processoNaTela.current.processo !== ctx.processo ||
-      ctx.processoNaTela.current.removerProcesso !== ctx.removerProcesso;
-    ctx.substituirRascunho(salvo);
-    if (!blocosMudaramDepois) ctx.setBlocos(salvo.blocos);
+      contexto.processoNaTela.current.processo !== contexto.processo ||
+      contexto.processoNaTela.current.removerProcesso !== contexto.removerProcesso;
+    contexto.substituirRascunho(salvo);
+    if (!blocosMudaramDepois) contexto.setBlocos(salvo.blocos);
     if (!processoMudouDepois) {
-      ctx.setProcesso(salvo.processo ?? '');
-      ctx.setRemoverProcesso(false);
+      contexto.setProcesso(salvo.processo ?? '');
+      contexto.setRemoverProcesso(false);
     }
-    ctx.setMotivo('');
-    ctx.setConfirmouRemocao(false);
-    ctx.setAbrangencias(Object.fromEntries(salvo.entrada.anos.map((ano) => [ano.ano, ano.abrangencia])));
-    ctx.setBase({
-      calculo: retrato(ctx.estadoCalculo),
-      blocos: retrato(blocosMudaramDepois ? ctx.blocos : salvo.blocos),
+    contexto.setMotivo('');
+    contexto.setConfirmouRemocao(false);
+    contexto.setAbrangencias(Object.fromEntries(salvo.entrada.anos.map((ano) => [ano.ano, ano.abrangencia])));
+    contexto.setBase({
+      calculo: retrato(contexto.estadoCalculo),
+      blocos: retrato(blocosMudaramDepois ? contexto.blocos : salvo.blocos),
     });
-    ctx.avisarSalvo.current?.(salvo);
+    contexto.avisarSalvo.current?.(salvo);
   };
 }
 
-function corpoCriacaoDof(ctx: ContextoGestosDof): CriarRascunhoDof {
+function corpoCriacaoDof(contexto: ContextoGestosDof): CriarRascunhoDof {
   const criacao = criarRascunhoDofSchema.safeParse({
-    calculo: ctx.pedido,
-    admissaoEsperada: ctx.admissaoAtual,
-    ...(ctx.blocos.length ? { blocos: ctx.blocos } : {}),
-    ...(ctx.processoEfetivo ? { processo: ctx.processoEfetivo } : {}),
+    calculo: contexto.pedido,
+    admissaoEsperada: contexto.admissaoAtual,
+    ...(contexto.blocos.length ? { blocos: contexto.blocos } : {}),
+    ...(contexto.processoEfetivo ? { processo: contexto.processoEfetivo } : {}),
   });
   if (!criacao.success) throw new ErroApi(400, 'Confira o período, os dias anuais, os textos e o número do processo.');
   return criacao.data;
 }
 
 /** `PATCH /documentos/:id/completo` só com as seções alteradas e o motivo; devolve o rascunho relido. */
-async function salvarAlteracaoDof(ctx: ContextoGestosDof, rascunho: RascunhoDof): Promise<RascunhoDof> {
-  const corpo: Record<string, unknown> = { revisao: rascunho.revisao, motivo: ctx.motivo };
-  if (ctx.calculoAlterado) {
-    corpo.calculo = ctx.pedido;
-    corpo.admissaoEsperada = ctx.admissaoAtual;
-    if (ctx.anosExcluidos.length) corpo.anosRemovidosConfirmados = ctx.anosExcluidos;
+async function salvarAlteracaoDof(contexto: ContextoGestosDof, rascunho: RascunhoDof): Promise<RascunhoDof> {
+  const corpo: Record<string, unknown> = { revisao: rascunho.revisao, motivo: contexto.motivo };
+  if (contexto.calculoAlterado) {
+    corpo.calculo = contexto.pedido;
+    corpo.admissaoEsperada = contexto.admissaoAtual;
+    if (contexto.anosExcluidos.length) corpo.anosRemovidosConfirmados = contexto.anosExcluidos;
   }
-  if (ctx.blocosAlterados) corpo.blocos = ctx.blocos;
-  if (ctx.processoAlterado) {
-    corpo.processo = ctx.processoEfetivo;
-    if (ctx.removerProcesso) corpo.confirmarRemocaoProcesso = true;
+  if (contexto.blocosAlterados) corpo.blocos = contexto.blocos;
+  if (contexto.processoAlterado) {
+    corpo.processo = contexto.processoEfetivo;
+    if (contexto.removerProcesso) corpo.confirmarRemocaoProcesso = true;
   }
   const dados = salvarRascunhoDofSchema.safeParse(corpo);
   if (!dados.success) throw new ErroApi(400, dados.error.issues[0]?.message ?? 'Confira as alterações e o motivo.');
-  const resposta = await api.salvarRascunhoDof(ctx.csrf, rascunho.id, dados.data as SalvarRascunhoDof);
+  const resposta = await api.salvarRascunhoDof(contexto.csrf, rascunho.id, dados.data as SalvarRascunhoDof);
   const salvo = await api.obterRascunhoDof(resposta.documentoId);
   if (salvo.revisao !== resposta.revisao) {
     throw new ErroApi(409, 'O rascunho mudou logo depois de salvo. Reabra-o antes de continuar.');
@@ -130,10 +130,10 @@ function mensagemSalvo(salvo: RascunhoDof): string {
 }
 
 /** Bloqueio avisado na tela: destaca os vazios, se for o caso, e leva o operador ao campo a corrigir. */
-function recusarGravacao(ctx: ContextoGestosDof, bloqueio: BloqueioSalvar): void {
-  if (bloqueio.alvo === `${ctx.id}-vazios`) ctx.setDestacarVazios(true);
-  ctx.onErro(new ErroApi(400, bloqueio.mensagem));
-  if (bloqueio.alvo) ctx.irPara(bloqueio.etapa, bloqueio.alvo);
+function recusarGravacao(contexto: ContextoGestosDof, bloqueio: BloqueioSalvar): void {
+  if (bloqueio.alvo === `${contexto.id}-vazios`) contexto.setDestacarVazios(true);
+  contexto.onErro(new ErroApi(400, bloqueio.mensagem));
+  if (bloqueio.alvo) contexto.irPara(bloqueio.etapa, bloqueio.alvo);
 }
 
 /**
@@ -141,35 +141,35 @@ function recusarGravacao(ctx: ContextoGestosDof, bloqueio: BloqueioSalvar): void
  * com só as seções alteradas e um motivo. Devolve o rascunho gravado ou `null` (nada gravado; o motivo fica na tela).
  */
 export async function gravarRascunhoDof(
-  ctx: ContextoGestosDof,
+  contexto: ContextoGestosDof,
   aplicarSalvo: (salvo: RascunhoDof) => void,
   gesto: Gesto,
 ): Promise<RascunhoDof | null> {
-  const { rascunho } = ctx;
-  if (rascunho && !ctx.naoSalvo) return rascunho;
-  if (ctx.salvando.current) return null;
-  if (ctx.bloqueioSalvar) {
-    recusarGravacao(ctx, ctx.bloqueioSalvar);
+  const { rascunho } = contexto;
+  if (rascunho && !contexto.naoSalvo) return rascunho;
+  if (contexto.salvando.current) return null;
+  if (contexto.bloqueioSalvar) {
+    recusarGravacao(contexto, contexto.bloqueioSalvar);
     return null;
   }
-  ctx.salvando.current = true;
+  contexto.salvando.current = true;
   try {
-    ctx.onLimpar();
-    ctx.setMensagem('');
-    ctx.setOcupado(gesto);
+    contexto.onLimpar();
+    contexto.setMensagem('');
+    contexto.setOcupado(gesto);
     const salvo = rascunho
-      ? await salvarAlteracaoDof(ctx, rascunho)
-      : await api.criarRascunhoDof(ctx.csrf, corpoCriacaoDof(ctx));
-    if (!ctx.ativa.current) return null;
+      ? await salvarAlteracaoDof(contexto, rascunho)
+      : await api.criarRascunhoDof(contexto.csrf, corpoCriacaoDof(contexto));
+    if (!contexto.ativa.current) return null;
     aplicarSalvo(salvo);
-    ctx.setMensagem(mensagemSalvo(salvo));
+    contexto.setMensagem(mensagemSalvo(salvo));
     return salvo;
   } catch (erro) {
-    if (ctx.ativa.current)
-      ctx.onErro(erro instanceof ErroApi && erro.status === 0 ? new ErroApi(0, SEM_CONEXAO) : erro);
+    if (contexto.ativa.current)
+      contexto.onErro(erro instanceof ErroApi && erro.status === 0 ? new ErroApi(0, SEM_CONEXAO) : erro);
     return null;
   } finally {
-    ctx.salvando.current = false;
-    if (ctx.ativa.current) ctx.setOcupado(null);
+    contexto.salvando.current = false;
+    if (contexto.ativa.current) contexto.setOcupado(null);
   }
 }

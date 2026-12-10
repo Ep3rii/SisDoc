@@ -33,60 +33,72 @@ export type CalculoDof = {
 };
 
 /** O pedido só muda de identidade quando um dos dados de que depende muda: a prévia local se apoia nisso. */
-function usePedidoDof(e: EntradaPedidoDof): SolicitarCalculoDof | null {
+function usePedidoDof(entrada: EntradaPedidoDof): SolicitarCalculoDof | null {
   return useMemo(
     () =>
       montarPedidoDof({
-        periodoValido: e.periodoValido,
-        admissaoAtual: e.admissaoAtual,
-        vazios: e.vazios,
-        vaziosConfirmados: e.vaziosConfirmados,
-        pessoaId: e.pessoaId,
-        vinculoId: e.vinculoId,
-        inicio: e.inicio,
-        fim: e.fim,
-        anos: e.anos,
-        abrangencias: e.abrangencias,
-        valores: e.valores,
-        acumuladoNecessario: e.acumuladoNecessario,
-        anteriorTs: e.anteriorTs,
-        anteriorPf: e.anteriorPf,
-        origemAnterior: e.origemAnterior,
-        comAjustes: e.comAjustes,
-        ajustesCadastro: e.ajustesCadastro,
+        periodoValido: entrada.periodoValido,
+        admissaoAtual: entrada.admissaoAtual,
+        vazios: entrada.vazios,
+        vaziosConfirmados: entrada.vaziosConfirmados,
+        pessoaId: entrada.pessoaId,
+        vinculoId: entrada.vinculoId,
+        inicio: entrada.inicio,
+        fim: entrada.fim,
+        anos: entrada.anos,
+        abrangencias: entrada.abrangencias,
+        valores: entrada.valores,
+        acumuladoNecessario: entrada.acumuladoNecessario,
+        anteriorTs: entrada.anteriorTs,
+        anteriorPf: entrada.anteriorPf,
+        origemAnterior: entrada.origemAnterior,
+        comAjustes: entrada.comAjustes,
+        ajustesCadastro: entrada.ajustesCadastro,
       }),
     [
-      e.periodoValido,
-      e.admissaoAtual,
-      e.vazios,
-      e.vaziosConfirmados,
-      e.pessoaId,
-      e.vinculoId,
-      e.inicio,
-      e.fim,
-      e.anos,
-      e.abrangencias,
-      e.valores,
-      e.acumuladoNecessario,
-      e.anteriorTs,
-      e.anteriorPf,
-      e.origemAnterior,
-      e.comAjustes,
-      e.ajustesCadastro,
+      entrada.periodoValido,
+      entrada.admissaoAtual,
+      entrada.vazios,
+      entrada.vaziosConfirmados,
+      entrada.pessoaId,
+      entrada.vinculoId,
+      entrada.inicio,
+      entrada.fim,
+      entrada.anos,
+      entrada.abrangencias,
+      entrada.valores,
+      entrada.acumuladoNecessario,
+      entrada.anteriorTs,
+      entrada.anteriorPf,
+      entrada.origemAnterior,
+      entrada.comAjustes,
+      entrada.ajustesCadastro,
     ],
   );
 }
 
 /** Período, tabela anual, vazios, pedido e totais ao vivo, recalculados só quando o que os define muda. */
-export function useCalculoDof(l: EntradaCalculoDof): CalculoDof {
-  const admissaoAtual = l.ajustesCadastro.admissao ?? l.admissao;
-  const { inicioEfetivo, periodoValido } = periodoDoCalculo(admissaoAtual, l.inicio, l.fim);
-  const anos = useMemo(() => anosDoPeriodo(periodoValido, inicioEfetivo, l.fim), [periodoValido, inicioEfetivo, l.fim]);
-  const vazios = useMemo(() => celulasVazias(anos, l.valores), [anos, l.valores]);
-  const vaziosPendentes = vazios.filter((chave) => !l.vaziosConfirmados.has(chave));
+export function useCalculoDof(lancamentos: EntradaCalculoDof): CalculoDof {
+  const admissaoAtual = lancamentos.ajustesCadastro.admissao ?? lancamentos.admissao;
+  const { inicioEfetivo, periodoValido } = periodoDoCalculo(admissaoAtual, lancamentos.inicio, lancamentos.fim);
+  const anos = useMemo(
+    () => anosDoPeriodo(periodoValido, inicioEfetivo, lancamentos.fim),
+    [periodoValido, inicioEfetivo, lancamentos.fim],
+  );
+  const vazios = useMemo(() => celulasVazias(anos, lancamentos.valores), [anos, lancamentos.valores]);
+  const vaziosPendentes = vazios.filter((chave) => !lancamentos.vaziosConfirmados.has(chave));
   const acumuladoNecessario = Boolean(admissaoAtual && inicioEfetivo > admissaoAtual);
-  const comAjustes = Object.keys(l.ajustesCadastro).length > 0 || l.rascunho?.entrada.ajustesCadastro !== undefined;
-  const pedido = usePedidoDof({ ...l, admissaoAtual, periodoValido, anos, vazios, acumuladoNecessario, comAjustes });
+  const comAjustes =
+    Object.keys(lancamentos.ajustesCadastro).length > 0 || lancamentos.rascunho?.entrada.ajustesCadastro !== undefined;
+  const pedido = usePedidoDof({
+    ...lancamentos,
+    admissaoAtual,
+    periodoValido,
+    anos,
+    vazios,
+    acumuladoNecessario,
+    comAjustes,
+  });
   const previaLocal = useMemo(
     () => previaLocalDof(admissaoAtual, periodoValido, vaziosPendentes.length, pedido),
     [admissaoAtual, periodoValido, vaziosPendentes.length, pedido],

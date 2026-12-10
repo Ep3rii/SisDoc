@@ -39,23 +39,23 @@ function enviarConteudoDtc(
  * `PATCH /dtc/:id` com o conteúdo inteiro e um motivo. 409 (outra aba, outra pessoa): aviso, nada sobrescrito.
  * Ctrl+S (ou Cmd+S) grava de qualquer etapa enquanto a sessão edita.
  */
-export function useGravacaoDtc(e: EntradaGravacao): GravacaoDtc {
-  const { documento, alterado, bloqueioSalvar, ativa, props } = e;
+export function useGravacaoDtc(entrada: EntradaGravacao): GravacaoDtc {
+  const { documento, alterado, bloqueioSalvar, ativa, props } = entrada;
   const { tipo, servidor, onErro, onLimpar } = props;
   const salvando = useRef(false);
 
   function aplicarGravacao(salvo: DocumentoDtc, enviado: ConteudoDtc): void {
-    e.setDocumento(salvo);
-    e.setBase(JSON.stringify(enviado));
-    e.setMotivo('');
-    e.setAindaDevolvida(false);
-    if (!documento) props.onSalvo?.(salvo, e.etapa);
-    e.setMensagem(`Rascunho salvo na revisão ${salvo.revisao}. Ele não foi conferido nem emitido.`);
+    entrada.setDocumento(salvo);
+    entrada.setBase(JSON.stringify(enviado));
+    entrada.setMotivo('');
+    entrada.setAindaDevolvida(false);
+    if (!documento) props.onSalvo?.(salvo, entrada.etapa);
+    entrada.setMensagem(`Rascunho salvo na revisão ${salvo.revisao}. Ele não foi conferido nem emitido.`);
     window.dispatchEvent(new Event('sisdoc:alteracao'));
   }
 
   function falhaDaGravacao(erro: unknown): void {
-    if (conflitoDeRevisao(erro)) e.setConflito(erro.message);
+    if (conflitoDeRevisao(erro)) entrada.setConflito(erro.message);
     else onErro(erroSemResposta(erro, GRAVACAO_NAO_CONFIRMADA));
   }
 
@@ -66,14 +66,14 @@ export function useGravacaoDtc(e: EntradaGravacao): GravacaoDtc {
       onErro(new ErroApi(400, bloqueioSalvar));
       return null;
     }
-    const enviado = e.conteudo;
+    const enviado = entrada.conteudo;
     salvando.current = true;
     try {
       onLimpar();
-      e.setMensagem('');
-      e.setConflito(null);
-      e.setOcupado(acao);
-      const salvo = await enviarConteudoDtc(props.csrf, documento, enviado, e.motivo, tipo, servidor);
+      entrada.setMensagem('');
+      entrada.setConflito(null);
+      entrada.setOcupado(acao);
+      const salvo = await enviarConteudoDtc(props.csrf, documento, enviado, entrada.motivo, tipo, servidor);
       if (!ativa.current) return null;
       if (salvo.tipo !== tipo || salvo.vinculoId !== servidor.vinculoId)
         throw new ErroApi(0, 'A resposta não confirmou esta DTC. Reabra-a antes de continuar.');
@@ -85,10 +85,10 @@ export function useGravacaoDtc(e: EntradaGravacao): GravacaoDtc {
       return null;
     } finally {
       salvando.current = false;
-      if (ativa.current) e.setOcupado(null);
+      if (ativa.current) entrada.setOcupado(null);
     }
   }
 
-  useAtalhoSalvar(e.podeEditar, gravar);
+  useAtalhoSalvar(entrada.podeEditar, gravar);
   return { gravar };
 }

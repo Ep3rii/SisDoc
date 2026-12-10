@@ -34,19 +34,19 @@ export function useGestosDof(entrada: EntradaGestosDof): GestosDof {
   processoNaTela.current = { processo: entrada.processo, removerProcesso: entrada.removerProcesso };
   const salvando = useRef(false);
   const chaveEmissao = useRef<{ revisao: number; valor: string } | null>(null);
-  const ctx: ContextoGestosDof = { ...entrada, avisarSalvo, blocosNaTela, processoNaTela, salvando, chaveEmissao };
-  const aplicarSalvo = criarAplicarSalvo(ctx);
+  const contexto: ContextoGestosDof = { ...entrada, avisarSalvo, blocosNaTela, processoNaTela, salvando, chaveEmissao };
+  const aplicarSalvo = criarAplicarSalvo(contexto);
   const passos: PassosGravacaoDof = {
     aplicarSalvo,
-    gravar: (gesto = 'salvar') => gravarRascunhoDof(ctx, aplicarSalvo, gesto),
+    gravar: (gesto = 'salvar') => gravarRascunhoDof(contexto, aplicarSalvo, gesto),
   };
   useAtalhoSalvar(entrada.podeSalvar && !entrada.edicaoIndisponivel, passos.gravar);
   return {
     setRascunho: aplicarSalvo,
     gravar: passos.gravar,
-    encaminhar: (destinatarioId, destinatarioNome) => encaminharDof(ctx, passos, destinatarioId, destinatarioNome),
-    emitir: () => emitirDof(ctx, passos),
-    conferir: () => conferirDof(ctx, passos),
-    recolher: (motivoRetirada) => recolherDof(ctx, passos, motivoRetirada),
+    encaminhar: (destinatarioId, destinatarioNome) => encaminharDof(contexto, passos, destinatarioId, destinatarioNome),
+    emitir: () => emitirDof(contexto, passos),
+    conferir: () => conferirDof(contexto, passos),
+    recolher: (motivoRetirada) => recolherDof(contexto, passos, motivoRetirada),
   };
 }

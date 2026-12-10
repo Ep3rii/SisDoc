@@ -4,11 +4,10 @@ import { AvisoModeloSemAprovacao } from '../../compartilhado/aviso-aprovacao-mod
 import { dataTabela } from '../../compartilhado/datas-tabela';
 import { MotivoBloqueio } from '../../compartilhado/motivo-bloqueio';
 import { tituloEtapa } from '../contexto-editor-dof';
-import { EscolhaCoordenadorDof } from '../encaminhamento-dof';
+import { EscolhaCoordenadorDof, type Coordenador } from '../encaminhamento-dof';
 import type { EditorDof, Pendencia } from '../use-editor-dof';
 import type { EscolhaConclusao, OpcaoConclusao, SituacaoConcluirDof } from './regras-concluir-dof';
 
-type Coordenador = { id: string; nome: string };
 type Encaminhamento = NonNullable<RascunhoDof['encaminhamento']>;
 
 /** Pendências locais e do servidor, os avisos da verificação e o lembrete de que a ação final salva antes. */
@@ -138,26 +137,26 @@ type PropsComoConcluir = {
  * A escolha de como concluir e a ação final. A lista de coordenadores monta na primeira visita e continua montada,
  * oculta, nas outras escolhas: assim é pedida uma vez só.
  */
-export function ComoConcluirDof(p: PropsComoConcluir): JSX.Element {
-  const { e, idBase } = p;
-  const { escolha, ocupado, motivoAcao } = p.situacao;
+export function ComoConcluirDof(props: PropsComoConcluir): JSX.Element {
+  const { e, idBase } = props;
+  const { escolha, ocupado, motivoAcao } = props.situacao;
   return (
     <section className="separado" aria-labelledby={`${idBase}-acao`}>
       <h4 id={`${idBase}-acao`}>Como concluir</h4>
       <OpcoesConclusaoDof
         idBase={idBase}
-        opcoes={p.situacao.opcoes}
+        opcoes={props.situacao.opcoes}
         escolha={escolha}
         ocupado={ocupado}
-        onEscolha={p.onEscolha}
+        onEscolha={props.onEscolha}
       />
-      {p.visitada && (
+      {props.visitada && (
         <div hidden={escolha !== 'enviar'}>
           <EscolhaCoordenadorDof
             id={idBase}
-            destinatario={p.destinatario}
+            destinatario={props.destinatario}
             desabilitado={ocupado}
-            onEscolher={p.onDestinatario}
+            onEscolher={props.onDestinatario}
             onErro={e.onErro}
           />
         </div>
@@ -177,9 +176,9 @@ export function ComoConcluirDof(p: PropsComoConcluir): JSX.Element {
           type="button"
           disabled={motivoAcao !== null || ocupado}
           aria-describedby={motivoAcao ? `${idBase}-motivo` : undefined}
-          onClick={p.onConcluir}
+          onClick={props.onConcluir}
         >
-          {p.situacao.rotulo}
+          {props.situacao.rotulo}
         </button>
         <MotivoBloqueio id={`${idBase}-motivo`} motivo={motivoAcao} />
       </div>

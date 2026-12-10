@@ -49,19 +49,23 @@ export type EntradaPreviaDof = Pick<FontesPreviaDof, 'fonteEdicao' | 'fonteCompl
 };
 
 /** Fonte cadastral lida, com e sem os ajustes do cadastro; sem a leitura, só nome, matrícula e admissão. */
-export function fontesDaPrevia(f: EntradaFontesDof): FontesPreviaDof {
-  const { referencia } = f;
+export function fontesDaPrevia(entrada: EntradaFontesDof): FontesPreviaDof {
+  const { referencia } = entrada;
   const fonteCadastro: FonteCadastroDof | null = referencia
     ? {
         ...referencia.cadastro,
-        consultadoEm: f.rascunho?.atualizadoEm ?? f.referenciaLidaEm ?? new Date().toISOString(),
+        consultadoEm: entrada.rascunho?.atualizadoEm ?? entrada.referenciaLidaEm ?? new Date().toISOString(),
         nivel: nivelDof(referencia.cadastro.referencia ?? '').nivel || null,
         avisoNivel: null,
       }
     : null;
-  const fonteReferencia = fonteCadastro ?? { nome: f.nome, matricula: f.matricula, admissao: f.admissao };
-  const fonteEdicao = aplicarAjustesCadastro(fonteReferencia, f.ajustesCadastro);
-  const fonteCompleta = fonteCadastro ? aplicarAjustesCadastro(fonteCadastro, f.ajustesCadastro) : null;
+  const fonteReferencia = fonteCadastro ?? {
+    nome: entrada.nome,
+    matricula: entrada.matricula,
+    admissao: entrada.admissao,
+  };
+  const fonteEdicao = aplicarAjustesCadastro(fonteReferencia, entrada.ajustesCadastro);
+  const fonteCompleta = fonteCadastro ? aplicarAjustesCadastro(fonteCadastro, entrada.ajustesCadastro) : null;
   if (fonteCompleta) {
     const nivel = nivelDof(fonteCompleta.referencia ?? '');
     fonteCompleta.nivel = nivel.nivel || null;
@@ -71,11 +75,11 @@ export function fontesDaPrevia(f: EntradaFontesDof): FontesPreviaDof {
 }
 
 /** Prévia montada no navegador com o que está na tela, inclusive o que ainda não foi salvo. */
-export function previaNaTela(p: EntradaPreviaDof): PreviaNaTelaDof {
-  const { fonteEdicao, fonteCompleta, blocos, rascunho } = p;
-  const processoEfetivo = p.removerProcesso ? null : p.processo.trim().toUpperCase() || null;
+export function previaNaTela(entrada: EntradaPreviaDof): PreviaNaTelaDof {
+  const { fonteEdicao, fonteCompleta, blocos, rascunho } = entrada;
+  const processoEfetivo = entrada.removerProcesso ? null : entrada.processo.trim().toUpperCase() || null;
   const mascaras = rascunho?.mascarasProcesso ?? null;
-  const resultadoPrevia = p.previaLocal.resultado;
+  const resultadoPrevia = entrada.previaLocal.resultado;
   const html = resultadoPrevia
     ? renderizarPreviaDof({
         nome: fonteEdicao.nome,
@@ -103,6 +107,6 @@ export function previaNaTela(p: EntradaPreviaDof): PreviaNaTelaDof {
           fonte: fonteCompleta ? { ...fonteCompleta, consultadoEm: null } : null,
         })
       : null;
-  const revisouPrevia = conteudoPrevia !== null && p.previaRevisada === conteudoPrevia;
+  const revisouPrevia = conteudoPrevia !== null && entrada.previaRevisada === conteudoPrevia;
   return { processoEfetivo, mascaras, html, conteudoPrevia, revisouPrevia };
 }

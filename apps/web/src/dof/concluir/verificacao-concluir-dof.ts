@@ -24,17 +24,17 @@ type PassosVerificacao = {
 };
 
 /** Relê a prévia (prova da fonte) e, para quem pode concluir, pede a pré-conferência do servidor com essa prova. */
-async function verificarRascunhoDof(p: PassosVerificacao): Promise<void> {
-  const fonte = await api.obterPreviaDof(p.documento);
-  if (!p.corrente()) return;
-  if (fonte.documentoId !== p.documento || fonte.revisao !== p.revisao) {
+async function verificarRascunhoDof(passos: PassosVerificacao): Promise<void> {
+  const fonte = await api.obterPreviaDof(passos.documento);
+  if (!passos.corrente()) return;
+  if (fonte.documentoId !== passos.documento || fonte.revisao !== passos.revisao) {
     throw new ErroApi(409, 'O rascunho mudou durante a verificação. Reabra-o e confira a prévia de novo.');
   }
-  p.onProvaFonte({ revisao: p.revisao, prova: fonte.provaFonte });
-  if (!p.verificarRelatorio) return;
-  const relatorio = await api.verificarPreconferenciaDof(p.documento, fonte.provaFonte);
-  if (p.corrente() && relatorio.documentoId === p.documento && relatorio.revisao === p.revisao)
-    p.onVerificacao({ revisao: p.revisao, relatorio });
+  passos.onProvaFonte({ revisao: passos.revisao, prova: fonte.provaFonte });
+  if (!passos.verificarRelatorio) return;
+  const relatorio = await api.verificarPreconferenciaDof(passos.documento, fonte.provaFonte);
+  if (passos.corrente() && relatorio.documentoId === passos.documento && relatorio.revisao === passos.revisao)
+    passos.onVerificacao({ revisao: passos.revisao, relatorio });
 }
 
 /**

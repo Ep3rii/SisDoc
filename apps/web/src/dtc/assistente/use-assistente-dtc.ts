@@ -28,6 +28,9 @@ export type EstadoAssistenteDtc = BaseAssistenteDtc &
   GravacaoDtc &
   GestosDtc;
 
+/** Props das partes do assistente da DTC: todas leem o mesmo estado. */
+export type PropsParteAssistenteDtc = { assistente: EstadoAssistenteDtc };
+
 /**
  * O assistente da DTC em partes, chamadas na ordem dos efeitos: tela ativa e visita a Revisar (estado), leitura do
  * cadastro de referência, "não salvo" avisado ao pai (cálculo), foco e rodapé, e por último o Ctrl+S (gravação).

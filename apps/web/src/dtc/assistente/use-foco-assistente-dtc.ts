@@ -21,14 +21,14 @@ export type FocoAssistenteDtc = {
  * Foco e medidas do assistente, nesta ordem de efeitos: o título ao abrir (quando pedido), a troca de etapa pedida pelo
  * operador, o título que aparece depois de encaminhar ou retirar, a altura do rodapé e o título da DTC emitida.
  */
-export function useFocoAssistenteDtc(e: EstadoDtc & { props: PropsAssistenteDtc }): FocoAssistenteDtc {
-  const { alvoFoco, setEtapa, setFocoEtapa, focoEtapa, etapa, emissao } = e;
-  const focarTitulo = e.props.focarTitulo;
+export function useFocoAssistenteDtc(estado: EstadoDtc & { props: PropsAssistenteDtc }): FocoAssistenteDtc {
+  const { alvoFoco, setEtapa, setFocoEtapa, focoEtapa, etapa, emissao } = estado;
+  const focarTitulo = estado.props.focarTitulo;
   function irPara(destino: EtapaDtc, alvo?: string): void {
     alvoFoco.current = alvo ?? null;
     setEtapa(destino);
     setFocoEtapa((atual) => atual + 1);
-    e.props.onEtapa?.(destino);
+    estado.props.onEtapa?.(destino);
   }
   const titulo = useRef<HTMLHeadingElement>(null);
   const titulos: Record<EtapaDtc, Titulo> = {
@@ -56,7 +56,7 @@ export function useFocoAssistenteDtc(e: EstadoDtc & { props: PropsAssistenteDtc 
    * ("Encaminhada para conferência") ou ao da etapa Revisar, e não cai no <body> (WCAG 2.4.3).
    */
   const focarAposAcao = useFocoAposRecarga(
-    e.ocupado === null,
+    estado.ocupado === null,
     () => tituloEncaminhada.current ?? titulos.revisar.current,
   );
   const rodape = useRef<HTMLElement>(null);
