@@ -52,7 +52,8 @@ export const ETAPAS_ASSISTENTE: ReadonlyArray<readonly [EtapaDof, string]> = [
   ['texto', 'Texto e processo'],
   ['concluir', 'Concluir'],
 ];
-export const tituloEtapa = (etapa: EtapaDof) => ETAPAS_ASSISTENTE.find(([codigo]) => codigo === etapa)?.[1] ?? etapa;
+export const tituloEtapa = (etapa: EtapaDof): string =>
+  ETAPAS_ASSISTENTE.find(([codigo]) => codigo === etapa)?.[1] ?? etapa;
 
 /** Chave de uma célula da tabela anual ("2000.faltas"): destaque dos vazios e confirmação explícita. */
-export const chaveCelula = (ano: number, campo: Campo) => `${ano}.${campo}`;
+export const chaveCelula = (ano: number, campo: Campo): string => `${ano}.${campo}`;

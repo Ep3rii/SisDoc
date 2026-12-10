@@ -1,4 +1,5 @@
 import { processoCorrespondeMascara } from '@sisdoc/contratos';
+import type { JSX } from 'react';
 
 type Props = {
   id: string;
@@ -16,7 +17,7 @@ type Props = {
  * Número do processo na etapa "Texto e processo" (fatia 10): sem botão nem motivo próprios. A alteração entra na
  * gravação única do assistente, com o motivo único da gravação (FR-010, FR-011).
  */
-export function ProcessoDof({ id, processo, remover, salvo, mascaras, somenteLeitura, onAlterar }: Props) {
+export function ProcessoDof({ id, processo, remover, salvo, mascaras, somenteLeitura, onAlterar }: Props): JSX.Element {
   const numero = processo.trim().toUpperCase();
   const foraDaMascara =
     !remover &&

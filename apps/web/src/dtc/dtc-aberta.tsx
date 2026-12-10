@@ -5,36 +5,14 @@ import {
   type PreviaDtc,
   type TipoDtc,
 } from '@sisdoc/contratos';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type JSX } from 'react';
 import type { EtapaDtc } from '../aplicacao/rotas';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { api } from '../infraestrutura/api';
 import { AssistenteDtc } from './assistente-dtc';
 import type { Papel } from './contexto';
 
-/**
- * DTC salva (`#/dtcs/{id}?etapa=`; fatia 12): lê a prévia da API (documento e fonte com a prova) e abre o assistente
- * por etapas na etapa do endereço. "Recarregar a DTC" (depois de um conflito de edição) relê a revisão atual e remonta o
- * assistente, descartando só o que não foi salvo nesta aba, com o foco no título (o botão sai da tela). Desde a fatia 11, a DTC conferida e a encaminhada a quem não
- * é o autor abrem na tela de revisão (`revisao/revisao.tsx`).
- */
-export function DtcAberta({
-  id,
-  tipo,
-  csrf,
-  papel,
-  acoes,
-  devolvida = false,
-  emissaoItem = null,
-  focarTitulo = false,
-  etapaInicial,
-  onEtapa,
-  onFechar,
-  onErro,
-  onLimpar,
-  onPendente,
-  confirmarSaida,
-}: {
+type PropsDtcAberta = {
   id: string;
   tipo: TipoDtc;
   csrf: string;
@@ -51,7 +29,20 @@ export function DtcAberta({
   onLimpar: () => void;
   onPendente: (valor: boolean) => void;
   confirmarSaida: () => boolean;
-}) {
+};
+
+type PreviaDtcAberta = {
+  previa: PreviaDtc | null;
+  falha: string | null;
+  versao: number;
+  /** Depois de uma falha de leitura: relê sem descartar a prévia já lida. */
+  tentarDeNovo: () => void;
+  /** Depois de um conflito de edição: descarta a prévia e remonta o assistente na revisão atual. */
+  recarregar: () => void;
+};
+
+/** A prévia da API (documento e fonte com a prova), relida a cada nova versão pedida pela tela. */
+function usePreviaDtcAberta(id: string, onErro: (erro: unknown) => void, onLimpar: () => void): PreviaDtcAberta {
   const [previa, setPrevia] = useState<PreviaDtc | null>(null);
   const [falha, setFalha] = useState<string | null>(null);
   const [versao, setVersao] = useState(0);
@@ -70,17 +61,38 @@ export function DtcAberta({
       corrente = false;
     };
   }, [id, versao, onErro]);
+  return {
+    previa,
+    falha,
+    versao,
+    tentarDeNovo: () => {
+      onLimpar();
+      setVersao((atual) => atual + 1);
+    },
+    recarregar: () => {
+      onLimpar();
+      setPrevia(null);
+      setVersao((atual) => atual + 1);
+    },
+  };
+}
 
+/**
+ * DTC salva (`#/dtcs/{id}?etapa=`; fatia 12): lê a prévia da API (documento e fonte com a prova) e abre o assistente
+ * por etapas na etapa do endereço. "Recarregar a DTC" (depois de um conflito de edição) relê a revisão atual e remonta o
+ * assistente, descartando só o que não foi salvo nesta aba, com o foco no título (o botão sai da tela). Desde a fatia 11, a DTC conferida e a encaminhada a quem não
+ * é o autor abrem na tela de revisão (`revisao/revisao.tsx`).
+ */
+export function DtcAberta(props: PropsDtcAberta): JSX.Element {
+  const { id, tipo, acoes, etapaInicial, onEtapa, onErro, onLimpar } = props;
+  const { previa, falha, versao, tentarDeNovo, recarregar } = usePreviaDtcAberta(id, onErro, onLimpar);
   if (falha !== null)
     return (
       <EstadoConteudo
         tipo="erro"
         titulo="Não foi possível abrir a DTC."
         detalhe={falha}
-        onTentarDeNovo={() => {
-          onLimpar();
-          setVersao((atual) => atual + 1);
-        }}
+        onTentarDeNovo={tentarDeNovo}
       />
     );
   if (!previa || previa.documento.id !== id) return <EstadoConteudo tipo="carregando" texto="Carregando a DTC..." />;
@@ -98,25 +110,21 @@ export function DtcAberta({
         nome: documento.nome,
         matricula: documento.matricula,
       }}
-      csrf={csrf}
-      papel={papel}
+      csrf={props.csrf}
+      papel={props.papel}
       {...(acoes ? { acoes } : {})}
-      devolvida={devolvida}
-      emissaoItem={emissaoItem}
+      devolvida={props.devolvida ?? false}
+      emissaoItem={props.emissaoItem ?? null}
       {...(etapaInicial ? { etapaInicial } : {})}
-      focarTitulo={focarTitulo || versao > 0}
+      focarTitulo={(props.focarTitulo ?? false) || versao > 0}
       rotuloFechar="Voltar à lista"
       {...(onEtapa ? { onEtapa } : {})}
-      onFechar={onFechar}
-      onRecarregar={() => {
-        onLimpar();
-        setPrevia(null);
-        setVersao((atual) => atual + 1);
-      }}
+      onFechar={props.onFechar}
+      onRecarregar={recarregar}
       onErro={onErro}
       onLimpar={onLimpar}
-      onPendente={onPendente}
-      confirmarSaida={confirmarSaida}
+      onPendente={props.onPendente}
+      confirmarSaida={props.confirmarSaida}
     />
   );
 }
