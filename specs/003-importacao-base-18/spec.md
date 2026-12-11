@@ -34,6 +34,14 @@ fonte depois dessa versão exige revisão desta spec.
   confirmar ou mudar.
 - **(pendência Pn)**: depende de resposta externa, listada em Assumptions.
 
+## Clarifications
+
+### Session 11/12/2026
+
+- Q: Por quanto tempo o pacote recebido fica no servidor depois de a carga terminar? → A: É
+  apagado ao fim da gravação ou do descarte da conferência (também se cancelada ou
+  interrompida); a retomada exige enviar o pacote de novo (FR-067).
+
 ## User Scenarios & Testing *(mandatory)*
 
 Perfis:
@@ -672,9 +680,10 @@ e conferir que o relatório e a carga são iguais aos do mesmo pacote enviado po
   códigos e conceitos) podem aparecer na ocorrência.
 - **FR-066**: Os campos sensíveis novos do núcleo ampliado MUST ter a mesma proteção e a mesma
   forma de busca dos campos sensíveis atuais.
-- **FR-067**: O pacote recebido MUST ser guardado só no servidor, fora do repositório,
-  [NEEDS CLARIFICATION: por quanto tempo depois de a carga terminar: apagado ao fim da
-  gravação ou do descarte da conferência, ou mantido por um prazo para auditoria?]
+- **FR-067**: O pacote recebido MUST ser guardado só no servidor, fora do repositório, e MUST
+  ser apagado ao fim da gravação ou do descarte da conferência, inclusive quando a carga é
+  cancelada ou interrompida. Para retomar ou reenviar, o admin envia o pacote de novo; a
+  auditoria guarda só o relatório e o resumo criptográfico do pacote.
 
 #### Ativação das regras
 
