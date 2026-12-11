@@ -97,9 +97,8 @@ Regras comuns a todas as fatias:
 | R6 | Logs estruturados (Q13) em toda a API | Logger com campos nomeados, injetado; regra transversal. **Concluída na v0.14.7**: 11 pontos de log do serviço em JSON com campos nomeados; regra de lint contra saída direta |
 | R7 | `tests/` (fundacao.test.ts 4.394 linhas e outros 28 acima de 300) | Divisão por assunto; mesma contagem de testes antes e depois. **Concluída na v0.14.8**: 334 → 0 violações; dívida total 380 → 46 (só `importacao`); mesmos 494 testes listados |
 | R8 | Funções de apoio dos testes (`tests/`) | Checagem nova `sisdoc/max-linhas-funcao-apoio` e divisão das funções acima de 60 linhas; mesmo conjunto de testes, auditoria visual sem atualizar a linha de base. **Concluída na v0.14.9**: 81 → 0 funções acima de 60 linhas; dívida total 46 (só `importacao`); mesmos 494 testes listados, mais o teste da regra |
-| R9 | `apps/api/src/importacao` | Refatorada dentro da política mesmo que a fatia 13 (spec da importação da base de 18 tabelas) venha a reescrevê-la; 46 violações |
+| R9 | `apps/api/src/importacao` | Refatorada dentro da política mesmo que a fatia 13 (spec da importação da base de 18 tabelas) venha a reescrevê-la. **Concluída na v0.14.10**: 46 → 0 violações; `eslint-suppressions.json` vazio (nenhuma dívida registrada no projeto) |
 | R10 | Auditoria das regras sem checagem automática (Q2, Q4, Q6, Q8, Q9) em todo o código | Revisão de responsabilidade única, comentários, duplicação, pastas e injeção de dependência; correções em PR próprio |
-| — | `apps/api/src/importacao` | Coberta pela R9 |
 
 **Dívida corrigida na R8.** Até a R7, o limite de 60 linhas por função (Q1) não era verificado
 em `tests/**`, porque o ESLint não separa os blocos `describe`/`it` das funções de apoio. Na R7, boa
