@@ -39,6 +39,7 @@ export async function conectarAplicacao(): Promise<{ cliente: Client; protetor: 
       throw new AggregateError(
         [erroConexao, erroEncerramento],
         'Não foi possível conectar ao banco nem encerrar o cliente com a configuração do aplicativo.',
+        { cause: erroEncerramento },
       );
     }
     throw new Error('Não foi possível conectar ao banco com a configuração do aplicativo.', { cause: erroConexao });
