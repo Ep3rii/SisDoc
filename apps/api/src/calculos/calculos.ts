@@ -15,8 +15,6 @@ export async function calcularDofNaTransacao(
   ip: string,
   dados: SolicitarCalculoDof,
   admissaoEsperada?: string,
-  /** A data de referência do cálculo vem daqui; lida só depois da auditoria e das validações. */
-  relogio: () => Date = () => new Date(),
 ): Promise<{ resultado: ResultadoCalculoDof } | { erro: string } | { conflito: string }> {
   await confirmarSessao(cliente, sessao, papeisPermitidos('calcular'));
   const consulta = await cliente.query<{ admissao: string | null }>(
@@ -34,7 +32,7 @@ export async function calcularDofNaTransacao(
   if (admissaoEsperada && admissao !== admissaoEsperada) {
     return { conflito: 'A admissão do vínculo mudou. Recalcule e confira os lançamentos antes de salvar.' };
   }
-  return calcularPreviaDof(dados, admissao, dataEmSaoPaulo(relogio()));
+  return calcularPreviaDof(dados, admissao, dataEmSaoPaulo(new Date()));
 }
 
 export class CalculosService {

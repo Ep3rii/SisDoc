@@ -1,7 +1,7 @@
 import { interpretarNumeroEmissao, type FiltrosConsultaAuditoria } from '@sisdoc/contratos';
 import type { FiltrosAuditoria } from '../../aplicacao/rotas';
 import { memoriaFiltros } from '../../aplicacao/sessao/memoria-filtros';
-import { hojeEmSaoPaulo } from '../../compartilhado/datas-tabela';
+import { hojeEmSaoPaulo } from '../../compartilhado/data-hoje';
 
 export type Formulario = {
   de: string;

@@ -10,7 +10,7 @@ import {
 } from '@sisdoc/contratos';
 import { renderizarDocumentoDtc, renderizarPreviaDtc } from '@sisdoc/templates';
 import { useEffect, useMemo } from 'react';
-import { hojeEmSaoPaulo } from '../../compartilhado/datas-tabela';
+import { hojeEmSaoPaulo } from '../../compartilhado/data-hoje';
 import { avisosDoCalculo, bloqueioDoSalvamento, pendenciasDaTela, pendenciasDoConteudo } from './pendencias-dtc';
 import type { PermissoesDtc } from './permissoes-dtc';
 import type { PendenciaDtc, PropsAssistenteDtc } from './tipos-assistente-dtc';

@@ -1,5 +1,5 @@
-// Cluster PostgreSQL descartável em loopback para as suítes que instalam o SisDoc do zero
-// (sincronização, importação e ensaio da troca). Nada aqui toca a Produção.
+// Cluster PostgreSQL descartável em loopback para todo teste que precisa de um banco próprio, sem depender de um
+// PostgreSQL instalado na máquina. Nada aqui toca a Produção.
 import net from 'node:net';
 import EmbeddedPostgres from 'embedded-postgres';
 import type { Client } from 'pg';

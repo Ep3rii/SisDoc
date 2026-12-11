@@ -1,6 +1,6 @@
 import type { RascunhoDof, SolicitarCalculoDof } from '@sisdoc/contratos';
 import { useMemo } from 'react';
-import { hojeEmSaoPaulo } from '../../compartilhado/datas-tabela';
+import { hojeEmSaoPaulo } from '../../compartilhado/data-hoje';
 import type { LancamentosDof } from './use-lancamentos-dof';
 import {
   anosDoPeriodo,

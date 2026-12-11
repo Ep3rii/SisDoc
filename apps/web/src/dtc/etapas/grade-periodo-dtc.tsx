@@ -1,6 +1,7 @@
 import type { AnoCalculo } from '@sisdoc/contratos';
 import type { JSX } from 'react';
-import { DEDUCOES, INCORPORACOES, limiteDoCampo, ordinal, type CampoAnual } from './base-etapa-dtc';
+import { DEDUCOES_ANUAIS, INCORPORACOES_ANUAIS, type CampoAnual } from '../../compartilhado/glossario';
+import { limiteDoCampo, ordinal } from './base-etapa-dtc';
 
 type AlterarAno = (ano: number, campo: CampoAnual, valor: string) => void;
 
@@ -48,15 +49,15 @@ function CabecalhoGradeDtc(): JSX.Element {
         <th scope="col" rowSpan={2} className="coluna-ano">
           Ano
         </th>
-        <th scope="colgroup" colSpan={DEDUCOES.length}>
+        <th scope="colgroup" colSpan={DEDUCOES_ANUAIS.length}>
           Deduções
         </th>
-        <th scope="colgroup" colSpan={INCORPORACOES.length} className="grupo-incorporacoes">
+        <th scope="colgroup" colSpan={INCORPORACOES_ANUAIS.length} className="grupo-incorporacoes">
           Incorporações
         </th>
       </tr>
       <tr>
-        {[...DEDUCOES, ...INCORPORACOES].map(([campo, rotulo]) => (
+        {[...DEDUCOES_ANUAIS, ...INCORPORACOES_ANUAIS].map(([campo, rotulo]) => (
           <th key={campo} scope="col">
             {rotulo}
           </th>
@@ -85,7 +86,7 @@ function LinhaAnoGradeDtc({
         {linha.ano}
         {linha.abrangencia === 'intervalo_declarado' ? ' (parcial)' : ''}
       </th>
-      {[...DEDUCOES, ...INCORPORACOES].map(([campo, rotulo]) => {
+      {[...DEDUCOES_ANUAIS, ...INCORPORACOES_ANUAIS].map(([campo, rotulo]) => {
         const campoId = `${id}-p${indice}-${linha.ano}-${campo}`;
         return (
           <td key={campo}>

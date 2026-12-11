@@ -15,7 +15,7 @@ import { papeisPermitidos } from './permissoes';
 import { confirmarSessao } from './sessao-transacao';
 
 /** Consulta e exportação da auditoria, autorizadas pela ação `consultar_auditoria`. */
-export class AuditoriaService {
+export class AuditoriaAdministrativaService {
   constructor(private readonly banco: Pool) {}
 
   /**

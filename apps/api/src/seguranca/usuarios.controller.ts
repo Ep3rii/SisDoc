@@ -25,7 +25,7 @@ import {
 } from '@sisdoc/contratos';
 import { identificadorUuid } from '../identificador-uuid';
 import { mensagemPersonalizada } from '../mensagem-validacao';
-import { AuditoriaService } from './auditoria-administrativa';
+import { AuditoriaAdministrativaService } from './auditoria-administrativa';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from './guarda';
 import { UsuariosService } from './usuarios';
 
@@ -37,7 +37,7 @@ function idUsuario(valor: string): string {
 export class UsuariosController {
   constructor(
     private readonly usuarios: UsuariosService,
-    private readonly auditoriaAdministrativa: AuditoriaService,
+    private readonly auditoriaAdministrativa: AuditoriaAdministrativaService,
   ) {}
 
   @ExigirAcao('gerenciar_usuarios')

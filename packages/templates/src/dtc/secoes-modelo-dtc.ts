@@ -6,7 +6,7 @@ import { campo, data, escapar } from '../html';
 import type { DadosDocumentoDtc } from './dados-documento-dtc';
 
 /** Mantém campos vazios e formata somente datas presentes na fonte validada. */
-export function dataCampo(valor: string | null | undefined): string {
+function dataCampo(valor: string | null | undefined): string {
   return valor ? campo(data(valor)) : '&nbsp;';
 }
 
