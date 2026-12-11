@@ -175,7 +175,11 @@ function cabecalhosDoPedido(pedido: PedidoTeste, conteudo: string | undefined): 
   };
 }
 
-function requisitarHttp(portaHttp: number, tempoLimite: number, pedido: PedidoTeste): Promise<RespostaTeste> {
+function requisitarServicoDescartavel(
+  portaHttp: number,
+  tempoLimite: number,
+  pedido: PedidoTeste,
+): Promise<RespostaTeste> {
   const conteudo = pedido.corpo === undefined ? undefined : JSON.stringify(pedido.corpo);
   return new Promise((resolve, reject) => {
     const requisicao = http.request(
@@ -287,7 +291,8 @@ export async function iniciarServicoDescartavel(
   process.env.SISDOC_WORKER_PDF = 'desligado';
   const app = await criarAplicacao(config, pool);
   await app.listen(base.portaHttp, '127.0.0.1');
-  const requisitar = (pedido: PedidoTeste) => requisitarHttp(base.portaHttp, opcoes.tempoLimite ?? 20000, pedido);
+  const requisitar = (pedido: PedidoTeste) =>
+    requisitarServicoDescartavel(base.portaHttp, opcoes.tempoLimite ?? 20000, pedido);
   const recursos: RecursosDescartaveis = { base, app, pool, banco, administradorBanco, pararPostgres, workerAnterior };
   return {
     banco,

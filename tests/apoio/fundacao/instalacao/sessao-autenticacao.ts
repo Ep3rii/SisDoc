@@ -127,7 +127,7 @@ async function conferirSessaoERecusasDaTroca(portaHttps: number, cookie: string,
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
-    csrf: csrf,
+    csrf,
     origem: 'https://outro.local',
     corpo: { senhaAtual: senhaAdmin, senhaNova: senhaAdminNova },
   });
@@ -136,7 +136,7 @@ async function conferirSessaoERecusasDaTroca(portaHttps: number, cookie: string,
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
-    csrf: csrf,
+    csrf,
     corpo: { senhaAtual: senhaAdmin, senhaNova: senhaComum },
   });
   expect(senhaComumResposta.status).toBe(400);
@@ -145,7 +145,7 @@ async function conferirSessaoERecusasDaTroca(portaHttps: number, cookie: string,
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
-    csrf: csrf,
+    csrf,
     corpo: { senhaAtual: senhaAdmin, senhaNova: senhaAdmin },
   });
   expect(mesmaSenha.status).toBe(400);
@@ -157,7 +157,7 @@ async function trocarSenha(portaHttps: number, cookie: string, csrf: string) {
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
-    csrf: csrf,
+    csrf,
     corpo: { senhaAtual: senhaAdmin, senhaNova: senhaAdminNova },
   });
   expect(troca.status).toBe(200);

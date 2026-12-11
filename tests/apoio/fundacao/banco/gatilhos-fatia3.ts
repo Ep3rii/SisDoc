@@ -21,7 +21,6 @@ type Contexto = {
 };
 
 /** Abre uma transação (sempre desfeita) com fonte, regra, modelos e fábricas de usuário e documento. */
-/** Abre uma transação (sempre desfeita) com fonte, regra, modelos e fábricas de usuário e documento. */
 export async function emTransacao(
   ambiente: AmbienteFundacao,
   corpo: (contexto: Contexto) => Promise<void>,
@@ -100,6 +99,7 @@ function fabricaDeDocumento({
     return id;
   };
 }
+
 export async function conferirGatilhoDeEmissao(ambiente: AmbienteFundacao): Promise<void> {
   await emTransacao(ambiente, async ({ cliente, regra, templates, usuario, documento }) => {
     const analista = await usuario('analista');

@@ -109,11 +109,11 @@ async function conferirHistoricos(cliente: Cliente, matricula: string) {
     [matricula],
     '23514',
   );
-  await inserirHistoricosValidos(cliente, matricula);
+  await inserirHistoricosERecusarSalarioNegativo(cliente, matricula);
 }
 
 /** Férias e incorporação válidas no histórico funcional; salário negativo recusado no financeiro. */
-async function inserirHistoricosValidos(cliente: Cliente, matricula: string) {
+async function inserirHistoricosERecusarSalarioNegativo(cliente: Cliente, matricula: string) {
   await cliente.query(
     `
         INSERT INTO nucleo.historico_funcional (id, matricula, numero_vinculo, tipo, data_inicio, data_fim, dias,

@@ -144,7 +144,7 @@ async function encaminharEConferirProvaDoDestinatario(contexto: Contexto, revisa
   const encaminhado = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: `${rota}/encaminhar`,
-    corpo: { revisao: revisao, destinatarioId },
+    corpo: { revisao, destinatarioId },
     ...autor,
   });
   expect(encaminhado.status, encaminhado.corpo).toBe(201);

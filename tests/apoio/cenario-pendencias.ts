@@ -157,6 +157,11 @@ async function totalAuditoria(contexto: Contexto, acao?: string): Promise<number
   return linhas.rows[0].total;
 }
 
+/** Rascunho de DOF com o processo fictício do cenário. */
+function criarDofDoCenario(rascunhos: Rascunhos, nome: string, autor: Chave) {
+  return rascunhos.criar(nome, autor, { processo: '1234/5678' });
+}
+
 /**
  * Analista: 2 DOFs em rascunho, 2 DTCs devolvidas (US5 cena 1), 1 DOF encaminhada ao coordenador e 1 DOF conferida
  * por ele. Terceiros: rascunho do outro analista e do coordenador (que nunca contam como "meus" para o analista).
@@ -166,7 +171,7 @@ async function criarDocumentosDoCenario(
   rascunhos: Rascunhos,
   documentos: Record<string, DocumentoCenario>,
 ): Promise<void> {
-  const criarDof = (nome: string, autor: Chave) => rascunhos.criar(nome, autor, { processo: '1234/5678' });
+  const criarDof = (nome: string, autor: Chave) => criarDofDoCenario(rascunhos, nome, autor);
   const devolvida = (nome: string) => dtcDevolvida(contexto, rascunhos.fonte, nome, 'analista', 'coordenador');
   documentos.rascunho1 = await criarDof('Pessoa Rascunho Um Fictícia', 'analista');
   documentos.rascunho2 = await criarDof('Pessoa Rascunho Dois Fictícia', 'analista');
@@ -215,7 +220,7 @@ export function montarCenarioPendencias() {
     idUsuario,
     documentos: registrarCicloDoCenario(contexto, rascunhos),
     /** Rascunho de DOF pelo autor (45 anos sem ocorrências), como em tests/encaminhamento-dof.test.ts. */
-    criarDof: (nome: string, autor: Chave) => rascunhos.criar(nome, autor, { processo: '1234/5678' }),
+    criarDof: (nome: string, autor: Chave) => criarDofDoCenario(rascunhos, nome, autor),
     criarDtc: (nome: string, autor: Chave, tipo?: TipoDtc) => criarDtc(contexto, rascunhos.fonte, nome, autor, tipo),
     pendencias: (quem: Chave) => pendencias(contexto, quem),
     lista: (quem: Chave, grupo: 'DOF' | 'DTC', aba?: string) => lista(contexto, quem, grupo, aba),
