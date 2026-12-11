@@ -48,8 +48,9 @@ export function cadastro(config: ConfiguracaoVisual) {
   };
 }
 
-export function dof(config: ConfiguracaoVisual) {
-  const entrada = {
+/** Entrada da DOF fictícia: dois anos civis com os mesmos lançamentos. */
+function entradaDof() {
+  return {
     pessoaId,
     vinculoId,
     inicio: '2020-01-01',
@@ -68,6 +69,10 @@ export function dof(config: ConfiguracaoVisual) {
       licencaPremio: 0,
     })),
   };
+}
+
+/** Resultado da DOF calculado pela regra da planilha, no formato do contrato. */
+function resultadoDof(entrada: ReturnType<typeof entradaDof>) {
   const calculo = calcular({
     tipo: 'DOF',
     posse: '2020-01-01',
@@ -77,7 +82,7 @@ export function dof(config: ConfiguracaoVisual) {
   });
   if (!calculo.sucesso) throw new Error('Fixture de cálculo inválida');
   const periodo = calculo.periodos[0];
-  const resultado = resultadoCalculoDofSchema.parse({
+  return resultadoCalculoDofSchema.parse({
     admissaoConsiderada: '2020-01-01',
     regra: {
       codigo: calculo.regras.codigo,
@@ -94,6 +99,11 @@ export function dof(config: ConfiguracaoVisual) {
     declaracao: linhasDeclaracaoDof(calculo.totais, calculo.regras),
     avisos: calculo.avisos,
   });
+}
+
+export function dof(config: ConfiguracaoVisual) {
+  const entrada = entradaDof();
+  const resultado = resultadoDof(entrada);
   return {
     id: documentoId,
     pessoaId,
@@ -123,8 +133,9 @@ export const encaminhamentoVisual = {
   encaminhadoEm: agora,
 };
 
-export function dtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolean, encaminhada = false) {
-  const conteudo: ConteudoDtc = {
+/** Conteúdo da DTC fictícia: um período de dois anos e as partes próprias do tipo (cargos, INSS). */
+function conteudoDtc(tipo: TipoDtc): ConteudoDtc {
+  return {
     periodos: [
       {
         inicio: '2020-01-01',
@@ -170,6 +181,10 @@ export function dtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolea
     processo: '1234/2026',
     confirmarInicioAjustado: false,
   };
+}
+
+export function dtc(config: ConfiguracaoVisual, tipo: TipoDtc, conferida: boolean, encaminhada = false) {
+  const conteudo = conteudoDtc(tipo);
   const calculo = calcularDtc(tipo, conteudo, '2020-01-01', '2026-11-08');
   if ('erro' in calculo) throw new Error(calculo.erro);
   return documentoDtcSchema.parse({

@@ -72,113 +72,122 @@ export function responderSessaoEInicio({ p, url, config, opcoes }: ContextoRota)
   return undefined;
 }
 
-/** Busca, ficha, documentos do servidor e consulta de referências. */
-export function responderServidores(contexto: ContextoRota): RespostaSimulada | undefined {
-  const { p, url, metodo, config, count, lista, quantidadeBusca, quantidadeVinculos, inesperadas } = contexto;
-  if (p === 'servidores' && !buscarServidoresQuerySchema.safeParse(Object.fromEntries(url.searchParams)).success) {
-    // Sem termo (ou termo inválido) a API recusa com a mensagem do contrato (FR-005); a tela nunca deveria pedir.
+/** Busca de servidores: sem termo (ou com termo inválido) a API recusa com a mensagem do contrato (FR-005). */
+function responderBuscaServidores(contexto: ContextoRota): RespostaSimulada {
+  const { p, url, metodo, config, lista, quantidadeBusca, inesperadas } = contexto;
+  if (!buscarServidoresQuerySchema.safeParse(Object.fromEntries(url.searchParams)).success) {
+    // A tela nunca deveria pedir a busca sem termo.
     inesperadas.push(`${metodo} ${p}${url.search}`);
     const erro = buscarServidoresQuerySchema.safeParse(Object.fromEntries(url.searchParams)).error;
     return { status: 400, corpo: JSON.stringify({ detail: erro?.issues[0]?.message ?? 'Consulta inválida.' }) };
   }
-  if (p === 'servidores') {
-    return ok({
-      itens: lista(
-        (i) => ({
-          pessoaId,
-          vinculoId: i ? uuid(i) : vinculoId,
-          nome: nomes(config),
-          cpfMascarado: mascararCpf(cpfSintetico()),
-          matricula: '15',
-          numeroVinculo: i + 1,
-          situacao: 'ATIVO',
-          cargo: 'Cargo fictício',
-          orgao: 'Órgão fictício',
-        }),
-        quantidadeBusca,
-      ),
-      proximoCursor: null,
-    });
-  }
-  if (p === `servidores/${pessoaId}/ficha`) {
-    return ok({
-      pessoa: { id: pessoaId, nome: nomes(config), cpf: cpfSintetico() },
-      matriculas: [
-        {
-          matricula: '15',
-          matricula2: null,
-          vinculos: lista(
-            (i) => ({
-              id: i ? uuid(i) : vinculoId,
-              numeroVinculo: i + 1,
-              situacao: 'ATIVO',
-              categoria: null,
-              regimeJuridico: 'ESTATUTARIO',
-              tipoVinculo: null,
-              cargo: 'Cargo fictício',
-              classe: null,
-              nivel: null,
-              referencia: 'UNICA',
-              setor: 'Setor fictício',
-              orgao: 'Órgão fictício',
-              unidadeExercicio: null,
-              turno: null,
-              jornadaSemanal: null,
-              admissao: '2020-01-01',
-              desligamento: null,
-            }),
-            quantidadeVinculos,
-          ),
-        },
-      ],
-      // Fatia 7: um dependente fictício para a aba Dependentes (CPF mascarado na tela).
-      dependentes: count
-        ? [
-            {
-              seq: 1,
-              nome: 'Dependente fictício',
-              cpf: cpfSintetico(920000099),
-              parentesco: 'FILHO',
-              dataNascimento: '2010-05-01',
-            },
-          ]
-        : [],
-      totalVinculos: quantidadeVinculos,
-      totalHistoricoFuncional: count,
-    });
-  }
-  if (p === `servidores/${pessoaId}/documentos`) {
-    return ok({
-      itens: lista((i) => ({
-        id: uuid(i),
-        vinculoId,
-        tipo: 'DOF',
+  return ok({
+    itens: lista(
+      (i) => ({
+        pessoaId,
+        vinculoId: i ? uuid(i) : vinculoId,
+        nome: nomes(config),
+        cpfMascarado: mascararCpf(cpfSintetico()),
         matricula: '15',
-        numeroVinculo: 1,
-        situacao: 'rascunho',
-        numero: null,
-        emissaoId: null,
-        atualizadoEm: agora,
-        abrivel: true,
-        falhaPdf: null,
-      })),
-      proximoCursor: null,
-    });
-  }
-  if (p.endsWith('/referencias') && !consultaReferenciaValida(url.toString())) {
+        numeroVinculo: i + 1,
+        situacao: 'ATIVO',
+        cargo: 'Cargo fictício',
+        orgao: 'Órgão fictício',
+      }),
+      quantidadeBusca,
+    ),
+    proximoCursor: null,
+  });
+}
+
+/** Vínculo fictício da ficha; o primeiro usa o vinculoId das capturas. */
+function vinculoDaFicha(i: number) {
+  return {
+    id: i ? uuid(i) : vinculoId,
+    numeroVinculo: i + 1,
+    situacao: 'ATIVO',
+    categoria: null,
+    regimeJuridico: 'ESTATUTARIO',
+    tipoVinculo: null,
+    cargo: 'Cargo fictício',
+    classe: null,
+    nivel: null,
+    referencia: 'UNICA',
+    setor: 'Setor fictício',
+    orgao: 'Órgão fictício',
+    unidadeExercicio: null,
+    turno: null,
+    jornadaSemanal: null,
+    admissao: '2020-01-01',
+    desligamento: null,
+  };
+}
+
+/** Ficha do servidor: pessoa, matrícula com os vínculos e os dependentes. */
+function fichaDoServidor({ config, count, lista, quantidadeVinculos }: ContextoRota) {
+  return {
+    pessoa: { id: pessoaId, nome: nomes(config), cpf: cpfSintetico() },
+    matriculas: [{ matricula: '15', matricula2: null, vinculos: lista(vinculoDaFicha, quantidadeVinculos) }],
+    // Fatia 7: um dependente fictício para a aba Dependentes (CPF mascarado na tela).
+    dependentes: count
+      ? [
+          {
+            seq: 1,
+            nome: 'Dependente fictício',
+            cpf: cpfSintetico(920000099),
+            parentesco: 'FILHO',
+            dataNascimento: '2010-05-01',
+          },
+        ]
+      : [],
+    totalVinculos: quantidadeVinculos,
+    totalHistoricoFuncional: count,
+  };
+}
+
+/** Documentos do servidor: rascunhos de DOF abríveis. */
+function documentosDoServidor({ lista }: ContextoRota) {
+  return {
+    itens: lista((i) => ({
+      id: uuid(i),
+      vinculoId,
+      tipo: 'DOF',
+      matricula: '15',
+      numeroVinculo: 1,
+      situacao: 'rascunho',
+      numero: null,
+      emissaoId: null,
+      atualizadoEm: agora,
+      abrivel: true,
+      falhaPdf: null,
+    })),
+    proximoCursor: null,
+  };
+}
+
+/** Consulta de referências do vínculo; a consulta fora do contrato é recusada. */
+function responderReferencias({ url, config, lista }: ContextoRota): RespostaSimulada {
+  if (!consultaReferenciaValida(url.toString())) {
     return { status: 400, corpo: '{"detail":"Consulta de referências inválida."}' };
   }
-  if (p.endsWith('/referencias')) {
-    return ok({
-      pessoaId,
-      vinculoId,
-      revisaoPessoa: '1',
-      revisaoVinculo: '1',
-      cadastro: cadastro(config),
-      pessoa: { Nome: nomes(config), admissao: '2020-01-01' },
-      registros: lista((i) => ({ id: String(i + 1), campos: registroReferencia(url.searchParams, i, config) })),
-      proximoCursor: null,
-    });
-  }
+  return ok({
+    pessoaId,
+    vinculoId,
+    revisaoPessoa: '1',
+    revisaoVinculo: '1',
+    cadastro: cadastro(config),
+    pessoa: { Nome: nomes(config), admissao: '2020-01-01' },
+    registros: lista((i) => ({ id: String(i + 1), campos: registroReferencia(url.searchParams, i, config) })),
+    proximoCursor: null,
+  });
+}
+
+/** Busca, ficha, documentos do servidor e consulta de referências. */
+export function responderServidores(contexto: ContextoRota): RespostaSimulada | undefined {
+  const { p } = contexto;
+  if (p === 'servidores') return responderBuscaServidores(contexto);
+  if (p === `servidores/${pessoaId}/ficha`) return ok(fichaDoServidor(contexto));
+  if (p === `servidores/${pessoaId}/documentos`) return ok(documentosDoServidor(contexto));
+  if (p.endsWith('/referencias')) return responderReferencias(contexto);
   return undefined;
 }

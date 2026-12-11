@@ -1,12 +1,13 @@
 // Medidas tiradas da página capturada (contraste, fontes, datas, ações primárias, foco encoberto) e os problemas
-// que elas apontam. Os callbacks de page.evaluate rodam no navegador: ficam autocontidos, sem nada deste módulo.
+// que elas apontam. Os callbacks de page.evaluate rodam no navegador: ficam autocontidos, sem nada deste módulo;
+// por isso cada grupo de medidas tem o seu evaluate, em vez de funções compartilhadas.
 import type { AxeResults } from 'axe-core';
 import type { Page } from 'playwright';
 import type { ConfiguracaoVisual } from './tipos';
 
-export async function medirPagina(page: Page) {
+/** Razão de contraste de cada botão desabilitado visível contra o primeiro fundo não transparente acima dele. */
+function medirContrasteDesabilitados(page: Page) {
   return page.evaluate(() => {
-    const contexto = document.querySelector('dialog[open]') ?? document.querySelector('.area-principal');
     const luminancia = (cor: string) => {
       const rgb = cor
         .match(/[\d.]+/g)
@@ -19,7 +20,7 @@ export async function medirPagina(page: Page) {
       });
       return canais[0] * 0.2126 + canais[1] * 0.7152 + canais[2] * 0.0722;
     };
-    const contrasteDesabilitados = [...document.querySelectorAll<HTMLButtonElement>('button:disabled')]
+    return [...document.querySelectorAll<HTMLButtonElement>('button:disabled')]
       .filter((el) => el.getClientRects().length)
       .map((el) => {
         const estilo = getComputedStyle(el);
@@ -36,6 +37,12 @@ export async function medirPagina(page: Page) {
           razao: (Math.max(frente, tras) + 0.05) / (Math.min(frente, tras) + 0.05),
         };
       });
+  });
+}
+
+/** Elementos visíveis com texto próprio em fonte menor que 13px (fora de iframes e de texto só para leitores). */
+function medirFontesPequenas(page: Page) {
+  return page.evaluate(() => {
     const pequenos = new Set<string>();
     for (const el of document.querySelectorAll<HTMLElement>('body *')) {
       if (
@@ -48,16 +55,22 @@ export async function medirPagina(page: Page) {
       if (Number.parseFloat(style.fontSize) < 13)
         pequenos.add(`${el.tagName.toLowerCase()}.${el.className}:${style.fontSize}`);
     }
+    return [...pequenos].sort();
+  });
+}
+
+/** Largura, foco, altura da prévia, datas ISO à mostra, ações vermelhas e ações primárias do contexto. */
+function medirLayoutEAcoes(page: Page) {
+  return page.evaluate(() => {
+    const contexto = document.querySelector('dialog[open]') ?? document.querySelector('.area-principal');
     return {
       largura: innerWidth,
       scrollWidth: document.documentElement.scrollWidth,
-      fontesPequenas: [...pequenos].sort(),
       foco: document.activeElement?.tagName,
       alturaPrevia: document.querySelector('.janela-previa')?.getBoundingClientRect().height ?? null,
       limiteAlturaPrevia: document.querySelector('dialog[open]')
         ? innerHeight
         : Math.max(240, Math.floor(innerHeight * 0.65)),
-      contrasteDesabilitados,
       datasIso: [...document.querySelectorAll('.tabela td,.dados-servidor dd,summary,.bloco dd,.editor-dof > p')]
         .filter((el) => el.getClientRects().length && /\b\d{4}-\d{2}-\d{2}\b/.test(el.textContent ?? ''))
         .map((el) => el.textContent?.trim()),
@@ -73,6 +86,25 @@ export async function medirPagina(page: Page) {
       ).length,
     };
   });
+}
+
+/** Medidas da página capturada, na ordem de campos das evidências gravadas. */
+export async function medirPagina(page: Page) {
+  const contrasteDesabilitados = await medirContrasteDesabilitados(page);
+  const fontesPequenas = await medirFontesPequenas(page);
+  const layout = await medirLayoutEAcoes(page);
+  return {
+    largura: layout.largura,
+    scrollWidth: layout.scrollWidth,
+    fontesPequenas,
+    foco: layout.foco,
+    alturaPrevia: layout.alturaPrevia,
+    limiteAlturaPrevia: layout.limiteAlturaPrevia,
+    contrasteDesabilitados,
+    datasIso: layout.datasIso,
+    acoesVermelhas: layout.acoesVermelhas,
+    primarios: layout.primarios,
+  };
 }
 export type Medidas = Awaited<ReturnType<typeof medirPagina>>;
 

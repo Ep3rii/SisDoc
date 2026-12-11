@@ -366,30 +366,5 @@
     "sisdoc/max-linhas-funcao-apoio": {
       "count": 1
     }
-  },
-  "tests/visual/auditoria-captura.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 1
-    }
-  },
-  "tests/visual/auditoria-medidas.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 2
-    }
-  },
-  "tests/visual/cenarios-dtc-admin.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 1
-    }
-  },
-  "tests/visual/fixtures-documentos.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 2
-    }
-  },
-  "tests/visual/fixtures-rotas.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 1
-    }
   }
 }

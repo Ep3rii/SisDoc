@@ -142,17 +142,10 @@ export function verificarContraBaseline(
   expect(medidas.datasIso, `Datas apresentadas em ${cenario.id} ${nome}`).toEqual([]);
 }
 
-export async function capturarConfiguracao(
-  ambiente: AmbienteAuditoria,
-  cenario: Cenario,
-  config: ConfiguracaoVisual,
-  falhas: string[],
-) {
-  const { navegador, endereco, raiz, fase, baseline, registros } = ambiente;
+/** Nome da captura (perfil, resolução, estado e zoom) e o registro dela, ainda sem problemas. */
+function novoRegistro(cenario: Cenario, config: ConfiguracaoVisual): { nome: string; registro: Registro } {
   const viewport = `${config.viewport.width}x${config.viewport.height}`;
   const nome = `${config.perfil}-${viewport}-${config.estado}${config.zoom === 100 ? '' : `-zoom${config.zoom}`}`;
-  const pasta = path.join(raiz, 'screenshots', cenario.id);
-  await fs.mkdir(pasta, { recursive: true });
   const registro: Registro = {
     tela: cenario.id,
     perfil: config.perfil,
@@ -163,6 +156,11 @@ export async function capturarConfiguracao(
     axe: `resultados/${cenario.id}-${nome}.json`,
     problemas: [],
   };
+  return { nome, registro };
+}
+
+/** Contexto e página na resolução da configuração, com os erros da página anotados em `erros`. */
+async function abrirPagina(navegador: Browser, config: ConfiguracaoVisual) {
   // Emulação de zoom de desktop: mesma resolução física, viewport CSS menor.
   const escalaZoom = config.zoom / 100;
   const context = await navegador.newContext({
@@ -177,30 +175,65 @@ export async function capturarConfiguracao(
   page.setDefaultTimeout(6000);
   const erros: string[] = [];
   page.on('pageerror', (erro) => erros.push(erro.message));
+  return { context, page, erros };
+}
+
+/** Abre a rota do cenário, prepara a tela e, fora de carregando e erro, espera sumir todo indicador de carga. */
+async function abrirEPrepararTela(page: Page, endereco: string, cenario: Cenario, config: ConfiguracaoVisual) {
+  await page.goto(`${endereco}${cenario.rota}`);
+  await cenario.preparar(page, config);
+  if (config.estado !== 'carregando' && config.estado !== 'erro')
+    await page.waitForFunction(
+      () =>
+        ![...document.querySelectorAll('[role="status"]')].some(
+          (el) => el.getClientRects().length && /^(Carregando|Buscando|Verificando sessão)/.test(el.textContent ?? ''),
+        ),
+    );
+}
+
+/** Axe (WCAG 2.1 A e AA), medidas da página e focos encobertos da tela capturada. */
+async function avaliarTela(page: Page, config: ConfiguracaoVisual) {
+  await page.evaluate(axe.source);
+  const acessibilidade = await page.evaluate(async () =>
+    window.axe.run(document, {
+      runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
+    }),
+  );
+  const medidas = await medirPagina(page);
+  const focos = await focosEncobertos(page, config);
+  return { acessibilidade, medidas, focos };
+}
+
+/** Falha da captura: grava as evidências obtidas até ali e captura a tela como ficou, se a página seguir aberta. */
+async function gravarEvidenciasDaFalha(
+  page: Page,
+  destino: { raiz: string; registro: Registro; pasta: string; nome: string },
+  evidencias: Record<string, unknown>,
+) {
+  const { raiz, registro, pasta, nome } = destino;
+  await fs.writeFile(path.join(raiz, registro.axe), JSON.stringify(evidencias, null, 2));
+  if (!page.isClosed()) await page.screenshot({ path: path.join(pasta, `${nome}.png`), animations: 'disabled' });
+}
+
+export async function capturarConfiguracao(
+  ambiente: AmbienteAuditoria,
+  cenario: Cenario,
+  config: ConfiguracaoVisual,
+  falhas: string[],
+) {
+  const { navegador, endereco, raiz, fase, baseline, registros } = ambiente;
+  const { nome, registro } = novoRegistro(cenario, config);
+  const pasta = path.join(raiz, 'screenshots', cenario.id);
+  await fs.mkdir(pasta, { recursive: true });
+  const { context, page, erros } = await abrirPagina(navegador, config);
   // Toda rede de API é interceptada; nenhuma rota ausente pode cair na instalação real.
   const mock = await simular(page, config, cenario);
   let evidencias: Record<string, unknown> = {};
   try {
-    await page.goto(`${endereco}${cenario.rota}`);
-    await cenario.preparar(page, config);
-    if (config.estado !== 'carregando' && config.estado !== 'erro')
-      await page.waitForFunction(
-        () =>
-          ![...document.querySelectorAll('[role="status"]')].some(
-            (el) =>
-              el.getClientRects().length && /^(Carregando|Buscando|Verificando sessão)/.test(el.textContent ?? ''),
-          ),
-      );
+    await abrirEPrepararTela(page, endereco, cenario, config);
     await verificarMatrizDePerfis(page, config, cenario, nome, fase);
     await page.screenshot({ path: path.join(pasta, `${nome}.png`), animations: 'disabled' });
-    await page.evaluate(axe.source);
-    const acessibilidade = await page.evaluate(async () =>
-      window.axe.run(document, {
-        runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa'] },
-      }),
-    );
-    const medidas = await medirPagina(page);
-    const focos = await focosEncobertos(page, config);
+    const { acessibilidade, medidas, focos } = await avaliarTela(page, config);
     registro.problemas = problemasDoRegistro(acessibilidade, medidas, focos);
     evidencias = {
       config,
@@ -219,15 +252,8 @@ export async function capturarConfiguracao(
   } catch (erro) {
     registro.erro = erro instanceof Error ? erro.message : String(erro);
     falhas.push(`${nome}: ${registro.erro}`);
-    await fs.writeFile(
-      path.join(raiz, registro.axe),
-      JSON.stringify(
-        { ...evidencias, config, erro: registro.erro, erros, rotasInesperadas: mock.inesperadas },
-        null,
-        2,
-      ),
-    );
-    if (!page.isClosed()) await page.screenshot({ path: path.join(pasta, `${nome}.png`), animations: 'disabled' });
+    const evidenciasDaFalha = { ...evidencias, config, erro: registro.erro, erros, rotasInesperadas: mock.inesperadas };
+    await gravarEvidenciasDaFalha(page, { raiz, registro, pasta, nome }, evidenciasDaFalha);
   } finally {
     await context.close();
     mock.liberar();
