@@ -37,11 +37,9 @@ export function AvisoDoTipo({ tipo }: { tipo: TipoDocumento }): JSX.Element | nu
 }
 
 /**
- * Aviso unificado por situação (glossário, "Avisos"): um selo por situação ("Conferida — aguardando emissão")
- * e, quando o modelo do tipo ainda não tem aprovação formal, o estado de emissão indisponível, mostrado antes
- * da revisão. Sem mudança na API nesta fatia, o estado do modelo vem da recusa da emissão; a fatia 5 o traz por
- * item (`emissao.motivo = 'modelo_sem_aprovacao'`). O selo é estático, sem região viva: nada mudou quando a
- * tela abre.
+ * Selo estático da situação do documento (glossário, "Avisos"), um por tela, como "Conferida — aguardando
+ * emissão"; sem região viva porque nada muda quando a tela abre. O estado do modelo sem aprovação é o
+ * AvisoModeloSemAprovacao.
  */
 export function AvisoSituacao({ selo }: { selo: string }): JSX.Element {
   return (

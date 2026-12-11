@@ -16,9 +16,9 @@ export const LIMITE_DOCUMENTO =
   'O filtro por documento não acha eventos gravados sem servidor associado: pedidos de documento inexistente e ' +
   'emissões repetidas ou com chave já usada. Para esses, filtre por usuário e período.';
 
-/** Data (aaaa-mm-dd) em São Paulo, `dias` antes de hoje. */
-function diaSaoPaulo(dias = 0): string {
-  const hoje = hojeEmSaoPaulo();
+/** Data (aaaa-mm-dd) em São Paulo, `dias` antes do dia de `agora`. */
+function diaSaoPaulo(dias: number, agora: Date): string {
+  const hoje = hojeEmSaoPaulo(agora);
   const data = new Date(`${hoje}T12:00:00Z`);
   data.setUTCDate(data.getUTCDate() - dias);
   return data.toISOString().slice(0, 10);
@@ -32,11 +32,12 @@ function documentoDoEndereco(texto: string): string | undefined {
   return numero?.ano ? `N° ${numero.numero}${numero.somenteDof ? 'P' : ''}/${numero.ano}` : undefined;
 }
 
-export function formularioInicial(filtros: FiltrosAuditoria): Formulario {
+/** O período padrão (últimos 7 dias) sai de um único instante `agora`, que o teste pode fixar. */
+export function formularioInicial(filtros: FiltrosAuditoria, agora: Date = new Date()): Formulario {
   const memoria = memoriaFiltros.auditoria();
   return {
-    de: filtros.de ?? diaSaoPaulo(6),
-    ate: filtros.ate ?? diaSaoPaulo(0),
+    de: filtros.de ?? diaSaoPaulo(6, agora),
+    ate: filtros.ate ?? diaSaoPaulo(0, agora),
     acao: filtros.acao ?? '',
     documento: filtros.documento && documentoDoEndereco(filtros.documento) ? filtros.documento : '',
     usuario: memoria.usuario,
@@ -45,10 +46,10 @@ export function formularioInicial(filtros: FiltrosAuditoria): Formulario {
 }
 
 /** Formulário de "Limpar": os últimos 7 dias e nenhum outro filtro. */
-export function formularioVazio(): Formulario {
+export function formularioVazio(agora: Date = new Date()): Formulario {
   return {
-    de: diaSaoPaulo(6),
-    ate: diaSaoPaulo(0),
+    de: diaSaoPaulo(6, agora),
+    ate: diaSaoPaulo(0, agora),
     usuario: '',
     acao: '',
     documento: '',

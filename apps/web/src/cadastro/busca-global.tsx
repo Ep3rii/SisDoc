@@ -1,7 +1,8 @@
 import { useId, useLayoutEffect, useRef, type FormEvent, type JSX } from 'react';
+import { focoLivre } from '../compartilhado/foco-livre';
 import { ErroApi } from '../infraestrutura/api';
 import { consultaValidada } from './busca/consulta-busca';
-import type { Consulta } from './contexto';
+import type { Consulta } from './busca/memoria-busca';
 
 type PropsBuscaGlobal = {
   onBuscar: (consulta: Consulta) => void;
@@ -25,12 +26,11 @@ export function BuscaGlobal({
 }: PropsBuscaGlobal): JSX.Element {
   const orientacaoId = useId();
   const campo = useRef<HTMLInputElement>(null);
-  // Foco ao montar (no lugar de autoFocus) só com o foco livre (página ou menu), a mesma regra do foco no título da
-  // tela: quem já começou a digitar na busca do topo enquanto o Início carregava não perde o foco nem o texto.
+  // Foco ao montar (no lugar de autoFocus) só com o foco livre (`focoLivre`, a mesma regra do foco no título da tela):
+  // quem já começou a digitar na busca do topo enquanto o Início carregava não perde o foco nem o texto.
   useLayoutEffect(() => {
     if (!focar) return;
-    const ativo = document.activeElement;
-    if (!ativo || ativo === document.body || ativo.closest('aside, .menu-toggle')) campo.current?.focus();
+    if (focoLivre()) campo.current?.focus();
   }, [focar]);
   function buscar(evento: FormEvent<HTMLFormElement>): void {
     evento.preventDefault();

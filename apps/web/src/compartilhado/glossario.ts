@@ -1,6 +1,6 @@
 // Textos do glossário da auditoria (docs/auditoria/auditoria-visual-2026-11-27.md, seção 6, "Textos e
 // glossário"; spec 002 FR-033). Uma fonte única para os nomes que mais de uma tela usa.
-import type { AnoCalculo, MotivoInelegibilidade } from '@sisdoc/contratos';
+import { PREFIXO_EMISSAO_SEM_APROVACAO, type AnoCalculo, type MotivoInelegibilidade } from '@sisdoc/contratos';
 import { ErroApi } from '../infraestrutura/api';
 
 /**
@@ -64,7 +64,7 @@ export const PDF_FALHOU = 'PDF falhou; nova tentativa automática';
  * pela lista já mostra o estado antes de qualquer tentativa; a recusa continua valendo para os demais caminhos.
  */
 export function recusaPorModeloSemAprovacao(erro: unknown): boolean {
-  return erro instanceof ErroApi && erro.status === 409 && erro.message.startsWith('Emissão operacional bloqueada');
+  return erro instanceof ErroApi && erro.status === 409 && erro.message.startsWith(PREFIXO_EMISSAO_SEM_APROVACAO);
 }
 
 /** Efeito de "Emitir agora" (emissão direta, R2), igual na DOF e na DTC. */

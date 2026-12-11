@@ -1,5 +1,6 @@
 import type { SituacaoEmissao } from '@sisdoc/contratos';
 import { CONFERENCIA_NAO_CONFIRMADA, DEVOLUCAO_NAO_CONFIRMADA } from '../compartilhado/erro-gesto-composto';
+import { recusaPorModeloSemAprovacao } from '../compartilhado/glossario';
 import type { ItemDocumento } from '../documentos/item-documento';
 import { api, ErroApi } from '../infraestrutura/api';
 import type { PreviaRevisao } from './previa-revisao';
@@ -93,5 +94,5 @@ export function conflitoTransitorio(erro: unknown): boolean {
 
 /** Conflito de revisão ou de situação (409), que não seja a recusa por modelo sem aprovação. */
 export function ehConflito(erro: unknown): boolean {
-  return erro instanceof ErroApi && erro.status === 409 && !erro.message.startsWith('Emissão operacional bloqueada');
+  return erro instanceof ErroApi && erro.status === 409 && !recusaPorModeloSemAprovacao(erro);
 }

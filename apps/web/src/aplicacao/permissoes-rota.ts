@@ -45,3 +45,10 @@ export function secoesPermitidas<T extends readonly (readonly [Tela, string, Aca
 export function rotaDaSecao(tela: SecaoArea[0]): Rota {
   return tela === 'auditoria' ? { tela, filtros: {} } : { tela };
 }
+
+/** O perfil tem filas de documento (prepara, recebe encaminhamentos ou emite); o admin não tem. */
+export function temFilasDeDocumento(papel: Papel): boolean {
+  return (['criar_rascunho', 'receber_encaminhamento', 'emitir'] as const).some((acao) =>
+    perfilPermiteAcao(papel, acao),
+  );
+}

@@ -1,9 +1,9 @@
 import { useId, useState, type JSX } from 'react';
-import { usePaginacaoCursor } from '../compartilhado/paginacao';
-import type { Props } from './contexto';
-import { FiltroDoHistorico } from './historicos/filtro-historico';
-import { RegistrosDoHistorico } from './historicos/registros-historico';
-import { useReferencia } from './historicos/use-referencia';
+import { usePaginacaoCursor } from '../../compartilhado/paginacao';
+import type { Props } from '../contexto';
+import { FiltroDoHistorico } from './filtro-historico';
+import { RegistrosDoHistorico } from './registros-historico';
+import { useReferencia } from './use-referencia';
 import { rotuloTipo, TIPOS_FINANCEIRO, TIPOS_FUNCIONAL } from './rotulos-historico';
 
 type PropsHistorico = { pessoaId: string; vinculoId: string; onErro: Props['onErro'] };

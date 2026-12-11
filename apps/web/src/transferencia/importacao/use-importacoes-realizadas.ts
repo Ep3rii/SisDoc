@@ -1,13 +1,12 @@
-import { ocorrenciaCargaSchema, type CargaResumo, type OcorrenciaCarga } from '@sisdoc/contratos';
+import type { CargaResumo, OcorrenciaCarga } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { z } from 'zod';
 import { dataTabela } from '../../compartilhado/datas-tabela';
 import type { Confirmar } from '../../compartilhado/dialogo-confirmacao';
 import { falhaDaLista } from '../../compartilhado/estado-conteudo';
 import { useFocoAposRecarga } from '../../compartilhado/foco-apos-recarga';
 import { usePaginacaoCursor } from '../../compartilhado/paginacao';
-import { requisitar, validar } from '../../infraestrutura/api';
-import { paginaCargasSchema, type PaginaCargas } from './esquemas-importacao';
+import { api } from '../../infraestrutura/api';
+import type { PaginaCargas } from '../../infraestrutura/importacao.api';
 import { nomeModo, nomesCanal, totais } from './nomes-importacao';
 
 export type PropsRealizadas = {
@@ -48,11 +47,11 @@ function usePaginaCargas(
     let ativa = true;
     setFalha(null);
     setPagina(null);
-    const consulta = new URLSearchParams({ limite: '20', ...(cursor ? { cursor } : {}) });
     // Sessão expirada segue o tratamento global (volta ao login); as demais falhas ficam só no painel.
-    requisitar(`admin/cargas?${consulta}`)
+    api
+      .listarCargas(cursor)
       .then((dados) => {
-        if (ativa) setPagina(validar(paginaCargasSchema, dados));
+        if (ativa) setPagina(dados);
       })
       .catch((erro: unknown) => {
         if (ativa) setFalha(falhaDaLista(erro, onErro));
@@ -91,11 +90,7 @@ export function useImportacoesRealizadas(props: PropsRealizadas, confirmar: Conf
   const lista = usePaginaCargas(props.versao, onErro, () => tabela.current ?? atualizarLista.current);
   async function verOcorrencias(id: string, canal: CargaResumo['canal']): Promise<void> {
     try {
-      setDetalhe({
-        id,
-        canal,
-        itens: validar(z.array(ocorrenciaCargaSchema), await requisitar(`admin/cargas/${id}/ocorrencias`)),
-      });
+      setDetalhe({ id, canal, itens: await api.ocorrenciasCarga(id) });
     } catch (erro) {
       onErro(erro);
     }
@@ -104,7 +99,7 @@ export function useImportacoesRealizadas(props: PropsRealizadas, confirmar: Conf
     if (!(await confirmarDesfazer(confirmar, carga))) return;
     setOcupado(true);
     try {
-      await requisitar(`admin/cargas/${carga.id}/desfazer`, 'POST', undefined, csrf);
+      await api.desfazerCarga(csrf, carga.id);
       onMensagem('Importação desfeita.');
       lista.focarListaAposRecarga();
       onAlterada();

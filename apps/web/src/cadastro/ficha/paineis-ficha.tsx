@@ -4,7 +4,7 @@ import type { AbaFicha } from '../../aplicacao/rotas';
 import { Abas } from '../../compartilhado/abas';
 import { EstadoConteudo } from '../../compartilhado/estado-conteudo';
 import { DocumentosDaPessoa } from '../documentos-servidor';
-import { HistoricoFinanceiro, HistoricoFuncional } from '../referencias';
+import { HistoricoFinanceiro, HistoricoFuncional } from '../historicos/historicos-servidor';
 import { DependentesFicha } from './dependentes-ficha';
 import { ResumoFicha, type PropsCadastroRecolhido } from './resumo-ficha';
 import { ABAS, type PropsDetalhe, type VinculoComMatricula } from './tipos-ficha';

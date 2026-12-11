@@ -1,15 +1,16 @@
 import type { RespostaSessao } from '@sisdoc/contratos';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import { memoriaBusca } from '../../cadastro/contexto';
+import { memoriaBusca } from '../../cadastro/busca/memoria-busca';
 import { RECORRER_ADMIN } from '../../compartilhado/estado-conteudo';
 import { memoriaFiltros } from './memoria-filtros';
 import { ErroApi } from '../../infraestrutura/api';
+import { SEM_CONEXAO } from '../../infraestrutura/http';
 
 /** Sistema fora do ar: sem conexão ou o proxy sem resposta da API (502, 504). Um 503 com o motivo do serviço fica na tela. */
 export function sistemaForaDoAr(problema: unknown): boolean {
   return (
     problema instanceof ErroApi &&
-    ((problema.status === 0 && problema.message.startsWith('Não foi possível conectar ao SisDoc')) ||
+    ((problema.status === 0 && problema.message.startsWith(SEM_CONEXAO)) ||
       problema.status === 502 ||
       problema.status === 504)
   );

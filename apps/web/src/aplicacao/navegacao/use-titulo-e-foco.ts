@@ -1,5 +1,6 @@
 import type { RespostaSessao } from '@sisdoc/contratos';
 import { useEffect, useRef } from 'react';
+import { focoLivre } from '../../compartilhado/foco-livre';
 import type { Rota } from '../rotas';
 import { tituloRota, tituloSisdoc } from '../titulos-rota';
 
@@ -21,12 +22,6 @@ export function useTituloDocumento(
   useEffect(() => {
     document.title = tituloDaAba(carregando, sessao, podeAbrir, rota);
   }, [carregando, sessao, podeAbrir, rota]);
-}
-
-/** O foco está livre (na página, no menu ou no botão do menu): a tela não pôs o foco num campo. */
-function focoLivre(): boolean {
-  const ativo = document.activeElement;
-  return !ativo || ativo === document.body || Boolean(ativo.closest('aside, .menu-toggle'));
 }
 
 /** Foco no título da tela nova (glossário da auditoria, §6 "Foco"), salvo quando a própria tela já pôs o foco num campo. */

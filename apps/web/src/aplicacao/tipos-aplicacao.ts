@@ -7,7 +7,7 @@ import type {
   TipoDtc,
 } from '@sisdoc/contratos';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
-import type { Consulta } from '../cadastro/contexto';
+import type { Consulta } from '../cadastro/busca/memoria-busca';
 import type { DicaDocumento, DocumentoInicial } from '../documentos/lista-documentos';
 import type { Servidor } from '../dtc/contexto';
 import type { EstadoPendencias } from '../inicio/pendencias-inicio';

@@ -2,7 +2,7 @@ import type { PaginaBuscaServidores } from '@sisdoc/contratos';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { Rota } from '../../aplicacao/rotas';
 import { api } from '../../infraestrutura/api';
-import { memoriaBusca, type Consulta } from '../contexto';
+import { memoriaBusca, type Consulta } from './memoria-busca';
 
 /** Um vínculo da página de resultados da busca de servidores. */
 export type ItemBusca = PaginaBuscaServidores['itens'][number];

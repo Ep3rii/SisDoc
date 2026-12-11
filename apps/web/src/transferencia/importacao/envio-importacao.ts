@@ -1,6 +1,6 @@
 import type { TabelaCarga } from '@sisdoc/contratos';
 import type { ItemResumo } from '../../compartilhado/dialogo-confirmacao';
-import type { RespostaCarga } from './esquemas-importacao';
+import type { RespostaCarga } from '../../infraestrutura/importacao.api';
 import { totais } from './nomes-importacao';
 
 export type ModoEnvio = 'validar' | 'gravar';

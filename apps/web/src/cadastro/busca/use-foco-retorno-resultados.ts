@@ -1,6 +1,6 @@
 import type { PaginaBuscaServidores } from '@sisdoc/contratos';
 import { useEffect, type RefObject } from 'react';
-import { memoriaBusca } from '../contexto';
+import { memoriaBusca } from './memoria-busca';
 
 /** De volta aos resultados: mesma posição da lista e o foco na linha de onde a ficha foi aberta. */
 export function useFocoRetornoResultados(

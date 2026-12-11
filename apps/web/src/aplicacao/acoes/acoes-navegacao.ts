@@ -1,9 +1,9 @@
 import type { AbaDocumentos, ContagemPendencia, RecenteArmazenado, SituacaoRecente } from '@sisdoc/contratos';
-import { memoriaBusca, type Consulta } from '../../cadastro/contexto';
-import type { DicaDocumento } from '../../documentos/lista-documentos';
+import { memoriaBusca, type Consulta } from '../../cadastro/busca/memoria-busca';
 import type { Rota } from '../rotas';
-import { rotaDoDocumentoNaAba, type GrupoDocumento } from '../telas-rota';
+import type { GrupoDocumento } from '../telas-rota';
 import type { AcoesNavegacao, ContextoAcoes } from '../tipos-aplicacao';
+import { abrirDocumentoComDica } from './abrir-documento-com-dica';
 
 /** Grupo de destino de uma contagem sem grupo definido: só quando um dos dois tem documentos. */
 function grupoDaContagem(contagem: ContagemPendencia): GrupoDocumento | null {
@@ -40,12 +40,8 @@ export function criarAcoesNavegacao(contexto: ContextoAcoes): AcoesNavegacao {
   const abrirDocumentoPendente = (grupo: GrupoDocumento, documentoId: string, aba: AbaDocumentos): void => {
     if (!confirmarSaida()) return;
     registrarPendencia(false);
-    const dica: DicaDocumento = { aba };
-    contexto.ultimaLista.current[grupo] = dica;
     contexto.setServidorDtc(undefined);
-    contexto.setDicaDocumento(dica);
-    contexto.setDocumentoInicial(undefined);
-    contexto.ir(rotaDoDocumentoNaAba(grupo, documentoId, aba));
+    abrirDocumentoComDica(contexto, grupo, documentoId, { aba });
   };
   /**
    * Destino de uma contagem (FR-023): um documento só abre o documento; um grupo só, a lista da aba; no cartão com

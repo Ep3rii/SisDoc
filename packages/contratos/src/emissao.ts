@@ -13,6 +13,12 @@ const motivoSchema = z.string().trim().min(1, 'Informe o motivo.').max(2000);
 export const grupoHistoricoSchema = z.enum(['DOF', 'DTC']);
 export type GrupoHistorico = z.infer<typeof grupoHistoricoSchema>;
 
+/**
+ * Começo da mensagem da API quando a emissão é recusada por falta de aprovação formal do modelo (409). A web reconhece a
+ * recusa por esse prefixo; o texto completo fica na API.
+ */
+export const PREFIXO_EMISSAO_SEM_APROVACAO = 'Emissão operacional bloqueada';
+
 export const chaveIdempotenciaSchema = z.string().regex(/^[A-Za-z0-9._:-]{16,200}$/);
 
 /**
