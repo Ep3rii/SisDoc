@@ -1,15 +1,4 @@
 {
-  "apps/api/src/importacao/carga-nucleo.ts": {
-    "max-depth": {
-      "count": 17
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "apps/api/src/importacao/importacao.cli.ts": {
     "max-depth": {
       "count": 2

@@ -3,7 +3,7 @@
 import type { TabelaCarga } from '@sisdoc/contratos';
 import type { ClientBase } from 'pg';
 import type { ProtetorDados } from '../seguranca/protecao-dados';
-import { desserializar } from './carga-nucleo';
+import { contextoImagemAnterior, desserializar } from './carga/imagem-anterior';
 import { CHAVE_BLOQUEIO_IMPORTACAO, ErroImportacao } from './estado-importacao';
 import { CHAVES_FISICAS } from './tabelas-nucleo';
 
@@ -63,14 +63,7 @@ export async function desfazerCarga(
       if (!alteracao.anterior_cifrado)
         throw new ErroImportacao('Imagem anterior ausente; a carga não pode ser desfeita.');
       const anterior = desserializar(
-        protetor
-          .decifrar(alteracao.anterior_cifrado, {
-            schema: 'importacao',
-            tabela: 'carga_alteracao',
-            registroId: cargaId,
-            campo: 'anterior_cifrado',
-          })
-          .toString('utf8'),
+        protetor.decifrar(alteracao.anterior_cifrado, contextoImagemAnterior(cargaId)).toString('utf8'),
       );
       const colunas = Object.keys(anterior).filter((coluna) => !chaves.includes(coluna));
       const atribuicoes = colunas.map((coluna, indice) => `${coluna} = $${chaves.length + indice + 1}`).join(', ');
