@@ -57,26 +57,6 @@
       "count": 1
     }
   },
-  "tests/apoio/api-dtc-ficha-fila.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 2
-    }
-  },
-  "tests/apoio/api-dtc-simulada.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 2
-    }
-  },
-  "tests/apoio/cliques-dtc-rotas.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 2
-    }
-  },
-  "tests/apoio/dtc-lista-sintetica.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 1
-    }
-  },
   "tests/apoio/fundacao/ambiente.ts": {
     "sisdoc/max-linhas-funcao-apoio": {
       "count": 1
@@ -243,31 +223,6 @@
     }
   },
   "tests/apoio/fundacao/servidores/busca-preparacao.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 1
-    }
-  },
-  "tests/apoio/rascunhos-rotas-gravacao.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 1
-    }
-  },
-  "tests/apoio/rascunhos-rotas-listas.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 1
-    }
-  },
-  "tests/apoio/suite-dtc.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 2
-    }
-  },
-  "tests/apoio/suite-emissao.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 2
-    }
-  },
-  "tests/apoio/verificacoes-emissao-dof.ts": {
     "sisdoc/max-linhas-funcao-apoio": {
       "count": 1
     }

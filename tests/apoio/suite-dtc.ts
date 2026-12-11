@@ -15,39 +15,17 @@ import {
   type TipoDtc,
 } from '@sisdoc/contratos';
 import type { Client } from 'pg';
-import { afterAll, beforeAll, expect } from 'vitest';
-import { WorkerPdfEmissao } from '../../apps/api/dist/documentos/worker-pdf-emissao.js';
+import { expect } from 'vitest';
 import { registrarAprovacaoModelo } from '../../apps/api/dist/setup/aprovacao-modelo.js';
 import { corpoDtc } from './corpo-dtc';
-import { cpfSintetico } from './dados-sinteticos.js';
-import { inserirFonteSintetica } from './fonte-sintetica.js';
 import { criarContextoDescartavel, USUARIOS_COMPLETOS } from './rascunho-dof-descartavel';
-import type { PedidoTeste } from './servico-descartavel';
+import type { ServicoDescartavel } from './servico-descartavel';
+import { acessoSuite, anosComFaltasEm1983, registrarCicloDaSuite, type AcessoSuite } from './suite-acesso';
 
 export type SuiteDtc = ReturnType<typeof usarSuiteDtc>;
 
-export function usarSuiteDtc(opcoes: { aprovacoes: boolean }) {
-  const contexto = criarContextoDescartavel();
-  const { api, sessao, idUsuario } = contexto;
-  const banco = () => api().banco;
-  const requisitar = (pedido: PedidoTeste) => api().requisitar(pedido);
-  let workerPdf: WorkerPdfEmissao | undefined;
-  const worker = () => {
-    if (!workerPdf) throw new Error('Worker de PDF indisponível.');
-    return workerPdf;
-  };
-  let contadorCpf = 0;
-
-  async function criarFonte(nome: string): Promise<{ pessoaId: string; vinculoId: string }> {
-    contadorCpf += 1;
-    const { pessoaId, vinculoId } = await inserirFonteSintetica(banco(), api().protetor, {
-      nome,
-      cpf: cpfSintetico(920000000 + contadorCpf),
-      matricula: `D${contadorCpf}`,
-    });
-    return { pessoaId, vinculoId };
-  }
-
+/** Passos do fluxo da DTC: criar (com fonte nova), prévia, conferir e emitir. */
+function passosDtc({ requisitar, sessao, criarFonte }: AcessoSuite) {
   async function criarDtc(tipo: TipoDtc, nome: string, quantidade = 4, autor = 'analista') {
     const fonte = await criarFonte(nome);
     const criado = await requisitar({
@@ -94,14 +72,11 @@ export function usarSuiteDtc(opcoes: { aprovacoes: boolean }) {
     });
   }
 
-  async function auditorias(acao: string, entidadeId: string): Promise<number> {
-    const consulta = await banco().query<{ total: string }>(
-      'SELECT count(*)::text AS total FROM seguranca.auditoria WHERE acao = $1 AND entidade_id = $2',
-      [acao, entidadeId],
-    );
-    return Number(consulta.rows[0].total);
-  }
+  return { criarDtc, previa, conferir, emitirDtc };
+}
 
+/** Download do PDF pelo coordenador e escrita no histórico funcional como a carga escreveria. */
+function pdfEHistoricoDtc({ banco, requisitar, sessao }: AcessoSuite) {
   async function baixarPdf(emissaoId: string): Promise<Buffer> {
     const baixado = await requisitar({
       metodo: 'GET',
@@ -112,84 +87,6 @@ export function usarSuiteDtc(opcoes: { aprovacoes: boolean }) {
     expect(baixado.headers['content-type']).toBe('application/pdf');
     expect(baixado.bruto.subarray(0, 5).toString('latin1')).toBe('%PDF-');
     return baixado.bruto;
-  }
-
-  // Fluxo DOF de fatia 5 no máximo de 45 anos, para verificar o PDF da DOF sob as mesmas regras de corte.
-  async function prepararDofConferida(): Promise<{ documentoId: string; revisao: number; provaFonte: string }> {
-    const { pessoaId, vinculoId } = await criarFonte('Pessoa Dof Fictícia');
-    const calculo = {
-      pessoaId,
-      vinculoId,
-      inicio: '1980-01-01',
-      fim: '2024-12-31',
-      confirmacaoDados: true,
-      anos: Array.from({ length: 45 }, (_, indice) => ({
-        ano: 1980 + indice,
-        abrangencia: 'intervalo_declarado',
-        faltas: indice === 3 ? 2 : 0,
-        ts: 0,
-        pf: 0,
-        ip: 0,
-        outros: 0,
-        pb: 0,
-        pv: 0,
-        licencaPremio: 0,
-      })),
-    };
-    const criado = await requisitar({
-      metodo: 'POST',
-      rota: 'documentos',
-      sessao: sessao('analista'),
-      corpo: { calculo, admissaoEsperada: '1980-01-01', motivo: 'Cálculo sintético de 45 anos' },
-    });
-    expect(criado.status, criado.corpo).toBe(201);
-    const rascunho = rascunhoDofSchema.parse(JSON.parse(criado.corpo));
-    const processo = await requisitar({
-      metodo: 'PATCH',
-      rota: `documentos/${rascunho.id}/processo`,
-      sessao: sessao('analista'),
-      corpo: { revisao: rascunho.revisao, processo: '1234/5678', motivo: 'Processo fictício' },
-    });
-    expect(processo.status, processo.corpo).toBe(200);
-    const encaminhado = await requisitar({
-      metodo: 'POST',
-      rota: `documentos/${rascunho.id}/encaminhar`,
-      sessao: sessao('analista'),
-      corpo: {
-        revisao: rascunhoDofSchema.parse(JSON.parse(processo.corpo)).revisao,
-        destinatarioId: idUsuario('coordenador'),
-      },
-    });
-    expect(encaminhado.status, encaminhado.corpo).toBe(201);
-    const revisao = rascunhoDofSchema.parse(JSON.parse(encaminhado.corpo)).revisao;
-    const dadosPrevia = await requisitar({
-      metodo: 'GET',
-      rota: `documentos/${rascunho.id}/dados-previa`,
-      sessao: sessao('coordenador'),
-    });
-    const fonte = dadosFontePreviaDofSchema.parse(JSON.parse(dadosPrevia.corpo));
-    const relatorio = await requisitar({
-      metodo: 'GET',
-      rota: `documentos/${rascunho.id}/preconferencia`,
-      sessao: sessao('coordenador'),
-      provaFonte: fonte.provaFonte,
-    });
-    const pre = preconferenciaDofSchema.parse(JSON.parse(relatorio.corpo));
-    const conferido = await requisitar({
-      metodo: 'POST',
-      rota: `documentos/${rascunho.id}/conferir`,
-      sessao: sessao('coordenador'),
-      corpo: { revisao, provaFonte: fonte.provaFonte, provaRelatorio: pre.provaRelatorio, confirmar: true },
-    });
-    expect(conferido.status, conferido.corpo).toBe(201);
-    resultadoConferenciaDofSchema.parse(JSON.parse(conferido.corpo));
-    const previaConferida = await requisitar({
-      metodo: 'GET',
-      rota: `documentos/${rascunho.id}/dados-previa-conferida`,
-      sessao: sessao('coordenador'),
-    });
-    const dados = previaConferidaDofSchema.parse(JSON.parse(previaConferida.corpo));
-    return { documentoId: rascunho.id, revisao: dados.revisao, provaFonte: dados.fonte.provaFonte };
   }
 
   /** Chave natural do vínculo da DTC, para escrever no histórico como a carga escreveria. */
@@ -218,46 +115,115 @@ export function usarSuiteDtc(opcoes: { aprovacoes: boolean }) {
     return proximoHistorico;
   }
 
-  beforeAll(async () => {
-    const servico = await contexto.iniciar('dtc', USUARIOS_COMPLETOS, { tempoLimite: 30000 });
-    workerPdf = new WorkerPdfEmissao(servico.pool, servico.config);
-    if (!opcoes.aprovacoes) return;
-    // As mesmas aprovações que o teste "bloqueia a emissão sem aprovação formal do tipo" registra na cadeia.
+  return { baixarPdf, chaveVinculo, inserirHistorico };
+}
+
+/** DOF de 45 anos criada pelo analista, com processo, encaminhada ao coordenador; devolve id e revisão. */
+async function criarDofEncaminhada({ requisitar, sessao, idUsuario, criarFonte }: AcessoSuite) {
+  const { pessoaId, vinculoId } = await criarFonte('Pessoa Dof Fictícia');
+  const calculo = {
+    pessoaId,
+    vinculoId,
+    inicio: '1980-01-01',
+    fim: '2024-12-31',
+    confirmacaoDados: true,
+    anos: anosComFaltasEm1983(),
+  };
+  const criado = await requisitar({
+    metodo: 'POST',
+    rota: 'documentos',
+    sessao: sessao('analista'),
+    corpo: { calculo, admissaoEsperada: '1980-01-01', motivo: 'Cálculo sintético de 45 anos' },
+  });
+  expect(criado.status, criado.corpo).toBe(201);
+  const rascunho = rascunhoDofSchema.parse(JSON.parse(criado.corpo));
+  const processo = await requisitar({
+    metodo: 'PATCH',
+    rota: `documentos/${rascunho.id}/processo`,
+    sessao: sessao('analista'),
+    corpo: { revisao: rascunho.revisao, processo: '1234/5678', motivo: 'Processo fictício' },
+  });
+  expect(processo.status, processo.corpo).toBe(200);
+  const encaminhado = await requisitar({
+    metodo: 'POST',
+    rota: `documentos/${rascunho.id}/encaminhar`,
+    sessao: sessao('analista'),
+    corpo: {
+      revisao: rascunhoDofSchema.parse(JSON.parse(processo.corpo)).revisao,
+      destinatarioId: idUsuario('coordenador'),
+    },
+  });
+  expect(encaminhado.status, encaminhado.corpo).toBe(201);
+  return { id: rascunho.id, revisao: rascunhoDofSchema.parse(JSON.parse(encaminhado.corpo)).revisao };
+}
+
+// Fluxo DOF de fatia 5 no máximo de 45 anos, para verificar o PDF da DOF sob as mesmas regras de corte.
+async function prepararDofConferida(
+  acesso: AcessoSuite,
+): Promise<{ documentoId: string; revisao: number; provaFonte: string }> {
+  const { requisitar, sessao } = acesso;
+  const { id, revisao } = await criarDofEncaminhada(acesso);
+  const dadosPrevia = await requisitar({
+    metodo: 'GET',
+    rota: `documentos/${id}/dados-previa`,
+    sessao: sessao('coordenador'),
+  });
+  const fonte = dadosFontePreviaDofSchema.parse(JSON.parse(dadosPrevia.corpo));
+  const relatorio = await requisitar({
+    metodo: 'GET',
+    rota: `documentos/${id}/preconferencia`,
+    sessao: sessao('coordenador'),
+    provaFonte: fonte.provaFonte,
+  });
+  const pre = preconferenciaDofSchema.parse(JSON.parse(relatorio.corpo));
+  const conferido = await requisitar({
+    metodo: 'POST',
+    rota: `documentos/${id}/conferir`,
+    sessao: sessao('coordenador'),
+    corpo: { revisao, provaFonte: fonte.provaFonte, provaRelatorio: pre.provaRelatorio, confirmar: true },
+  });
+  expect(conferido.status, conferido.corpo).toBe(201);
+  resultadoConferenciaDofSchema.parse(JSON.parse(conferido.corpo));
+  const previaConferida = await requisitar({
+    metodo: 'GET',
+    rota: `documentos/${id}/dados-previa-conferida`,
+    sessao: sessao('coordenador'),
+  });
+  const dados = previaConferidaDofSchema.parse(JSON.parse(previaConferida.corpo));
+  return { documentoId: id, revisao: dados.revisao, provaFonte: dados.fonte.provaFonte };
+}
+
+/** As mesmas aprovações que o teste "bloqueia a emissão sem aprovação formal do tipo" registra na cadeia. */
+async function registrarAprovacoes(servico: ServicoDescartavel): Promise<void> {
+  await registrarAprovacaoModelo(servico.banco, {
+    tipo: 'DOF',
+    aprovadoPor: 'Responsável fictício',
+    referenciaDecisao: 'Decisão fictícia DOF',
+  });
+  for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
     await registrarAprovacaoModelo(servico.banco, {
-      tipo: 'DOF',
+      tipo,
       aprovadoPor: 'Responsável fictício',
-      referenciaDecisao: 'Decisão fictícia DOF',
+      referenciaDecisao: `Decisão fictícia ${tipo}`,
     });
-    for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
-      await registrarAprovacaoModelo(servico.banco, {
-        tipo,
-        aprovadoPor: 'Responsável fictício',
-        referenciaDecisao: `Decisão fictícia ${tipo}`,
-      });
-    }
-  });
+  }
+}
 
-  afterAll(async () => {
-    if (workerPdf) await workerPdf.onModuleDestroy();
-    await contexto.encerrar();
-  });
-
+export function usarSuiteDtc(opcoes: { aprovacoes: boolean }) {
+  const contexto = criarContextoDescartavel();
+  const acesso = acessoSuite(contexto, { baseCpf: 920000000, prefixoMatricula: 'D' });
+  const worker = registrarCicloDaSuite(
+    contexto,
+    () => contexto.iniciar('dtc', USUARIOS_COMPLETOS, { tempoLimite: 30000 }),
+    async (servico) => {
+      if (opcoes.aprovacoes) await registrarAprovacoes(servico);
+    },
+  );
   return {
-    api,
-    banco,
-    requisitar,
-    sessao,
-    idUsuario,
+    ...acesso,
     worker,
-    criarFonte,
-    criarDtc,
-    previa,
-    conferir,
-    emitirDtc,
-    auditorias,
-    baixarPdf,
-    prepararDofConferida,
-    chaveVinculo,
-    inserirHistorico,
+    ...passosDtc(acesso),
+    ...pdfEHistoricoDtc(acesso),
+    prepararDofConferida: () => prepararDofConferida(acesso),
   };
 }

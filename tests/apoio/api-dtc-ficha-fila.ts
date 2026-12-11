@@ -24,6 +24,90 @@ import { respostaDoInicio, rotaDoInicio } from './inicio-simulado';
 
 export type OpcoesFicha = { papel: 'analista' | 'admin'; paginaExtra: boolean };
 
+type Vinculo = typeof vinculoFicha;
+
+/** Sessão (com o papel atual do teste), notificações, Início e situação da sincronização. */
+function respostaDaSessaoNaFicha(url: URL, papel: OpcoesFicha['papel']): { resposta: unknown } | null {
+  if (url.pathname === '/api/v1/auth/me') {
+    return {
+      resposta: {
+        usuario: {
+          id: usuarioId,
+          matricula: 'ANALISTA-FICTICIO',
+          nome: 'Analista fictício',
+          papel,
+          trocaSenhaObrigatoria: false,
+        },
+        csrf,
+      },
+    };
+  }
+  if (url.pathname === '/api/v1/notificacoes/declaracoes') return { resposta: { encaminhados: 0, retornos: 0 } };
+  if (rotaDoInicio(url.pathname)) return { resposta: respostaDoInicio(url.pathname) };
+  if (url.pathname === '/api/v1/sincronizacao/situacao') return { resposta: situacaoSincronizacao };
+  return null;
+}
+
+/** Uma pessoa na primeira página, mas com próxima página: a busca mostra os resultados em vez de abrir a ficha. */
+function buscaComPaginaExtra(url: URL, paginaExtra: boolean, segundo: Vinculo): unknown {
+  return {
+    itens: [
+      {
+        pessoaId,
+        vinculoId,
+        nome,
+        matricula: '15-1',
+        cpfMascarado,
+        orgao: 'Órgão fictício',
+        numeroVinculo: 1,
+        situacao: 'ATIVO',
+        cargo: 'Cargo fictício',
+      },
+    ],
+    proximoCursor: paginaExtra && !url.searchParams.has('cursor') ? segundo.id : null,
+  };
+}
+
+/** Aba Documentos da ficha: um rascunho e uma DOF emitida. */
+function documentosDaFicha(segundo: Vinculo): unknown {
+  return {
+    itens: ['rascunho', 'emitido'].map((situacao, i) => ({
+      id: i ? segundo.id : documentoId,
+      vinculoId,
+      matricula: '15-1',
+      numeroVinculo: 1,
+      tipo: 'DOF',
+      situacao,
+      atualizadoEm: '2026-10-31T12:00:00.000Z',
+      numero: i ? 'DOF/2026/1' : null,
+      emissaoId: i ? segundo.id : null,
+      abrivel: true,
+      falhaPdf: null,
+    })),
+    proximoCursor: null,
+  };
+}
+
+/** Busca, ficha, pessoa, documentos e referências da pessoa com dois vínculos; null quando a rota é inesperada. */
+function respostaDaPessoaNaFicha(
+  url: URL,
+  { erros, opcoes, segundo }: { erros: string[]; opcoes: OpcoesFicha; segundo: Vinculo },
+): { resposta: unknown } | null {
+  const pessoa = { id: pessoaId, nome, cpf: cpfSintetico(920000011) };
+  const matriculas = [{ matricula: '15', matricula2: null, vinculos: [vinculoFicha, segundo] }];
+  if (url.pathname === '/api/v1/servidores') return { resposta: buscaComPaginaExtra(url, opcoes.paginaExtra, segundo) };
+  if (url.pathname === `/api/v1/servidores/${pessoaId}/ficha`) {
+    return { resposta: { pessoa, matriculas, dependentes: [], totalVinculos: 2, totalHistoricoFuncional: 73 } };
+  }
+  if (url.pathname === `/api/v1/servidores/${pessoaId}`) return { resposta: { pessoa, matriculas } };
+  if (url.pathname === `/api/v1/servidores/${pessoaId}/documentos`) return { resposta: documentosDaFicha(segundo) };
+  if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
+    if (!consultaReferenciaValida(url.toString())) erros.push(`consulta de referências inválida: ${url.search}`);
+    return { resposta: referencias };
+  }
+  return null;
+}
+
 /** Ficha com dois vínculos; a busca pode ter próxima página (opcoes.paginaExtra) e o papel muda no teste. */
 export async function simularApiFichaDoisVinculos(
   pagina: Page,
@@ -38,80 +122,13 @@ export async function simularApiFichaDoisVinculos(
   await pagina.route('**/api/v1/**', async (rota) => {
     const url = new URL(rota.request().url());
     leituras.push(url.pathname);
-    let resposta: unknown;
-    if (url.pathname === '/api/v1/auth/me') {
-      resposta = {
-        usuario: {
-          id: usuarioId,
-          matricula: 'ANALISTA-FICTICIO',
-          nome: 'Analista fictício',
-          papel: opcoes.papel,
-          trocaSenhaObrigatoria: false,
-        },
-        csrf,
-      };
-    } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
-      resposta = { encaminhados: 0, retornos: 0 };
-    } else if (rotaDoInicio(url.pathname)) {
-      resposta = respostaDoInicio(url.pathname);
-    } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-      resposta = situacaoSincronizacao;
-    } else if (url.pathname === '/api/v1/servidores') {
-      // Uma pessoa na primeira página, mas com próxima página: a busca mostra os resultados em vez de abrir a ficha.
-      resposta = {
-        itens: [
-          {
-            pessoaId,
-            vinculoId,
-            nome,
-            matricula: '15-1',
-            cpfMascarado,
-            orgao: 'Órgão fictício',
-            numeroVinculo: 1,
-            situacao: 'ATIVO',
-            cargo: 'Cargo fictício',
-          },
-        ],
-        proximoCursor: opcoes.paginaExtra && !url.searchParams.has('cursor') ? segundo.id : null,
-      };
-    } else if (url.pathname === `/api/v1/servidores/${pessoaId}/ficha`) {
-      resposta = {
-        pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
-        matriculas: [{ matricula: '15', matricula2: null, vinculos: [vinculoFicha, segundo] }],
-        dependentes: [],
-        totalVinculos: 2,
-        totalHistoricoFuncional: 73,
-      };
-    } else if (url.pathname === `/api/v1/servidores/${pessoaId}`) {
-      resposta = {
-        pessoa: { id: pessoaId, nome, cpf: cpfSintetico(920000011) },
-        matriculas: [{ matricula: '15', matricula2: null, vinculos: [vinculoFicha, segundo] }],
-      };
-    } else if (url.pathname === `/api/v1/servidores/${pessoaId}/documentos`) {
-      resposta = {
-        itens: ['rascunho', 'emitido'].map((situacao, i) => ({
-          id: i ? segundo.id : documentoId,
-          vinculoId,
-          matricula: '15-1',
-          numeroVinculo: 1,
-          tipo: 'DOF',
-          situacao,
-          atualizadoEm: '2026-10-31T12:00:00.000Z',
-          numero: i ? 'DOF/2026/1' : null,
-          emissaoId: i ? segundo.id : null,
-          abrivel: true,
-          falhaPdf: null,
-        })),
-        proximoCursor: null,
-      };
-    } else if (url.pathname === `/api/v1/servidores/${pessoaId}/referencias`) {
-      if (!consultaReferenciaValida(url.toString())) erros.push(`consulta de referências inválida: ${url.search}`);
-      resposta = referencias;
-    } else {
+    const achada =
+      respostaDaSessaoNaFicha(url, opcoes.papel) ?? respostaDaPessoaNaFicha(url, { erros, opcoes, segundo });
+    if (!achada) {
       erros.push(`${rota.request().method()} ${url.pathname}`);
       return rota.fulfill({ status: 404, body: '{"detail":"Rota inesperada"}', contentType: 'application/json' });
     }
-    return rota.fulfill({ status: 200, body: JSON.stringify(resposta), contentType: 'application/json' });
+    return rota.fulfill({ status: 200, body: JSON.stringify(achada.resposta), contentType: 'application/json' });
   });
 }
 

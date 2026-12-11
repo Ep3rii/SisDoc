@@ -23,6 +23,8 @@ import {
   criarRascunhoDofSchema,
   salvarRascunhoDofSchema,
   solicitarCalculoDofSchema,
+  type RascunhoDof,
+  type SalvarRascunhoDof,
 } from '@sisdoc/contratos';
 
 export async function criarRascunho(contexto: ContextoRota) {
@@ -106,6 +108,63 @@ export async function salvarProcesso(contexto: ContextoRota) {
   return responder(rota, 200, estado.rascunho);
 }
 
+/** Rascunho montado aos poucos pela gravação única e as seções que mudaram, na ordem. */
+type Alteracao = { novo: RascunhoDof; secoes: string[] };
+type Recusa = { status: number; detail: string };
+
+/** Seção do cálculo: admissão igual à esperada e anos removidos confirmados; só entra se o cálculo mudou. */
+function alterarCalculo(
+  estado: ContextoRota['estado'],
+  rascunho: RascunhoDof,
+  dados: SalvarRascunhoDof,
+  alteracao: Alteracao,
+): Recusa | null {
+  if (!dados.calculo) return null;
+  if (!estado.admissao || estado.admissao !== dados.admissaoEsperada) {
+    return { status: 409, detail: 'A admissão do vínculo mudou.' };
+  }
+  const confirmados = anosRemovidosConfirmados(
+    rascunho.entrada.anos,
+    dados.calculo.anos,
+    dados.anosRemovidosConfirmados,
+  );
+  if (!confirmados) {
+    return { status: 400, detail: 'Confirme explicitamente todos os anos removidos do rascunho.' };
+  }
+  if (JSON.stringify(dados.calculo) !== JSON.stringify(rascunho.entrada)) {
+    estado.anosConfirmados = confirmados;
+    alteracao.novo = {
+      ...alteracao.novo,
+      admissao: estado.admissao,
+      entrada: dados.calculo,
+      resultado: resultadoSintetico(dados.calculo, estado.admissao),
+      inicioAjustadoConfirmado: false,
+    };
+    alteracao.secoes.push('calculo');
+  }
+  return null;
+}
+
+/** Seções de blocos e de processo; o processo novo precisa corresponder a uma das máscaras do rascunho. */
+function alterarBlocosEProcesso(rascunho: RascunhoDof, dados: SalvarRascunhoDof, alteracao: Alteracao): Recusa | null {
+  if (dados.blocos && JSON.stringify(dados.blocos) !== JSON.stringify(rascunho.blocos)) {
+    alteracao.novo = { ...alteracao.novo, blocos: dados.blocos };
+    alteracao.secoes.push('blocos');
+  }
+  if (dados.processo !== undefined && dados.processo !== rascunho.processo) {
+    const processoNovo = dados.processo;
+    if (
+      processoNovo !== null &&
+      !rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processoNovo, mascara))
+    ) {
+      return { status: 400, detail: 'O número do processo não corresponde às máscaras configuradas.' };
+    }
+    alteracao.novo = { ...alteracao.novo, processo: processoNovo };
+    alteracao.secoes.push('processo');
+  }
+  return null;
+}
+
 /** Gravação única da fatia 10 (PATCH /completo): só as seções que mudaram. */
 export async function salvarCompleto(contexto: ContextoRota) {
   const { rota, requisicao, metodo, caminho, estado } = contexto;
@@ -122,47 +181,12 @@ export async function salvarCompleto(contexto: ContextoRota) {
   }
   if (estado.rascunho.encaminhamento)
     return responder(rota, 409, { detail: 'Recolha o encaminhamento antes de editar o rascunho.' });
-  const secoes: string[] = [];
-  let novo = { ...estado.rascunho };
-  if (dados.data.calculo) {
-    if (!estado.admissao || estado.admissao !== dados.data.admissaoEsperada) {
-      return responder(rota, 409, { detail: 'A admissão do vínculo mudou.' });
-    }
-    const confirmados = anosRemovidosConfirmados(
-      estado.rascunho.entrada.anos,
-      dados.data.calculo.anos,
-      dados.data.anosRemovidosConfirmados,
-    );
-    if (!confirmados) {
-      return responder(rota, 400, { detail: 'Confirme explicitamente todos os anos removidos do rascunho.' });
-    }
-    if (JSON.stringify(dados.data.calculo) !== JSON.stringify(estado.rascunho.entrada)) {
-      estado.anosConfirmados = confirmados;
-      novo = {
-        ...novo,
-        admissao: estado.admissao,
-        entrada: dados.data.calculo,
-        resultado: resultadoSintetico(dados.data.calculo, estado.admissao),
-        inicioAjustadoConfirmado: false,
-      };
-      secoes.push('calculo');
-    }
-  }
-  if (dados.data.blocos && JSON.stringify(dados.data.blocos) !== JSON.stringify(estado.rascunho.blocos)) {
-    novo = { ...novo, blocos: dados.data.blocos };
-    secoes.push('blocos');
-  }
-  if (dados.data.processo !== undefined && dados.data.processo !== estado.rascunho.processo) {
-    const processoNovo = dados.data.processo;
-    if (
-      processoNovo !== null &&
-      !estado.rascunho.mascarasProcesso.some((mascara) => processoCorrespondeMascara(processoNovo, mascara))
-    ) {
-      return responder(rota, 400, { detail: 'O número do processo não corresponde às máscaras configuradas.' });
-    }
-    novo = { ...novo, processo: processoNovo };
-    secoes.push('processo');
-  }
+  const alteracao: Alteracao = { novo: { ...estado.rascunho }, secoes: [] };
+  const recusa =
+    alterarCalculo(estado, estado.rascunho, dados.data, alteracao) ??
+    alterarBlocosEProcesso(estado.rascunho, dados.data, alteracao);
+  if (recusa) return responder(rota, recusa.status, { detail: recusa.detail });
+  const { novo, secoes } = alteracao;
   if (!secoes.length) return responder(rota, 409, { detail: 'Nenhuma alteração foi identificada no rascunho.' });
   const salvoEm = new Date().toISOString();
   estado.rascunho = { ...novo, revisao: estado.rascunho.revisao + 1, atualizadoEm: salvoEm };
