@@ -4,13 +4,13 @@ import { falhaDaLista } from '../compartilhado/estado-conteudo';
 import { useTelaAtiva } from '../compartilhado/tela-ativa';
 import { api } from '../infraestrutura/api';
 import {
-  ehConflito,
   primeiraPaginaDaAba,
   procurarItem,
   rotuloTipo,
   type GrupoDocumento,
   type ItemDocumento,
-} from './comum';
+} from '../documentos/item-documento';
+import { ehConflito } from './gestos-revisao';
 import type { PropsPainelDecisao } from './decisao/use-acoes-decisao';
 import { carregarPrevia, type PreviaRevisao } from './previa-revisao';
 

@@ -2,6 +2,7 @@ import {
   ROTULOS_DTC,
   type AcoesDocumento,
   type CamposFilaDocumento,
+  type Papel,
   type PreviaDtc,
   type TipoDtc,
 } from '@sisdoc/contratos';
@@ -10,7 +11,6 @@ import type { EtapaDtc } from '../aplicacao/rotas';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { api } from '../infraestrutura/api';
 import { AssistenteDtc } from './assistente-dtc';
-import type { Papel } from './contexto';
 
 type PropsDtcAberta = {
   id: string;

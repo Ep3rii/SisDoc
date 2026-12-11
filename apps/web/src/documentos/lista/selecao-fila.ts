@@ -1,5 +1,5 @@
 import type { AbaDocumentos, ListaDocumentos } from '@sisdoc/contratos';
-import type { ItemDocumento } from '../../revisao/comum';
+import type { ItemDocumento } from '../item-documento';
 
 export const elegivelFila = (item: ItemDocumento): boolean => item.acoes.emitir && (item.emissao?.elegivel ?? true);
 

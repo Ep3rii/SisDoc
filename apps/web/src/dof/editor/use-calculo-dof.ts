@@ -1,5 +1,6 @@
 import type { RascunhoDof, SolicitarCalculoDof } from '@sisdoc/contratos';
 import { useMemo } from 'react';
+import { hojeEmSaoPaulo } from '../../compartilhado/datas-tabela';
 import type { LancamentosDof } from './use-lancamentos-dof';
 import {
   anosDoPeriodo,
@@ -100,7 +101,7 @@ export function useCalculoDof(lancamentos: EntradaCalculoDof): CalculoDof {
     comAjustes,
   });
   const previaLocal = useMemo(
-    () => previaLocalDof(admissaoAtual, periodoValido, vaziosPendentes.length, pedido),
+    () => previaLocalDof(admissaoAtual, periodoValido, vaziosPendentes.length, pedido, hojeEmSaoPaulo()),
     [admissaoAtual, periodoValido, vaziosPendentes.length, pedido],
   );
   return {

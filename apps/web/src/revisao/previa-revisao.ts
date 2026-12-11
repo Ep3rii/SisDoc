@@ -2,7 +2,7 @@ import { nivelDof } from '@sisdoc/calculo';
 import { aplicarAjustesCadastro, type DadosFontePreviaDof } from '@sisdoc/contratos';
 import { renderizarPreviaDof, renderizarPreviaDtc } from '@sisdoc/templates';
 import { api, ErroApi } from '../infraestrutura/api';
-import type { ItemDocumento } from './comum';
+import type { ItemDocumento } from '../documentos/item-documento';
 
 /** Prévia legível do documento e o que a decisão precisa: prova da fonte, prova da verificação, alertas e pendências. */
 export type PreviaRevisao = {

@@ -1,9 +1,10 @@
+import { estadoDoHistorico } from '../../aplicacao/historico';
+import { UUID } from '../../aplicacao/rotas';
 import type { FiltrosBuscaEmissoes } from '../../infraestrutura/documentos.api';
 import { numeroComAno } from './filtros-emitidos';
 
 const CHAVE_CURSORES = 'cursoresEmitidos';
 const CHAVE_ASSINATURA = 'assinaturaEmitidos';
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
  * Assinatura da busca no history.state: um resumo numérico (FNV-1a, em hexadecimal) dos filtros, em que o termo entra
@@ -22,9 +23,8 @@ function assinatura(consulta: FiltrosBuscaEmissoes): string {
 
 /** Pilha de cursores guardada na entrada do histórico, se for da mesma busca. */
 export function cursoresGuardados(consulta: FiltrosBuscaEmissoes): Array<string | undefined> {
-  const estado: unknown = window.history.state;
-  if (!estado || typeof estado !== 'object') return [undefined];
-  const registro = estado as Record<string, unknown>;
+  const registro = estadoDoHistorico();
+  if (!registro) return [undefined];
   const pilha = registro[CHAVE_CURSORES];
   if (
     registro[CHAVE_ASSINATURA] !== assinatura(consulta) ||
@@ -41,10 +41,9 @@ export function guardarCursoresNoHistorico(
   pilha: ReadonlyArray<string | undefined>,
   consulta: FiltrosBuscaEmissoes,
 ): void {
-  const estado: unknown = window.history.state;
   window.history.replaceState(
     {
-      ...(estado && typeof estado === 'object' ? estado : {}),
+      ...(estadoDoHistorico() ?? {}),
       [CHAVE_CURSORES]: pilha.map((item) => item ?? null),
       [CHAVE_ASSINATURA]: assinatura(consulta),
     },

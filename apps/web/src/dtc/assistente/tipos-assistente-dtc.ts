@@ -1,6 +1,6 @@
-import type { AcoesDocumento, CamposFilaDocumento, DocumentoDtc, PreviaDtc, TipoDtc } from '@sisdoc/contratos';
+import type { AcoesDocumento, CamposFilaDocumento, DocumentoDtc, Papel, PreviaDtc, TipoDtc } from '@sisdoc/contratos';
 import type { EtapaDtc } from '../../aplicacao/rotas';
-import type { Papel, Servidor } from '../contexto';
+import type { Servidor } from '../contexto';
 
 export type AcaoDtc = 'salvar' | 'encaminhar' | 'conferir' | 'emitir' | 'recolher';
 /** Gesto da etapa Revisar: grava antes, se preciso, e conclui. */

@@ -4,14 +4,16 @@ import {
   type RascunhoDof,
   type SituacaoEmissao,
 } from '@sisdoc/contratos';
+import { chaveDaRevisao } from '../../compartilhado/chave-emissao';
 import {
   comPrefixo,
   EMISSAO_NAO_CONFIRMADA,
   EMISSAO_SEM_RESPOSTA,
+  erroSemResposta,
   PREFIXOS_RASCUNHO_SALVO,
 } from '../../compartilhado/erro-gesto-composto';
 import { recusaPorModeloSemAprovacao } from '../../compartilhado/glossario';
-import { memoriaFiltros } from '../../documentos/memoria-filtros';
+import { memoriaFiltros } from '../../aplicacao/sessao/memoria-filtros';
 import { api, ErroApi } from '../../infraestrutura/api';
 import type { ContextoGestosDof, PassosGravacaoDof } from './gravacao-dof';
 
@@ -102,7 +104,7 @@ export async function encaminharDof(
 
 /** Erro mostrado quando a emissão falha; "há pendências" sem nada salvo agora ganha o próprio prefixo. */
 function falhaDaEmissao(erro: unknown, salvouAgora: boolean): unknown {
-  const falha = erro instanceof ErroApi && erro.status === 0 ? new ErroApi(0, EMISSAO_SEM_RESPOSTA) : erro;
+  const falha = erroSemResposta(erro, EMISSAO_SEM_RESPOSTA);
   if (salvouAgora) return comPrefixo(falha, PREFIXOS_RASCUNHO_SALVO.emitir);
   return comPendencias(falha) ? comPrefixo(falha, 'A emissão não foi feita: ') : falha;
 }
@@ -128,11 +130,8 @@ export async function emitirDof(
     contexto.onLimpar();
     contexto.setOcupado('emitir');
     const provas = await verificarDof(contexto, salvo);
-    // A chave de idempotência só muda com a revisão: repetir a emissão da mesma revisão não gera outro número.
-    if (contexto.chaveEmissao.current?.revisao !== salvo.revisao) {
-      contexto.chaveEmissao.current = { revisao: salvo.revisao, valor: crypto.randomUUID() };
-    }
-    const situacao = await api.emitirDof(contexto.csrf, salvo.id, contexto.chaveEmissao.current.valor, {
+    const chave = chaveDaRevisao(contexto.chaveEmissao, salvo.revisao);
+    const situacao = await api.emitirDof(contexto.csrf, salvo.id, chave, {
       revisao: salvo.revisao,
       provaFonte: provas.provaFonte,
       provaRelatorio: provas.provaRelatorio,
@@ -183,9 +182,10 @@ export async function conferirDof(contexto: ContextoGestosDof, passos: PassosGra
 }
 
 function falhaDoRecolhimento(erro: unknown): unknown {
-  return erro instanceof ErroApi && erro.status === 0
-    ? new ErroApi(0, 'Não foi possível confirmar a operação. Reabra o rascunho e confira antes de tentar novamente.')
-    : erro;
+  return erroSemResposta(
+    erro,
+    'Não foi possível confirmar a operação. Reabra o rascunho e confira antes de tentar novamente.',
+  );
 }
 
 /** Retirada do encaminhamento pelo autor, com motivo, enquanto o coordenador não agir. */

@@ -18,10 +18,3 @@ export const OPERACAO_NAO_CONFIRMADA =
   'Não foi possível confirmar a operação. Reabra a DTC e confira antes de tentar novamente.';
 export const ENCAMINHAMENTO_NAO_CONFIRMADO =
   'Não foi possível confirmar o encaminhamento. Reabra a DTC e confira antes de tentar novamente.';
-export const CONFERENCIA_NAO_CONFIRMADA =
-  'Não foi possível confirmar a conferência. Consulte as listas antes de tentar novamente.';
-
-/** Sem resposta da API (status 0), a mensagem diz o que conferir antes de repetir; os demais erros seguem como vieram. */
-export function erroSemResposta(erro: unknown, mensagem: string): unknown {
-  return erro instanceof ErroApi && erro.status === 0 ? new ErroApi(0, mensagem) : erro;
-}

@@ -1,6 +1,6 @@
 // Textos do glossário da auditoria (docs/auditoria/auditoria-visual-2026-11-27.md, seção 6, "Textos e
 // glossário"; spec 002 FR-033). Uma fonte única para os nomes que mais de uma tela usa.
-import type { MotivoInelegibilidade } from '@sisdoc/contratos';
+import type { AnoCalculo, MotivoInelegibilidade } from '@sisdoc/contratos';
 import { ErroApi } from '../infraestrutura/api';
 
 /**
@@ -8,6 +8,21 @@ import { ErroApi } from '../infraestrutura/api';
  * formal; as telas seguem o modelo. A sigla "DOF" continua onde a tela é curta.
  */
 export const NOME_DOF = 'Declaração de Ocorrências Funcionais';
+
+/** Campos anuais da tabela da DOF e da grade da DTC (ordem da colagem de planilha): deduções e incorporações. */
+export type CampoAnual = Exclude<keyof AnoCalculo, 'ano' | 'abrangencia'>;
+export const DEDUCOES_ANUAIS = [
+  ['faltas', 'Faltas'],
+  ['ts', 'T/S'],
+  ['pf', 'P/F'],
+  ['ip', 'I/P'],
+  ['outros', 'Outros'],
+] as const satisfies ReadonlyArray<readonly [CampoAnual, string]>;
+export const INCORPORACOES_ANUAIS = [
+  ['pb', 'PB'],
+  ['pv', 'PV'],
+  ['licencaPremio', 'Licença-prêmio'],
+] as const satisfies ReadonlyArray<readonly [CampoAnual, string]>;
 
 /** Situações do documento, sempre no feminino (glossário, "Situações"). */
 export const SITUACOES = {

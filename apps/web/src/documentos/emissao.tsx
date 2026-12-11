@@ -2,7 +2,7 @@ import type { SituacaoEmissao } from '@sisdoc/contratos';
 import { useEffect, useId, useState, type JSX } from 'react';
 import { api } from '../infraestrutura/api';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
-import { rotuloTipo } from '../revisao/comum';
+import { rotuloTipo } from './item-documento';
 import { useAcompanhamentoPdf } from './acompanhamento-pdf';
 import { textoConferencia } from './texto-conferencia';
 import { PDF_FALHOU } from '../compartilhado/glossario';

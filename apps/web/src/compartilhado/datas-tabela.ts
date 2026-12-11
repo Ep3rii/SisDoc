@@ -1,3 +1,8 @@
+/** Data civil de hoje (aaaa-mm-dd) no fuso da instalação. */
+export function hojeEmSaoPaulo(agora: Date = new Date()): string {
+  return agora.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+}
+
 /** Formata datas ISO para tabelas sem deslocar datas civis por fuso horário. */
 export function dataTabela(valor: string | null | undefined): string {
   if (!valor) return '—';

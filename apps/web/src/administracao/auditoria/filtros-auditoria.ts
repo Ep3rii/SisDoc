@@ -1,6 +1,7 @@
 import { interpretarNumeroEmissao, type FiltrosConsultaAuditoria } from '@sisdoc/contratos';
 import type { FiltrosAuditoria } from '../../aplicacao/rotas';
-import { memoriaFiltros } from '../../documentos/memoria-filtros';
+import { memoriaFiltros } from '../../aplicacao/sessao/memoria-filtros';
+import { hojeEmSaoPaulo } from '../../compartilhado/datas-tabela';
 
 export type Formulario = {
   de: string;
@@ -17,7 +18,7 @@ export const LIMITE_DOCUMENTO =
 
 /** Data (aaaa-mm-dd) em São Paulo, `dias` antes de hoje. */
 function diaSaoPaulo(dias = 0): string {
-  const hoje = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo' }).format(new Date());
+  const hoje = hojeEmSaoPaulo();
   const data = new Date(`${hoje}T12:00:00Z`);
   data.setUTCDate(data.getUTCDate() - dias);
   return data.toISOString().slice(0, 10);

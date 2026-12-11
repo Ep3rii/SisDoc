@@ -1,9 +1,9 @@
 import type { PaginaCoordenadoresDof } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { memoriaFiltros } from '../documentos/memoria-filtros';
+import { memoriaFiltros } from '../aplicacao/sessao/memoria-filtros';
 import { api } from '../infraestrutura/api';
 
-/** Coordenador escolhido para conferir a DOF, no formato que a escolha recebe e devolve. */
+/** Coordenador escolhido para conferir a DOF ou a DTC, no formato que a escolha recebe e devolve. */
 export type Coordenador = { id: string; nome: string };
 
 type Props = {
@@ -28,7 +28,7 @@ type CoordenadoresDof = {
  * usuário, e deixa sugerido o último escolhido nesta aba (só o UUID, na memória; apagado ao sair). A busca filtra a
  * página carregada e a paginação leva a outros coordenadores.
  */
-export function EscolhaCoordenadorDof({ id, destinatario, desabilitado, onEscolher, onErro }: Props): JSX.Element {
+export function EscolhaCoordenador({ id, destinatario, desabilitado, onEscolher, onErro }: Props): JSX.Element {
   const { pagina, cursor, carregando, carregar } = useCoordenadoresDof(onEscolher, destinatario, onErro);
   const [busca, setBusca] = useState('');
   return (

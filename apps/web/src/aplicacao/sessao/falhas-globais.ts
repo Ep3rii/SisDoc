@@ -2,7 +2,7 @@ import type { RespostaSessao } from '@sisdoc/contratos';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import { memoriaBusca } from '../../cadastro/contexto';
 import { RECORRER_ADMIN } from '../../compartilhado/estado-conteudo';
-import { memoriaFiltros } from '../../documentos/memoria-filtros';
+import { memoriaFiltros } from './memoria-filtros';
 import { ErroApi } from '../../infraestrutura/api';
 
 /** Sistema fora do ar: sem conexão ou o proxy sem resposta da API (502, 504). Um 503 com o motivo do serviço fica na tela. */

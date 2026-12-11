@@ -4,11 +4,8 @@ import {
   type ConteudoDtc,
   type DadosInss,
   type PeriodoDtc,
-  type RespostaSessao,
   type TipoDtc,
 } from '@sisdoc/contratos';
-
-export type Papel = RespostaSessao['usuario']['papel'];
 
 export type Servidor = { pessoaId: string; vinculoId: string; nome: string; matricula: string };
 
@@ -59,9 +56,4 @@ export function conteudoInicial(tipo: TipoDtc): ConteudoDtc {
 /** Representa campo opcional vazio como null, preservando o texto não vazio informado. */
 export function textoOuNulo(valor: string): string | null {
   return valor.trim() ? valor : null;
-}
-
-/** Formata data ISO já validada para exibição, sinalizando ausência com travessão. */
-export function dataBr(valor: string | null): string {
-  return valor ? valor.split('-').reverse().join('/') : '—';
 }

@@ -8,12 +8,12 @@ import type {
 } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { EtapaDtc } from '../../aplicacao/rotas';
+import type { Coordenador } from '../../compartilhado/escolha-coordenador';
 import { useTelaAtiva } from '../../compartilhado/tela-ativa';
 import { conteudoInicial } from '../contexto';
 import { etapasDoTipo, type AcaoDtc, type PropsAssistenteDtc } from './tipos-assistente-dtc';
 
 type Definir<T> = Dispatch<SetStateAction<T>>;
-export type Destinatario = { id: string; nome: string };
 
 /** O documento na tela: a prévia da API, o conteúdo editado, o retrato gravado e a etapa aberta. */
 export type ConteudoEmEdicaoDtc = {
@@ -46,8 +46,8 @@ export type SituacaoDtc = {
   /** Retrato do conteúdo quando o operador marcou "Conferi a prévia com os documentos": mudou, a marcação cai. */
   conferidoEm: string | null;
   setConferidoEm: Definir<string | null>;
-  destinatario: Destinatario | null;
-  setDestinatario: Definir<Destinatario | null>;
+  destinatario: Coordenador | null;
+  setDestinatario: Definir<Coordenador | null>;
   emissao: SituacaoEmissao | null;
   setEmissao: Definir<SituacaoEmissao | null>;
   modeloSemAprovacao: boolean;
@@ -118,7 +118,7 @@ function useSituacaoDtc(props: PropsAssistenteDtc, etapa: EtapaDtc): SituacaoDtc
   const [ocupado, setOcupado] = useState<AcaoDtc | null>(null);
   const [conflito, setConflito] = useState<string | null>(null);
   const [conferidoEm, setConferidoEm] = useState<string | null>(null);
-  const [destinatario, setDestinatario] = useState<Destinatario | null>(null);
+  const [destinatario, setDestinatario] = useState<Coordenador | null>(null);
   const [emissao, setEmissao] = useState<SituacaoEmissao | null>(null);
   const [modeloSemAprovacao, setModeloSemAprovacao] = useState(props.emissaoItem?.motivo === 'modelo_sem_aprovacao');
   const [aindaDevolvida, setAindaDevolvida] = useState(Boolean(props.devolvida));

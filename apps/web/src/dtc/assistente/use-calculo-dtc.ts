@@ -10,6 +10,7 @@ import {
 } from '@sisdoc/contratos';
 import { renderizarDocumentoDtc, renderizarPreviaDtc } from '@sisdoc/templates';
 import { useEffect, useMemo } from 'react';
+import { hojeEmSaoPaulo } from '../../compartilhado/datas-tabela';
 import { avisosDoCalculo, bloqueioDoSalvamento, pendenciasDaTela, pendenciasDoConteudo } from './pendencias-dtc';
 import type { PermissoesDtc } from './permissoes-dtc';
 import type { PendenciaDtc, PropsAssistenteDtc } from './tipos-assistente-dtc';
@@ -36,8 +37,6 @@ export type CalculoDtc = {
   nomeTela: string;
 };
 
-const hoje = (): string => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
-
 /** A prévia da API vale enquanto a revisão dela é a gravada e nada mudou na tela; senão, o cálculo é local. */
 function calcularNaTela(
   previaServidor: PreviaDtc | null,
@@ -45,6 +44,7 @@ function calcularNaTela(
   pendenciasLocais: PendenciaDtc[],
   conteudo: ConteudoDtc,
   tipo: TipoDtc,
+  hoje: string,
 ): CalculoLocal {
   if (previaServidor) return null;
   if (!fonteEdicao) return { erro: 'Carregando dados do servidor para a prévia...' };
@@ -54,7 +54,7 @@ function calcularNaTela(
     return { erro: 'Sem a admissão na fonte (ou ajustada nesta declaração), a DTC não pode ser calculada.' };
   const validado = conteudoDtcSchema.safeParse(conteudo);
   if (!validado.success) return { erro: 'Confira os campos das etapas: há valor fora do formato aceito.' };
-  return calcularDtc(tipo, validado.data, fonteEdicao.admissao, hoje());
+  return calcularDtc(tipo, validado.data, fonteEdicao.admissao, hoje);
 }
 
 function htmlDaPrevia(
@@ -110,7 +110,7 @@ export function useCalculoDtc(entrada: EntradaCalculo): CalculoDtc {
   const previaServidor =
     previa && documento && previa.documento.revisao === documento.revisao && !alterado ? previa : null;
   const calculoLocal = useMemo(
-    () => calcularNaTela(previaServidor, fonteEdicao, pendenciasLocais, conteudo, tipo),
+    () => calcularNaTela(previaServidor, fonteEdicao, pendenciasLocais, conteudo, tipo, hojeEmSaoPaulo()),
     [previaServidor, fonteEdicao, pendenciasLocais, conteudo, tipo],
   );
   const resultado = resultadoDaTela(previaServidor, calculoLocal);

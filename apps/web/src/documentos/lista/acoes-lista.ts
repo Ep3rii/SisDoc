@@ -6,7 +6,7 @@ import type {
   TipoDtc,
 } from '@sisdoc/contratos';
 import { api } from '../../infraestrutura/api';
-import { abreNaRevisao, type ItemDocumento } from '../../revisao/comum';
+import { abreNaRevisao, type ItemDocumento } from '../item-documento';
 import type { PropsListaDocumentos } from '../lista-documentos';
 import { rotaDaLista, rotaDoItem } from './abas-lista';
 import type { EstadoLista } from './use-estado-lista';

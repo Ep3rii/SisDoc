@@ -6,7 +6,7 @@ import { resumoEmitirAgoraDof, situacaoConcluirDof, type EscolhaConclusao } from
 import { ComoConcluirDof, EncaminhadaDof, PendenciasConcluirDof } from './concluir/secoes-concluir-dof';
 import { useVerificacaoConcluirDof } from './concluir/verificacao-concluir-dof';
 import { ConfirmacaoInicioDof } from './confirmacao-inicio-dof';
-import type { Coordenador } from './encaminhamento-dof';
+import type { Coordenador } from '../compartilhado/escolha-coordenador';
 import type { EditorDof } from './use-editor-dof';
 
 type Props = {

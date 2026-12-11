@@ -3,7 +3,7 @@ import { useRef, useState, type RefObject } from 'react';
 import { useFiltroLista } from '../../compartilhado/filtros-lista';
 import { usePendencias } from '../../compartilhado/pendencias';
 import { useTelaAtiva } from '../../compartilhado/tela-ativa';
-import type { ItemDocumento } from '../../revisao/comum';
+import type { ItemDocumento } from '../item-documento';
 import type { DocumentoInicial, PropsListaDocumentos } from '../lista-documentos';
 import { colunaDaFila, textoFiltroItem } from './abas-lista';
 

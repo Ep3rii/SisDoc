@@ -1,20 +1,11 @@
 import type { ConteudoDtc, TipoDtc } from '@sisdoc/contratos';
 import type { Ref } from 'react';
+import { DEDUCOES_ANUAIS, INCORPORACOES_ANUAIS, type CampoAnual } from '../../compartilhado/glossario';
 
+export type { CampoAnual };
 /** Campos anuais da grade, na grafia única de siglas (glossário): deduções e incorporações. */
-export type CampoAnual = 'faltas' | 'ts' | 'pf' | 'ip' | 'outros' | 'pb' | 'pv' | 'licencaPremio';
-export const DEDUCOES: ReadonlyArray<readonly [CampoAnual, string]> = [
-  ['faltas', 'Faltas'],
-  ['ts', 'T/S'],
-  ['pf', 'P/F'],
-  ['ip', 'I/P'],
-  ['outros', 'Outros'],
-];
-export const INCORPORACOES: ReadonlyArray<readonly [CampoAnual, string]> = [
-  ['pb', 'PB'],
-  ['pv', 'PV'],
-  ['licencaPremio', 'Licença-prêmio'],
-];
+export const DEDUCOES: ReadonlyArray<readonly [CampoAnual, string]> = DEDUCOES_ANUAIS;
+export const INCORPORACOES: ReadonlyArray<readonly [CampoAnual, string]> = INCORPORACOES_ANUAIS;
 const LIMITE_DEDUCAO = 366;
 
 /** Deduções limitadas a 366 dias por ano; as incorporações provisórias têm limite próprio. */

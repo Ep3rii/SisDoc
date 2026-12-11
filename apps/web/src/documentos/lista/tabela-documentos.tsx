@@ -2,7 +2,7 @@ import { ROTULOS_DTC } from '@sisdoc/contratos';
 import { Fragment, type JSX } from 'react';
 import { dataTabela } from '../../compartilhado/datas-tabela';
 import { MotivoBloqueio } from '../../compartilhado/motivo-bloqueio';
-import { rotuloTipo, type ItemDocumento } from '../../revisao/comum';
+import { rotuloTipo, type ItemDocumento } from '../item-documento';
 import { COLUNAS_ORDENAVEIS, seloInelegivel } from './abas-lista';
 import { abrir, ordenar, pedirExclusao, revisarSelecionadas, type ContextoLista } from './acoes-lista';
 import { elegivelFila, marcarNaSelecao, type SelecaoParaFila } from './selecao-fila';

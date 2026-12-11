@@ -1,6 +1,7 @@
 import { ROTULOS_DTC, type DocumentoDtc, type FichaServidor, type Papel, type TipoDtc } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
 import type { EtapaDtc, Rota } from '../aplicacao/rotas';
+import { vinculoDaFicha } from '../cadastro/ficha/vinculo-da-ficha';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { api } from '../infraestrutura/api';
 import { AssistenteDtc } from './assistente-dtc';
@@ -64,9 +65,9 @@ function servidorDaFicha(
   pessoa: string,
   vinculoId: string,
 ): { servidor: Servidor; numeroVinculo: number } | null {
-  const matricula = ficha.matriculas.find((item) => item.vinculos.some((vinculo) => vinculo.id === vinculoId));
-  const vinculo = matricula?.vinculos.find((item) => item.id === vinculoId);
-  if (!matricula || !vinculo) return null;
+  const doVinculo = vinculoDaFicha(ficha, vinculoId);
+  if (!doVinculo) return null;
+  const { matricula, vinculo } = doVinculo;
   return {
     servidor: { pessoaId: pessoa, vinculoId, nome: ficha.pessoa.nome, matricula: matricula.matricula },
     numeroVinculo: vinculo.numeroVinculo,

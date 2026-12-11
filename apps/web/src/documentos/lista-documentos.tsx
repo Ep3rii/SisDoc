@@ -1,12 +1,11 @@
-import { perfilPermiteAcao, type AbaDocumentos, type TipoDtc } from '@sisdoc/contratos';
+import { perfilPermiteAcao, type AbaDocumentos, type Papel, type TipoDtc } from '@sisdoc/contratos';
 import type { JSX } from 'react';
 import type { EtapaDof, EtapaDtc, Rota } from '../aplicacao/rotas';
 import { EstadoConteudo } from '../compartilhado/estado-conteudo';
 import { NOME_DOF } from '../compartilhado/glossario';
 import { AssistenteDof } from '../dof/assistente-dof';
-import type { Papel } from '../dtc/contexto';
 import { DtcAberta } from '../dtc/dtc-aberta';
-import { abreNaRevisao } from '../revisao/comum';
+import { abreNaRevisao } from './item-documento';
 import { FilaEmissao } from '../revisao/fila-emissao';
 import { Revisao } from '../revisao/revisao';
 import { propsEtapa, rotaDaEtapa } from './lista/abas-lista';

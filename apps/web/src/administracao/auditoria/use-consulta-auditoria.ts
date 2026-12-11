@@ -8,7 +8,7 @@ import { useEffect, useMemo, useRef, useState, type Dispatch, type FormEvent, ty
 import type { FiltrosAuditoria } from '../../aplicacao/rotas';
 import { falhaDaLista } from '../../compartilhado/estado-conteudo';
 import { usePaginacaoCursor } from '../../compartilhado/paginacao';
-import { memoriaFiltros } from '../../documentos/memoria-filtros';
+import { memoriaFiltros } from '../../aplicacao/sessao/memoria-filtros';
 import { api } from '../../infraestrutura/api';
 import {
   chaveFiltros,

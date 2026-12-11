@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { dataTabela } from '../../compartilhado/datas-tabela';
 import { EstadoConteudo } from '../../compartilhado/estado-conteudo';
 import { Paginacao } from '../../compartilhado/paginacao';
-import { rotuloTipo } from '../../revisao/comum';
+import { rotuloTipo } from '../item-documento';
 import { rotuloPdf } from '../emissao';
 import { MenuAcoesEmissao } from './menu-acoes-emitidos';
 import { situacaoDe } from './resumos-emitidos';

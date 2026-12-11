@@ -2,7 +2,7 @@ import type { ItemEmissao } from '@sisdoc/contratos';
 import { useEffect, useId, useRef, useState, type JSX, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { ExclusaoDocumento } from '../exclusao-documento';
-import { rotuloTipo } from '../../revisao/comum';
+import { rotuloTipo } from '../item-documento';
 import { ResumoExclusaoEmitido } from './resumos-emitidos';
 
 /**

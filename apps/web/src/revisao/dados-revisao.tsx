@@ -2,7 +2,8 @@ import type { JSX } from 'react';
 import { EstadoConteudo } from '../compartilhado/estado-conteudo';
 import { PreviaDocumento } from '../compartilhado/previa-documento';
 import { dataCivil } from '../documentos/texto-conferencia';
-import { textoConferenciaItem, type ItemDocumento } from './comum';
+import type { ItemDocumento } from '../documentos/item-documento';
+import { textoConferenciaItem } from '../documentos/texto-conferencia';
 
 /**
  * Dados do documento em decisão, iguais na revisão e na fila: matrícula e vínculo, autor e conferência vigente. A

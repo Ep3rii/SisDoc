@@ -2,7 +2,7 @@ import type { ItemEmissao } from '@sisdoc/contratos';
 import type { JSX } from 'react';
 import { dataTabela } from '../../compartilhado/datas-tabela';
 import type { ItemResumo } from '../../compartilhado/dialogo-confirmacao';
-import { rotuloTipo } from '../../revisao/comum';
+import { rotuloTipo } from '../item-documento';
 
 export const situacaoDe = (item: ItemEmissao): string =>
   item.exclusaoEmAndamento ? 'Exclusão em andamento' : item.status === 'cancelado' ? 'Cancelada' : 'Emitida';

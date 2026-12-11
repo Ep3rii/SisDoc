@@ -1,6 +1,6 @@
 import { perfilPermiteAcao, type Papel } from '@sisdoc/contratos';
 import { EMISSAO_INDISPONIVEL_MODELO, SELOS_INELEGIBILIDADE } from '../../compartilhado/glossario';
-import type { ItemDocumento } from '../comum';
+import type { ItemDocumento } from '../../documentos/item-documento';
 import { previaDoItem, type PreviaRevisao } from '../previa-revisao';
 
 export type PermissoesDecisao = {

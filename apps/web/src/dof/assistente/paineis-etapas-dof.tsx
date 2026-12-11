@@ -1,5 +1,6 @@
 import type { SituacaoEmissao } from '@sisdoc/contratos';
 import type { JSX } from 'react';
+import { PainelEtapa } from '../../compartilhado/abas-etapas';
 import { EtapaConcluir } from '../concluir-dof';
 import { EtapaLancamentos } from '../lancamentos/calculo-dof';
 import { BlocosDof } from '../texto/blocos-dof';
@@ -26,30 +27,15 @@ type Props = {
 export function PaineisEtapasDof({ e, pessoaId, vinculoId, titulos, ...concluir }: Props): JSX.Element {
   return (
     <>
-      <div
-        role="tabpanel"
-        id={`${e.id}-painel-lancamentos`}
-        aria-labelledby={`${e.id}-aba-lancamentos`}
-        hidden={e.etapa !== 'lancamentos'}
-      >
+      <PainelEtapa id={e.id} codigo="lancamentos" etapa={e.etapa}>
         <EtapaLancamentos e={e} pessoaId={pessoaId} vinculoId={vinculoId} titulo={titulos.lancamentos} />
-      </div>
-      <div
-        role="tabpanel"
-        id={`${e.id}-painel-texto`}
-        aria-labelledby={`${e.id}-aba-texto`}
-        hidden={e.etapa !== 'texto'}
-      >
+      </PainelEtapa>
+      <PainelEtapa id={e.id} codigo="texto" etapa={e.etapa}>
         <PainelTextoDof e={e} pessoaId={pessoaId} vinculoId={vinculoId} titulos={titulos} />
-      </div>
-      <div
-        role="tabpanel"
-        id={`${e.id}-painel-concluir`}
-        aria-labelledby={`${e.id}-aba-concluir`}
-        hidden={e.etapa !== 'concluir'}
-      >
+      </PainelEtapa>
+      <PainelEtapa id={e.id} codigo="concluir" etapa={e.etapa}>
         <EtapaConcluir e={e} titulo={titulos.concluir} ativa={e.etapa === 'concluir'} {...concluir} />
-      </div>
+      </PainelEtapa>
     </>
   );
 }

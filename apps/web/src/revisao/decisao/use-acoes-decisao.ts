@@ -1,19 +1,16 @@
 import type { Papel, SituacaoEmissao } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import type { Confirmar, ItemResumo } from '../../compartilhado/dialogo-confirmacao';
+import {
+  CONFERENCIA_NAO_CONFIRMADA,
+  DEVOLUCAO_NAO_CONFIRMADA,
+  erroSemResposta,
+} from '../../compartilhado/erro-gesto-composto';
 import { DESCRICAO_EMITIR_AGORA, recusaPorModeloSemAprovacao } from '../../compartilhado/glossario';
 import { useTelaAtiva } from '../../compartilhado/tela-ativa';
-import { ErroApi } from '../../infraestrutura/api';
-import {
-  conferirDocumento,
-  devolverDocumento,
-  ehConflito,
-  emitirDocumento,
-  novaChave,
-  opcoesDevolucao,
-  rotuloTipo,
-  type ItemDocumento,
-} from '../comum';
+import { rotuloTipo, type ItemDocumento } from '../../documentos/item-documento';
+import { opcoesDevolucao } from '../dialogo-devolucao';
+import { conferirDocumento, devolverDocumento, ehConflito, emitirDocumento, novaChave } from '../gestos-revisao';
 import type { PreviaRevisao } from '../previa-revisao';
 import {
   mensagemDevolvido,
@@ -94,7 +91,7 @@ function tratarErroDecisao(contexto: ContextoDecisao, erro: unknown, falhaConexa
     contexto.setModeloRecusado(true);
     return;
   }
-  contexto.props.onErro(erro instanceof ErroApi && erro.status === 0 ? new ErroApi(0, falhaConexao) : erro);
+  contexto.props.onErro(erroSemResposta(erro, falhaConexao));
   if (ehConflito(erro)) contexto.props.onConflito();
 }
 
@@ -119,12 +116,7 @@ async function conferirDecisao(contexto: ContextoDecisao): Promise<void> {
     await conferirDocumento(props.csrf, props.item, props.previa);
     if (ativo.current) props.onConferido();
   } catch (erro) {
-    if (ativo.current)
-      tratarErroDecisao(
-        contexto,
-        erro,
-        'Não foi possível confirmar a conferência. Consulte as listas antes de tentar novamente.',
-      );
+    if (ativo.current) tratarErroDecisao(contexto, erro, CONFERENCIA_NAO_CONFIRMADA);
   } finally {
     concluirAcao(contexto);
   }
@@ -181,12 +173,7 @@ async function devolverDecisao(contexto: ContextoDecisao): Promise<void> {
       props.onDevolvido(mensagemDevolvido(rotulo, conferida));
     }
   } catch (erro) {
-    if (ativo.current)
-      tratarErroDecisao(
-        contexto,
-        erro,
-        'Não foi possível confirmar a devolução. Consulte as listas antes de tentar novamente.',
-      );
+    if (ativo.current) tratarErroDecisao(contexto, erro, DEVOLUCAO_NAO_CONFIRMADA);
   } finally {
     concluirAcao(contexto);
   }

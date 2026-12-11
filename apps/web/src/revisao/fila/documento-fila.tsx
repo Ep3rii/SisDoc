@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { avisoDoTipo } from '../../compartilhado/aviso-aprovacao-modelo';
 import { MotivoBloqueio } from '../../compartilhado/motivo-bloqueio';
-import { rotuloTipo, type ItemDocumento } from '../comum';
+import { rotuloTipo, type ItemDocumento } from '../../documentos/item-documento';
 import { ConteudoPrevia, DadosDocumentoRevisao } from '../dados-revisao';
 import type { Entrada } from './entradas-fila';
 import type { FilaEmissaoEstado } from './use-fila-emissao';

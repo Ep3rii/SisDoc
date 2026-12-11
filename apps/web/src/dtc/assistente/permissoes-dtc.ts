@@ -1,5 +1,4 @@
-import { perfilPermiteAcao, type AcoesDocumento, type DocumentoDtc } from '@sisdoc/contratos';
-import type { Papel } from '../contexto';
+import { perfilPermiteAcao, type AcoesDocumento, type DocumentoDtc, type Papel } from '@sisdoc/contratos';
 
 export type PermissoesDtc = {
   encaminhamento: DocumentoDtc['encaminhamento'] | null;

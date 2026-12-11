@@ -1,35 +1,12 @@
-import type { JSX, ReactNode, Ref } from 'react';
+import type { JSX, Ref } from 'react';
 import type { EtapaDtc } from '../../aplicacao/rotas';
+import { PainelEtapa } from '../../compartilhado/abas-etapas';
 import { EtapaCargos } from '../etapas/etapa-cargos-dtc';
 import { EtapaDados } from '../etapas/etapa-dados-dtc';
 import { EtapaDocumentacao } from '../etapas/etapa-documentacao-dtc';
 import { EtapaPeriodos } from '../etapas/etapa-periodos-dtc';
 import { EtapaRevisarDtc } from '../etapas/etapa-revisar-dtc';
 import type { PropsParteAssistenteDtc } from './use-assistente-dtc';
-
-/** Painel de uma etapa: todos ficam montados e só o da etapa aberta aparece (o que foi digitado não se perde). */
-function PainelEtapaDtc({
-  id,
-  codigo,
-  etapa,
-  children,
-}: {
-  id: string;
-  codigo: EtapaDtc;
-  etapa: EtapaDtc;
-  children: ReactNode;
-}): JSX.Element {
-  return (
-    <div
-      role="tabpanel"
-      id={`${id}-painel-${codigo}`}
-      aria-labelledby={`${id}-aba-${codigo}`}
-      hidden={etapa !== codigo}
-    >
-      {children}
-    </div>
-  );
-}
 
 /** Os painéis das etapas: Dados, Períodos, a do tipo (Cargos ou Documentação) e Revisar. */
 export function PaineisEtapasDtc({ assistente }: PropsParteAssistenteDtc): JSX.Element {
@@ -45,7 +22,7 @@ export function PaineisEtapasDtc({ assistente }: PropsParteAssistenteDtc): JSX.E
   };
   return (
     <>
-      <PainelEtapaDtc id={id} codigo="dados" etapa={etapa}>
+      <PainelEtapa id={id} codigo="dados" etapa={etapa}>
         <EtapaDados
           {...baseEtapa}
           numero={numeroEtapa('dados')}
@@ -56,35 +33,35 @@ export function PaineisEtapasDtc({ assistente }: PropsParteAssistenteDtc): JSX.E
           numeroVinculo={assistente.numeroVinculo}
           mascaras={assistente.documento?.mascarasProcesso ?? []}
         />
-      </PainelEtapaDtc>
-      <PainelEtapaDtc id={id} codigo="periodos" etapa={etapa}>
+      </PainelEtapa>
+      <PainelEtapa id={id} codigo="periodos" etapa={etapa}>
         <EtapaPeriodos
           {...baseEtapa}
           numero={numeroEtapa('periodos')}
           titulo={titulos.periodos as Ref<HTMLHeadingElement>}
         />
-      </PainelEtapaDtc>
+      </PainelEtapa>
       {tipo === 'DTC_COMISSIONADO' && (
-        <PainelEtapaDtc id={id} codigo="cargos" etapa={etapa}>
+        <PainelEtapa id={id} codigo="cargos" etapa={etapa}>
           <EtapaCargos
             {...baseEtapa}
             numero={numeroEtapa('cargos')}
             titulo={titulos.cargos as Ref<HTMLHeadingElement>}
           />
-        </PainelEtapaDtc>
+        </PainelEtapa>
       )}
       {tipo === 'DTC_INSS' && (
-        <PainelEtapaDtc id={id} codigo="documentacao" etapa={etapa}>
+        <PainelEtapa id={id} codigo="documentacao" etapa={etapa}>
           <EtapaDocumentacao
             {...baseEtapa}
             numero={numeroEtapa('documentacao')}
             titulo={titulos.documentacao as Ref<HTMLHeadingElement>}
           />
-        </PainelEtapaDtc>
+        </PainelEtapa>
       )}
-      <PainelEtapaDtc id={id} codigo="revisar" etapa={etapa}>
+      <PainelEtapa id={id} codigo="revisar" etapa={etapa}>
         <EtapaRevisarDtc assistente={assistente} numero={numeroEtapa('revisar')} />
-      </PainelEtapaDtc>
+      </PainelEtapa>
     </>
   );
 }

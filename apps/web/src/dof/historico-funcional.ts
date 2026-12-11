@@ -1,5 +1,5 @@
-import { referenciaServidorSchema, type ReferenciaServidor } from '@sisdoc/contratos';
-import { ErroApi, requisitar, validar } from '../infraestrutura/api';
+import type { ReferenciaServidor } from '@sisdoc/contratos';
+import { api, ErroApi } from '../infraestrutura/api';
 
 /**
  * Uma página do histórico funcional do vínculo (50 registros; cada página é registrada na auditoria pela API). A
@@ -12,16 +12,12 @@ export async function consultarHistoricoFuncional(
   cursor: string | undefined,
   mensagemDivergente: string,
 ): Promise<ReferenciaServidor> {
-  const consulta = new URLSearchParams({
+  const dados = await api.referenciasServidor(pessoaId, {
     vinculoId,
     tipo: 'historico_funcional',
     limite: '50',
-    ...(cursor ? { cursor } : {}),
+    cursor,
   });
-  const dados = validar(
-    referenciaServidorSchema,
-    await requisitar(`servidores/${pessoaId}/referencias?${consulta.toString()}`),
-  );
   if (dados.pessoaId !== pessoaId || dados.vinculoId !== vinculoId) {
     throw new ErroApi(409, mensagemDivergente);
   }

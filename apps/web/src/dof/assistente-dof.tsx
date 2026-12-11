@@ -1,15 +1,15 @@
 import type { SituacaoEmissao } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type JSX, type RefObject } from 'react';
+import { AbasEtapas } from '../compartilhado/abas-etapas';
 import { useAlturaRodape } from '../compartilhado/altura-rodape';
 import { NOME_DOF } from '../compartilhado/glossario';
 import { PainelPreviaAssistente } from '../compartilhado/previa-assistente';
 import { PainelEmissao } from '../documentos/emissao';
-import { AbasEtapasDof } from './assistente/abas-etapas-dof';
 import { AvisosRascunhoDof } from './assistente/avisos-rascunho-dof';
 import { useFocoAssistenteDof, type TitulosEtapasDof } from './assistente/foco-assistente-dof';
 import { PaineisEtapasDof } from './assistente/paineis-etapas-dof';
 import { RodapeAssistenteDof } from './assistente/rodape-assistente-dof';
-import type { Props } from './contexto-editor-dof';
+import { ETAPAS_ASSISTENTE, type Props } from './contexto-editor-dof';
 import { useEditorDof, type EditorDof } from './use-editor-dof';
 
 type Titulo = RefObject<HTMLHeadingElement | null>;
@@ -108,7 +108,7 @@ function EditorEtapasDof({
         }}
       />
       <AvisosRascunhoDof e={e} />
-      <AbasEtapasDof e={e} />
+      <AbasEtapas id={e.id} etapas={ETAPAS_ASSISTENTE} etapa={e.etapa} irPara={e.irPara} rotulo="Etapas da DOF" />
       <PaineisEtapasDof
         e={e}
         pessoaId={props.pessoaId}

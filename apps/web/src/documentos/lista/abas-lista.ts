@@ -2,7 +2,7 @@ import type { AbaDocumentos, ConsultaListaDocumentos, TipoDtc } from '@sisdoc/co
 import type { EtapaDof, EtapaDtc, Rota } from '../../aplicacao/rotas';
 import { dataTabela } from '../../compartilhado/datas-tabela';
 import { SELOS_INELEGIBILIDADE } from '../../compartilhado/glossario';
-import { abreNaRevisao, rotuloTipo, type GrupoDocumento, type ItemDocumento } from '../../revisao/comum';
+import { abreNaRevisao, rotuloTipo, type GrupoDocumento, type ItemDocumento } from '../item-documento';
 import type { DicaDocumento, DocumentoRota } from '../lista-documentos';
 
 /** Desde a fatia 3 a DTC também tem encaminhamento: as duas listas têm as mesmas abas. */

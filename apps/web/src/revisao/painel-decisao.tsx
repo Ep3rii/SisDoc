@@ -1,7 +1,8 @@
 import { useEffect, useId, useState, type JSX } from 'react';
 import { useConfirmacao, type ItemResumo } from '../compartilhado/dialogo-confirmacao';
 import { NOME_DOF } from '../compartilhado/glossario';
-import { rotuloTipo, textoConferenciaItem, type ItemDocumento } from './comum';
+import { rotuloTipo, type ItemDocumento } from '../documentos/item-documento';
+import { textoConferenciaItem } from '../documentos/texto-conferencia';
 import { DadosDocumentoRevisao } from './dados-revisao';
 import { BotoesDecisao } from './decisao/botoes-decisao';
 import { alertasDecisao } from './decisao/motivos-decisao';
