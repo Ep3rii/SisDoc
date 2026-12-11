@@ -11,9 +11,30 @@ import { verificarAcl } from '../permissoes';
 import { executarInterativo, type Pergunta } from '../processos';
 
 export async function executarSetupInterativo(ambiente: AmbienteFundacao): Promise<void> {
-  const { opcoes, portaBanco, portaHttps, raiz } = ambiente;
+  const { raiz } = ambiente;
 
-  const perguntas: Pergunta[] = [
+  const perguntas = montarPerguntasDoSetup(ambiente);
+  // npm run setup compila todos os pacotes antes da primeira pergunta; no runner Windows isso já passa de 30 s.
+  const saida = await executarInterativo('npm run setup', perguntas, {}, undefined, 110000);
+  expect(saida).not.toContain(senhaMigrador);
+  expect(saida).not.toContain(senhaAplicativo);
+  expect(saida).not.toContain(senhaAdmin);
+  expect(saida).toContain('ainda não está autorizada para uso operacional');
+  const arquivoConfig = path.join(raiz, 'config', 'aplicacao.json');
+  ambiente.arquivoConfig = arquivoConfig;
+  await verificarAcl(raiz);
+  const config = await carregarConfiguracao(arquivoConfig);
+  expect(config.banco.host).toBe('127.0.0.1');
+  expect(config.proxy.origemPublica).toBe(origemTeste);
+  expect(config.chaves.cifra).not.toBe(config.chaves.hmac);
+  expect(Buffer.from(config.chaves.cifra, 'base64')).toHaveLength(32);
+  expect(Buffer.from(config.chaves.hmac, 'base64')).toHaveLength(32);
+  await conferirBancoInstalado(config);
+}
+
+/** As respostas do npm run setup interativo, na ordem das perguntas. */
+function montarPerguntasDoSetup({ opcoes, portaBanco, portaHttps, raiz }: AmbienteFundacao): Pergunta[] {
+  return [
     { texto: 'Caminho absoluto da nova raiz [', resposta: raiz },
     { texto: 'Porta HTTP da API em loopback (o proxy encaminha para ela): ', resposta: String(portaHttps) },
     { texto: 'Porta PostgreSQL em loopback: ', resposta: String(portaBanco) },
@@ -39,21 +60,10 @@ export async function executarSetupInterativo(ambiente: AmbienteFundacao): Promi
     { texto: 'Confirme a senha inicial: ', resposta: senhaAdmin },
     { texto: 'Digite CRIAR para confirmar a inicialização do banco vazio e da nova raiz: ', resposta: 'CRIAR' },
   ];
-  // npm run setup compila todos os pacotes antes da primeira pergunta; no runner Windows isso já passa de 30 s.
-  const saida = await executarInterativo('npm run setup', perguntas, {}, undefined, 110000);
-  expect(saida).not.toContain(senhaMigrador);
-  expect(saida).not.toContain(senhaAplicativo);
-  expect(saida).not.toContain(senhaAdmin);
-  expect(saida).toContain('ainda não está autorizada para uso operacional');
-  const arquivoConfig = path.join(raiz, 'config', 'aplicacao.json');
-  ambiente.arquivoConfig = arquivoConfig;
-  await verificarAcl(raiz);
-  const config = await carregarConfiguracao(arquivoConfig);
-  expect(config.banco.host).toBe('127.0.0.1');
-  expect(config.proxy.origemPublica).toBe(origemTeste);
-  expect(config.chaves.cifra).not.toBe(config.chaves.hmac);
-  expect(Buffer.from(config.chaves.cifra, 'base64')).toHaveLength(32);
-  expect(Buffer.from(config.chaves.hmac, 'base64')).toHaveLength(32);
+}
+
+/** O aplicativo vê só o administrador inicial, com troca obrigatória, e não apaga usuários nem é superusuário. */
+async function conferirBancoInstalado(config: Awaited<ReturnType<typeof carregarConfiguracao>>): Promise<void> {
   const cliente = new Client({
     host: config.banco.host,
     port: config.banco.porta,

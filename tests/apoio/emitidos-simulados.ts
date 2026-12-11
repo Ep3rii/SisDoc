@@ -55,23 +55,10 @@ export const buscar = (pagina: Page) =>
     .getByRole('search', { name: 'Busca de documentos emitidos', exact: true })
     .getByRole('button', { name: 'Buscar', exact: true });
 
-/**
- * Abre a tela com a API fictícia da auditoria visual e uma busca de emissões própria: 60 emissões, paginadas de 25
- * em 25 pelo cursor; `numero` acha a emissão daquele número; `q` (nome, CPF ou matrícula) acha a emissão 2.
- */
-export async function abrirEmitidos(navegador: Browser, endereco: string, perfil: PerfilVisual, hash = '#/emitidos') {
-  const pagina: Page = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
-  const erros: string[] = [];
-  const nativos: string[] = [];
-  const pedidos: Pedido[] = [];
-  const escritas: Array<{ rota: string; corpo: unknown }> = [];
-  pagina.on('pageerror', (erro) => erros.push(erro.message));
-  pagina.on('dialog', (dialogo) => {
-    nativos.push(dialogo.message());
-    void dialogo.dismiss();
-  });
-  const mock = await simular(pagina, { perfil, estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
-  const base = Array.from({ length: 60 }, (_, i) => emissao(i + 1, perfil));
+type Escrita = { rota: string; corpo: unknown };
+
+/** Busca de emissões própria: paginada de 25 em 25 pelo cursor, com os filtros de número, texto e grupo. */
+async function simularBuscaEmissoes(pagina: Page, base: ItemEmissao[], pedidos: Pedido[]): Promise<void> {
   await pagina.route(
     (url) => url.pathname === '/api/v1/emissoes',
     async (rota: Route) => {
@@ -99,6 +86,10 @@ export async function abrirEmitidos(navegador: Browser, endereco: string, perfil
       });
     },
   );
+}
+
+/** Rotas de cancelar, excluir e copiar: guardam o pedido em `escritas` e respondem com sucesso. */
+async function simularEscritasEmitidos(pagina: Page, base: ItemEmissao[], escritas: Escrita[]): Promise<void> {
   await pagina.route(
     (url) => /^\/api\/v1\/documentos\/[^/]+\/cancelar$/.test(url.pathname),
     async (rota) => {
@@ -150,6 +141,27 @@ export async function abrirEmitidos(navegador: Browser, endereco: string, perfil
       });
     },
   );
+}
+
+/**
+ * Abre a tela com a API fictícia da auditoria visual e uma busca de emissões própria: 60 emissões, paginadas de 25
+ * em 25 pelo cursor; `numero` acha a emissão daquele número; `q` (nome, CPF ou matrícula) acha a emissão 2.
+ */
+export async function abrirEmitidos(navegador: Browser, endereco: string, perfil: PerfilVisual, hash = '#/emitidos') {
+  const pagina: Page = await navegador.newPage({ viewport: { width: 1366, height: 768 } });
+  const erros: string[] = [];
+  const nativos: string[] = [];
+  const pedidos: Pedido[] = [];
+  const escritas: Escrita[] = [];
+  pagina.on('pageerror', (erro) => erros.push(erro.message));
+  pagina.on('dialog', (dialogo) => {
+    nativos.push(dialogo.message());
+    void dialogo.dismiss();
+  });
+  const mock = await simular(pagina, { perfil, estado: 'dados', viewport: { width: 1366, height: 768 }, zoom: 100 });
+  const base = Array.from({ length: 60 }, (_, i) => emissao(i + 1, perfil));
+  await simularBuscaEmissoes(pagina, base, pedidos);
+  await simularEscritasEmitidos(pagina, base, escritas);
   await pagina.goto(`${endereco}${hash}`);
   await pagina.getByRole('heading', { name: 'Documentos emitidos', exact: true }).waitFor();
   return { pagina, erros, nativos, pedidos, escritas, mock };

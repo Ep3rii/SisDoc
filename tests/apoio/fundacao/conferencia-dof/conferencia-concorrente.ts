@@ -7,25 +7,33 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirBloqueiosDaConferencia } from './preparacao-e-bloqueios';
 
-export async function conferirConferenciaConcorrente(contexto: SaidaDe<typeof conferirBloqueiosDaConferencia>) {
-  const {
-    abrir,
-    ambiente,
-    autor,
-    cliente,
-    comProcesso,
-    destinatario,
-    destinatarioId,
-    pedirConferencia,
-    pessoaId,
-    rascunho,
-    rota,
-    sessao,
-    verificar,
-    vinculoId,
-  } = contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirBloqueiosDaConferencia>;
+type Previa = Awaited<ReturnType<Contexto['abrir']>>;
+type Relatorio = Awaited<ReturnType<Contexto['verificar']>>;
+/** Prévia e relatório vigentes, com a prova do relatório já conferida. */
+type Provas = { previa: Previa; relatorio: Relatorio; provaRelatorio: string };
+/** As provas vigentes do destinatário e a prova do relatório do autor sobre a mesma prévia. */
+type ProvasAtuais = Provas & { relatorioAutorAtual: Relatorio; provaRelatorioAutor: string };
+/** As revisões da pessoa e do vínculo na fonte no momento da conferência. */
+type RevisoesDaFonte = { pessoa: string; vinculo: string };
 
+export async function conferirConferenciaConcorrente(contexto: Contexto) {
+  const revisao = await encaminharAoDestinatario(contexto);
+  const provasIniciais = await conferirProvasDoRelatorio(contexto, revisao);
+  const provasRestauradas = await conferirReferenciaEsvaziada(contexto, revisao, provasIniciais);
+  await conferirConferenciaComFonteOcupada(contexto, revisao, provasRestauradas);
+  const provasAtuais = await reabrirProvasDoDestinatarioEDoAutor(contexto);
+  const { conferido, fonteAoConferir } = await conferirPedidosConcorrentes(contexto, revisao, provasAtuais);
+  await conferirConferenciaRegistradaEImutavel(contexto, revisao, provasAtuais, fonteAoConferir);
+  const { previa, relatorio, relatorioAutorAtual } = provasAtuais;
+
+  return { ...contexto, conferido, previa, relatorio, relatorioAutorAtual, revisao };
+}
+
+/** O autor encaminha o rascunho ao destinatário; devolve a revisão encaminhada. */
+async function encaminharAoDestinatario(contexto: Contexto): Promise<number> {
+  const { autor, comProcesso, destinatarioId, rota } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const encaminhado = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: `${rota}/encaminhar`,
@@ -34,8 +42,15 @@ export async function conferirConferenciaConcorrente(contexto: SaidaDe<typeof co
   });
   expect(encaminhado.status, encaminhado.corpo).toBe(201);
   const revisao = rascunhoDofSchema.parse(JSON.parse(encaminhado.corpo)).revisao;
-  let previa = await abrir(destinatario);
-  let relatorio = await verificar(previa.provaFonte, destinatario);
+  return revisao;
+}
+
+/** A prova do relatório é do usuário, da revisão e do conteúdo; sem CSRF o pedido é barrado. */
+async function conferirProvasDoRelatorio(contexto: Contexto, revisao: number): Promise<Provas> {
+  const { abrir, autor, destinatario, pedirConferencia, rota, sessao, verificar } = contexto;
+  const { portaHttps } = contexto.ambiente;
+  const previa = await abrir(destinatario);
+  const relatorio = await verificar(previa.provaFonte, destinatario);
   expect(relatorio.bloqueios).toEqual([]);
   expect(relatorio.avisos.map((item) => item.codigo)).toEqual(
     expect.arrayContaining(['aprovacao_modelo_nao_verificada', 'regra_provisoria']),
@@ -69,11 +84,22 @@ export async function conferirConferenciaConcorrente(contexto: SaidaDe<typeof co
       })
     ).status,
   ).toBe(403);
+  return { previa, relatorio, provaRelatorio: relatorio.provaRelatorio };
+}
 
-  // Uma carga que esvazia um campo de referência invalida o relatório mostrado; o relatório novo traz o bloqueio
-  // e também não permite conferir.
+/**
+ * Uma carga que esvazia um campo de referência invalida o relatório mostrado; o relatório novo traz o bloqueio
+ * e também não permite conferir. Devolve as provas reabertas com a fonte restaurada.
+ */
+async function conferirReferenciaEsvaziada(
+  contexto: Contexto,
+  revisao: number,
+  provasIniciais: Provas,
+): Promise<Provas> {
+  const { abrir, cliente, destinatario, pedirConferencia, verificar, vinculoId } = contexto;
+  const { previa: previaInicial, provaRelatorio } = provasIniciais;
   await cliente.query('UPDATE nucleo.vinculo SET referencia = NULL WHERE id = $1', [vinculoId]);
-  expect((await pedirConferencia(destinatario, revisao, previa.provaFonte, relatorio.provaRelatorio)).status).toBe(409);
+  expect((await pedirConferencia(destinatario, revisao, previaInicial.provaFonte, provaRelatorio)).status).toBe(409);
   const previaIncompleta = await abrir(destinatario);
   const incompleto = await verificar(previaIncompleta.provaFonte, destinatario);
   expect(incompleto.bloqueios.map((item) => item.codigo)).toContain('campos_referencia_ausentes');
@@ -82,16 +108,25 @@ export async function conferirConferenciaConcorrente(contexto: SaidaDe<typeof co
     (await pedirConferencia(destinatario, revisao, previaIncompleta.provaFonte, incompleto.provaRelatorio)).status,
   ).toBe(409);
   await cliente.query("UPDATE nucleo.vinculo SET referencia = 'PNS-A' WHERE id = $1", [vinculoId]);
-  previa = await abrir(destinatario);
-  relatorio = await verificar(previa.provaFonte, destinatario);
+  const previa = await abrir(destinatario);
+  const relatorio = await verificar(previa.provaFonte, destinatario);
   if (!relatorio.provaRelatorio) throw new Error('Prova sintética do relatório restaurado ausente.');
+  return { previa, relatorio, provaRelatorio: relatorio.provaRelatorio };
+}
 
+/** Com a fonte em atualização, a conferência dá 409; depois da carga, as provas antigas também. */
+async function conferirConferenciaComFonteOcupada(
+  contexto: Contexto,
+  revisao: number,
+  { previa, provaRelatorio }: Provas,
+) {
+  const { ambiente, destinatario, pedirConferencia, vinculoId } = contexto;
   const bloqueador = await conectarBanco(ambiente, 'migrador');
   let confirmado = false;
   try {
     await bloqueador.query('BEGIN');
     await bloqueador.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [vinculoId]);
-    const ocupada = await pedirConferencia(destinatario, revisao, previa.provaFonte, relatorio.provaRelatorio);
+    const ocupada = await pedirConferencia(destinatario, revisao, previa.provaFonte, provaRelatorio);
     expect(ocupada.status, ocupada.corpo).toBe(409);
     expect(ocupada.corpo).toContain('sendo atualizada');
     await bloqueador.query('COMMIT');
@@ -100,11 +135,32 @@ export async function conferirConferenciaConcorrente(contexto: SaidaDe<typeof co
     if (!confirmado) await bloqueador.query('ROLLBACK');
     await bloqueador.end();
   }
-  expect((await pedirConferencia(destinatario, revisao, previa.provaFonte, relatorio.provaRelatorio)).status).toBe(409);
-  previa = await abrir(destinatario);
-  relatorio = await verificar(previa.provaFonte, destinatario);
+  expect((await pedirConferencia(destinatario, revisao, previa.provaFonte, provaRelatorio)).status).toBe(409);
+}
+
+/** Reabre a prévia e os relatórios do destinatário e do autor sobre a fonte atual. */
+async function reabrirProvasDoDestinatarioEDoAutor(contexto: Contexto): Promise<ProvasAtuais> {
+  const { abrir, autor, destinatario, verificar } = contexto;
+  const previa = await abrir(destinatario);
+  const relatorio = await verificar(previa.provaFonte, destinatario);
   const relatorioAutorAtual = await verificar(previa.provaFonte, autor);
   if (!relatorio.provaRelatorio || !relatorioAutorAtual.provaRelatorio) throw new Error('Provas sintéticas ausentes.');
+  return {
+    previa,
+    relatorio,
+    provaRelatorio: relatorio.provaRelatorio,
+    relatorioAutorAtual,
+    provaRelatorioAutor: relatorioAutorAtual.provaRelatorio,
+  };
+}
+
+/** Autor e destinatário pedem a conferência juntos: só o destinatário confere (revisão seguinte). */
+async function conferirPedidosConcorrentes(
+  contexto: Contexto,
+  revisao: number,
+  { previa, provaRelatorio, provaRelatorioAutor }: ProvasAtuais,
+) {
+  const { autor, cliente, destinatario, pedirConferencia, pessoaId, rascunho, vinculoId } = contexto;
   const fonteAoConferir = await cliente.query<{ pessoa: string; vinculo: string }>(
     `
           SELECT p.revisao_fonte::text AS pessoa, v.revisao_fonte::text AS vinculo
@@ -113,14 +169,25 @@ export async function conferirConferenciaConcorrente(contexto: SaidaDe<typeof co
     [pessoaId, vinculoId],
   );
   const concorrentes = await Promise.all([
-    pedirConferencia(autor, revisao, previa.provaFonte, relatorioAutorAtual.provaRelatorio),
-    pedirConferencia(destinatario, revisao, previa.provaFonte, relatorio.provaRelatorio),
+    pedirConferencia(autor, revisao, previa.provaFonte, provaRelatorioAutor),
+    pedirConferencia(destinatario, revisao, previa.provaFonte, provaRelatorio),
   ]);
   expect(concorrentes.map((item) => item.status).sort()).toEqual([201, 404]);
   const sucesso = concorrentes.find((item) => item.status === 201);
   if (!sucesso) throw new Error('Nenhuma conferência sintética foi registrada.');
   const conferido = resultadoConferenciaDofSchema.parse(JSON.parse(sucesso.corpo));
   expect(conferido).toMatchObject({ documentoId: rascunho.id, revisao: revisao + 1, status: 'conferido' });
+  return { conferido, fonteAoConferir: fonteAoConferir.rows[0] };
+}
+
+/** A conferência fica registrada uma vez, com avisos e revisões da fonte, e nada dela pode mudar. */
+async function conferirConferenciaRegistradaEImutavel(
+  contexto: Contexto,
+  revisao: number,
+  { previa, provaRelatorio }: ProvasAtuais,
+  fonteAoConferir: RevisoesDaFonte,
+) {
+  const { cliente, destinatario, pedirConferencia, rascunho } = contexto;
   const eventos = await cliente.query<{
     id: string;
     avisos: string[];
@@ -133,9 +200,9 @@ export async function conferirConferenciaConcorrente(contexto: SaidaDe<typeof co
   expect(eventos.rows[0].avisos).toEqual(
     expect.arrayContaining(['aprovacao_modelo_nao_verificada', 'regra_provisoria']),
   );
-  expect(eventos.rows[0].revisao_pessoa).toBe(fonteAoConferir.rows[0].pessoa);
-  expect(eventos.rows[0].revisao_vinculo).toBe(fonteAoConferir.rows[0].vinculo);
-  expect((await pedirConferencia(destinatario, revisao, previa.provaFonte, relatorio.provaRelatorio)).status).toBe(404);
+  expect(eventos.rows[0].revisao_pessoa).toBe(fonteAoConferir.pessoa);
+  expect(eventos.rows[0].revisao_vinculo).toBe(fonteAoConferir.vinculo);
+  expect((await pedirConferencia(destinatario, revisao, previa.provaFonte, provaRelatorio)).status).toBe(404);
   await expect(
     cliente.query('UPDATE documentos.conferencia_dof SET avisos = $1 WHERE id = $2', [[], eventos.rows[0].id]),
   ).rejects.toMatchObject({ code: '55000' });
@@ -145,6 +212,4 @@ export async function conferirConferenciaConcorrente(contexto: SaidaDe<typeof co
   await expect(
     cliente.query('UPDATE documentos.documento SET entrada_cifrada = $2 WHERE id = $1', [rascunho.id, randomBytes(48)]),
   ).rejects.toMatchObject({ code: '55000' });
-
-  return { ...contexto, conferido, previa, relatorio, relatorioAutorAtual, revisao };
 }

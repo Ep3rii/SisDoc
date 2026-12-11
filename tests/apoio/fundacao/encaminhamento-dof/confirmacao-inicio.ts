@@ -6,12 +6,31 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirPendenciasDaPreconferencia } from './pendencias-preconferencia';
 
-export async function conferirConfirmacaoDeInicio(contexto: SaidaDe<typeof conferirPendenciasDaPreconferencia>) {
-  const { ambiente, autor, cliente, idAjustado, porChave, protetor, rota, sessao, vinculoId } = contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirPendenciasDaPreconferencia>;
+/** O contexto da fase anterior, a rota de confirmação do rascunho ajustado e o pedido inicial. */
+type CenarioConfirmacao = Contexto & {
+  rotaConfirmarInicio: string;
+  confirmacaoInicial: { revisao: number; confirmar: boolean };
+};
 
+export async function conferirConfirmacaoDeInicio(contexto: Contexto) {
+  const { idAjustado } = contexto;
   const rotaConfirmarInicio = `/api/v1/documentos/${idAjustado}/confirmar-inicio`;
   const confirmacaoInicial = { revisao: 1, confirmar: true };
+  const cenario: CenarioConfirmacao = { ...contexto, rotaConfirmarInicio, confirmacaoInicial };
+  await conferirQuemConfirmaOInicio(cenario);
+  await conferirConfirmacaoComFonteAlterada(cenario);
+  const confirmada = await confirmarConcorrentemente(cenario);
+  conferirRespostaDaConfirmacao(confirmada);
+  const { cifraInicio, confirmacaoDecifrada } = await conferirConfirmacaoCifrada(cenario);
+  await conferirConfirmanteInconsistente(cenario, cifraInicio, confirmacaoDecifrada);
+  return { ...contexto, rotaConfirmarInicio };
+}
+
+/** Sem sessão, sem CSRF ou por outro perfil a confirmação é barrada; sem confirmar ou sem ajuste, recusada. */
+async function conferirQuemConfirmaOInicio(cenario: CenarioConfirmacao) {
+  const { autor, rota, sessao, rotaConfirmarInicio, confirmacaoInicial } = cenario;
+  const { portaHttps } = cenario.ambiente;
   expect(
     (
       await requisitarApi(portaHttps, caPem, {
@@ -64,6 +83,12 @@ export async function conferirConfirmacaoDeInicio(contexto: SaidaDe<typeof confe
       })
     ).status,
   ).toBe(400);
+}
+
+/** Com a admissão alterada ou a fonte em atualização, a confirmação dá conflito. */
+async function conferirConfirmacaoComFonteAlterada(cenario: CenarioConfirmacao) {
+  const { ambiente, autor, cliente, vinculoId, rotaConfirmarInicio, confirmacaoInicial } = cenario;
+  const { portaHttps } = cenario.ambiente;
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
   expect(
     (
@@ -93,6 +118,12 @@ export async function conferirConfirmacaoDeInicio(contexto: SaidaDe<typeof confe
     await escritaDuranteConfirmacao.query('ROLLBACK');
     await escritaDuranteConfirmacao.end();
   }
+}
+
+/** Duas confirmações simultâneas: só uma passa; devolve a resposta dela. */
+async function confirmarConcorrentemente(cenario: CenarioConfirmacao) {
+  const { autor, rotaConfirmarInicio, confirmacaoInicial } = cenario;
+  const { portaHttps } = cenario.ambiente;
   const confirmacoes = await Promise.all(
     [1, 2].map(() =>
       requisitarApi(portaHttps, caPem, {
@@ -106,6 +137,11 @@ export async function conferirConfirmacaoDeInicio(contexto: SaidaDe<typeof confe
   expect(confirmacoes.map((item) => item.status).sort()).toEqual([201, 409]);
   const confirmada = confirmacoes.find((item) => item.status === 201);
   if (!confirmada) throw new Error('Confirmação sintética ausente.');
+  return confirmada;
+}
+
+/** O rascunho confirmado (revisão 2) não aceita admissão nem início divergentes do ajuste. */
+function conferirRespostaDaConfirmacao(confirmada: { corpo: string }): void {
   expect(rascunhoDofSchema.parse(JSON.parse(confirmada.corpo))).toMatchObject({
     revisao: 2,
     inicioAjustadoConfirmado: true,
@@ -119,6 +155,11 @@ export async function conferirConfirmacaoDeInicio(contexto: SaidaDe<typeof confe
       entrada: { ...confirmadoJson.entrada, inicio: '1980-01-01' },
     }).success,
   ).toBe(false);
+}
+
+/** A confirmação fica cifrada, com o início ajustado, a admissão e o autor que confirmou. */
+async function conferirConfirmacaoCifrada(cenario: CenarioConfirmacao) {
+  const { cliente, idAjustado, porChave, protetor } = cenario;
   const confirmacaoProtegida = await cliente.query<{ confirmacao_inicio_cifrada: Buffer }>(
     'SELECT confirmacao_inicio_cifrada FROM documentos.documento WHERE id = $1',
     [idAjustado],
@@ -140,6 +181,17 @@ export async function conferirConfirmacaoDeInicio(contexto: SaidaDe<typeof confe
     admissao: '1980-01-01',
     confirmadoPor: porChave('autor').id,
   });
+  return { cifraInicio, confirmacaoDecifrada };
+}
+
+/** Uma confirmação gravada com outro autor torna o rascunho inconsistente (500) sem vazar o início. */
+async function conferirConfirmanteInconsistente(
+  cenario: CenarioConfirmacao,
+  cifraInicio: Buffer,
+  confirmacaoDecifrada: Record<string, unknown>,
+) {
+  const { autor, cliente, idAjustado, porChave, protetor } = cenario;
+  const { portaHttps } = cenario.ambiente;
   try {
     const autorIncorreto = protetor.cifrar(
       Buffer.from(
@@ -167,5 +219,4 @@ export async function conferirConfirmacaoDeInicio(contexto: SaidaDe<typeof confe
       idAjustado,
     ]);
   }
-  return { ...contexto, rotaConfirmarInicio };
 }

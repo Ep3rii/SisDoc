@@ -88,111 +88,129 @@ export async function abrirAdministracao(page: Page, secao: string) {
     .click();
 }
 
+/** Lista da busca de servidores com a única pessoa fictícia. */
+function buscaServidores(): unknown {
+  return {
+    itens: [
+      {
+        pessoaId,
+        vinculoId,
+        nome: 'Pessoa fictícia',
+        cpfMascarado: '***.000.001-**',
+        matricula: 'F1',
+        numeroVinculo: 1,
+        situacao: 'ATIVO',
+        cargo: 'Cargo fictício',
+        orgao: 'Setor fictício',
+      },
+    ],
+    proximoCursor: null,
+  };
+}
+
+/** Cadastro e ficha da pessoa fictícia (a ficha acrescenta dependentes e totais). */
+function servidorFicticio(endpoint: string): unknown {
+  return {
+    pessoa: { id: pessoaId, nome: 'Pessoa fictícia', cpf: cpfSintetico() },
+    matriculas: [
+      {
+        matricula: 'F1',
+        matricula2: null,
+        vinculos: [
+          {
+            id: vinculoId,
+            numeroVinculo: 1,
+            situacao: 'ATIVO',
+            categoria: null,
+            regimeJuridico: 'ESTATUTARIO',
+            tipoVinculo: null,
+            cargo: 'Cargo fictício',
+            classe: null,
+            nivel: null,
+            referencia: 'A-1',
+            setor: null,
+            orgao: null,
+            unidadeExercicio: null,
+            turno: null,
+            jornadaSemanal: null,
+            admissao: '2000-01-01',
+            desligamento: null,
+          },
+        ],
+      },
+    ],
+    ...(endpoint.endsWith('/ficha') ? { dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 0 } : {}),
+  };
+}
+
+/** Referências da pessoa fictícia, com o tipo pedido ecoado no registro. */
+function referenciasFicticias(url: URL): unknown {
+  return {
+    pessoaId,
+    vinculoId,
+    revisaoPessoa: '1',
+    revisaoVinculo: '1',
+    cadastro: {
+      nome: 'Pessoa fictícia',
+      cpf: '52998224725',
+      nascimento: null,
+      nomeMae: null,
+      nomePai: null,
+      pisPasep: null,
+      rgNumero: null,
+      rgOrgao: null,
+      rgExpedicao: null,
+      tituloEleitor: null,
+      endereco: null,
+      matricula: 'F1',
+      numeroVinculo: 1,
+      situacao: 'ATIVO',
+      regimeJuridico: null,
+      cargo: null,
+      classe: null,
+      nivel: null,
+      referencia: null,
+      setor: null,
+      orgaoCodigo: null,
+      orgao: null,
+      admissao: null,
+      desligamento: null,
+    },
+    pessoa: { Nome: 'Pessoa fictícia', CPF: 'CPF fictício completo', RG: 'RG fictício' },
+    registros: [{ id: '1', campos: { tipo: url.searchParams.get('tipo'), descricao: 'Referência fictícia' } }],
+    proximoCursor: null,
+  };
+}
+
+/** Dados da API fictícia para o endpoint; undefined quando não há simulação para ele. */
+function dadosSimulados(endpoint: string, url: URL, papel: 'admin' | 'analista'): unknown {
+  if (endpoint === 'auth/me')
+    return {
+      usuario: {
+        id: randomUUID(),
+        matricula: 'FICTICIO',
+        nome: 'Operador fictício',
+        papel,
+        trocaSenhaObrigatoria: false,
+      },
+      csrf: 'A'.repeat(43),
+    };
+  if (endpoint === 'sincronizacao/situacao') return situacao;
+  if (endpoint === 'admin/cargas') return { itens: [], proximoCursor: null };
+  if (endpoint === 'servidores') return buscaServidores();
+  if (endpoint === `servidores/${pessoaId}/documentos`) return { itens: [], proximoCursor: null };
+  if (endpoint === `servidores/${pessoaId}` || endpoint === `servidores/${pessoaId}/ficha`)
+    return servidorFicticio(endpoint);
+  if (endpoint === `servidores/${pessoaId}/referencias`) return referenciasFicticias(url);
+  return undefined;
+}
+
 export async function simular(page: Page, papel: 'admin' | 'analista') {
   await page.route('**/api/v1/**', async (rota) => {
     const url = new URL(rota.request().url());
     const endpoint = url.pathname.replace('/api/v1/', '');
-    let dados: unknown;
-    if (endpoint === 'auth/me')
-      dados = {
-        usuario: {
-          id: randomUUID(),
-          matricula: 'FICTICIO',
-          nome: 'Operador fictício',
-          papel,
-          trocaSenhaObrigatoria: false,
-        },
-        csrf: 'A'.repeat(43),
-      };
-    else if (endpoint === 'sincronizacao/situacao') dados = situacao;
-    else if (endpoint === 'admin/cargas') dados = { itens: [], proximoCursor: null };
-    else if (endpoint === 'servidores')
-      dados = {
-        itens: [
-          {
-            pessoaId,
-            vinculoId,
-            nome: 'Pessoa fictícia',
-            cpfMascarado: '***.000.001-**',
-            matricula: 'F1',
-            numeroVinculo: 1,
-            situacao: 'ATIVO',
-            cargo: 'Cargo fictício',
-            orgao: 'Setor fictício',
-          },
-        ],
-        proximoCursor: null,
-      };
-    else if (endpoint === `servidores/${pessoaId}/documentos`) dados = { itens: [], proximoCursor: null };
-    else if (endpoint === `servidores/${pessoaId}` || endpoint === `servidores/${pessoaId}/ficha`)
-      dados = {
-        pessoa: { id: pessoaId, nome: 'Pessoa fictícia', cpf: cpfSintetico() },
-        matriculas: [
-          {
-            matricula: 'F1',
-            matricula2: null,
-            vinculos: [
-              {
-                id: vinculoId,
-                numeroVinculo: 1,
-                situacao: 'ATIVO',
-                categoria: null,
-                regimeJuridico: 'ESTATUTARIO',
-                tipoVinculo: null,
-                cargo: 'Cargo fictício',
-                classe: null,
-                nivel: null,
-                referencia: 'A-1',
-                setor: null,
-                orgao: null,
-                unidadeExercicio: null,
-                turno: null,
-                jornadaSemanal: null,
-                admissao: '2000-01-01',
-                desligamento: null,
-              },
-            ],
-          },
-        ],
-        ...(endpoint.endsWith('/ficha') ? { dependentes: [], totalVinculos: 1, totalHistoricoFuncional: 0 } : {}),
-      };
-    else if (endpoint === `servidores/${pessoaId}/referencias`)
-      dados = {
-        pessoaId,
-        vinculoId,
-        revisaoPessoa: '1',
-        revisaoVinculo: '1',
-        cadastro: {
-          nome: 'Pessoa fictícia',
-          cpf: '52998224725',
-          nascimento: null,
-          nomeMae: null,
-          nomePai: null,
-          pisPasep: null,
-          rgNumero: null,
-          rgOrgao: null,
-          rgExpedicao: null,
-          tituloEleitor: null,
-          endereco: null,
-          matricula: 'F1',
-          numeroVinculo: 1,
-          situacao: 'ATIVO',
-          regimeJuridico: null,
-          cargo: null,
-          classe: null,
-          nivel: null,
-          referencia: null,
-          setor: null,
-          orgaoCodigo: null,
-          orgao: null,
-          admissao: null,
-          desligamento: null,
-        },
-        pessoa: { Nome: 'Pessoa fictícia', CPF: 'CPF fictício completo', RG: 'RG fictício' },
-        registros: [{ id: '1', campos: { tipo: url.searchParams.get('tipo'), descricao: 'Referência fictícia' } }],
-        proximoCursor: null,
-      };
-    else {
+    const dados = dadosSimulados(endpoint, url, papel);
+    if (dados === undefined) {
       await rota.fulfill({
         status: 404,
         contentType: 'application/json',

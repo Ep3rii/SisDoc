@@ -72,15 +72,9 @@ export async function conferirRecusasDaEmissao(suite: SuiteEmissao, alvo: Alvo) 
   expect((await banco().query('SELECT count(*)::int AS total FROM documentos.emissao')).rows[0].total).toBe(0);
 }
 
-/** Emissão gravada: snapshot cifrado com quem, quando, matrícula e vínculo, e o HTML oficial. */
-export async function conferirSnapshotDofEmitido(
-  suite: SuiteEmissao,
-  alvo: Alvo,
-  emitida: SituacaoEmissao,
-  aprovacao: { id: string },
-): Promise<SnapshotDof> {
-  const { api, banco, idUsuario } = suite;
-  const linha = await banco().query<{
+/** Linha da emissão gravada: documento emitido, quem e quando nas colunas e o snapshot cifrado sem texto aberto. */
+async function conferirRegistroDaEmissao(suite: SuiteEmissao, alvo: Alvo): Promise<Buffer> {
+  const linha = await suite.banco().query<{
     status: string;
     snapshot_cifrado: Buffer;
     emitido_por: string;
@@ -100,10 +94,20 @@ export async function conferirSnapshotDofEmitido(
   const textoCifrado = linha.rows[0].snapshot_cifrado.toString('latin1');
   expect(textoCifrado).not.toContain('Pessoa Emissão Fictícia');
   expect(textoCifrado).not.toContain('1234/5678');
+  return linha.rows[0].snapshot_cifrado;
+}
+
+/** Snapshot decifrado: número, processo, aprovação, template, fonte com matrícula e vínculo, resultado e assinaturas. */
+function conferirSnapshotDecifrado(
+  suite: SuiteEmissao,
+  { alvo, emitida, aprovacao }: { alvo: Alvo; emitida: SituacaoEmissao; aprovacao: { id: string } },
+  cifrado: Buffer,
+): SnapshotDof {
   const snapshot = snapshotEmissaoDofSchema.parse(
     JSON.parse(
-      api()
-        .protetor.decifrar(linha.rows[0].snapshot_cifrado, {
+      suite
+        .api()
+        .protetor.decifrar(cifrado, {
           schema: 'documentos',
           tabela: 'emissao',
           registroId: emitida.emissaoId,
@@ -130,8 +134,20 @@ export async function conferirSnapshotDofEmitido(
   });
   expect(snapshot.resultado.periodo.linhas).toHaveLength(45);
   expect(snapshot.resultado.totais.efetivoExercicio).toBeGreaterThan(41 * 365);
-  expect(snapshot.assinaturas.emitente.id).toBe(idUsuario('coordenador'));
-  expect(snapshot.assinaturas.autor.id).toBe(idUsuario('analista'));
+  expect(snapshot.assinaturas.emitente.id).toBe(suite.idUsuario('coordenador'));
+  expect(snapshot.assinaturas.autor.id).toBe(suite.idUsuario('analista'));
+  return snapshot;
+}
+
+/** Emissão gravada: snapshot cifrado com quem, quando, matrícula e vínculo, e o HTML oficial. */
+export async function conferirSnapshotDofEmitido(
+  suite: SuiteEmissao,
+  alvo: Alvo,
+  emitida: SituacaoEmissao,
+  aprovacao: { id: string },
+): Promise<SnapshotDof> {
+  const cifrado = await conferirRegistroDaEmissao(suite, alvo);
+  const snapshot = conferirSnapshotDecifrado(suite, { alvo, emitida, aprovacao }, cifrado);
   const html = renderizarEmissaoDof(snapshot);
   expect(html).toContain('DECLARO');
   expect(html).toMatch(/<span class="rotulo">Vínculo<\/span><span class="valor">1<\/span>/);
@@ -141,7 +157,7 @@ export async function conferirSnapshotDofEmitido(
   expect(html).toContain('Secretário (a) Adjunto (a)');
   expect(html).not.toContain('PRÉVIA');
   await expect(
-    banco().query('UPDATE documentos.documento SET status = $2 WHERE id = $1', [alvo.documentoId, 'conferido']),
+    suite.banco().query('UPDATE documentos.documento SET status = $2 WHERE id = $1', [alvo.documentoId, 'conferido']),
   ).rejects.toBeDefined();
   return snapshot;
 }

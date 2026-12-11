@@ -49,6 +49,47 @@ export type EmissaoLista = {
   motivo: 'dados_mudaram' | 'modelo_sem_aprovacao' | 'encaminhamento_aberto' | 'pendencias' | null;
 };
 
+type ExtrasLista = { devolucoes?: Map<string, DevolucaoLista>; emissoes?: Map<string, EmissaoLista> };
+type SituacaoLista = 'conferidas' | 'encaminhadas' | 'devolvidas' | 'rascunhos';
+
+/** Item da lista com as ações da matriz real, o encaminhamento, a devolução, a conferência e a emissão. */
+function itemDaLista(
+  item: DocumentoDtc,
+  situacao: (item: DocumentoDtc) => SituacaoLista,
+  { papel, autor, extras }: { papel: PapelTeste; autor: boolean; extras: ExtrasLista },
+) {
+  return {
+    id: item.id,
+    pessoaId: item.pessoaId,
+    vinculoId: item.vinculoId,
+    tipo: item.tipo,
+    nome: item.nome,
+    matricula: item.matricula,
+    numeroVinculo: 1,
+    autorNome: item.autorNome,
+    situacao: situacao(item),
+    revisao: item.revisao,
+    atualizadoEm: item.atualizadoEm,
+    somenteLeitura: papel === 'admin' || (situacao(item) === 'encaminhadas' && !autor),
+    acoes: acoesDtc(
+      item.status === 'conferido' ? 'conferido' : 'rascunho',
+      papel,
+      autor,
+      Boolean(item.encaminhamento),
+      item.encaminhamento?.destinatarioId === usuarioId,
+    ),
+    encaminhamento: item.encaminhamento
+      ? { destinatarioNome: item.encaminhamento.destinatarioNome, encaminhadoEm: item.encaminhamento.encaminhadoEm }
+      : null,
+    devolucao: situacao(item) === 'devolvidas' ? (extras.devolucoes?.get(item.id) ?? null) : null,
+    conferencia:
+      item.status === 'conferido' && item.conferidoPorNome && item.conferidoEm
+        ? { conferidoPorNome: item.conferidoPorNome, conferidoEm: item.conferidoEm, peloAutor: false }
+        : null,
+    emissao: item.status === 'conferido' ? (extras.emissoes?.get(item.id) ?? { elegivel: true, motivo: null }) : null,
+  };
+}
+
 /**
  * Lista com os campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando (sem o motivo),
  * a quem foi encaminhada, a conferência literal e a elegibilidade da emissão.
@@ -58,13 +99,13 @@ export function listaSintetica(
   url: URL,
   papel: PapelTeste = 'analista',
   autor = true,
-  extras: { devolucoes?: Map<string, DevolucaoLista>; emissoes?: Map<string, EmissaoLista> } = {},
+  extras: ExtrasLista = {},
 ) {
   const todos = documentos.filter(
     (item) => !url.searchParams.get('tipo') || item.tipo === url.searchParams.get('tipo'),
   );
   const aba = url.searchParams.get('aba') ?? 'rascunhos';
-  const situacao = (item: DocumentoDtc) =>
+  const situacao = (item: DocumentoDtc): SituacaoLista =>
     item.status === 'conferido'
       ? 'conferidas'
       : item.encaminhamento
@@ -74,36 +115,7 @@ export function listaSintetica(
           : 'rascunhos';
   const itens = todos.filter((item) => situacao(item) === aba);
   return {
-    itens: itens.map((item) => ({
-      id: item.id,
-      pessoaId: item.pessoaId,
-      vinculoId: item.vinculoId,
-      tipo: item.tipo,
-      nome: item.nome,
-      matricula: item.matricula,
-      numeroVinculo: 1,
-      autorNome: item.autorNome,
-      situacao: situacao(item),
-      revisao: item.revisao,
-      atualizadoEm: item.atualizadoEm,
-      somenteLeitura: papel === 'admin' || (situacao(item) === 'encaminhadas' && !autor),
-      acoes: acoesDtc(
-        item.status === 'conferido' ? 'conferido' : 'rascunho',
-        papel,
-        autor,
-        Boolean(item.encaminhamento),
-        item.encaminhamento?.destinatarioId === usuarioId,
-      ),
-      encaminhamento: item.encaminhamento
-        ? { destinatarioNome: item.encaminhamento.destinatarioNome, encaminhadoEm: item.encaminhamento.encaminhadoEm }
-        : null,
-      devolucao: situacao(item) === 'devolvidas' ? (extras.devolucoes?.get(item.id) ?? null) : null,
-      conferencia:
-        item.status === 'conferido' && item.conferidoPorNome && item.conferidoEm
-          ? { conferidoPorNome: item.conferidoPorNome, conferidoEm: item.conferidoEm, peloAutor: false }
-          : null,
-      emissao: item.status === 'conferido' ? (extras.emissoes?.get(item.id) ?? { elegivel: true, motivo: null }) : null,
-    })),
+    itens: itens.map((item) => itemDaLista(item, situacao, { papel, autor, extras })),
     total: itens.length,
     totalPaginas: itens.length ? 1 : 0,
     pagina: 1,

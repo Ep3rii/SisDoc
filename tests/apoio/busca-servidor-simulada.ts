@@ -1,6 +1,6 @@
 // API fictícia da busca de servidor e da ficha (interface-busca-servidor-*.test.ts): duas pessoas fictícias, a
 // ficha da primeira e o estado que os testes leem e alteram (buscas, leituras da ficha e sessão expirada).
-import type { Page } from 'playwright';
+import type { Page, Request, Route } from 'playwright';
 import { afterEach, beforeEach, expect } from 'vitest';
 import { cpfSintetico } from './dados-sinteticos.js';
 import { respostaDoInicio, rotaDoInicio } from './inicio-simulado';
@@ -45,6 +45,169 @@ export type SimulacaoBusca = {
 
 export type TelaBusca = { pagina: Page; sim: SimulacaoBusca };
 
+/** Usuário da sessão fictícia: o analista de sempre ou, no login, outro analista. */
+function usuarioDaSessao(outro: boolean): unknown {
+  const usuario = outro
+    ? {
+        id: '55555555-5555-4555-8555-555555555555',
+        matricula: 'OUTRO-FICTICIO',
+        nome: 'Outro analista fictício',
+        papel: 'analista',
+        trocaSenhaObrigatoria: false,
+      }
+    : {
+        id: '44444444-4444-4444-8444-444444444444',
+        matricula: 'ANALISTA-FICTICIO',
+        nome: 'Analista fictício',
+        papel: 'analista',
+        trocaSenhaObrigatoria: false,
+      };
+  return { usuario, csrf };
+}
+
+/** Duas pessoas: a tela fica na lista em vez de abrir a ficha direto. */
+function listaDeServidores(): unknown {
+  return {
+    itens: pessoas.map((id, indice) => ({
+      pessoaId: id,
+      vinculoId: id,
+      nome: `Pessoa fictícia ${indice + 1}`,
+      matricula: `15-${indice + 1}`,
+      cpfMascarado: mascaras[indice],
+      orgao: 'Órgão fictício',
+      numeroVinculo: 1,
+      situacao: 'ATIVO',
+      cargo: 'Cargo fictício',
+    })),
+    proximoCursor: null,
+  };
+}
+
+function fichaDaPrimeiraPessoa(): unknown {
+  return {
+    pessoa: { id: pessoas[0], nome: 'Pessoa fictícia 1', cpf: cpfSintetico(920000020) },
+    matriculas: [
+      {
+        matricula: '15-1',
+        matricula2: null,
+        vinculos: [
+          {
+            id: pessoas[0],
+            numeroVinculo: 1,
+            situacao: 'ATIVO',
+            categoria: null,
+            regimeJuridico: 'ESTATUTARIO',
+            tipoVinculo: null,
+            cargo: 'Cargo fictício',
+            classe: null,
+            nivel: null,
+            referencia: 'UNICA',
+            setor: null,
+            orgao: 'Órgão fictício',
+            unidadeExercicio: null,
+            turno: null,
+            jornadaSemanal: null,
+            admissao: '2020-01-01',
+            desligamento: null,
+          },
+        ],
+      },
+    ],
+    dependentes: [],
+    totalVinculos: 1,
+    totalHistoricoFuncional: 0,
+  };
+}
+
+function referenciasDaPrimeiraPessoa(): unknown {
+  return {
+    pessoaId: pessoas[0],
+    vinculoId: pessoas[0],
+    revisaoPessoa: '1',
+    revisaoVinculo: '1',
+    cadastro: {
+      nome: 'Pessoa fictícia 1',
+      cpf: cpfSintetico(920000020),
+      nascimento: null,
+      nomeMae: null,
+      nomePai: null,
+      pisPasep: null,
+      rgNumero: null,
+      rgOrgao: null,
+      rgExpedicao: null,
+      tituloEleitor: null,
+      endereco: null,
+      matricula: '15-1',
+      numeroVinculo: 1,
+      situacao: 'ATIVO',
+      regimeJuridico: null,
+      cargo: null,
+      classe: null,
+      nivel: null,
+      referencia: null,
+      setor: null,
+      orgaoCodigo: null,
+      orgao: null,
+      admissao: '2020-01-01',
+      desligamento: null,
+    },
+    pessoa: { Nome: 'Pessoa fictícia 1' },
+    registros: [],
+    proximoCursor: null,
+  };
+}
+
+/** Respostas das rotas de servidores; undefined quando a rota não é de servidores. */
+function respostaDeServidores(sim: SimulacaoBusca, url: URL): unknown {
+  if (url.pathname === '/api/v1/servidores') {
+    sim.buscas.push(url.searchParams);
+    return listaDeServidores();
+  }
+  if (url.pathname === `/api/v1/servidores/${pessoas[0]}/ficha`) return fichaDaPrimeiraPessoa();
+  if (url.pathname === `/api/v1/servidores/${pessoas[0]}/documentos`) return { itens: [], proximoCursor: null };
+  if (url.pathname === `/api/v1/servidores/${pessoas[0]}/referencias`) return referenciasDaPrimeiraPessoa();
+  return undefined;
+}
+
+/** Resposta da API fictícia conforme o estado; undefined quando a rota não é simulada. */
+function respostaSimulada(sim: SimulacaoBusca, req: Request, url: URL): unknown {
+  const login = url.pathname === '/api/v1/auth/login' && req.method() === 'POST';
+  if (login && sim.outroUsuario) return usuarioDaSessao(true);
+  if (url.pathname === '/api/v1/auth/me' || login) return usuarioDaSessao(false);
+  if (url.pathname === '/api/v1/notificacoes/declaracoes') return { encaminhados: 0, retornos: 0 };
+  if (rotaDoInicio(url.pathname)) return respostaDoInicio(url.pathname);
+  if (url.pathname === '/api/v1/sincronizacao/situacao') return situacaoSincronizacao;
+  if (url.pathname === '/api/v1/documentos/lista')
+    return {
+      itens: [],
+      total: 0,
+      totalPaginas: 0,
+      pagina: 1,
+      contagens: { rascunhos: 0, encaminhadas: 0, devolvidas: 0, conferidas: 0 },
+    };
+  return respostaDeServidores(sim, url);
+}
+
+async function responderBusca(rota: Route, sim: SimulacaoBusca): Promise<void> {
+  const req = rota.request();
+  const url = new URL(req.url());
+  if (url.pathname === `/api/v1/servidores/${pessoas[0]}/ficha`) sim.fichas += 1;
+  if (url.pathname === `/api/v1/servidores/${pessoas[0]}/ficha` && sim.expirarFicha) {
+    sim.expirarFicha = false;
+    return rota.fulfill({ status: 401, contentType: 'application/json', body: '{"detail":"Sessão expirada."}' });
+  }
+  const resposta = respostaSimulada(sim, req, url);
+  if (resposta === undefined) {
+    sim.erros.push(`${req.method()} ${url.pathname}`);
+    return rota.fulfill({
+      status: 404,
+      contentType: 'application/json',
+      body: '{"detail":"Rota fictícia ausente"}',
+    });
+  }
+  return rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resposta) });
+}
+
 /** Registra o beforeEach (página nova, API fictícia, Início aberto) e o afterEach (sem erro na página). */
 export function prepararBuscaServidor(previa: PreviaWeb): TelaBusca {
   const tela = {} as TelaBusca;
@@ -53,153 +216,7 @@ export function prepararBuscaServidor(previa: PreviaWeb): TelaBusca {
     const sim: SimulacaoBusca = { erros: [], buscas: [], expirarFicha: false, fichas: 0, outroUsuario: false };
     tela.sim = sim;
     tela.pagina.on('pageerror', (erro) => sim.erros.push(erro.message));
-    await tela.pagina.route('**/api/v1/**', async (rota) => {
-      const req = rota.request();
-      const url = new URL(req.url());
-      let resposta: unknown;
-      if (url.pathname === `/api/v1/servidores/${pessoas[0]}/ficha`) sim.fichas += 1;
-      if (url.pathname === `/api/v1/servidores/${pessoas[0]}/ficha` && sim.expirarFicha) {
-        sim.expirarFicha = false;
-        return rota.fulfill({ status: 401, contentType: 'application/json', body: '{"detail":"Sessão expirada."}' });
-      }
-      if (url.pathname === '/api/v1/auth/login' && req.method() === 'POST' && sim.outroUsuario) {
-        resposta = {
-          usuario: {
-            id: '55555555-5555-4555-8555-555555555555',
-            matricula: 'OUTRO-FICTICIO',
-            nome: 'Outro analista fictício',
-            papel: 'analista',
-            trocaSenhaObrigatoria: false,
-          },
-          csrf,
-        };
-      } else if (
-        url.pathname === '/api/v1/auth/me' ||
-        (url.pathname === '/api/v1/auth/login' && req.method() === 'POST')
-      ) {
-        resposta = {
-          usuario: {
-            id: '44444444-4444-4444-8444-444444444444',
-            matricula: 'ANALISTA-FICTICIO',
-            nome: 'Analista fictício',
-            papel: 'analista',
-            trocaSenhaObrigatoria: false,
-          },
-          csrf,
-        };
-      } else if (url.pathname === '/api/v1/notificacoes/declaracoes') {
-        resposta = { encaminhados: 0, retornos: 0 };
-      } else if (rotaDoInicio(url.pathname)) {
-        resposta = respostaDoInicio(url.pathname);
-      } else if (url.pathname === '/api/v1/sincronizacao/situacao') {
-        resposta = situacaoSincronizacao;
-      } else if (url.pathname === '/api/v1/servidores') {
-        sim.buscas.push(url.searchParams);
-        // Duas pessoas: a tela fica na lista em vez de abrir a ficha direto.
-        resposta = {
-          itens: pessoas.map((id, indice) => ({
-            pessoaId: id,
-            vinculoId: id,
-            nome: `Pessoa fictícia ${indice + 1}`,
-            matricula: `15-${indice + 1}`,
-            cpfMascarado: mascaras[indice],
-            orgao: 'Órgão fictício',
-            numeroVinculo: 1,
-            situacao: 'ATIVO',
-            cargo: 'Cargo fictício',
-          })),
-          proximoCursor: null,
-        };
-      } else if (url.pathname === `/api/v1/servidores/${pessoas[0]}/ficha`) {
-        resposta = {
-          pessoa: { id: pessoas[0], nome: 'Pessoa fictícia 1', cpf: cpfSintetico(920000020) },
-          matriculas: [
-            {
-              matricula: '15-1',
-              matricula2: null,
-              vinculos: [
-                {
-                  id: pessoas[0],
-                  numeroVinculo: 1,
-                  situacao: 'ATIVO',
-                  categoria: null,
-                  regimeJuridico: 'ESTATUTARIO',
-                  tipoVinculo: null,
-                  cargo: 'Cargo fictício',
-                  classe: null,
-                  nivel: null,
-                  referencia: 'UNICA',
-                  setor: null,
-                  orgao: 'Órgão fictício',
-                  unidadeExercicio: null,
-                  turno: null,
-                  jornadaSemanal: null,
-                  admissao: '2020-01-01',
-                  desligamento: null,
-                },
-              ],
-            },
-          ],
-          dependentes: [],
-          totalVinculos: 1,
-          totalHistoricoFuncional: 0,
-        };
-      } else if (url.pathname === `/api/v1/servidores/${pessoas[0]}/documentos`) {
-        resposta = { itens: [], proximoCursor: null };
-      } else if (url.pathname === `/api/v1/servidores/${pessoas[0]}/referencias`) {
-        resposta = {
-          pessoaId: pessoas[0],
-          vinculoId: pessoas[0],
-          revisaoPessoa: '1',
-          revisaoVinculo: '1',
-          cadastro: {
-            nome: 'Pessoa fictícia 1',
-            cpf: cpfSintetico(920000020),
-            nascimento: null,
-            nomeMae: null,
-            nomePai: null,
-            pisPasep: null,
-            rgNumero: null,
-            rgOrgao: null,
-            rgExpedicao: null,
-            tituloEleitor: null,
-            endereco: null,
-            matricula: '15-1',
-            numeroVinculo: 1,
-            situacao: 'ATIVO',
-            regimeJuridico: null,
-            cargo: null,
-            classe: null,
-            nivel: null,
-            referencia: null,
-            setor: null,
-            orgaoCodigo: null,
-            orgao: null,
-            admissao: '2020-01-01',
-            desligamento: null,
-          },
-          pessoa: { Nome: 'Pessoa fictícia 1' },
-          registros: [],
-          proximoCursor: null,
-        };
-      } else if (url.pathname === '/api/v1/documentos/lista') {
-        resposta = {
-          itens: [],
-          total: 0,
-          totalPaginas: 0,
-          pagina: 1,
-          contagens: { rascunhos: 0, encaminhadas: 0, devolvidas: 0, conferidas: 0 },
-        };
-      } else {
-        sim.erros.push(`${req.method()} ${url.pathname}`);
-        return rota.fulfill({
-          status: 404,
-          contentType: 'application/json',
-          body: '{"detail":"Rota fictícia ausente"}',
-        });
-      }
-      return rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(resposta) });
-    });
+    await tela.pagina.route('**/api/v1/**', (rota) => responderBusca(rota, sim));
     await tela.pagina.goto(previa.endereco);
     await tela.pagina.getByRole('textbox', { name: 'Buscar servidor no Início', exact: true }).waitFor();
   });

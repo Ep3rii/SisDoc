@@ -73,25 +73,16 @@ export async function responderCoordenadores(contexto: ContextoRota) {
   });
 }
 
-/** Lista paginada das abas de DOFs, com as ações por item da matriz real. */
-export async function responderListaDocumentos(contexto: ContextoRota) {
-  const { rota, endereco, metodo, caminho, estado } = contexto;
-  if (!(caminho === '/api/v1/documentos/lista' && metodo === 'GET')) return PROXIMA;
-  if (estado.falhaListagem) return responder(rota, 503, { detail: 'Falha sintética de listagem.' });
-  const rascunho = estado.rascunho;
-  const situacao = estado.conferido
-    ? 'conferidas'
-    : rascunho?.encaminhamento
-      ? 'encaminhadas'
-      : estado.devolucao
-        ? 'devolvidas'
-        : 'rascunhos';
-  const visivel =
-    estado.papel === 'admin' ||
-    estado.autorId === usuarioAtual(estado) ||
-    (estado.papel === 'coordenador' &&
-      (situacao === 'rascunhos' || rascunho?.encaminhamento?.destinatarioId === usuarioAtual(estado)));
-  const extras = Array.from({ length: estado.extras }, (_, indice) => ({
+/** Aba em que o rascunho simulado está: conferido, encaminhado, devolvido ou em rascunho. */
+function situacaoDoRascunho(estado: Simulacao): string {
+  if (estado.conferido) return 'conferidas';
+  if (estado.rascunho?.encaminhamento) return 'encaminhadas';
+  return estado.devolucao ? 'devolvidas' : 'rascunhos';
+}
+
+/** Rascunhos fictícios extras (estado.extras) para a paginação, sempre na aba de rascunhos. */
+function extrasDaLista(estado: Simulacao) {
+  return Array.from({ length: estado.extras }, (_, indice) => ({
     id: `aaaaaaaa-aaaa-4aaa-8aaa-${String(indice + 1).padStart(12, '0')}`,
     pessoaId,
     vinculoId,
@@ -116,9 +107,13 @@ export async function responderListaDocumentos(contexto: ContextoRota) {
     conferencia: null,
     emissao: null,
   }));
-  // Campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando, sem o motivo; destinatário;
-  // conferência literal; elegibilidade da emissão calculada na leitura.
-  const camposFatia5 = {
+}
+
+// Campos da fatia 5 (contracts/listas-documentos.md §1): quem devolveu e quando, sem o motivo; destinatário;
+// conferência literal; elegibilidade da emissão calculada na leitura.
+function camposFatia5(estado: Simulacao, situacao: string) {
+  const rascunho = estado.rascunho;
+  return {
     encaminhamento: rascunho?.encaminhamento
       ? {
           destinatarioNome: rascunho.encaminhamento.destinatarioNome,
@@ -146,28 +141,50 @@ export async function responderListaDocumentos(contexto: ContextoRota) {
             ? { elegivel: false, motivo: 'modelo_sem_aprovacao' }
             : { elegivel: true, motivo: null },
   };
-  const todos =
-    endereco.searchParams.get('grupo') === 'DOF'
+}
+
+/** O rascunho simulado (quando visível ao usuário atual) e os extras, só no grupo DOF. */
+function itensDoGrupoDof(endereco: URL, estado: Simulacao) {
+  const rascunho = estado.rascunho;
+  const situacao = situacaoDoRascunho(estado);
+  const visivel =
+    estado.papel === 'admin' ||
+    estado.autorId === usuarioAtual(estado) ||
+    (estado.papel === 'coordenador' &&
+      (situacao === 'rascunhos' || rascunho?.encaminhamento?.destinatarioId === usuarioAtual(estado)));
+  const extras = extrasDaLista(estado);
+  if (endereco.searchParams.get('grupo') !== 'DOF') return [];
+  return [
+    ...(rascunho && visivel
       ? [
-          ...(rascunho && visivel
-            ? [
-                {
-                  ...resumo(rascunho),
-                  tipo: 'DOF',
-                  numeroVinculo: 1,
-                  autorNome: 'Analista Ficticio',
-                  situacao,
-                  somenteLeitura:
-                    estado.papel === 'admin' ||
-                    (situacao === 'encaminhadas' && estado.autorId !== usuarioAtual(estado)),
-                  acoes: acoesItem(estado, situacao),
-                  ...camposFatia5,
-                },
-              ]
-            : []),
-          ...extras,
+          {
+            ...resumo(rascunho),
+            tipo: 'DOF',
+            numeroVinculo: 1,
+            autorNome: 'Analista Ficticio',
+            situacao,
+            somenteLeitura:
+              estado.papel === 'admin' || (situacao === 'encaminhadas' && estado.autorId !== usuarioAtual(estado)),
+            acoes: acoesItem(estado, situacao),
+            ...camposFatia5(estado, situacao),
+          },
         ]
-      : [];
+      : []),
+    ...extras,
+  ];
+}
+
+type ItemOrdenavel = {
+  id: string;
+  nome: string;
+  matricula: string;
+  autorNome: string;
+  situacao: string;
+  atualizadoEm: string;
+};
+
+/** Itens da aba pedida, na ordem e direção pedidas (atualização mais recente primeiro por padrão), com o id de desempate. */
+function ordenarAba<T extends ItemOrdenavel>(todos: T[], endereco: URL): T[] {
   const aba = endereco.searchParams.get('aba') ?? 'rascunhos';
   const campos = {
     nome: 'nome',
@@ -181,13 +198,22 @@ export async function responderListaDocumentos(contexto: ContextoRota) {
     criterio === 'nome' || criterio === 'matricula' || criterio === 'autor' || criterio === 'situacao'
       ? campos[criterio]
       : 'atualizadoEm';
-  const ordenados = todos
+  return todos
     .filter((item) => item.situacao === aba)
     .sort(
       (a, b) =>
         (endereco.searchParams.get('direcao') === 'asc' ? 1 : -1) * a[campo].localeCompare(b[campo]) ||
         a.id.localeCompare(b.id),
     );
+}
+
+/** Lista paginada das abas de DOFs, com as ações por item da matriz real. */
+export async function responderListaDocumentos(contexto: ContextoRota) {
+  const { rota, endereco, metodo, caminho, estado } = contexto;
+  if (!(caminho === '/api/v1/documentos/lista' && metodo === 'GET')) return PROXIMA;
+  if (estado.falhaListagem) return responder(rota, 503, { detail: 'Falha sintética de listagem.' });
+  const todos = itensDoGrupoDof(endereco, estado);
+  const ordenados = ordenarAba(todos, endereco);
   const paginaAtual = Number(endereco.searchParams.get('pagina') ?? 1);
   return responder(rota, 200, {
     itens: ordenados.slice((paginaAtual - 1) * 50, paginaAtual * 50),

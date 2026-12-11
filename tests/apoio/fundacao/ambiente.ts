@@ -82,6 +82,34 @@ async function prepararAmbiente(ambiente: AmbienteFundacao, recursos: RecursosLo
   const listaSenhas = path.join(temporario, 'senhas.txt');
   await Promise.all([writeFile(listaSenhas, `${senhaComum}\n`)]);
 
+  const administradorBanco = await subirPostgres(ambiente, recursos, temporario, portaBanco);
+  await criarPapeisEBancos(administradorBanco, portaBanco);
+  ambiente.opcoes = {
+    raiz: ambiente.raiz,
+    porta: ambiente.portaHttps,
+    banco: {
+      porta: portaBanco,
+      nome: 'sisdoc_verificacao',
+      migrador: 'sisdoc_migrador',
+      senhaMigrador,
+      usuario: 'sisdoc_aplicativo',
+      senha: senhaAplicativo,
+    },
+    origemPublica: origemTeste,
+    contaServico: contaServicoTeste,
+    listaSenhas,
+    processos: { mascaras: ['####/####'] },
+    administrador: { ...administradorTeste, senha: senhaAdmin },
+  };
+}
+
+/** Sobe o PostgreSQL embutido, conecta o administrador e confere a pasta de dados e a codificação. */
+async function subirPostgres(
+  ambiente: AmbienteFundacao,
+  recursos: RecursosLocais,
+  temporario: string,
+  portaBanco: number,
+): Promise<Client> {
   const diretorioBanco = path.join(temporario, 'postgres');
   const postgres = new EmbeddedPostgres({
     databaseDir: diretorioBanco,
@@ -105,6 +133,11 @@ async function prepararAmbiente(ambiente: AmbienteFundacao, recursos: RecursosLo
   );
   const codificacao = await administradorBanco.query<{ server_encoding: string }>('SHOW server_encoding');
   expect(codificacao.rows[0].server_encoding).toBe('UTF8');
+  return administradorBanco;
+}
+
+/** Cria os papéis da instalação, o banco de verificação e o banco ocupado por uma tabela preexistente. */
+async function criarPapeisEBancos(administradorBanco: Client, portaBanco: number): Promise<void> {
   await administradorBanco.query(`CREATE ROLE sisdoc_migrador LOGIN PASSWORD '${senhaMigrador}'`);
   await administradorBanco.query(`CREATE ROLE sisdoc_aplicativo LOGIN PASSWORD '${senhaAplicativo}'`);
   await administradorBanco.query('CREATE DATABASE sisdoc_verificacao OWNER sisdoc_migrador');
@@ -120,21 +153,4 @@ async function prepararAmbiente(ambiente: AmbienteFundacao, recursos: RecursosLo
   await ocupado.query('CREATE TABLE public.preexistente (id integer PRIMARY KEY)');
   await ocupado.query('INSERT INTO public.preexistente VALUES (1)');
   await ocupado.end();
-  ambiente.opcoes = {
-    raiz: ambiente.raiz,
-    porta: ambiente.portaHttps,
-    banco: {
-      porta: portaBanco,
-      nome: 'sisdoc_verificacao',
-      migrador: 'sisdoc_migrador',
-      senhaMigrador,
-      usuario: 'sisdoc_aplicativo',
-      senha: senhaAplicativo,
-    },
-    origemPublica: origemTeste,
-    contaServico: contaServicoTeste,
-    listaSenhas,
-    processos: { mascaras: ['####/####'] },
-    administrador: { ...administradorTeste, senha: senhaAdmin },
-  };
 }

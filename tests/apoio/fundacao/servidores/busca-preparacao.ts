@@ -84,8 +84,11 @@ export async function carregarVolumeDeBusca(contexto: SaidaDe<typeof prepararBus
   return { ...contexto, matriculaA, matriculaB, pessoaAlvo, vinculosAlvo };
 }
 
+type Contexto = SaidaDe<typeof carregarVolumeDeBusca>;
+type Consultar = ReturnType<typeof criarConsultaCronometrada>['consultar'];
+
 export async function conferirBuscaPorTermos(contexto: SaidaDe<typeof carregarVolumeDeBusca>) {
-  const { matriculaA, matriculaB, perfis, pessoaAlvo, senhaBusca, vinculosAlvo } = contexto;
+  const { perfis, senhaBusca } = contexto;
   const { portaHttps } = contexto.ambiente;
 
   const sessoes = await entrarPerfis(
@@ -99,6 +102,14 @@ export async function conferirBuscaPorTermos(contexto: SaidaDe<typeof carregarVo
   expect(
     (await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/servidores?q=pessoa&tipo=nome' })).status,
   ).toBe(401);
+  const { consultar, duracoes } = criarConsultaCronometrada(portaHttps, analista);
+  await conferirBuscasPorCpfMatriculaENome(contexto, consultar);
+  await conferirCpfOcultoEFiltrosInvalidos(contexto, analista, consultar);
+  return { ...contexto, analista, consultar, duracoes, sessoes };
+}
+
+/** Consulta a busca como o analista e guarda a maior duração por tipo, que precisa ficar abaixo de 1 s. */
+function criarConsultaCronometrada(portaHttps: number, analista: { cookie: string }) {
   const duracoes = { nome: 0, cpf: 0, matricula: 0 };
   const consultar = async (q: string, tipo: 'nome' | 'cpf' | 'matricula') => {
     const inicio = performance.now();
@@ -113,6 +124,14 @@ export async function conferirBuscaPorTermos(contexto: SaidaDe<typeof carregarVo
     expect(duracao, `${tipo}: ${duracao.toFixed(1)} ms`).toBeLessThan(limiteTempo(1000));
     return paginaBuscaServidoresSchema.parse(JSON.parse(resposta.corpo));
   };
+  return { consultar, duracoes };
+}
+
+/** Três rodadas de busca por CPF, matrícula e nome, sempre com o CPF mascarado. */
+async function conferirBuscasPorCpfMatriculaENome(
+  { matriculaA, matriculaB, pessoaAlvo, vinculosAlvo }: Contexto,
+  consultar: Consultar,
+) {
   for (let repeticao = 0; repeticao < 3; repeticao += 1) {
     // Pelo CPF: todas as matrículas da pessoa, uma linha por vínculo, em ordem de matrícula e número.
     const porCpf = await consultar(pessoaAlvo.cpf, 'cpf');
@@ -131,6 +150,15 @@ export async function conferirBuscaPorTermos(contexto: SaidaDe<typeof carregarVo
     const mascaraAlvo = `***.${pessoaAlvo.cpf.slice(3, 6)}.${pessoaAlvo.cpf.slice(6, 9)}-**`;
     conferirMascara([porCpf, porMatricula], mascaraAlvo);
   }
+}
+
+/** A resposta nunca traz o CPF; CPF com pontuação também acha; termos e filtros inválidos são recusados. */
+async function conferirCpfOcultoEFiltrosInvalidos(
+  { pessoaAlvo, ambiente }: Contexto,
+  analista: { cookie: string },
+  consultar: Consultar,
+) {
+  const { portaHttps } = ambiente;
   const brutoComTermo = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: `/api/v1/servidores?tipo=cpf&q=${pessoaAlvo.cpf}`,
@@ -153,7 +181,6 @@ export async function conferirBuscaPorTermos(contexto: SaidaDe<typeof carregarVo
     expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: analista.cookie })).status).toBe(400);
   }
   expect((await consultar('%__', 'nome')).itens).toHaveLength(0);
-  return { ...contexto, analista, consultar, duracoes, sessoes };
 }
 
 /** Cada item das respostas traz só a máscara do CPF, nunca o CPF completo. */

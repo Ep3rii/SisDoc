@@ -8,6 +8,7 @@ import prettier from 'eslint-config-prettier';
 import reactHooks from 'eslint-plugin-react-hooks';
 import { defineConfig } from 'eslint/config';
 import tseslint from 'typescript-eslint';
+import maxLinhasFuncaoApoio from './eslint-regras/max-linhas-funcao-apoio.mjs';
 
 const limiteLinhasArquivo = 300;
 const limiteLinhasFuncao = 60;
@@ -82,13 +83,16 @@ export default defineConfig(
     },
   },
   {
-    // Nos testes, describe/it são blocos de organização, não funções de negócio. O ESLint não
-    // distingue esses blocos das funções de apoio, então o limite por função fica desligado em
-    // tests/** e só vale o limite por arquivo. As funções de apoio acima de 60 linhas são dívida
-    // registrada em docs/QUALIDADE_CODIGO.md (seção 3).
+    // Nos testes, os callbacks passados direto a describe/it/test e aos ganchos (beforeAll etc.,
+    // inclusive .each/.skip/.only/.concurrent) são blocos de organização, não funções de negócio,
+    // e o max-lines-per-function do ESLint não sabe separá-los. Por isso ele fica desligado em
+    // tests/** e a regra local sisdoc/max-linhas-funcao-apoio aplica o mesmo limite de 60 linhas
+    // a todas as outras funções: de apoio, arrow functions atribuídas, métodos e callbacks comuns.
     files: ['tests/**/*.{ts,tsx}'],
+    plugins: { sisdoc: { rules: { 'max-linhas-funcao-apoio': maxLinhasFuncaoApoio } } },
     rules: {
       'max-lines-per-function': 'off',
+      'sisdoc/max-linhas-funcao-apoio': ['error', { max: limiteLinhasFuncao }],
       'max-nested-callbacks': 'off',
       '@typescript-eslint/explicit-module-boundary-types': 'off',
     },

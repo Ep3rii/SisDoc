@@ -75,22 +75,31 @@ function codigosDoSql(arquivo: string, texto: string, codigos: Set<string>, naoR
   }
 }
 
-export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; naoResolvidos: string[] } {
-  const codigos = new Set<string>();
-  const naoResolvidos: string[] = [];
-  const fontes = arquivos(path.join(raiz, 'apps', 'api', 'src'));
+type Coleta = { codigos: Set<string>; naoResolvidos: string[] };
+
+/**
+ * Tabelas de resolução: propriedades com literal (`prefixoAuditoria: 'x'`) e constantes com inicializador
+ * resolvível; o parâmetro da função que envolve o uso vale pelo próprio tipo (`acao: 'login' | 'troca_senha'`).
+ */
+type Tabelas = { propriedades: Map<string, Set<string>>; variaveis: Map<string, ts.Expression[]> };
+
+type Contexto = Coleta & Tabelas;
+
+/** Lê os fontes: os SQL são analisados na hora; os TypeScript viram árvores para as passagens seguintes. */
+function lerFontes(raiz: string, coleta: Coleta): ts.SourceFile[] {
   const arvores: ts.SourceFile[] = [];
-  for (const arquivo of fontes) {
+  for (const arquivo of arquivos(path.join(raiz, 'apps', 'api', 'src'))) {
     const texto = readFileSync(arquivo, 'utf8');
     if (arquivo.endsWith('.sql')) {
-      codigosDoSql(arquivo, texto, codigos, naoResolvidos);
+      codigosDoSql(arquivo, texto, coleta.codigos, coleta.naoResolvidos);
       continue;
     }
     arvores.push(ts.createSourceFile(arquivo, texto, ts.ScriptTarget.Latest, true));
   }
+  return arvores;
+}
 
-  // Tabelas de resolução: propriedades com literal (`prefixoAuditoria: 'x'`) e constantes com inicializador
-  // resolvível; o parâmetro da função que envolve o uso vale pelo próprio tipo (`acao: 'login' | 'troca_senha'`).
+function montarTabelas(arvores: ts.SourceFile[]): Tabelas {
   const propriedades = new Map<string, Set<string>>();
   const variaveis = new Map<string, ts.Expression[]>();
   const anotar = <T>(mapa: Map<string, Set<T>>, nome: string, valor: T) =>
@@ -107,111 +116,143 @@ export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; n
     };
     visitar(arvore);
   }
+  return { propriedades, variaveis };
+}
 
-  /** Literais da união do tipo de um parâmetro (`'login' | 'troca_senha'`); vazio se o tipo não for só de literais. */
-  const uniaoDe = (parametro: ts.ParameterDeclaration): string[] => {
-    if (!parametro.type) return [];
-    const tipos = ts.isUnionTypeNode(parametro.type) ? parametro.type.types : [parametro.type];
-    return tipos.every((tipo) => ts.isLiteralTypeNode(tipo) && ts.isStringLiteral(tipo.literal))
-      ? tipos.map((tipo) => ((tipo as ts.LiteralTypeNode).literal as ts.StringLiteral).text)
-      : [];
-  };
-  /** Função que envolve o nó; o parâmetro de um auxiliar é repassado pelos chamadores (já contados). */
-  const funcaoDe = (no: ts.Node): ts.SignatureDeclaration | undefined => {
-    for (let atual = no.parent; atual; atual = atual.parent) {
-      if (
-        ts.isFunctionDeclaration(atual) ||
-        ts.isMethodDeclaration(atual) ||
-        ts.isArrowFunction(atual) ||
-        ts.isFunctionExpression(atual)
-      )
-        return atual;
-    }
-    return undefined;
-  };
-  const nomeFuncao = (funcao: ts.SignatureDeclaration | undefined) =>
-    funcao && 'name' in funcao && funcao.name && ts.isIdentifier(funcao.name) ? funcao.name.text : undefined;
+/** Literais da união do tipo de um parâmetro (`'login' | 'troca_senha'`); vazio se o tipo não for só de literais. */
+function uniaoDe(parametro: ts.ParameterDeclaration): string[] {
+  if (!parametro.type) return [];
+  const tipos = ts.isUnionTypeNode(parametro.type) ? parametro.type.types : [parametro.type];
+  return tipos.every((tipo) => ts.isLiteralTypeNode(tipo) && ts.isStringLiteral(tipo.literal))
+    ? tipos.map((tipo) => ((tipo as ts.LiteralTypeNode).literal as ts.StringLiteral).text)
+    : [];
+}
 
-  const resolver = (expressao: ts.Expression, local: string, profundidade = 0): string[] | null => {
-    if (profundidade > 5) return null;
-    if (ts.isStringLiteralLike(expressao)) return [expressao.text];
-    if (ts.isParenthesizedExpression(expressao)) return resolver(expressao.expression, local, profundidade + 1);
-    if (ts.isConditionalExpression(expressao)) {
-      const sim = resolver(expressao.whenTrue, local, profundidade + 1);
-      const nao = resolver(expressao.whenFalse, local, profundidade + 1);
-      return sim && nao ? [...sim, ...nao] : null;
-    }
-    if (ts.isTemplateExpression(expressao)) return resolverModelo(expressao, local, profundidade);
-    if (ts.isIdentifier(expressao)) return resolverIdentificador(expressao, local, profundidade);
-    return null;
-  };
-  /** Combinações de texto de um template literal; nulo se algum trecho não for resolvível. */
-  const resolverModelo = (expressao: ts.TemplateExpression, local: string, profundidade: number): string[] | null => {
-    let parciais = [expressao.head.text];
-    for (const trecho of expressao.templateSpans) {
-      const opcoes = resolver(trecho.expression, local, profundidade + 1);
-      if (!opcoes) return null;
-      parciais = parciais.flatMap((parcial) => opcoes.map((opcao) => `${parcial}${opcao}${trecho.literal.text}`));
-    }
-    return parciais;
-  };
-  const resolverIdentificador = (expressao: ts.Identifier, local: string, profundidade: number): string[] | null => {
-    const nome = expressao.text;
-    // Parâmetro de uma função que envolve o uso: vale o tipo dele (união de literais); no auxiliar, os chamadores.
-    for (let funcao = funcaoDe(expressao); funcao; funcao = funcaoDe(funcao)) {
-      const parametro = funcao.parameters.find((item) => ts.isIdentifier(item.name) && item.name.text === nome);
-      if (!parametro) continue;
-      if (AUXILIARES[nomeFuncao(funcao) ?? ''] !== undefined) return [];
-      const literais = uniaoDe(parametro);
-      return literais.length ? literais : null;
-    }
-    const achados = [...(propriedades.get(nome) ?? [])];
-    for (const inicial of variaveis.get(nome) ?? []) {
-      const valores = resolver(inicial, local, profundidade + 1);
-      if (valores) achados.push(...valores);
-    }
-    return achados.length ? achados : null;
-  };
-  const registrar = (expressao: ts.Expression, local: string) => {
-    const valores = resolver(expressao, local);
-    if (valores) valores.forEach((valor) => codigos.add(valor));
-    else naoResolvidos.push(`${local}: ${expressao.getText()}`);
-  };
-
-  /** INSERT escrito no TypeScript: literal na coluna acao ou parâmetro `$n` resolvido na lista da chamada. */
-  const registrarInsert = (no: ts.Node, local: string) => {
-    const acao = acaoDoInsert(no.getText());
-    if (acao?.literal) {
-      codigos.add(acao.literal);
-      return;
-    }
-    if (acao?.parametro === undefined) {
-      naoResolvidos.push(`${local}: INSERT sem coluna acao legível`);
-      return;
-    }
-    const chamada = no.parent;
-    const lista = ts.isCallExpression(chamada) ? chamada.arguments[1] : undefined;
-    const valor = lista && ts.isArrayLiteralExpression(lista) ? lista.elements[acao.parametro - 1] : undefined;
-    if (valor) registrar(valor, local);
-    else naoResolvidos.push(`${local}: INSERT com parâmetro sem lista`);
-  };
-
-  for (const arvore of arvores) {
-    const arquivo = path.relative(raiz, arvore.fileName).replaceAll('\\', '/');
-    const visitar = (no: ts.Node): void => {
-      const local = () => `${arquivo}:${arvore.getLineAndCharacterOfPosition(no.getStart()).line + 1}`;
-      if (ts.isCallExpression(no)) {
-        const alvo = no.expression;
-        const nome = ts.isIdentifier(alvo) ? alvo.text : ts.isPropertyAccessExpression(alvo) ? alvo.name.text : '';
-        const posicao = AUXILIARES[nome];
-        if (posicao !== undefined && no.arguments[posicao]) registrar(no.arguments[posicao], local());
-      }
-      if ((ts.isStringLiteralLike(no) || ts.isTemplateExpression(no)) && INSERT.test(no.getText())) {
-        registrarInsert(no, local());
-      }
-      ts.forEachChild(no, visitar);
-    };
-    visitar(arvore);
+/** Função que envolve o nó; o parâmetro de um auxiliar é repassado pelos chamadores (já contados). */
+function funcaoDe(no: ts.Node): ts.SignatureDeclaration | undefined {
+  for (let atual = no.parent; atual; atual = atual.parent) {
+    if (
+      ts.isFunctionDeclaration(atual) ||
+      ts.isMethodDeclaration(atual) ||
+      ts.isArrowFunction(atual) ||
+      ts.isFunctionExpression(atual)
+    )
+      return atual;
   }
-  return { codigos, naoResolvidos };
+  return undefined;
+}
+
+function nomeFuncao(funcao: ts.SignatureDeclaration | undefined): string | undefined {
+  return funcao && 'name' in funcao && funcao.name && ts.isIdentifier(funcao.name) ? funcao.name.text : undefined;
+}
+
+function resolver(tabelas: Tabelas, expressao: ts.Expression, local: string, profundidade = 0): string[] | null {
+  if (profundidade > 5) return null;
+  if (ts.isStringLiteralLike(expressao)) return [expressao.text];
+  if (ts.isParenthesizedExpression(expressao)) return resolver(tabelas, expressao.expression, local, profundidade + 1);
+  if (ts.isConditionalExpression(expressao)) {
+    const sim = resolver(tabelas, expressao.whenTrue, local, profundidade + 1);
+    const nao = resolver(tabelas, expressao.whenFalse, local, profundidade + 1);
+    return sim && nao ? [...sim, ...nao] : null;
+  }
+  if (ts.isTemplateExpression(expressao)) return resolverModelo(tabelas, expressao, local, profundidade);
+  if (ts.isIdentifier(expressao)) return resolverIdentificador(tabelas, expressao, local, profundidade);
+  return null;
+}
+
+/** Combinações de texto de um template literal; nulo se algum trecho não for resolvível. */
+function resolverModelo(
+  tabelas: Tabelas,
+  expressao: ts.TemplateExpression,
+  local: string,
+  profundidade: number,
+): string[] | null {
+  let parciais = [expressao.head.text];
+  for (const trecho of expressao.templateSpans) {
+    const opcoes = resolver(tabelas, trecho.expression, local, profundidade + 1);
+    if (!opcoes) return null;
+    parciais = parciais.flatMap((parcial) => opcoes.map((opcao) => `${parcial}${opcao}${trecho.literal.text}`));
+  }
+  return parciais;
+}
+
+/** Parâmetro de uma função que envolve o uso: vale o tipo dele (união de literais); no auxiliar, os chamadores. */
+function literaisDoParametro(expressao: ts.Identifier): string[] | null | undefined {
+  const nome = expressao.text;
+  for (let funcao = funcaoDe(expressao); funcao; funcao = funcaoDe(funcao)) {
+    const parametro = funcao.parameters.find((item) => ts.isIdentifier(item.name) && item.name.text === nome);
+    if (!parametro) continue;
+    if (AUXILIARES[nomeFuncao(funcao) ?? ''] !== undefined) return [];
+    const literais = uniaoDe(parametro);
+    return literais.length ? literais : null;
+  }
+  return undefined;
+}
+
+function resolverIdentificador(
+  tabelas: Tabelas,
+  expressao: ts.Identifier,
+  local: string,
+  profundidade: number,
+): string[] | null {
+  const doParametro = literaisDoParametro(expressao);
+  if (doParametro !== undefined) return doParametro;
+  const nome = expressao.text;
+  const achados = [...(tabelas.propriedades.get(nome) ?? [])];
+  for (const inicial of tabelas.variaveis.get(nome) ?? []) {
+    const valores = resolver(tabelas, inicial, local, profundidade + 1);
+    if (valores) achados.push(...valores);
+  }
+  return achados.length ? achados : null;
+}
+
+function registrar(contexto: Contexto, expressao: ts.Expression, local: string): void {
+  const valores = resolver(contexto, expressao, local);
+  if (valores) valores.forEach((valor) => contexto.codigos.add(valor));
+  else contexto.naoResolvidos.push(`${local}: ${expressao.getText()}`);
+}
+
+/** INSERT escrito no TypeScript: literal na coluna acao ou parâmetro `$n` resolvido na lista da chamada. */
+function registrarInsert(contexto: Contexto, no: ts.Node, local: string): void {
+  const acao = acaoDoInsert(no.getText());
+  if (acao?.literal) {
+    contexto.codigos.add(acao.literal);
+    return;
+  }
+  if (acao?.parametro === undefined) {
+    contexto.naoResolvidos.push(`${local}: INSERT sem coluna acao legível`);
+    return;
+  }
+  const chamada = no.parent;
+  const lista = ts.isCallExpression(chamada) ? chamada.arguments[1] : undefined;
+  const valor = lista && ts.isArrayLiteralExpression(lista) ? lista.elements[acao.parametro - 1] : undefined;
+  if (valor) registrar(contexto, valor, local);
+  else contexto.naoResolvidos.push(`${local}: INSERT com parâmetro sem lista`);
+}
+
+/** Chamadas aos auxiliares e INSERT em seguranca.auditoria de uma árvore. */
+function percorrerArvore(contexto: Contexto, raiz: string, arvore: ts.SourceFile): void {
+  const arquivo = path.relative(raiz, arvore.fileName).replaceAll('\\', '/');
+  const visitar = (no: ts.Node): void => {
+    const local = () => `${arquivo}:${arvore.getLineAndCharacterOfPosition(no.getStart()).line + 1}`;
+    if (ts.isCallExpression(no)) {
+      const alvo = no.expression;
+      const nome = ts.isIdentifier(alvo) ? alvo.text : ts.isPropertyAccessExpression(alvo) ? alvo.name.text : '';
+      const posicao = AUXILIARES[nome];
+      if (posicao !== undefined && no.arguments[posicao]) registrar(contexto, no.arguments[posicao], local());
+    }
+    if ((ts.isStringLiteralLike(no) || ts.isTemplateExpression(no)) && INSERT.test(no.getText())) {
+      registrarInsert(contexto, no, local());
+    }
+    ts.forEachChild(no, visitar);
+  };
+  visitar(arvore);
+}
+
+export function codigosAuditoriaDoFonte(raiz: string): { codigos: Set<string>; naoResolvidos: string[] } {
+  const coleta: Coleta = { codigos: new Set<string>(), naoResolvidos: [] };
+  const arvores = lerFontes(raiz, coleta);
+  const contexto: Contexto = { ...coleta, ...montarTabelas(arvores) };
+  for (const arvore of arvores) percorrerArvore(contexto, raiz, arvore);
+  return { codigos: coleta.codigos, naoResolvidos: coleta.naoResolvidos };
 }

@@ -13,15 +13,11 @@ export type Chave = 'analista' | 'coordenador' | 'admin' | 'formula';
 export type UsuarioAuditoria = { id: string; sessao: SessaoTeste };
 export type PessoaAuditoria = { pessoaId: string; vinculoId: string; matricula: string };
 
-/** Grava os eventos e documentos que os testes da auditoria filtrada consultam; preenche usuarios e pessoas. */
-export async function semearAuditoriaFiltrada(
-  servico: ServicoDescartavel,
-  usuarios: Map<Chave, UsuarioAuditoria>,
-  pessoas: PessoaAuditoria[],
-): Promise<SituacaoEmissao> {
-  const sessao = (chave: Chave) => usuarios.get(chave)!.sessao;
-  // Eventos antigos, gravados antes de tudo (o id cresce com o tempo, como na Produção): limites do dia em São Paulo
-  // (UTC-3) e um lote de 10.001 eventos para o limite da exportação.
+/**
+ * Eventos antigos, gravados antes de tudo (o id cresce com o tempo, como na Produção): limites do dia em São Paulo
+ * (UTC-3) e um lote de 10.001 eventos para o limite da exportação.
+ */
+async function semearEventosAntigos(servico: ServicoDescartavel): Promise<void> {
   const marcadorId = randomUUID();
   await servico.banco.query(
     `INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
@@ -40,7 +36,14 @@ export async function semearAuditoriaFiltrada(
       FROM generate_series(1, 10001) AS n`,
     [marcadorId],
   );
+}
 
+/** Usuários dos perfis, a aprovação do modelo da DTC IPAM e as duas pessoas fictícias. */
+async function semearUsuariosEPessoas(
+  servico: ServicoDescartavel,
+  usuarios: Map<Chave, UsuarioAuditoria>,
+  pessoas: PessoaAuditoria[],
+): Promise<void> {
   for (const [chave, papel] of [
     ['analista', 'analista'],
     ['coordenador', 'coordenador'],
@@ -66,15 +69,22 @@ export async function semearAuditoriaFiltrada(
     });
     pessoas.push(fonte);
   }
-  // O coordenador cria e emite direto uma DTC IPAM da pessoa 1.
+}
+
+/** O coordenador cria e emite direto uma DTC IPAM da pessoa. */
+async function emitirDtcDoCoordenador(
+  servico: ServicoDescartavel,
+  sessao: SessaoTeste,
+  pessoa: PessoaAuditoria,
+): Promise<SituacaoEmissao> {
   const criada = await servico.requisitar({
     metodo: 'POST',
     rota: 'dtc',
-    sessao: sessao('coordenador'),
+    sessao,
     corpo: {
       tipo: 'DTC_IPAM',
-      pessoaId: pessoas[0].pessoaId,
-      vinculoId: pessoas[0].vinculoId,
+      pessoaId: pessoa.pessoaId,
+      vinculoId: pessoa.vinculoId,
       confirmacaoDados: true,
       periodos: [
         {
@@ -94,25 +104,29 @@ export async function semearAuditoriaFiltrada(
   expect(criada.status, criada.corpo).toBe(201);
   const documento = documentoDtcSchema.parse(JSON.parse(criada.corpo));
   const previa = previaDtcSchema.parse(
-    JSON.parse(
-      (
-        await servico.requisitar({
-          metodo: 'GET',
-          rota: `dtc/${documento.id}/previa`,
-          sessao: sessao('coordenador'),
-        })
-      ).corpo,
-    ),
+    JSON.parse((await servico.requisitar({ metodo: 'GET', rota: `dtc/${documento.id}/previa`, sessao })).corpo),
   );
   const resposta = await servico.requisitar({
     metodo: 'POST',
     rota: `dtc/${documento.id}/emitir`,
-    sessao: sessao('coordenador'),
+    sessao,
     chave: randomUUID(),
     corpo: { revisao: previa.documento.revisao, provaFonte: previa.fonte.provaFonte, revisaoConfirmada: true },
   });
   expect(resposta.status, resposta.corpo).toBe(200);
-  const emitida = situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
+  return situacaoEmissaoSchema.parse(JSON.parse(resposta.corpo));
+}
+
+/** Grava os eventos e documentos que os testes da auditoria filtrada consultam; preenche usuarios e pessoas. */
+export async function semearAuditoriaFiltrada(
+  servico: ServicoDescartavel,
+  usuarios: Map<Chave, UsuarioAuditoria>,
+  pessoas: PessoaAuditoria[],
+): Promise<SituacaoEmissao> {
+  const sessao = (chave: Chave) => usuarios.get(chave)!.sessao;
+  await semearEventosAntigos(servico);
+  await semearUsuariosEPessoas(servico, usuarios, pessoas);
+  const emitida = await emitirDtcDoCoordenador(servico, sessao('coordenador'), pessoas[0]);
   // O analista abre a ficha da pessoa 2.
   const ficha = await servico.requisitar({
     metodo: 'GET',

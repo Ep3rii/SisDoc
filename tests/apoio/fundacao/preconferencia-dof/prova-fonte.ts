@@ -82,6 +82,9 @@ export async function inserirFonteDaPreconferencia(contexto: SaidaDe<typeof prep
   return contexto;
 }
 
+type Sessao = { cookie: string; csrf: string };
+type Acoes = ReturnType<typeof criarAcoesDaPrevia>;
+
 export async function conferirProvaDaFonte(contexto: SaidaDe<typeof inserirFonteDaPreconferencia>) {
   const { cpf, pessoaId, senha, usuarios, vinculoId } = contexto;
   const { portaHttps } = contexto.ambiente;
@@ -96,6 +99,21 @@ export async function conferirProvaDaFonte(contexto: SaidaDe<typeof inserirFonte
   const destinatario = sessao('destinatario');
   const destinatarioId = usuarios.find((usuario) => usuario.chave === 'destinatario')?.id;
   if (!destinatarioId) throw new Error('Destinatário sintético ausente.');
+  const { calculo, rascunho } = await criarRascunhoDeUmAno(portaHttps, { pessoaId, vinculoId }, autor);
+  const rota = `/api/v1/documentos/${rascunho.id}`;
+  const { abrir, verificar } = criarAcoesDaPrevia(portaHttps, rota, autor);
+  const previaInicial = await conferirProvaInicial({ abrir, verificar }, cpf, sessao('outro'));
+  await conferirHtmlSemProva(portaHttps, rota, autor, previaInicial.provaFonte);
+
+  return { ...contexto, abrir, autor, calculo, destinatario, destinatarioId, previaInicial, rascunho, rota, verificar };
+}
+
+/** O autor cria um rascunho de um ano, 2020. */
+async function criarRascunhoDeUmAno(
+  portaHttps: number,
+  { pessoaId, vinculoId }: { pessoaId: string; vinculoId: string },
+  autor: Sessao,
+) {
   const calculo = {
     pessoaId,
     vinculoId,
@@ -125,7 +143,11 @@ export async function conferirProvaDaFonte(contexto: SaidaDe<typeof inserirFonte
   });
   expect(criado.status, criado.corpo).toBe(201);
   const rascunho = rascunhoDofSchema.parse(JSON.parse(criado.corpo));
-  const rota = `/api/v1/documentos/${rascunho.id}`;
+  return { calculo, rascunho };
+}
+
+/** Ações sobre o rascunho: abrir os dados da prévia (sem cache) e pedir a pré-conferência com a prova da fonte. */
+function criarAcoesDaPrevia(portaHttps: number, rota: string, autor: Sessao) {
   const abrir = async (cookie = autor.cookie) => {
     const resposta = await requisitarApi(portaHttps, caPem, {
       metodo: 'GET',
@@ -143,6 +165,11 @@ export async function conferirProvaDaFonte(contexto: SaidaDe<typeof inserirFonte
       cookie,
       provaFonte,
     });
+  return { abrir, verificar };
+}
+
+/** A prova da fonte valida a pré-conferência sem aparecer na resposta; inválida, adulterada ou de outro, é recusada. */
+async function conferirProvaInicial({ abrir, verificar }: Acoes, cpf: string, outro: Sessao) {
   const previaInicial = await abrir();
   expect(previaInicial.provaFonte).toMatch(/^[0-9a-f]{64}$/);
   const semPrevia = await verificar();
@@ -160,14 +187,17 @@ export async function conferirProvaDaFonte(contexto: SaidaDe<typeof inserirFonte
   expect((await verificar('inválida')).status).toBe(400);
   const adulterada = `${previaInicial.provaFonte[0] === 'a' ? 'b' : 'a'}${previaInicial.provaFonte.slice(1)}`;
   expect((await verificar(adulterada)).status).toBe(409);
-  expect((await verificar(previaInicial.provaFonte, sessao('outro').cookie)).status).toBe(404);
+  expect((await verificar(previaInicial.provaFonte, outro.cookie)).status).toBe(404);
+  return previaInicial;
+}
+
+/** A prévia HTML não traz a prova da fonte. */
+async function conferirHtmlSemProva(portaHttps: number, rota: string, autor: Sessao, provaFonte: string) {
   const html = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: `${rota}/previa`,
     cookie: autor.cookie,
   });
   expect(html.status, html.corpo).toBe(200);
-  expect(html.corpo).not.toContain(previaInicial.provaFonte);
-
-  return { ...contexto, abrir, autor, calculo, destinatario, destinatarioId, previaInicial, rascunho, rota, verificar };
+  expect(html.corpo).not.toContain(provaFonte);
 }

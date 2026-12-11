@@ -6,25 +6,22 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirProvaDaFonte } from './prova-fonte';
 
-export async function conferirFonteAlterada(contexto: SaidaDe<typeof conferirProvaDaFonte>) {
-  const {
-    abrir,
-    ambiente,
-    autor,
-    calculo,
-    cliente,
-    cpf,
-    destinatario,
-    destinatarioId,
-    pessoaId,
-    previaInicial,
-    rascunho,
-    rota,
-    verificar,
-    vinculoId,
-  } = contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirProvaDaFonte>;
+type Previa = Awaited<ReturnType<Contexto['abrir']>>;
 
+export async function conferirFonteAlterada(contexto: Contexto) {
+  const previaPessoaAtual = await conferirPessoaAlterada(contexto);
+  const previaVinculoAtual = await conferirVinculoAlterado(contexto, previaPessoaAtual);
+  const { comProcesso, previaAtual } = await salvarProcessoEConferirProva(contexto, previaVinculoAtual);
+  const depoisDaEscrita = await conferirProvaComFonteOcupada(contexto, previaAtual);
+  await conferirProvaDeOutroDocumento(contexto, depoisDaEscrita);
+  await encaminharEConferirProvaDoDestinatario(contexto, comProcesso.revisao, depoisDaEscrita);
+  await conferirAuditoriaDaFonteAlterada(contexto);
+}
+
+/** Mudar outra fonte não invalida a prova; mudar a pessoa invalida, e a prévia reaberta traz prova nova. */
+async function conferirPessoaAlterada(contexto: Contexto): Promise<Previa> {
+  const { abrir, cliente, pessoaId, previaInicial, verificar } = contexto;
   const outraFonte = await inserirPessoaEVinculo(cliente);
   await cliente.query('UPDATE nucleo.pessoa SET nome = nome WHERE id = $1', [outraFonte.pessoa]);
   await cliente.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [
@@ -51,7 +48,12 @@ export async function conferirFonteAlterada(contexto: SaidaDe<typeof conferirPro
   expect(previaPessoaAtual.nome).toBe(previaInicial.nome);
   expect(previaPessoaAtual.provaFonte).not.toBe(previaInicial.provaFonte);
   expect((await verificar(previaPessoaAtual.provaFonte)).status).toBe(200);
+  return previaPessoaAtual;
+}
 
+/** Mudar o vínculo também invalida a prova e a prévia reaberta traz outra. */
+async function conferirVinculoAlterado(contexto: Contexto, previaPessoaAtual: Previa): Promise<Previa> {
+  const { abrir, cliente, previaInicial, verificar, vinculoId } = contexto;
   await cliente.query("UPDATE nucleo.vinculo SET referencia = 'PNS-B' WHERE id = $1", [vinculoId]);
   await cliente.query("UPDATE nucleo.vinculo SET referencia = 'PNS-A', revisao_fonte = 1 WHERE id = $1", [vinculoId]);
   expect(
@@ -66,7 +68,13 @@ export async function conferirFonteAlterada(contexto: SaidaDe<typeof conferirPro
   const previaVinculoAtual = await abrir();
   expect(previaVinculoAtual.referencia).toBe(previaInicial.referencia);
   expect(previaVinculoAtual.provaFonte).not.toBe(previaPessoaAtual.provaFonte);
+  return previaVinculoAtual;
+}
 
+/** Salvar o processo muda a revisão do documento e invalida a prova; sem prova, a fonte não é validada. */
+async function salvarProcessoEConferirProva(contexto: Contexto, previaVinculoAtual: Previa) {
+  const { abrir, autor, rascunho, rota, verificar } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const processo = await requisitarApi(portaHttps, caPem, {
     metodo: 'PATCH',
     rota: `${rota}/processo`,
@@ -79,7 +87,12 @@ export async function conferirFonteAlterada(contexto: SaidaDe<typeof conferirPro
   expect(preconferenciaDofSchema.parse(JSON.parse((await verificar()).corpo)).fontePreviaValidada).toBe(false);
   const previaAtual = await abrir();
   expect(previaAtual.revisao).toBe(comProcesso.revisao);
+  return { comProcesso, previaAtual };
+}
 
+/** Com a fonte em atualização, 409; depois da escrita, só a prova reaberta vale. */
+async function conferirProvaComFonteOcupada(contexto: Contexto, previaAtual: Previa): Promise<Previa> {
+  const { abrir, ambiente, pessoaId, verificar } = contexto;
   const bloqueador = await conectarBanco(ambiente, 'migrador');
   let confirmado = false;
   try {
@@ -97,7 +110,13 @@ export async function conferirFonteAlterada(contexto: SaidaDe<typeof conferirPro
   expect((await verificar(previaAtual.provaFonte)).status).toBe(409);
   const depoisDaEscrita = await abrir();
   expect((await verificar(depoisDaEscrita.provaFonte)).status).toBe(200);
+  return depoisDaEscrita;
+}
 
+/** A prova de um documento não vale para outro da mesma fonte. */
+async function conferirProvaDeOutroDocumento(contexto: Contexto, depoisDaEscrita: Previa) {
+  const { autor, calculo } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const segundoCriado = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
@@ -116,11 +135,16 @@ export async function conferirFonteAlterada(contexto: SaidaDe<typeof conferirPro
       })
     ).status,
   ).toBe(409);
+}
 
+/** Encaminhado, o destinatário precisa da própria prova, que valida a fonte. */
+async function encaminharEConferirProvaDoDestinatario(contexto: Contexto, revisao: number, depoisDaEscrita: Previa) {
+  const { abrir, autor, destinatario, destinatarioId, rota, verificar } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const encaminhado = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: `${rota}/encaminhar`,
-    corpo: { revisao: comProcesso.revisao, destinatarioId },
+    corpo: { revisao, destinatarioId },
     ...autor,
   });
   expect(encaminhado.status, encaminhado.corpo).toBe(201);
@@ -129,7 +153,11 @@ export async function conferirFonteAlterada(contexto: SaidaDe<typeof conferirPro
   const consultaDestinatario = await verificar(previaDestinatario.provaFonte, destinatario.cookie);
   expect(consultaDestinatario.status, consultaDestinatario.corpo).toBe(200);
   expect(preconferenciaDofSchema.parse(JSON.parse(consultaDestinatario.corpo)).fontePreviaValidada).toBe(true);
+}
 
+/** A auditoria registra a fonte alterada sem CPF nem prova, e nada foi emitido. */
+async function conferirAuditoriaDaFonteAlterada(contexto: Contexto) {
+  const { cliente, cpf, previaInicial, rascunho } = contexto;
   const auditoria = await cliente.query<{ acao: string; detalhes: unknown }>(
     `
           SELECT acao, detalhes FROM seguranca.auditoria WHERE entidade_id = $1

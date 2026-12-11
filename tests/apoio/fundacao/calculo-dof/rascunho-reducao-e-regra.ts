@@ -6,11 +6,24 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirEdicaoDoRascunho } from './rascunho-edicao';
 
-export async function conferirReducaoERegraDoRascunho(contexto: SaidaDe<typeof conferirEdicaoDoRascunho>) {
-  const { admissaoEsperada, alterada, analista, antesDaReducao, cliente, motivo, protetor, rascunho, reduzida } =
-    contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirEdicaoDoRascunho>;
+type RascunhoDof = ReturnType<typeof rascunhoDofSchema.parse>;
+type RegraAntiga = { regraAntigaId: string; versaoAntiga: string; resultadoCifrado: Buffer };
 
+export async function conferirReducaoERegraDoRascunho(contexto: Contexto) {
+  const rascunhoAtual = await reduzirComConfirmacao(contexto);
+  await conferirAjusteEPeriodoDaReducao(contexto);
+  const regraAntiga = await gravarRegraAntiga(contexto, rascunhoAtual);
+  await conferirBloqueioDaRegraAntiga(contexto, regraAntiga);
+  await conferirAcoesAuditadasDoRascunho(contexto);
+
+  return contexto;
+}
+
+/** Reduzir o intervalo exige confirmar exatamente os anos removidos; com 2024 confirmado, sobram 44 anos. */
+async function reduzirComConfirmacao(contexto: Contexto): Promise<RascunhoDof> {
+  const { admissaoEsperada, analista, rascunho, reduzida } = contexto;
+  const { portaHttps } = contexto.ambiente;
   for (const confirmados of [undefined, [2023]]) {
     const semConfirmacao = await requisitarApi(portaHttps, caPem, {
       metodo: 'PATCH',
@@ -42,6 +55,12 @@ export async function conferirReducaoERegraDoRascunho(contexto: SaidaDe<typeof c
   const rascunhoAtual = rascunhoDofSchema.parse(JSON.parse(reducao.corpo));
   expect(rascunhoAtual.revisao).toBe(4);
   expect(rascunhoAtual.entrada.anos).toHaveLength(44);
+  return rascunhoAtual;
+}
+
+/** O ano removido fica no ajuste (valor anterior e novo nulo, cifrados) e o período termina em 2023. */
+async function conferirAjusteEPeriodoDaReducao(contexto: Contexto) {
+  const { antesDaReducao, cliente, protetor, rascunho } = contexto;
   const anoRemovido = await cliente.query<{
     id: string;
     valor_original_cifrado: Buffer;
@@ -77,6 +96,11 @@ export async function conferirReducaoERegraDoRascunho(contexto: SaidaDe<typeof c
     [rascunho.id],
   );
   expect(periodoReduzido.rows).toEqual([{ fim: '2023-12-31' }]);
+}
+
+/** Simula um rascunho calculado por uma versão de regra anterior, com o resultado cifrado dela. */
+async function gravarRegraAntiga(contexto: Contexto, rascunhoAtual: RascunhoDof): Promise<RegraAntiga> {
+  const { cliente, protetor, rascunho } = contexto;
   const regraAntigaId = randomUUID();
   const versaoAntiga = `anterior-ficticia-${randomUUID()}`;
   await cliente.query(
@@ -102,6 +126,16 @@ export async function conferirReducaoERegraDoRascunho(contexto: SaidaDe<typeof c
     'UPDATE documentos.documento SET regra_versao_id = $1, resultado_calculo_cifrado = $2 WHERE id = $3',
     [regraAntigaId, resultadoCifrado, rascunho.id],
   );
+  return { regraAntigaId, versaoAntiga, resultadoCifrado };
+}
+
+/** O rascunho abre com a regra antiga, mas a edição é recusada sem mudar revisão, regra nem resultado. */
+async function conferirBloqueioDaRegraAntiga(
+  contexto: Contexto,
+  { regraAntigaId, versaoAntiga, resultadoCifrado }: RegraAntiga,
+) {
+  const { admissaoEsperada, alterada, analista, cliente, motivo, rascunho } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const aberturaAntiga = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${rascunho.id}`,
@@ -128,6 +162,11 @@ export async function conferirReducaoERegraDoRascunho(contexto: SaidaDe<typeof c
     regra_versao_id: regraAntigaId,
     resultado_calculo_cifrado: resultadoCifrado,
   });
+}
+
+/** A auditoria do rascunho tem criação, abertura, edição, conflito, regra incompatível e admissão alterada. */
+async function conferirAcoesAuditadasDoRascunho(contexto: Contexto) {
+  const { cliente, rascunho } = contexto;
   const acoes = await cliente.query<{ acao: string }>('SELECT acao FROM seguranca.auditoria WHERE entidade_id = $1', [
     rascunho.id,
   ]);
@@ -141,6 +180,4 @@ export async function conferirReducaoERegraDoRascunho(contexto: SaidaDe<typeof c
       'rascunho_admissao_alterada',
     ]),
   );
-
-  return contexto;
 }
