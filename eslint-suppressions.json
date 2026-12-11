@@ -56,15 +56,5 @@
     "max-lines-per-function": {
       "count": 1
     }
-  },
-  "tests/interface-inicio-recentes.test.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 2
-    }
-  },
-  "tests/interface-rascunhos-revisao.test.ts": {
-    "sisdoc/max-linhas-funcao-apoio": {
-      "count": 1
-    }
   }
 }

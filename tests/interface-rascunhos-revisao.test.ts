@@ -19,6 +19,75 @@ import {
 } from './apoio/rascunhos-dados.js';
 import { prepararRascunhos } from './apoio/rascunhos-simulacao.js';
 
+/** Cadastro do servidor fictício devolvido pela rota de referências (painel do histórico). */
+function cadastroSintetico() {
+  return {
+    nome,
+    cpf: cpfSintetico(),
+    nascimento: '1960-05-04',
+    nomeMae: null,
+    nomePai: null,
+    pisPasep: null,
+    rgNumero: null,
+    rgOrgao: null,
+    rgExpedicao: null,
+    tituloEleitor: null,
+    endereco: null,
+    matricula,
+    numeroVinculo: 1,
+    situacao: 'ATIVO',
+    regimeJuridico: null,
+    cargo: null,
+    classe: null,
+    nivel: null,
+    referencia: null,
+    setor: null,
+    orgaoCodigo: null,
+    orgao: null,
+    admissao: '1980-01-01',
+    desligamento: null,
+  };
+}
+
+/** Registros do histórico: um dentro do período, um fora dele e um sem data de início. */
+function registrosNoHistorico() {
+  return [
+    {
+      id: '1',
+      campos: {
+        tipo: 'FERIAS',
+        data_inicio: '2001-02-01',
+        data_fim: '2001-03-02',
+        dias: '30',
+        portaria: 'P 1/2001',
+        descricao: 'Férias fictícias',
+      },
+    },
+    {
+      id: '2',
+      campos: {
+        tipo: 'FALTA',
+        data_inicio: '2030-01-10',
+        data_fim: '2030-01-10',
+        dias: '1',
+        portaria: null,
+        descricao: 'Fora do período',
+      },
+    },
+    {
+      id: '3',
+      campos: {
+        tipo: 'EVENTO',
+        data_inicio: null,
+        data_fim: null,
+        dias: null,
+        portaria: null,
+        descricao: 'Sem data',
+      },
+    },
+  ];
+}
+
 describe('interface de rascunhos com API sintética', () => {
   const previa = usarPreviaWeb();
   const tela = prepararRascunhos(previa);
@@ -132,68 +201,9 @@ describe('interface de rascunhos com API sintética', () => {
           vinculoId,
           revisaoPessoa: '1',
           revisaoVinculo: '1',
-          cadastro: {
-            nome,
-            cpf: cpfSintetico(),
-            nascimento: '1960-05-04',
-            nomeMae: null,
-            nomePai: null,
-            pisPasep: null,
-            rgNumero: null,
-            rgOrgao: null,
-            rgExpedicao: null,
-            tituloEleitor: null,
-            endereco: null,
-            matricula,
-            numeroVinculo: 1,
-            situacao: 'ATIVO',
-            regimeJuridico: null,
-            cargo: null,
-            classe: null,
-            nivel: null,
-            referencia: null,
-            setor: null,
-            orgaoCodigo: null,
-            orgao: null,
-            admissao: '1980-01-01',
-            desligamento: null,
-          },
+          cadastro: cadastroSintetico(),
           pessoa: { Nome: nome },
-          registros: [
-            {
-              id: '1',
-              campos: {
-                tipo: 'FERIAS',
-                data_inicio: '2001-02-01',
-                data_fim: '2001-03-02',
-                dias: '30',
-                portaria: 'P 1/2001',
-                descricao: 'Férias fictícias',
-              },
-            },
-            {
-              id: '2',
-              campos: {
-                tipo: 'FALTA',
-                data_inicio: '2030-01-10',
-                data_fim: '2030-01-10',
-                dias: '1',
-                portaria: null,
-                descricao: 'Fora do período',
-              },
-            },
-            {
-              id: '3',
-              campos: {
-                tipo: 'EVENTO',
-                data_inicio: null,
-                data_fim: null,
-                dias: null,
-                portaria: null,
-                descricao: 'Sem data',
-              },
-            },
-          ],
+          registros: registrosNoHistorico(),
           proximoCursor: null,
         });
       },

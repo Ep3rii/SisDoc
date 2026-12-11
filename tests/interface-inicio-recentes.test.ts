@@ -1,5 +1,6 @@
 // Fatia 8 (T131; US5 cenas 1 a 4; FR-003, FR-018, FR-023, FR-024; contracts/pendencias.md): Início com os cartões de
 // pendências por perfil, contadores no menu, painel do admin e "Continuar de onde parei", com API inteiramente fictícia.
+import type { BrowserContext, Page } from 'playwright';
 import { documentoId, pessoaId, uuid, vinculoId } from './visual/fixtures';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { CHAVE_RECENTES, pendencias, prepararInicio } from './apoio/inicio-navegador.js';
@@ -9,6 +10,78 @@ const previa = usarPreviaWeb();
 const { abrir, comContexto } = prepararInicio(previa);
 let endereco: string;
 beforeAll(() => ({ endereco } = previa));
+
+/** Guarda, só no primeiro carregamento da sessão, um item sem acesso e uma DOF acessível nos recentes. */
+async function semearRecentes(contexto: BrowserContext, semAcesso: string, em: string) {
+  await contexto.addInitScript(
+    ({ chave, valor }) => {
+      if (!sessionStorage.getItem('semeado')) {
+        localStorage.setItem(chave, valor);
+        sessionStorage.setItem('semeado', '1');
+      }
+    },
+    {
+      chave: CHAVE_RECENTES,
+      valor: JSON.stringify([
+        { t: 'dtc', id: semAcesso, em },
+        { t: 'dof', id: documentoId, em },
+      ]),
+    },
+  );
+}
+
+/** GET /recentes devolve só a DOF e descarta o item sem acesso. */
+async function responderRecentesComDescarte(pagina: Page, semAcesso: string) {
+  await pagina.route('**/api/v1/recentes?**', (rota) =>
+    rota.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        itens: [{ item: `d:${documentoId}`, rotulo: 'DOF · Servidor fictício visual', situacao: 'rascunhos' }],
+        descartados: [`t:${semAcesso}`],
+      }),
+    }),
+  );
+}
+
+/** Conteúdo fora do formato (nome guardado por versão antiga ou adulterado): ignorado, sem pedir rótulos. */
+async function conferirArmazenamentoInvalido(pagina: Page, contar: (rota: string) => number, em: string) {
+  for (const invalido of [
+    '{',
+    JSON.stringify([{ t: 'dof', id: documentoId, em, nome: 'Servidor fictício visual' }]),
+    JSON.stringify({ t: 'dof' }),
+  ]) {
+    await pagina.evaluate(({ chave, valor }) => localStorage.setItem(chave, valor), {
+      chave: CHAVE_RECENTES,
+      valor: invalido,
+    });
+    const antes = contar('recentes');
+    await pagina.reload();
+    await pendencias(pagina).waitFor();
+    expect(contar('recentes'), invalido).toBe(antes);
+    expect(
+      await pagina.getByRole('region', { name: 'Continuar de onde parei', exact: true }).getByRole('button').count(),
+      invalido,
+    ).toBe(0);
+    expect(await pagina.locator('.conteudo > p[role="alert"]').count()).toBe(0);
+  }
+}
+
+/** A sai e B entra na mesma página (mesmo contexto e mesmo estado da aplicação). */
+async function sairEEntrarComoUsuarioB(pagina: Page, sessao: object) {
+  await pagina.route('**/api/v1/auth/login', (rota) =>
+    rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(sessao) }),
+  );
+  await pagina.route('**/api/v1/auth/me', (rota) =>
+    rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(sessao) }),
+  );
+  await pagina.getByRole('button', { name: 'Sair', exact: true }).click();
+  await pagina.getByRole('heading', { name: 'Entrar', exact: true }).waitFor();
+  await pagina.getByLabel('Matrícula', { exact: true }).fill('VISUAL-B');
+  await pagina.getByLabel('Senha', { exact: true }).fill('senha-ficticia-b');
+  await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
+  await pagina.waitForURL(/#\/inicio$/);
+}
 
 describe('Continuar de onde parei (US5 cena 4; FR-024)', () => {
   it('guarda só { t, id, v?, em }, mostra os rótulos de GET /recentes e sobrevive a fechar e reabrir', async () => {
@@ -64,33 +137,10 @@ describe('Continuar de onde parei (US5 cena 4; FR-024)', () => {
     await comContexto(async (contexto) => {
       const em = '2026-11-30T12:00:00.000Z';
       const semAcesso = uuid(80);
-      await contexto.addInitScript(
-        ({ chave, valor }) => {
-          if (!sessionStorage.getItem('semeado')) {
-            localStorage.setItem(chave, valor);
-            sessionStorage.setItem('semeado', '1');
-          }
-        },
-        {
-          chave: CHAVE_RECENTES,
-          valor: JSON.stringify([
-            { t: 'dtc', id: semAcesso, em },
-            { t: 'dof', id: documentoId, em },
-          ]),
-        },
-      );
+      await semearRecentes(contexto, semAcesso, em);
       const { pagina, mock, contar } = await abrir('analista', contexto);
       try {
-        await pagina.route('**/api/v1/recentes?**', (rota) =>
-          rota.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            body: JSON.stringify({
-              itens: [{ item: `d:${documentoId}`, rotulo: 'DOF · Servidor fictício visual', situacao: 'rascunhos' }],
-              descartados: [`t:${semAcesso}`],
-            }),
-          }),
-        );
+        await responderRecentesComDescarte(pagina, semAcesso);
         await pagina.goto(`${endereco}#/inicio`);
         const recentes = pagina.getByRole('region', { name: 'Continuar de onde parei', exact: true });
         await recentes.getByRole('button', { name: /^DOF · Servidor fictício visual/ }).waitFor();
@@ -105,30 +155,7 @@ describe('Continuar de onde parei (US5 cena 4; FR-024)', () => {
           )
           .toEqual([documentoId]);
         expect(await recentes.getByRole('button').count()).toBe(1);
-
-        // Conteúdo fora do formato (nome guardado por versão antiga ou adulterado): ignorado, sem pedir rótulos.
-        for (const invalido of [
-          '{',
-          JSON.stringify([{ t: 'dof', id: documentoId, em, nome: 'Servidor fictício visual' }]),
-          JSON.stringify({ t: 'dof' }),
-        ]) {
-          await pagina.evaluate(({ chave, valor }) => localStorage.setItem(chave, valor), {
-            chave: CHAVE_RECENTES,
-            valor: invalido,
-          });
-          const antes = contar('recentes');
-          await pagina.reload();
-          await pendencias(pagina).waitFor();
-          expect(contar('recentes'), invalido).toBe(antes);
-          expect(
-            await pagina
-              .getByRole('region', { name: 'Continuar de onde parei', exact: true })
-              .getByRole('button')
-              .count(),
-            invalido,
-          ).toBe(0);
-          expect(await pagina.locator('.conteudo > p[role="alert"]').count()).toBe(0);
-        }
+        await conferirArmazenamentoInvalido(pagina, contar, em);
         expect(mock.inesperadas).toEqual([]);
       } finally {
         await pagina.close();
@@ -164,19 +191,7 @@ describe('Continuar de onde parei (US5 cena 4; FR-024)', () => {
         const deA = await pagina.evaluate((chave) => localStorage.getItem(chave), CHAVE_RECENTES);
         expect(JSON.parse(deA ?? '[]')).toHaveLength(2);
 
-        // A sai; B entra na mesma página (mesmo contexto e mesmo estado da aplicação).
-        await pagina.route('**/api/v1/auth/login', (rota) =>
-          rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(sessaoB) }),
-        );
-        await pagina.route('**/api/v1/auth/me', (rota) =>
-          rota.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(sessaoB) }),
-        );
-        await pagina.getByRole('button', { name: 'Sair', exact: true }).click();
-        await pagina.getByRole('heading', { name: 'Entrar', exact: true }).waitFor();
-        await pagina.getByLabel('Matrícula', { exact: true }).fill('VISUAL-B');
-        await pagina.getByLabel('Senha', { exact: true }).fill('senha-ficticia-b');
-        await pagina.getByRole('button', { name: 'Entrar', exact: true }).click();
-        await pagina.waitForURL(/#\/inicio$/);
+        await sairEEntrarComoUsuarioB(pagina, sessaoB);
         const recentes = pagina.getByRole('region', { name: 'Continuar de onde parei', exact: true });
         await recentes
           .getByText('Os últimos servidores e documentos abertos neste navegador aparecem aqui.', { exact: true })
