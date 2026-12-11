@@ -17,22 +17,6 @@
       "count": 1
     }
   },
-  "apps/api/src/importacao/pacote.ts": {
-    "max-depth": {
-      "count": 4
-    }
-  },
-  "apps/api/src/importacao/planilhas.ts": {
-    "max-depth": {
-      "count": 8
-    },
-    "max-lines": {
-      "count": 1
-    },
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "apps/api/src/importacao/recursos-cli.ts": {
     "preserve-caught-error": {
       "count": 1
