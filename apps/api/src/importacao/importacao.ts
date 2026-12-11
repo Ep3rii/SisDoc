@@ -1,6 +1,6 @@
 // Serviço da importação única pelo canal arquivo (spec 000-baseline, FR-018, FR-019, FR-023).
 import { BadRequestException, ConflictException, UnprocessableEntityException } from '@nestjs/common';
-import type { CargaResumo, Configuracao, RelatorioCarga, TabelaCarga } from '@sisdoc/contratos';
+import type { CargaResumo, Configuracao, OcorrenciaCarga, RelatorioCarga, TabelaCarga } from '@sisdoc/contratos';
 import type { Pool, PoolClient } from 'pg';
 import { transacao } from '../banco';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
@@ -22,6 +22,10 @@ export type EnvioCarga = {
   /** Hash devolvido pela validação; obrigatório para gravar. */
   validacao?: string;
 };
+
+export type RespostaEnvioCarga = RelatorioCarga & { cargaId: string | null };
+
+export type PaginaCargas = { itens: CargaResumo[]; proximoCursor: string | null };
 
 type LinhaCarga = {
   id: string;
@@ -68,7 +72,7 @@ export class ImportacaoService {
     ip: string,
     envio: EnvioCarga,
     conteudo: Buffer,
-  ): Promise<RelatorioCarga & { cargaId: string | null }> {
+  ): Promise<RespostaEnvioCarga> {
     if (conteudo.length === 0) throw new BadRequestException('Envie um arquivo CSV, XLSX ou ZIP com conteúdo.');
     const hash = hashPacote(conteudo, envio.modoCarga, envio.tabela, envio.aba);
     if (envio.modo === 'gravar' && envio.validacao !== hash) {
@@ -114,12 +118,7 @@ export class ImportacaoService {
     return resposta;
   }
 
-  async listar(
-    sessao: SessaoAutenticada,
-    ip: string,
-    limite: number,
-    cursor?: string,
-  ): Promise<{ itens: CargaResumo[]; proximoCursor: string | null }> {
+  async listar(sessao: SessaoAutenticada, ip: string, limite: number, cursor?: string): Promise<PaginaCargas> {
     return transacao(this.banco, async (cliente) => {
       await this.confirmar(cliente, sessao);
       const resultado = await cliente.query<LinhaCarga & { cursor: string }>(
@@ -160,15 +159,10 @@ export class ImportacaoService {
     });
   }
 
-  async ocorrencias(sessao: SessaoAutenticada, cargaId: string) {
+  async ocorrencias(sessao: SessaoAutenticada, cargaId: string): Promise<OcorrenciaCarga[]> {
     return transacao(this.banco, async (cliente) => {
       await this.confirmar(cliente, sessao);
-      const resultado = await cliente.query<{
-        tabela: TabelaCarga;
-        posicao: number | null;
-        tipo: 'rejeitada' | 'divergente' | 'removida';
-        motivo: string;
-      }>(
+      const resultado = await cliente.query<OcorrenciaCarga>(
         'SELECT tabela, posicao, tipo, motivo FROM importacao.carga_ocorrencia WHERE carga_id = $1 ORDER BY id LIMIT 5000',
         [cargaId],
       );

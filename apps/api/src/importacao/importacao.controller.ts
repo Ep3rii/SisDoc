@@ -1,9 +1,10 @@
 import { BadRequestException, Controller, Get, HttpCode, Param, Post, Query, Req } from '@nestjs/common';
-import { tabelaCargaSchema } from '@sisdoc/contratos';
+import { tabelaCargaSchema, type OcorrenciaCarga } from '@sisdoc/contratos';
 import { z } from 'zod';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { lerCorpoBruto } from './corpo-arquivo';
-import { ImportacaoService } from './importacao';
+import { ImportacaoService, type PaginaCargas, type RespostaEnvioCarga } from './importacao';
+import type { ResultadoRollback } from './rollback-importacao';
 
 const envioSchema = z.strictObject({
   modo: z.enum(['validar', 'gravar']),
@@ -21,6 +22,11 @@ const paginaSchema = z.strictObject({
   cursor: z.iso.datetime().optional(),
 });
 
+function idDaCarga(id: string): string {
+  if (!z.uuid().safeParse(id).success) throw new BadRequestException('Carga inválida.');
+  return id;
+}
+
 /** Importação única pelo canal arquivo (spec 000-baseline). */
 @Controller('admin/cargas')
 export class ImportacaoController {
@@ -29,14 +35,14 @@ export class ImportacaoController {
   @ExigirAcao('administrar_importacao')
   @Post('abas')
   @HttpCode(200)
-  async abas(@Req() req: RequisicaoAutenticada) {
+  async abas(@Req() req: RequisicaoAutenticada): Promise<string[]> {
     return this.importacao.abas(exigirSessao(req), await lerCorpoBruto(req));
   }
 
   @ExigirAcao('administrar_importacao')
   @Post()
   @HttpCode(200)
-  async enviar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  async enviar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<RespostaEnvioCarga> {
     const dados = envioSchema.safeParse(consulta);
     if (!dados.success)
       throw new BadRequestException(
@@ -47,7 +53,7 @@ export class ImportacaoController {
 
   @ExigirAcao('administrar_importacao')
   @Get()
-  listar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada) {
+  listar(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<PaginaCargas> {
     const dados = paginaSchema.safeParse(consulta);
     if (!dados.success) throw new BadRequestException('Paginação inválida; o limite máximo é 50.');
     return this.importacao.listar(exigirSessao(req), ipRequisicao(req), dados.data.limite, dados.data.cursor);
@@ -55,16 +61,16 @@ export class ImportacaoController {
 
   @ExigirAcao('administrar_importacao')
   @Get(':id/ocorrencias')
-  ocorrencias(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
-    if (!z.uuid().safeParse(id).success) throw new BadRequestException('Carga inválida.');
-    return this.importacao.ocorrencias(exigirSessao(req), id);
+  ocorrencias(@Param('id') id: string, @Req() req: RequisicaoAutenticada): Promise<OcorrenciaCarga[]> {
+    const cargaId = idDaCarga(id);
+    return this.importacao.ocorrencias(exigirSessao(req), cargaId);
   }
 
   @ExigirAcao('administrar_importacao')
   @Post(':id/desfazer')
   @HttpCode(200)
-  desfazer(@Param('id') id: string, @Req() req: RequisicaoAutenticada) {
-    if (!z.uuid().safeParse(id).success) throw new BadRequestException('Carga inválida.');
-    return this.importacao.desfazer(exigirSessao(req), ipRequisicao(req), id);
+  desfazer(@Param('id') id: string, @Req() req: RequisicaoAutenticada): Promise<ResultadoRollback> {
+    const cargaId = idDaCarga(id);
+    return this.importacao.desfazer(exigirSessao(req), ipRequisicao(req), cargaId);
   }
 }

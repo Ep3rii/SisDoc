@@ -1,13 +1,15 @@
 // npm run importacao — importação única pelo terminal (spec 000-baseline, contracts/layout-carga.md).
-import { tabelaCargaSchema, type RelatorioCarga } from '@sisdoc/contratos';
+import { tabelaCargaSchema, type RelatorioCarga, type TabelaCarga } from '@sisdoc/contratos';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Client } from 'pg';
 import { z } from 'zod';
-import { lerArgumentos, texto } from './argumentos-cli';
+import type { ProtetorDados } from '../seguranca/protecao-dados';
+import { lerArgumentos, texto, type ArgumentosCli } from './argumentos-cli';
+import type { ResultadoCarga } from './carga/opcoes-carga';
 import { processarCarga } from './carga-nucleo';
 import { ErroImportacao, hashPacote } from './estado-importacao';
-import { ErroPacote, lerPacote } from './pacote';
+import { ErroPacote, lerPacote, type PacoteLido } from './pacote';
 import { conectarAplicacao, lerArquivo } from './recursos-cli';
 import { atualizarEstatisticasNucleo } from './estatisticas';
 import { desfazerCarga } from './rollback-importacao';
@@ -48,6 +50,14 @@ async function usuarioAdmin(cliente: Client, matricula: string | undefined): Pro
   return resultado.rows[0].id;
 }
 
+type OpcoesArquivo = {
+  arquivo: string;
+  tabela: TabelaCarga | undefined;
+  aba: string | undefined;
+  modo: 'incremental' | 'completa';
+  gravar: boolean;
+};
+
 async function executar(): Promise<void> {
   const argumentos = lerArgumentos(process.argv.slice(2));
   if (argumentos.ajuda || Object.keys(argumentos).length === 0) {
@@ -59,60 +69,96 @@ async function executar(): Promise<void> {
     const usuarioId = await usuarioAdmin(cliente, texto(argumentos, 'usuario'));
     const desfazer = texto(argumentos, 'desfazer');
     if (desfazer) {
-      const carga = z.uuid().safeParse(desfazer);
-      if (!carga.success) throw new Error('Informe o identificador (UUID) da carga em --desfazer.');
-      await cliente.query('BEGIN');
-      try {
-        const resultado = await desfazerCarga(cliente, protetor, carga.data);
-        await cliente.query(
-          `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id) VALUES ($1, 'carga_desfeita', 'carga', $2)`,
-          [usuarioId, carga.data],
-        );
-        await cliente.query('COMMIT');
-        await atualizarEstatisticasNucleo(cliente);
-        process.stdout.write(
-          `Carga ${resultado.cargaId} desfeita: ${resultado.removidos} removido(s), ${resultado.restaurados} restaurado(s).\n`,
-        );
-      } catch (erro) {
-        await cliente.query('ROLLBACK');
-        throw erro;
-      }
+      await desfazerPeloTerminal(cliente, protetor, usuarioId, desfazer);
       return;
     }
-    const arquivo = texto(argumentos, 'arquivo');
-    if (!arquivo) throw new Error('Informe --arquivo.');
-    const tabela = texto(argumentos, 'tabela') ? tabelaCargaSchema.parse(texto(argumentos, 'tabela')) : undefined;
-    const aba = texto(argumentos, 'aba');
-    const modo = argumentos.completa === true ? 'completa' : 'incremental';
-    const gravar = argumentos.commit === true;
-    const conteudo = await lerArquivo(arquivo);
-    const lido = lerPacote(conteudo, tabela, aba);
-    await cliente.query('BEGIN');
-    let relatorio: RelatorioCarga;
-    let cargaId: string | null;
-    try {
-      ({ relatorio, cargaId } = await processarCarga(cliente, protetor, lido.pacote, {
-        canal: 'arquivo',
-        modo,
-        usuarioId,
-        gravar,
-        hashPacote: hashPacote(conteudo, modo, tabela, aba),
-        tabelas: lido.tabelas,
-        ocorrenciasLeitura: lido.ocorrencias,
-      }));
-      await cliente.query(gravar ? 'COMMIT' : 'ROLLBACK');
-    } catch (erro) {
-      await cliente.query('ROLLBACK');
-      throw erro;
-    }
-    if (gravar && cargaId) await atualizarEstatisticasNucleo(cliente);
-    imprimirRelatorio(relatorio, cargaId !== null);
-    if (cargaId) process.stdout.write(`Carga gravada: ${cargaId}\n`);
-    const relatorioArquivo = texto(argumentos, 'relatorio');
-    if (relatorioArquivo) await writeFile(path.resolve(relatorioArquivo), JSON.stringify(relatorio, null, 2), 'utf8');
-    if (!gravar) process.stdout.write('Validação concluída. Para gravar, repita o comando com --commit.\n');
+    await importarPeloTerminal(cliente, protetor, usuarioId, argumentos);
   } finally {
     await cliente.end();
+  }
+}
+
+async function desfazerPeloTerminal(
+  cliente: Client,
+  protetor: ProtetorDados,
+  usuarioId: string,
+  desfazer: string,
+): Promise<void> {
+  const carga = z.uuid().safeParse(desfazer);
+  if (!carga.success) throw new Error('Informe o identificador (UUID) da carga em --desfazer.');
+  await cliente.query('BEGIN');
+  try {
+    const resultado = await desfazerCarga(cliente, protetor, carga.data);
+    await cliente.query(
+      `INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id) VALUES ($1, 'carga_desfeita', 'carga', $2)`,
+      [usuarioId, carga.data],
+    );
+    await cliente.query('COMMIT');
+    await atualizarEstatisticasNucleo(cliente);
+    process.stdout.write(
+      `Carga ${resultado.cargaId} desfeita: ${resultado.removidos} removido(s), ${resultado.restaurados} restaurado(s).\n`,
+    );
+  } catch (erro) {
+    await cliente.query('ROLLBACK');
+    throw erro;
+  }
+}
+
+/** Só `--completa` e `--commit` sem valor ativam a opção; `--commit=sim` continua apenas validando. */
+function opcoesDoArquivo(argumentos: ArgumentosCli): OpcoesArquivo {
+  const arquivo = texto(argumentos, 'arquivo');
+  if (!arquivo) throw new Error('Informe --arquivo.');
+  const tabela = texto(argumentos, 'tabela') ? tabelaCargaSchema.parse(texto(argumentos, 'tabela')) : undefined;
+  const aba = texto(argumentos, 'aba');
+  const modo = argumentos.completa === true ? 'completa' : 'incremental';
+  const gravar = argumentos.commit === true;
+  return { arquivo, tabela, aba, modo, gravar };
+}
+
+async function importarPeloTerminal(
+  cliente: Client,
+  protetor: ProtetorDados,
+  usuarioId: string,
+  argumentos: ArgumentosCli,
+): Promise<void> {
+  const opcoes = opcoesDoArquivo(argumentos);
+  const conteudo = await lerArquivo(opcoes.arquivo);
+  const lido = lerPacote(conteudo, opcoes.tabela, opcoes.aba);
+  const { relatorio, cargaId } = await cargaEmTransacao(cliente, protetor, usuarioId, opcoes, conteudo, lido);
+  if (opcoes.gravar && cargaId) await atualizarEstatisticasNucleo(cliente);
+  imprimirRelatorio(relatorio, cargaId !== null);
+  if (cargaId) process.stdout.write(`Carga gravada: ${cargaId}\n`);
+  // Lido só depois da carga: um --relatorio sem valor falha após o COMMIT, como sempre foi.
+  const relatorioArquivo = texto(argumentos, 'relatorio');
+  if (relatorioArquivo) await writeFile(path.resolve(relatorioArquivo), JSON.stringify(relatorio, null, 2), 'utf8');
+  if (!opcoes.gravar) process.stdout.write('Validação concluída. Para gravar, repita o comando com --commit.\n');
+}
+
+/** Sem --commit a transação é revertida mesmo no sucesso: a validação nunca grava. */
+async function cargaEmTransacao(
+  cliente: Client,
+  protetor: ProtetorDados,
+  usuarioId: string,
+  opcoes: OpcoesArquivo,
+  conteudo: Buffer,
+  lido: PacoteLido,
+): Promise<ResultadoCarga> {
+  await cliente.query('BEGIN');
+  try {
+    const resultado = await processarCarga(cliente, protetor, lido.pacote, {
+      canal: 'arquivo',
+      modo: opcoes.modo,
+      usuarioId,
+      gravar: opcoes.gravar,
+      hashPacote: hashPacote(conteudo, opcoes.modo, opcoes.tabela, opcoes.aba),
+      tabelas: lido.tabelas,
+      ocorrenciasLeitura: lido.ocorrencias,
+    });
+    await cliente.query(opcoes.gravar ? 'COMMIT' : 'ROLLBACK');
+    return resultado;
+  } catch (erro) {
+    await cliente.query('ROLLBACK');
+    throw erro;
   }
 }
 
