@@ -1,11 +1,18 @@
 import { z } from 'zod';
 import { resultadoCalculoDofSchema, solicitarCalculoDofSchema } from './calculo';
-import { cpfSchema, tipoDocumentoSchema } from './dominio';
-import { normalizarNomeBusca } from './identificadores';
+import { tipoDocumentoSchema } from './dominio';
 import { limitePaginaSchema } from './paginacao';
 import { numeroProcessoSchema } from './processo';
 import { blocoRascunhoDofSchema } from './blocos-dof';
-import { revisaoSchema } from './internos/campos-documento';
+import {
+  aprovacaoEmissaoSchema,
+  assinaturasEmissaoSchema,
+  regraEmissaoSchema,
+  revisaoSchema,
+  templateEmissaoSchema,
+} from './internos/campos-documento';
+import { SEM_CONTROLE_ASCII } from './internos/texto-seguro';
+import { tipoBuscaSchema, validarTermoBusca } from './internos/termo-busca';
 import { dadosFontePreviaDofSchema, provaFonteDofSchema } from './previa-dof';
 
 const motivoSchema = z.string().trim().min(1, 'Informe o motivo.').max(2000);
@@ -52,11 +59,6 @@ export const statusPdfSchema = z.enum(['pendente', 'processando', 'concluido', '
 export const conferenciaEmissaoSchema = z.enum(['autor', 'coordenador', 'sem_conferencia']);
 export type ConferenciaEmissao = z.infer<typeof conferenciaEmissaoSchema>;
 
-const assinaturaSnapshotSchema = z.strictObject({
-  id: z.uuid(),
-  nome: z.string().min(1),
-});
-
 export const fonteEmissaoDofSchema = dadosFontePreviaDofSchema.omit({
   documentoId: true,
   revisao: true,
@@ -82,19 +84,10 @@ export const snapshotEmissaoDofSchema = z
     resultado: resultadoCalculoDofSchema,
     blocos: z.array(blocoRascunhoDofSchema).max(200),
     processo: numeroProcessoSchema,
-    regra: z.strictObject({ id: z.uuid(), codigo: z.string().min(1), versao: z.string().min(1) }),
-    template: z.strictObject({ id: z.uuid(), versao: z.string().min(1) }),
-    aprovacao: z.strictObject({
-      id: z.uuid(),
-      aprovadoPor: z.string().min(1),
-      referenciaDecisao: z.string().min(1),
-      aprovadoEm: z.iso.datetime(),
-    }),
-    assinaturas: z.strictObject({
-      autor: assinaturaSnapshotSchema,
-      conferente: assinaturaSnapshotSchema,
-      emitente: assinaturaSnapshotSchema,
-    }),
+    regra: regraEmissaoSchema,
+    template: templateEmissaoSchema,
+    aprovacao: aprovacaoEmissaoSchema,
+    assinaturas: assinaturasEmissaoSchema,
   })
   .superRefine((dados, contexto) => {
     if (dados.nome !== dados.fonte.nome || dados.matricula !== dados.fonte.matricula) {
@@ -179,15 +172,8 @@ export const consultaEmissoesSchema = z
     tipo: tipoDocumentoSchema.optional(),
     situacao: z.enum(['emitido', 'cancelado']).optional(),
     numero: numeroEmissaoBuscaSchema.optional(),
-    q: z
-      .string()
-      .trim()
-      .min(1)
-      .max(200)
-      // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no texto de busca
-      .regex(/^[^\x00-\x1f\x7f]+$/)
-      .optional(),
-    tipoBusca: z.enum(['nome', 'cpf', 'matricula']).optional(),
+    q: z.string().trim().min(1).max(200).regex(SEM_CONTROLE_ASCII).optional(),
+    tipoBusca: tipoBuscaSchema.optional(),
     de: z.iso.date().optional(),
     ate: z.iso.date().optional(),
     cursor: z.uuid().optional(),
@@ -215,21 +201,7 @@ export const consultaEmissoesSchema = z
     if (dados.tipoBusca && dados.q === undefined) {
       contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe o termo de busca.' });
     }
-    if (dados.q !== undefined) {
-      if (dados.tipoBusca === 'nome' && normalizarNomeBusca(dados.q).length < 3) {
-        contexto.addIssue({
-          code: 'custom',
-          path: ['q'],
-          message: 'Informe ao menos três caracteres para buscar por nome.',
-        });
-      }
-      if (dados.tipoBusca === 'cpf' && !cpfSchema.safeParse(dados.q).success) {
-        contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe um CPF válido.' });
-      }
-      if (dados.tipoBusca === 'matricula' && dados.q.length > 15) {
-        contexto.addIssue({ code: 'custom', path: ['q'], message: 'Matrícula excede o limite permitido.' });
-      }
-    }
+    if (dados.q !== undefined) validarTermoBusca(dados.tipoBusca, dados.q, contexto);
     if (dados.escopo === 'todos' && !dados.numero && dados.q === undefined && !dados.de && !dados.ate) {
       contexto.addIssue({ code: 'custom', path: ['escopo'], message: MENSAGEM_TODAS_SEM_FILTRO });
     }

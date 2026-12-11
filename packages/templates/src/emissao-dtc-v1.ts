@@ -15,10 +15,7 @@ import {
   totaisDtcV1,
 } from './dtc-v1/secoes-dtc-v1';
 
-export { CNPJ_SEMAD, TEXTO_SEM_EMENDAS, MARCA_INSS_PROVISORIO } from './dtc/dados-documento-dtc';
-export type { DadosDocumentoDtc } from './dtc/dados-documento-dtc';
-
-/** Compõe HTML DTC v1 sem scripts e com CSS fixo compartilhado entre prévia e emissão. */
+/** Renderer congelado da v1: só reemite PDFs de snapshots gravados com template v1; não recebe mudanças do modelo atual. */
 export function renderizarDocumentoDtcV1(dados: DadosDocumentoDtc): string {
   const titulo = `${TITULOS_DTC_V1[dados.tipo].titulo} ${dados.numeroFormatado ?? '(prévia)'}`;
   const avisos =

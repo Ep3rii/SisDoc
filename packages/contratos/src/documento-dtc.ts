@@ -3,17 +3,15 @@ import { linhaAnualSchema, totaisCalculoSchema } from './calculo';
 import { cpfSchema, dataFuncionalSchema } from './dominio';
 import { MAXIMO_PERIODOS_DTC, conteudoDtcSchema, tipoDtcSchema } from './dtc';
 import { encaminhamentoDocumentoSchema } from './encaminhamento-documento';
-import { revisaoSchema } from './internos/campos-documento';
+import {
+  avisoCalculoSchema,
+  hashSha256HexSchema,
+  referenciaRegraCalculoSchema,
+  revisaoSchema,
+} from './internos/campos-documento';
 import { acoesDocumentoSchema, camposFilaDocumentoSchema } from './lista-documentos';
 
-export const provaFonteDtcSchema = z.string().regex(/^[0-9a-f]{64}$/);
-
-const avisoSchema = z.strictObject({
-  codigo: z.string(),
-  mensagem: z.string(),
-  periodo: z.number().int().optional(),
-  ano: z.number().int().optional(),
-});
+export const provaFonteDtcSchema = hashSha256HexSchema;
 
 export const codigoLinhaTotalDtcSchema = z.enum([
   'total_contribuicao',
@@ -49,17 +47,13 @@ export const periodoCalculadoDtcSchema = z.strictObject({
 export const resultadoCalculoDtcSchema = z.strictObject({
   tipo: tipoDtcSchema,
   admissaoConsiderada: dataFuncionalSchema,
-  regra: z.strictObject({
-    codigo: z.string().min(1),
-    versao: z.string().min(1),
-    classificacao: z.literal('provisoria'),
-  }),
+  regra: referenciaRegraCalculoSchema,
   periodos: z.array(periodoCalculadoDtcSchema).min(1).max(MAXIMO_PERIODOS_DTC),
   totais: totaisCalculoSchema,
   textoPeriodos: z.string(),
   textoTotal: z.string(),
   linhasTotais: z.array(linhaTotalDtcSchema).length(6),
-  avisos: z.array(avisoSchema),
+  avisos: z.array(avisoCalculoSchema),
 });
 
 export const fonteDtcSchema = z.strictObject({

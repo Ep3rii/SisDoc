@@ -4,18 +4,12 @@
 // Requer `npm run build` antes.
 const { mkdirSync, readdirSync, rmSync, writeFileSync } = require('node:fs');
 const path = require('node:path');
-const { COLUNAS_CARGA } = require('@sisdoc/contratos');
+const { COLUNAS_CARGA, completarDigitosCpf } = require('@sisdoc/contratos');
 const { escreverCsv, escreverXlsx } = require('../apps/api/dist/importacao/planilhas.js');
 
-/** Calcula verificadores para os CPFs fictícios dos modelos; não consulta dados operacionais. */
+/** CPF fictício para os modelos: o índice vira os nove primeiros dígitos; não consulta dados operacionais. */
 function cpf(indice) {
-  const digitos = String(indice).padStart(9, '0').split('').map(Number);
-  for (let posicao = 9; posicao <= 10; posicao += 1) {
-    const soma = digitos.reduce((total, digito, i) => total + digito * (posicao + 1 - i), 0);
-    const verificador = (soma * 10) % 11;
-    digitos.push(verificador === 10 ? 0 : verificador);
-  }
-  return digitos.join('');
+  return completarDigitosCpf(String(indice).padStart(9, '0'));
 }
 
 const titular = cpf(900000001);

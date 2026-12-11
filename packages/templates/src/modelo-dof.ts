@@ -4,7 +4,7 @@ import { primeiraFolhaDof, segundaFolhaDof } from './dof/folhas-modelo-dof';
 import { textoComVariaveisDof, type RegistroVariaveisPrevia } from './dof/texto-variaveis-dof';
 import { data, escapar } from './html';
 import { valoresVariaveisDof } from './variaveis-dof';
-import { ESTILO_MODELOS_OFICIAIS } from './versoes';
+import { ESTILO_MODELOS_OFICIAIS } from './estilo-modelos-oficiais';
 
 export type DadosModeloDof = Pick<
   RascunhoDof,

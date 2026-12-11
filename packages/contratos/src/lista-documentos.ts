@@ -1,4 +1,6 @@
 import { z } from 'zod';
+import { tipoDocumentoSchema } from './dominio';
+import { tipoDtcSchema } from './dtc';
 
 export const abaDocumentosSchema = z.enum(['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas']);
 export const ordemDocumentosSchema = z.enum(['nome', 'matricula', 'autor', 'situacao', 'atualizadoEm']);
@@ -6,7 +8,7 @@ export const consultaListaDocumentosSchema = z
   .strictObject({
     grupo: z.enum(['DOF', 'DTC']),
     aba: abaDocumentosSchema.default('rascunhos'),
-    tipo: z.enum(['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']).optional(),
+    tipo: tipoDtcSchema.optional(),
     ordem: ordemDocumentosSchema.default('atualizadoEm'),
     direcao: z.enum(['asc', 'desc']).default('desc'),
     limite: z.coerce.number().int().min(1).max(50).default(50),
@@ -70,7 +72,7 @@ export const listaDocumentosSchema = z.strictObject({
       id: z.uuid(),
       pessoaId: z.uuid(),
       vinculoId: z.uuid(),
-      tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),
+      tipo: tipoDocumentoSchema,
       nome: z.string(),
       matricula: z.string(),
       numeroVinculo: z.number().int().min(1),

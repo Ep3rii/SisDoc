@@ -30,3 +30,12 @@ export function somarColuna<C extends string>(linhas: ReadonlyArray<Readonly<Rec
 export function celulasDaLinha(valores: ReadonlyArray<string | number>): string {
   return valores.map((valor) => `<td>${escapar(valor)}</td>`).join('');
 }
+
+/** Rodapé de prova da emissão atual (DOF e DTC v3); a data chega já no formato de cada documento. */
+export function rodapeEmissao(
+  dataTexto: string,
+  regra: { codigo: string; versao: string },
+  template: { versao: string },
+): string {
+  return `SEMAD — Emitida em ${dataTexto}; regra ${regra.codigo} ${regra.versao}; modelo ${template.versao}.`;
+}
