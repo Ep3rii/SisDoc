@@ -96,18 +96,18 @@ Regras comuns a todas as fatias:
 | R5 | `packages/calculo`, `packages/contratos`, `packages/templates` | Cálculo com os casos de `packages/calculo/casos`; PDF idêntico. **Concluída na v0.14.6**: 51 → 0 violações; dívida total 431 → 380 |
 | R6 | Logs estruturados (Q13) em toda a API | Logger com campos nomeados, injetado; regra transversal. **Concluída na v0.14.7**: 11 pontos de log do serviço em JSON com campos nomeados; regra de lint contra saída direta |
 | R7 | `tests/` (fundacao.test.ts 4.394 linhas e outros 28 acima de 300) | Divisão por assunto; mesma contagem de testes antes e depois. **Concluída na v0.14.8**: 334 → 0 violações; dívida total 380 → 46 (só `importacao`); mesmos 494 testes listados |
-| R8 | Funções de apoio dos testes (`tests/`) | Checagem nova `sisdoc/max-linhas-funcao-apoio` e divisão das funções acima de 60 linhas; mesmo conjunto de testes, auditoria visual sem atualizar a linha de base. **Em andamento**: 81 violações registradas como dívida ao criar a checagem |
+| R8 | Funções de apoio dos testes (`tests/`) | Checagem nova `sisdoc/max-linhas-funcao-apoio` e divisão das funções acima de 60 linhas; mesmo conjunto de testes, auditoria visual sem atualizar a linha de base. **Concluída na v0.14.9**: 81 → 0 funções acima de 60 linhas; dívida total 46 (só `importacao`); mesmos 494 testes listados, mais o teste da regra |
 | R9 | `apps/api/src/importacao` | Refatorada dentro da política mesmo que a fatia 13 (spec da importação da base de 18 tabelas) venha a reescrevê-la; 46 violações |
 | R10 | Auditoria das regras sem checagem automática (Q2, Q4, Q6, Q8, Q9) em todo o código | Revisão de responsabilidade única, comentários, duplicação, pastas e injeção de dependência; correções em PR próprio |
 | — | `apps/api/src/importacao` | Coberta pela R9 |
 
-**Dívida em correção na R8.** Até a R7, o limite de 60 linhas por função (Q1) não era verificado
+**Dívida corrigida na R8.** Até a R7, o limite de 60 linhas por função (Q1) não era verificado
 em `tests/**`, porque o ESLint não separa os blocos `describe`/`it` das funções de apoio. Na R7, boa
 parte dos testes virou funções de apoio, e várias passaram de 60 linhas. A R8 criou a regra local
 `sisdoc/max-linhas-funcao-apoio`, que alcança essas funções e isenta só os callbacks passados direto
 às funções de organização do vitest. Ao entrar, ela acusou 81 funções em 67 arquivos, registradas em
-`eslint-suppressions.json` para que os grupos da R8 as zerem; ao fim da fatia, a dívida de `tests/`
-volta a zero. O teste da regra (`tests/regra-funcao-apoio.test.ts`) acrescenta 16 casos à suíte.
+`eslint-suppressions.json` e zeradas pelos grupos da R8; a dívida de `tests/` voltou a zero na
+v0.14.9. O teste da regra (`tests/regra-funcao-apoio.test.ts`) acrescenta 16 casos à suíte.
 
 A ordem segue a concentração de dívida e o risco. Ela pode mudar se uma feature for mexer
 antes em uma das áreas; nesse caso, a refatoração da área vai junto com a feature.
