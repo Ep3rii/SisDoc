@@ -10,11 +10,22 @@ import { requisitarApi } from '../http';
 import { executarInterativo, iniciarServico, portaLivre } from '../processos';
 import type { conferirCriacaoEPerfisDeUsuarios } from './usuarios-administracao';
 
-export async function conferirBloqueiosEUltimoAdmin(contexto: SaidaDe<typeof conferirCriacaoEPerfisDeUsuarios>) {
-  const { admin, chamada, cliente, completarTroca, criar, entrar, senhaAlterada, senhaInicial, senhaRedefinida } =
-    contexto;
-  const { arquivoConfig, portaHttps, temporario } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirCriacaoEPerfisDeUsuarios>;
 
+export async function conferirBloqueiosEUltimoAdmin(contexto: Contexto) {
+  await conferirBloqueioPorMatricula(contexto);
+  await conferirBloqueioPorIp(contexto);
+  await criarUsuarioPelaLinhaDeComando(contexto);
+  await conferirServicoSemListaDeSenhas(contexto);
+  await conferirFalhasDeCredencialEDeBanco(contexto);
+  await conferirUltimoAdminAtivo(contexto);
+  await conferirAuditoriaSemSegredos(contexto);
+}
+
+/** Cinco falhas bloqueiam a matrícula, mesmo com a senha certa; vencido o bloqueio, o login volta. */
+async function conferirBloqueioPorMatricula(contexto: Contexto) {
+  const { admin, cliente, criar, entrar, senhaInicial } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const bloqueado = await criar(admin, 'BLOQUEIO-SINTETICO', 'analista');
   const falhas = await Promise.all(
     Array.from({ length: 5 }, () =>
@@ -50,7 +61,12 @@ export async function conferirBloqueiosEUltimoAdmin(contexto: SaidaDe<typeof con
         WHERE escopo = 'matricula' AND bloqueado_ate IS NOT NULL
       `);
   expect((await entrar('BLOQUEIO-SINTETICO', senhaInicial)).usuario.id).toBe(bloqueado.id);
+}
 
+/** Vinte falhas do mesmo IP bloqueiam qualquer login dele, até o limite ser zerado. */
+async function conferirBloqueioPorIp(contexto: Contexto) {
+  const { cliente, senhaInicial } = contexto;
+  const { portaHttps } = contexto.ambiente;
   await cliente.query(
     "UPDATE seguranca.limite_login SET falhas = 0, bloqueado_ate = NULL, janela_inicio = now() WHERE escopo = 'ip'",
   );
@@ -80,7 +96,12 @@ export async function conferirBloqueiosEUltimoAdmin(contexto: SaidaDe<typeof con
   await cliente.query(
     "UPDATE seguranca.limite_login SET falhas = 0, bloqueado_ate = NULL, janela_inicio = now() WHERE escopo = 'ip'",
   );
+}
 
+/** O npm run usuario cria um analista com troca obrigatória, sem mostrar as senhas. */
+async function criarUsuarioPelaLinhaDeComando(contexto: Contexto) {
+  const { cliente, senhaInicial } = contexto;
+  const { arquivoConfig } = contexto.ambiente;
   const saidaCli = await executarInterativo(
     'npm run usuario -- criar',
     [
@@ -107,7 +128,12 @@ export async function conferirBloqueiosEUltimoAdmin(contexto: SaidaDe<typeof con
   expect(usuarioCli.rows[0].papel).toBe('analista');
   expect(usuarioCli.rows[0].troca_senha_obrigatoria).toBe(true);
   expect(await verify(usuarioCli.rows[0].senha_hash, senhaInicial)).toBe(true);
+}
 
+/** Sem lista de senhas comuns, o login funciona, mas criar usuário dá 503. */
+async function conferirServicoSemListaDeSenhas(contexto: Contexto) {
+  const { senhaInicial } = contexto;
+  const { arquivoConfig, temporario } = contexto.ambiente;
   const semLista = await carregarConfiguracao(arquivoConfig);
   delete semLista.seguranca;
   semLista.porta = await portaLivre();
@@ -150,7 +176,12 @@ export async function conferirBloqueiosEUltimoAdmin(contexto: SaidaDe<typeof con
   } finally {
     await encerrarSemLista();
   }
+}
 
+/** Hash de senha inválido dá 503 e falha de banco dá 500, sem vazar a senha. */
+async function conferirFalhasDeCredencialEDeBanco(contexto: Contexto) {
+  const { admin, cliente, criar, senhaInicial } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const credencialInvalida = await criar(admin, 'HASH-INVALIDO-SINTETICO', 'analista');
   await cliente.query("UPDATE seguranca.usuario SET senha_hash = 'hash-ficticio-invalido' WHERE id = $1", [
     credencialInvalida.id,
@@ -174,7 +205,11 @@ export async function conferirBloqueiosEUltimoAdmin(contexto: SaidaDe<typeof con
   } finally {
     await cliente.query('GRANT SELECT ON seguranca.usuario TO sisdoc_aplicativo');
   }
+}
 
+/** Dois admins se desativando ao mesmo tempo: só um consegue, e sobra um admin ativo. */
+async function conferirUltimoAdminAtivo(contexto: Contexto) {
+  const { admin, chamada, cliente, completarTroca, criar } = contexto;
   const adminNovo = await criar(admin, 'ADMIN-SECUNDARIO-SINTETICO', 'admin');
   const sessaoAdminNovo = await completarTroca('ADMIN-SECUNDARIO-SINTETICO');
   const respostas = await Promise.all([
@@ -186,6 +221,11 @@ export async function conferirBloqueiosEUltimoAdmin(contexto: SaidaDe<typeof con
     "SELECT count(*) AS total FROM seguranca.usuario WHERE papel = 'admin' AND ativo",
   );
   expect(administradores.rows[0].total).toBe('1');
+}
+
+/** A auditoria tem as ações de sessão e administração, sem senhas, cookie nem CSRF. */
+async function conferirAuditoriaSemSegredos(contexto: Contexto) {
+  const { admin, cliente, senhaAlterada, senhaInicial, senhaRedefinida } = contexto;
   const eventos = await cliente.query<{ acao: string; registro: unknown }>(
     'SELECT acao, row_to_json(a) AS registro FROM seguranca.auditoria a ORDER BY id',
   );

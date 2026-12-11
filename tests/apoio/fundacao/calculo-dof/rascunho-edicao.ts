@@ -5,23 +5,43 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { criarRascunhoEConferirFonteOcupada } from './rascunho-criacao-e-fonte-ocupada';
 
-export async function conferirEdicaoDoRascunho(contexto: SaidaDe<typeof criarRascunhoEConferirFonteOcupada>) {
-  const {
-    admissaoEsperada,
-    alterada,
-    analista,
-    anos,
-    cliente,
-    coordenador,
-    entrada,
-    estadoAntes,
-    motivo,
-    protetor,
-    rascunho,
-    vinculoId,
-  } = contexto;
+type Contexto = SaidaDe<typeof criarRascunhoEConferirFonteOcupada>;
+
+export async function conferirEdicaoDoRascunho(contexto: Contexto) {
+  const { analista, rascunho } = contexto;
   const { portaHttps } = contexto.ambiente;
 
+  await editarEConferirRevisao(contexto);
+  await conferirConflitoDeAdmissaoNaFonte(contexto);
+  const rascunhoPosterior = await criarPosteriorEAtualizarAdmissao(contexto);
+  await conferirEdicoesSimultaneas(contexto);
+  await conferirEdicaoCifradaSemEmissao(contexto);
+
+  const ultimo = await requisitarApi(portaHttps, caPem, {
+    metodo: 'GET',
+    rota: `/api/v1/documentos/${rascunho.id}`,
+    cookie: analista.cookie,
+  });
+  const antesDaReducao = rascunhoDofSchema.parse(JSON.parse(ultimo.corpo));
+  const reduzida = {
+    ...antesDaReducao.entrada,
+    fim: '2023-12-31',
+    anos: antesDaReducao.entrada.anos.filter((ano) => ano.ano !== 2024),
+  };
+  return { ...contexto, antesDaReducao, rascunhoPosterior, reduzida };
+}
+
+/** A edição com a revisão atual passa (revisão 2); revisão antiga e admissão divergente dão conflito. */
+async function editarEConferirRevisao({
+  admissaoEsperada,
+  alterada,
+  analista,
+  entrada,
+  motivo,
+  rascunho,
+  ambiente,
+}: Contexto) {
+  const { portaHttps } = ambiente;
   const edicao = await requisitarApi(portaHttps, caPem, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${rascunho.id}`,
@@ -52,6 +72,12 @@ export async function conferirEdicaoDoRascunho(contexto: SaidaDe<typeof criarRas
       })
     ).status,
   ).toBe(409);
+}
+
+/** Com a admissão da fonte alterada, o rascunho abre com a nova admissão e a edição antiga dá conflito. */
+async function conferirConflitoDeAdmissaoNaFonte(contexto: Contexto) {
+  const { admissaoEsperada, analista, cliente, entrada, motivo, rascunho, vinculoId } = contexto;
+  const { portaHttps } = contexto.ambiente;
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
   try {
     const fonteAlterada = await requisitarApi(portaHttps, caPem, {
@@ -72,6 +98,12 @@ export async function conferirEdicaoDoRascunho(contexto: SaidaDe<typeof criarRas
   } finally {
     await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
   }
+}
+
+/** Cria um rascunho posterior e atualiza a admissão dele pelo coordenador, com o ajuste cifrado. */
+async function criarPosteriorEAtualizarAdmissao(contexto: Contexto) {
+  const { admissaoEsperada, analista, anos, entrada, motivo } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const entradaPosterior = {
     ...entrada,
     inicio: '2000-01-01',
@@ -87,6 +119,17 @@ export async function conferirEdicaoDoRascunho(contexto: SaidaDe<typeof criarRas
   });
   expect(criadoPosterior.status, criadoPosterior.corpo).toBe(201);
   const rascunhoPosterior = rascunhoDofSchema.parse(JSON.parse(criadoPosterior.corpo));
+  await atualizarAdmissaoDoPosterior(contexto, rascunhoPosterior, entradaPosterior);
+  return rascunhoPosterior;
+}
+
+/** O coordenador aceita a nova admissão da fonte; o ajuste guarda os dois valores cifrados. */
+async function atualizarAdmissaoDoPosterior(
+  { cliente, coordenador, vinculoId, ambiente }: Contexto,
+  rascunhoPosterior: { id: string },
+  entradaPosterior: object,
+) {
+  const { portaHttps } = ambiente;
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
   try {
     const atualizacaoAdmissao = await requisitarApi(portaHttps, caPem, {
@@ -117,6 +160,11 @@ export async function conferirEdicaoDoRascunho(contexto: SaidaDe<typeof criarRas
   } finally {
     await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
   }
+}
+
+/** Duas edições simultâneas na mesma revisão: uma passa e a outra dá conflito. */
+async function conferirEdicoesSimultaneas({ admissaoEsperada, analista, anos, entrada, rascunho, ambiente }: Contexto) {
+  const { portaHttps } = ambiente;
   const simultaneas = await Promise.all(
     [3, 4].map((faltas) =>
       requisitarApi(portaHttps, caPem, {
@@ -133,6 +181,10 @@ export async function conferirEdicaoDoRascunho(contexto: SaidaDe<typeof criarRas
     ),
   );
   expect(simultaneas.map((resposta) => resposta.status).sort()).toEqual([200, 409]);
+}
+
+/** O rascunho fica na revisão 3 com entrada, resultado e motivos cifrados, e nada é emitido. */
+async function conferirEdicaoCifradaSemEmissao({ cliente, estadoAntes, motivo, protetor, rascunho }: Contexto) {
   const persistido = await cliente.query<{
     status: string;
     revisao: number;
@@ -170,17 +222,4 @@ export async function conferirEdicaoDoRascunho(contexto: SaidaDe<typeof criarRas
   expect((await cliente.query('SELECT count(*) FROM documentos.emissao')).rows[0].count).toBe(
     estadoAntes.rows[0].emissoes,
   );
-
-  const ultimo = await requisitarApi(portaHttps, caPem, {
-    metodo: 'GET',
-    rota: `/api/v1/documentos/${rascunho.id}`,
-    cookie: analista.cookie,
-  });
-  const antesDaReducao = rascunhoDofSchema.parse(JSON.parse(ultimo.corpo));
-  const reduzida = {
-    ...antesDaReducao.entrada,
-    fim: '2023-12-31',
-    anos: antesDaReducao.entrada.anos.filter((ano) => ano.ano !== 2024),
-  };
-  return { ...contexto, antesDaReducao, rascunhoPosterior, reduzida };
 }

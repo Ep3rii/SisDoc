@@ -60,7 +60,7 @@ export async function inserirFonteDoCalculo(contexto: SaidaDe<typeof prepararCal
 }
 
 export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inserirFonteDoCalculo>) {
-  const { cliente, cpf, estadoAntes, perfis, pessoaId, senha, vinculoId } = contexto;
+  const { cpf, perfis, pessoaId, senha, vinculoId } = contexto;
   const { portaHttps } = contexto.ambiente;
 
   const sessoes = await entrarPerfis(
@@ -69,7 +69,34 @@ export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inser
     senha,
     'Cookie de cálculo sintético ausente.',
   );
-  const anos = Array.from({ length: 45 }, (_, indice) => ({
+  const anos = montarAnosDeclarados();
+  const entrada = { pessoaId, vinculoId, inicio: '1980-01-01', fim: '2024-12-31', anos, confirmacaoDados: true };
+  const analista = sessoes.get('analista');
+  const admin = sessoes.get('admin');
+  if (!analista || !admin) throw new Error('Sessões de cálculo sintético ausentes.');
+  await conferirAcessoAoCalculo(portaHttps, entrada, analista, admin);
+  await conferirCalculoDosPerfis(portaHttps, sessoes, entrada, cpf);
+  await conferirEntradasInvalidas(portaHttps, entrada, anos, analista);
+  await conferirAvisosDoCalculo(portaHttps, entrada, anos, analista);
+  await conferirAuditoriaSemEfeitoColateral(contexto);
+
+  return { ...contexto, admin, analista, anos, entrada, sessoes };
+}
+
+type Sessao = { cookie: string; csrf: string };
+type EntradaCalculo = {
+  pessoaId: string;
+  vinculoId: string;
+  inicio: string;
+  fim: string;
+  anos: AnoDeclarado[];
+  confirmacaoDados: boolean;
+};
+type AnoDeclarado = ReturnType<typeof montarAnosDeclarados>[number];
+
+/** Os 45 anos declarados de 1980 a 2024, com uma falta em 1981. */
+function montarAnosDeclarados() {
+  return Array.from({ length: 45 }, (_, indice) => ({
     ano: 1980 + indice,
     abrangencia: 'intervalo_declarado',
     faltas: indice === 1 ? 1 : 0,
@@ -81,10 +108,10 @@ export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inser
     pv: 0,
     licencaPremio: 0,
   }));
-  const entrada = { pessoaId, vinculoId, inicio: '1980-01-01', fim: '2024-12-31', anos, confirmacaoDados: true };
-  const analista = sessoes.get('analista');
-  const admin = sessoes.get('admin');
-  if (!analista || !admin) throw new Error('Sessões de cálculo sintético ausentes.');
+}
+
+/** Sem sessão o cálculo é recusado; o analista sem CSRF é barrado; o admin calcula. */
+async function conferirAcessoAoCalculo(portaHttps: number, entrada: EntradaCalculo, analista: Sessao, admin: Sessao) {
   expect(
     (
       await requisitarApi(portaHttps, caPem, {
@@ -114,6 +141,15 @@ export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inser
       })
     ).status,
   ).toBe(200);
+}
+
+/** Analista e coordenador calculam os 45 anos sem expor o CPF e com a regra provisória. */
+async function conferirCalculoDosPerfis(
+  portaHttps: number,
+  sessoes: Map<string, Sessao>,
+  entrada: EntradaCalculo,
+  cpf: string,
+) {
   for (const papel of ['analista', 'coordenador']) {
     const sessao = sessoes.get(papel);
     if (!sessao) throw new Error('Sessão funcional sintética ausente.');
@@ -137,6 +173,15 @@ export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inser
     expect(resultado.regra.classificacao).toBe('provisoria');
     expect(resultado.avisos.map((aviso) => aviso.codigo)).toContain('regra_provisoria');
   }
+}
+
+/** Entradas sem confirmação, com posse, regra, anos ou faltas inválidos são recusadas. */
+async function conferirEntradasInvalidas(
+  portaHttps: number,
+  entrada: EntradaCalculo,
+  anos: AnoDeclarado[],
+  analista: Sessao,
+) {
   for (const invalida of [
     { ...entrada, confirmacaoDados: false },
     { ...entrada, posse: '1900-01-01' },
@@ -153,6 +198,15 @@ export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inser
     });
     expect(resposta.status, resposta.corpo).toBe(400);
   }
+}
+
+/** Pessoa não relacionada dá 404; início antes da posse é ajustado com aviso; o acumulado anterior é aceito. */
+async function conferirAvisosDoCalculo(
+  portaHttps: number,
+  entrada: EntradaCalculo,
+  anos: AnoDeclarado[],
+  analista: Sessao,
+) {
   const naoRelacionado = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: '/api/v1/calculos',
@@ -183,6 +237,11 @@ export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inser
     ...analista,
   });
   expect(comAcumulado.status, comAcumulado.corpo).toBe(200);
+}
+
+/** Cada cálculo fica auditado sem o CPF e nada é gravado em documentos, emissões ou na fonte. */
+async function conferirAuditoriaSemEfeitoColateral(contexto: SaidaDe<typeof inserirFonteDoCalculo>) {
+  const { cliente, cpf, estadoAntes, pessoaId, vinculoId } = contexto;
   const auditoria = await cliente.query<{ detalhes: unknown }>(
     `
           SELECT detalhes FROM seguranca.auditoria WHERE acao = 'calculo_solicitado' AND pessoa_id = $1
@@ -202,6 +261,4 @@ export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inser
     [vinculoId],
   );
   expect(estadoDepois.rows).toEqual(estadoAntes.rows);
-
-  return { ...contexto, admin, analista, anos, entrada, sessoes };
 }

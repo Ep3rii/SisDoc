@@ -1,20 +1,56 @@
 import { paginaRascunhosDofSchema, rascunhoDofSchema } from '@sisdoc/contratos';
 import { randomUUID } from 'node:crypto';
-import { setTimeout as delay } from 'node:timers/promises';
 import { expect } from 'vitest';
-import { CHAVE_BLOQUEIO_FONTE_DOF } from '../../../../apps/api/dist/esquema/constantes.js';
-import { conectarBanco, criarCliente } from '../banco';
+import { conectarBanco } from '../banco';
 import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirPermissoesDoCalculo } from './calculo-permissoes';
+import { conferirGravacaoDuranteEscritaNaFonte } from './rascunho-gravacao-concorrente';
 
-export async function criarRascunhoEConferirFonteOcupada(contexto: SaidaDe<typeof conferirPermissoesDoCalculo>) {
-  const { admin, ambiente, analista, anos, cliente, cpf, entrada, pessoaId, sessoes, vinculoId } = contexto;
+export type Contexto = SaidaDe<typeof conferirPermissoesDoCalculo>;
+/** O que as etapas da criação compartilham: a porta, as sessões e o pedido de criação válido. */
+export type CenarioCriacao = {
+  portaHttps: number;
+  analista: Contexto['analista'];
+  admin: Contexto['admin'];
+  entrada: Contexto['entrada'];
+  motivo: string;
+  admissaoEsperada: string;
+};
+
+export async function criarRascunhoEConferirFonteOcupada(contexto: Contexto) {
+  const { admin, analista, anos, entrada, sessoes } = contexto;
   const { portaHttps } = contexto.ambiente;
 
   const motivo = 'Conferência fictícia das ocorrências por ano';
   const admissaoEsperada = '1980-01-01';
+  const cenario: CenarioCriacao = { portaHttps, analista, admin, entrada, motivo, admissaoEsperada };
+  await conferirRecusasDaCriacao(cenario);
+  const rascunho = await criarEConferirRascunho(contexto, cenario);
+  const coordenador = sessoes.get('coordenador');
+  if (!coordenador) throw new Error('Sessão sintética de coordenador ausente.');
+  await conferirAcessoAoRascunhoPorPerfil(cenario, rascunho, coordenador);
+
+  const alterada = {
+    ...entrada,
+    anos: anos.map((item, indice) => (indice === 1 ? { ...item, faltas: 2 } : item)),
+  };
+  await conferirFonteOcupada(contexto, cenario, rascunho, alterada);
+  await conferirGravacaoDuranteEscritaNaFonte(contexto, cenario, alterada);
+
+  return { ...contexto, admissaoEsperada, alterada, coordenador, motivo, rascunho };
+}
+
+/** O admin não cria rascunho (mas lista); motivo vazio e admissão divergente são recusados. */
+async function conferirRecusasDaCriacao({
+  portaHttps,
+  analista,
+  admin,
+  entrada,
+  motivo,
+  admissaoEsperada,
+}: CenarioCriacao) {
   expect(
     (
       await requisitarApi(portaHttps, caPem, {
@@ -54,6 +90,11 @@ export async function criarRascunhoEConferirFonteOcupada(contexto: SaidaDe<typeo
       })
     ).status,
   ).toBe(409);
+}
+
+/** Cria o rascunho, que aparece na lista e abre com os 45 anos, sem CPF nem motivo na resposta. */
+async function criarEConferirRascunho({ cpf, pessoaId, vinculoId }: Contexto, cenario: CenarioCriacao) {
+  const { portaHttps, analista, entrada, motivo, admissaoEsperada } = cenario;
   const criacao = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
@@ -87,9 +128,15 @@ export async function criarRascunhoEConferirFonteOcupada(contexto: SaidaDe<typeo
   });
   expect(abertura.status, abertura.corpo).toBe(200);
   expect(rascunhoDofSchema.parse(JSON.parse(abertura.corpo)).entrada.anos).toHaveLength(45);
-  const coordenador = sessoes.get('coordenador');
-  if (!coordenador) throw new Error('Sessão sintética de coordenador ausente.');
-  // Decisão 030: rascunhos são consultáveis e editáveis por qualquer perfil; a revisão continua protegida.
+  return rascunho;
+}
+
+/** Decisão 030: rascunhos são consultáveis e editáveis por qualquer perfil; a revisão continua protegida. */
+async function conferirAcessoAoRascunhoPorPerfil(
+  { portaHttps, analista, admin, entrada, motivo, admissaoEsperada }: CenarioCriacao,
+  rascunho: { id: string },
+  coordenador: Contexto['analista'],
+) {
   expect(
     (
       await requisitarApi(portaHttps, caPem, {
@@ -138,11 +185,15 @@ export async function criarRascunhoEConferirFonteOcupada(contexto: SaidaDe<typeo
       })
     ).status,
   ).toBe(400);
+}
 
-  const alterada = {
-    ...entrada,
-    anos: anos.map((item, indice) => (indice === 1 ? { ...item, faltas: 2 } : item)),
-  };
+/** Com a fonte em atualização, criar e editar dão 409 sem gravar nada, inclusive para pessoa inexistente. */
+async function conferirFonteOcupada(
+  { ambiente, cliente, vinculoId }: Contexto,
+  { portaHttps, analista, entrada, motivo, admissaoEsperada }: CenarioCriacao,
+  rascunho: { id: string },
+  alterada: Contexto['entrada'],
+) {
   const fonteOcupada = await conectarBanco(ambiente, 'migrador');
   try {
     await fonteOcupada.query('BEGIN');
@@ -185,99 +236,4 @@ export async function criarRascunhoEConferirFonteOcupada(contexto: SaidaDe<typeo
     await fonteOcupada.query('ROLLBACK');
     await fonteOcupada.end();
   }
-
-  async function verificarEscritaDuranteGravacao(
-    tabela: 'documentos.documento' | 'documentos.documento_periodo',
-    requisitarGravacao: () => ReturnType<typeof requisitarApi>,
-  ) {
-    const bloqueador = criarCliente(ambiente, 'migrador');
-    const escritor = criarCliente(ambiente, 'migrador');
-    await bloqueador.connect();
-    await escritor.connect();
-    let transacaoAberta = false;
-    let pedido: ReturnType<typeof requisitarApi> | undefined;
-    let escrita: Promise<unknown> | undefined;
-    try {
-      await bloqueador.query('BEGIN');
-      transacaoAberta = true;
-      await bloqueador.query(`LOCK TABLE ${tabela} IN SHARE MODE`);
-      pedido = requisitarGravacao();
-      void pedido.catch(() => {});
-      await expect
-        .poll(
-          async () => {
-            const locks = await cliente.query<{ quantidade: number }>(
-              `
-                SELECT count(*)::integer AS quantidade FROM pg_locks
-                WHERE locktype = 'advisory' AND classid = $1::oid AND objid = $2::oid
-                  AND objsubid = 2 AND mode = 'ShareLock' AND granted
-              `,
-              [...CHAVE_BLOQUEIO_FONTE_DOF],
-            );
-            return locks.rows[0].quantidade;
-          },
-          { timeout: 3000, interval: 25 },
-        )
-        .toBeGreaterThan(0);
-      let escritaConcluida = false;
-      escrita = escritor.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
-      void escrita.then(
-        () => {
-          escritaConcluida = true;
-        },
-        () => {
-          escritaConcluida = true;
-        },
-      );
-      await delay(200);
-      expect(escritaConcluida).toBe(false);
-      await bloqueador.query('COMMIT');
-      transacaoAberta = false;
-      const resposta = await pedido;
-      await escrita;
-      return resposta;
-    } finally {
-      if (transacaoAberta) await bloqueador.query('ROLLBACK');
-      await Promise.allSettled([...(pedido ? [pedido] : []), ...(escrita ? [escrita] : [])]);
-      await escritor.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
-      await bloqueador.end();
-      await escritor.end();
-    }
-  }
-  const criacaoConcorrente = await verificarEscritaDuranteGravacao('documentos.documento', () =>
-    requisitarApi(portaHttps, caPem, {
-      metodo: 'POST',
-      rota: '/api/v1/documentos',
-      corpo: { calculo: entrada, motivo, admissaoEsperada },
-      ...analista,
-    }),
-  );
-  expect(criacaoConcorrente.status, criacaoConcorrente.corpo).toBe(201);
-  const extraConcorrente = rascunhoDofSchema.parse(JSON.parse(criacaoConcorrente.corpo));
-  expect(extraConcorrente.resultado.admissaoConsiderada).toBe('1980-01-01');
-  const edicaoConcorrente = await verificarEscritaDuranteGravacao('documentos.documento_periodo', () =>
-    requisitarApi(portaHttps, caPem, {
-      metodo: 'PATCH',
-      rota: `/api/v1/documentos/${extraConcorrente.id}`,
-      corpo: { calculo: alterada, admissaoEsperada, motivo: 'Correção sintética', revisao: 1 },
-      ...analista,
-    }),
-  );
-  expect(edicaoConcorrente.status, edicaoConcorrente.corpo).toBe(200);
-  expect(rascunhoDofSchema.parse(JSON.parse(edicaoConcorrente.corpo))).toMatchObject({
-    revisao: 2,
-    admissao: '1980-01-01',
-    resultado: { admissaoConsiderada: '1980-01-01' },
-  });
-  const auditoriaFonte = await cliente.query<{ entidade: string; pessoa_id: string | null }>(`
-          SELECT entidade, pessoa_id FROM seguranca.auditoria WHERE acao = 'rascunho_fonte_ocupada'
-        `);
-  expect(auditoriaFonte.rows).toEqual(
-    expect.arrayContaining([
-      { entidade: 'documento', pessoa_id: pessoaId },
-      { entidade: 'vinculo', pessoa_id: null },
-    ]),
-  );
-
-  return { ...contexto, admissaoEsperada, alterada, coordenador, motivo, rascunho };
 }

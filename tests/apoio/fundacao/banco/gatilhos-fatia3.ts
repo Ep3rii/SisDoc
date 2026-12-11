@@ -21,6 +21,7 @@ type Contexto = {
 };
 
 /** Abre uma transação (sempre desfeita) com fonte, regra, modelos e fábricas de usuário e documento. */
+/** Abre uma transação (sempre desfeita) com fonte, regra, modelos e fábricas de usuário e documento. */
 export async function emTransacao(
   ambiente: AmbienteFundacao,
   corpo: (contexto: Contexto) => Promise<void>,
@@ -47,36 +48,8 @@ export async function emTransacao(
         [id, tipo, `fatia3-${id}`],
       );
     }
-    const usuario = async (papel: 'analista' | 'coordenador' | 'admin') => {
-      const id = randomUUID();
-      await cliente.query(
-        `
-            INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
-            VALUES ($1, $2, $3, 'hash-sintetico', $4, false)
-          `,
-        [id, `F3-${id}`, `Usuário sintético ${papel}`, papel],
-      );
-      return id;
-    };
-    const documento = async (tipo: 'DOF' | 'DTC_INSS' | 'DTC_COMISSIONADO', autor: string) => {
-      const id = randomUUID();
-      await cliente.query(
-        `
-            INSERT INTO documentos.documento (
-              id, tipo, pessoa_id, vinculo_id, entrada_cifrada, template_versao_id, regra_versao_id, criado_por, atualizado_por
-            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
-          `,
-        [id, tipo, pessoa, vinculo, randomBytes(48), templates[tipo], regra, autor],
-      );
-      await cliente.query(
-        `
-            INSERT INTO documentos.documento_periodo (documento_id, ordem, inicio, fim)
-            VALUES ($1, 1, '2020-01-01', '2020-12-31')
-          `,
-        [id],
-      );
-      return id;
-    };
+    const usuario = fabricaDeUsuario(cliente);
+    const documento = fabricaDeDocumento({ cliente, pessoa, vinculo, regra, templates });
     await corpo({ cliente, pessoa, vinculo, regra, templates, usuario, documento });
   } finally {
     await cliente.query('ROLLBACK');
@@ -84,6 +57,49 @@ export async function emTransacao(
   }
 }
 
+/** Cria usuários sintéticos do papel pedido. */
+function fabricaDeUsuario(cliente: Client): Contexto['usuario'] {
+  return async (papel) => {
+    const id = randomUUID();
+    await cliente.query(
+      `
+            INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
+            VALUES ($1, $2, $3, 'hash-sintetico', $4, false)
+          `,
+      [id, `F3-${id}`, `Usuário sintético ${papel}`, papel],
+    );
+    return id;
+  };
+}
+
+/** Cria documentos sintéticos do tipo pedido, com um período, sobre a fonte, a regra e o modelo da transação. */
+function fabricaDeDocumento({
+  cliente,
+  pessoa,
+  vinculo,
+  regra,
+  templates,
+}: Omit<Contexto, 'usuario' | 'documento'>): Contexto['documento'] {
+  return async (tipo, autor) => {
+    const id = randomUUID();
+    await cliente.query(
+      `
+            INSERT INTO documentos.documento (
+              id, tipo, pessoa_id, vinculo_id, entrada_cifrada, template_versao_id, regra_versao_id, criado_por, atualizado_por
+            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8)
+          `,
+      [id, tipo, pessoa, vinculo, randomBytes(48), templates[tipo], regra, autor],
+    );
+    await cliente.query(
+      `
+            INSERT INTO documentos.documento_periodo (documento_id, ordem, inicio, fim)
+            VALUES ($1, 1, '2020-01-01', '2020-12-31')
+          `,
+      [id],
+    );
+    return id;
+  };
+}
 export async function conferirGatilhoDeEmissao(ambiente: AmbienteFundacao): Promise<void> {
   await emTransacao(ambiente, async ({ cliente, regra, templates, usuario, documento }) => {
     const analista = await usuario('analista');

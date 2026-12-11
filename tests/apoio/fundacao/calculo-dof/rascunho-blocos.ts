@@ -5,20 +5,18 @@ import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirReducaoERegraDoRascunho } from './rascunho-reducao-e-regra';
+import {
+  type Bloco,
+  type CenarioBlocos,
+  conferirAcessoAPreviaEAosBlocos,
+  conferirConflitosDeRevisao,
+  conferirLotacaoEOutroRascunho,
+  conferirPropostasInvalidas,
+} from './rascunho-blocos-recusas';
 
-export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferirReducaoERegraDoRascunho>) {
-  const {
-    admissaoEsperada,
-    analista,
-    cliente,
-    coordenador,
-    entrada,
-    motivo,
-    pessoaId,
-    protetor,
-    rascunhoPosterior,
-    vinculoId,
-  } = contexto;
+type Contexto = SaidaDe<typeof conferirReducaoERegraDoRascunho>;
+export async function conferirBlocosDoRascunho(contexto: Contexto) {
+  const { admissaoEsperada, analista, coordenador, entrada, motivo } = contexto;
   const { portaHttps } = contexto.ambiente;
 
   const criacaoBlocos = await requisitarApi(portaHttps, caPem, {
@@ -33,6 +31,43 @@ export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferir
   const rotaBlocos = `/api/v1/documentos/${rascunhoBlocos.id}/blocos`;
   const rotaPrevia = `/api/v1/documentos/${rascunhoBlocos.id}/previa`;
   const rotaDadosPrevia = `/api/v1/documentos/${rascunhoBlocos.id}/dados-previa`;
+  const { nomeMaePrevia, cifraMaePrevia } = await gravarDadosDaPrevia(contexto);
+  const { primeiroBloco, segundoBloco } = montarBlocosPropostos();
+  const motivoBlocos = 'Motivo sintético dos blocos';
+  const proposta = { revisao: 1, motivo: motivoBlocos, blocos: [primeiroBloco, segundoBloco] };
+  const cenario: CenarioBlocos = {
+    portaHttps,
+    analista,
+    rotaBlocos,
+    motivoBlocos,
+    proposta,
+    primeiroBloco,
+    segundoBloco,
+  };
+  await conferirAcessoAPreviaEAosBlocos(cenario, { rotaPrevia, rotaDadosPrevia }, coordenador);
+  await conferirPropostasInvalidas(cenario);
+  await gravarEConferirBlocosCifrados(contexto, cenario, rascunhoBlocos.id);
+  await conferirAjustesCifradosDosBlocos(contexto, motivoBlocos, rascunhoBlocos.id);
+  const reordenados = await reordenarEConferirBlocos(cenario);
+  await conferirConflitosDeRevisao(cenario, reordenados);
+  await conferirLotacaoEOutroRascunho(cenario, contexto.rascunhoPosterior.id);
+  return {
+    ...contexto,
+    cifraMaePrevia,
+    motivoBlocos,
+    nomeMaePrevia,
+    primeiroBloco,
+    rascunhoBlocos,
+    reordenados,
+    rotaBlocos,
+    rotaDadosPrevia,
+    rotaPrevia,
+    segundoBloco,
+  };
+}
+
+/** Grava na fonte a data de nascimento, a mãe cifrada e campos do vínculo com marcação, para a prévia. */
+async function gravarDadosDaPrevia({ cliente, pessoaId, protetor, vinculoId }: Contexto) {
   const nomeMaePrevia = 'Mãe fictícia <script>não executar</script>';
   const cifraMaePrevia = protetor.cifrar(Buffer.from(nomeMaePrevia, 'utf8'), {
     schema: 'nucleo',
@@ -51,6 +86,11 @@ export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferir
         `,
     [vinculoId],
   );
+  return { nomeMaePrevia, cifraMaePrevia };
+}
+
+/** Um bloco contratual simples e outro com script e todos os marcadores da prévia. */
+function montarBlocosPropostos(): { primeiroBloco: Bloco; segundoBloco: Bloco } {
   const primeiroBloco = {
     id: randomUUID(),
     codigo: 'contratacao',
@@ -65,66 +105,16 @@ export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferir
       '<script>window.top.intrusao=1</script> {{nome}} {{cpf}} {{nascimento}} {{nome_mae}} ' +
       '{{regime_juridico}} {{cargo}} {{referencia}} {{orgao}}',
   };
-  const motivoBlocos = 'Motivo sintético dos blocos';
-  const proposta = { revisao: 1, motivo: motivoBlocos, blocos: [primeiroBloco, segundoBloco] };
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: rotaPrevia })).status).toBe(401);
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: rotaDadosPrevia })).status).toBe(401);
-  expect(
-    (
-      await requisitarApi(portaHttps, caPem, {
-        metodo: 'GET',
-        rota: rotaPrevia,
-        cookie: coordenador.cookie,
-      })
-    ).status,
-  ).toBe(200);
-  expect(
-    (
-      await requisitarApi(portaHttps, caPem, {
-        metodo: 'GET',
-        rota: rotaDadosPrevia,
-        cookie: coordenador.cookie,
-      })
-    ).status,
-  ).toBe(200);
-  expect(
-    (
-      await requisitarApi(portaHttps, caPem, {
-        metodo: 'PATCH',
-        rota: rotaBlocos,
-        corpo: proposta,
-        cookie: analista.cookie,
-      })
-    ).status,
-  ).toBe(403);
-  expect(
-    (
-      await requisitarApi(portaHttps, caPem, {
-        metodo: 'PATCH',
-        rota: rotaBlocos,
-        corpo: proposta,
-        ...analista,
-        origem: 'https://origem-invalida.local',
-      })
-    ).status,
-  ).toBe(403);
-  for (const invalido of [
-    { ...proposta, motivo: ' ' },
-    { ...proposta, blocos: [primeiroBloco, primeiroBloco] },
-    { ...proposta, blocos: [{ ...primeiroBloco, texto: 'inválido\u0000' }] },
-    { ...proposta, status: 'emitido' },
-  ]) {
-    expect(
-      (
-        await requisitarApi(portaHttps, caPem, {
-          metodo: 'PATCH',
-          rota: rotaBlocos,
-          corpo: invalido,
-          ...analista,
-        })
-      ).status,
-    ).toBe(400);
-  }
+  return { primeiroBloco, segundoBloco };
+}
+
+/** Grava os blocos (revisão 2) e confere que o texto fica cifrado no banco e decifra para o proposto. */
+async function gravarEConferirBlocosCifrados(
+  { cliente, protetor }: Contexto,
+  cenario: CenarioBlocos,
+  documentoId: string,
+) {
+  const { portaHttps, analista, rotaBlocos, proposta, primeiroBloco, segundoBloco } = cenario;
   const blocosCriados = await requisitarApi(portaHttps, caPem, {
     metodo: 'PATCH',
     rota: rotaBlocos,
@@ -139,7 +129,7 @@ export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferir
     `
           SELECT id, texto_final_cifrado FROM documentos.documento_bloco WHERE documento_id = $1 ORDER BY ordem
         `,
-    [rascunhoBlocos.id],
+    [documentoId],
   );
   expect(protegidos.rows).toHaveLength(2);
   for (const [indice, protegido] of protegidos.rows.entries()) {
@@ -158,6 +148,14 @@ export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferir
       ),
     ).toBe(esperado.texto);
   }
+}
+
+/** Cada bloco gera um ajuste com valor e motivo cifrados. */
+async function conferirAjustesCifradosDosBlocos(
+  { cliente, protetor }: Contexto,
+  motivoBlocos: string,
+  documentoId: string,
+) {
   const ajustesBlocos = await cliente.query<{
     id: string;
     campo: string;
@@ -168,7 +166,7 @@ export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferir
           SELECT id, campo, valor_novo_cifrado, motivo_cifrado FROM documentos.ajuste_campo
           WHERE documento_id = $1 AND campo LIKE 'blocos.%'
         `,
-    [rascunhoBlocos.id],
+    [documentoId],
   );
   expect(ajustesBlocos.rows).toHaveLength(2);
   for (const ajuste of ajustesBlocos.rows) {
@@ -187,6 +185,17 @@ export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferir
       ),
     ).toBe(motivoBlocos);
   }
+}
+
+/** Reordena e desativa o primeiro bloco (revisão 3); recusa remover ou trocar o código de um bloco. */
+async function reordenarEConferirBlocos({
+  portaHttps,
+  analista,
+  rotaBlocos,
+  motivoBlocos,
+  primeiroBloco,
+  segundoBloco,
+}: CenarioBlocos): Promise<Bloco[]> {
   const reordenados = [segundoBloco, { ...primeiroBloco, ativo: false }];
   const reordenacao = await requisitarApi(portaHttps, caPem, {
     metodo: 'PATCH',
@@ -214,68 +223,5 @@ export async function conferirBlocosDoRascunho(contexto: SaidaDe<typeof conferir
       ).status,
     ).toBe(400);
   }
-  expect(
-    (
-      await requisitarApi(portaHttps, caPem, {
-        metodo: 'PATCH',
-        rota: rotaBlocos,
-        corpo: { ...proposta, revisao: 2 },
-        ...analista,
-      })
-    ).status,
-  ).toBe(409);
-  expect(
-    (
-      await requisitarApi(portaHttps, caPem, {
-        metodo: 'PATCH',
-        rota: rotaBlocos,
-        corpo: { revisao: 3, motivo: motivoBlocos, blocos: reordenados },
-        ...analista,
-      })
-    ).status,
-  ).toBe(409);
-  const lotacao = {
-    revisao: 999,
-    motivo: '界'.repeat(2000),
-    blocos: Array.from({ length: 200 }, (_, indice) => ({
-      id: randomUUID(),
-      codigo: 'complementares',
-      ativo: true,
-      texto: '界'.repeat(indice === 0 || indice === 1 ? 7000 : indice === 2 ? 6000 : 0),
-    })),
-  };
-  expect(Buffer.byteLength(JSON.stringify(lotacao), 'utf8')).toBeLessThan(100 * 1024);
-  expect(
-    (
-      await requisitarApi(portaHttps, caPem, {
-        metodo: 'PATCH',
-        rota: rotaBlocos,
-        corpo: lotacao,
-        ...analista,
-      })
-    ).status,
-  ).toBe(409);
-  expect(
-    (
-      await requisitarApi(portaHttps, caPem, {
-        metodo: 'PATCH',
-        rota: `/api/v1/documentos/${rascunhoPosterior.id}/blocos`,
-        corpo: { revisao: 2, motivo: motivoBlocos, blocos: [primeiroBloco] },
-        ...analista,
-      })
-    ).status,
-  ).toBe(409);
-  return {
-    ...contexto,
-    cifraMaePrevia,
-    motivoBlocos,
-    nomeMaePrevia,
-    primeiroBloco,
-    rascunhoBlocos,
-    reordenados,
-    rotaBlocos,
-    rotaDadosPrevia,
-    rotaPrevia,
-    segundoBloco,
-  };
+  return reordenados;
 }

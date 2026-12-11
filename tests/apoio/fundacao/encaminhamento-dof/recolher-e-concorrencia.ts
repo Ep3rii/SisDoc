@@ -8,24 +8,25 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { encaminharEConferirRecebidos } from './encaminhar-e-receber';
 
-export async function recolherEConferirConcorrencia(contexto: SaidaDe<typeof encaminharEConferirRecebidos>) {
-  const {
-    ambiente,
-    autor,
-    cliente,
-    cpf,
-    destinatarioId,
-    outroCoordenadorId,
-    porChave,
-    primeiro,
-    protetor,
-    rascunho,
-    rota,
-    segundo,
-  } = contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof encaminharEConferirRecebidos>;
+type Sessao = Contexto['autor'];
 
+export async function recolherEConferirConcorrencia(contexto: Contexto) {
   const motivo = 'Necessário corrigir dados fictícios';
+  const historicoId = await recolherEConferirMotivoCifrado(contexto, motivo);
+  await conferirHistoricoImutavel(contexto, historicoId);
+  await conferirDestinatarioOcupado(contexto);
+  const receptor = await encaminharConcorrentemente(contexto);
+  await conferirLeituraDuranteRecolhimento(contexto, receptor);
+  await conferirEventosSemDadosProtegidos(contexto, motivo);
+  await conferirAlteracaoDuranteEncaminhamento(contexto);
+  return contexto;
+}
+
+/** Recolher exige motivo; recolhido, o documento volta ao autor e o motivo fica cifrado; devolve o id do registro. */
+async function recolherEConferirMotivoCifrado(contexto: Contexto, motivo: string): Promise<string> {
+  const { autor, cliente, primeiro, protetor, rascunho, rota } = contexto;
+  const { portaHttps } = contexto.ambiente;
   expect(
     (
       await requisitarApi(portaHttps, caPem, {
@@ -68,24 +69,30 @@ export async function recolherEConferirConcorrencia(contexto: SaidaDe<typeof enc
         .toString('utf8'),
     ),
   ).toBe(motivo);
+  return historico.rows[0].id;
+}
+
+/** O histórico de encaminhamento não pode ser alterado, apagado nem truncado. */
+async function conferirHistoricoImutavel({ cliente }: Contexto, historicoId: string) {
   await cliente.query('BEGIN');
   try {
     await rejeitarSql(
       cliente,
       'UPDATE documentos.encaminhamento_dof SET motivo_cifrado = $1 WHERE id = $2',
-      [Buffer.from('alteração fictícia'), historico.rows[0].id],
+      [Buffer.from('alteração fictícia'), historicoId],
       '55000',
     );
-    await rejeitarSql(
-      cliente,
-      'DELETE FROM documentos.encaminhamento_dof WHERE id = $1',
-      [historico.rows[0].id],
-      '55000',
-    );
+    await rejeitarSql(cliente, 'DELETE FROM documentos.encaminhamento_dof WHERE id = $1', [historicoId], '55000');
     await rejeitarSql(cliente, 'TRUNCATE documentos.encaminhamento_dof', [], '55000');
   } finally {
     await cliente.query('ROLLBACK');
   }
+}
+
+/** Com o destinatário em outra operação, o encaminhamento dá conflito. */
+async function conferirDestinatarioOcupado(contexto: Contexto) {
+  const { ambiente, autor, destinatarioId, rota } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const usuarioOcupado = await conectarBanco(ambiente, 'migrador');
   try {
     await usuarioOcupado.query('BEGIN');
@@ -102,6 +109,12 @@ export async function recolherEConferirConcorrencia(contexto: SaidaDe<typeof enc
     await usuarioOcupado.query('ROLLBACK');
     await usuarioOcupado.end();
   }
+}
+
+/** Dois encaminhamentos simultâneos: só um passa; devolve a sessão de quem recebeu. */
+async function encaminharConcorrentemente(contexto: Contexto): Promise<Sessao> {
+  const { autor, destinatarioId, outroCoordenadorId, primeiro, rota, segundo } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const concorrentes = await Promise.all(
     [destinatarioId, outroCoordenadorId].map((destino) =>
       requisitarApi(portaHttps, caPem, {
@@ -119,6 +132,13 @@ export async function recolherEConferirConcorrencia(contexto: SaidaDe<typeof enc
   const destinatarioAtivo = ativo.encaminhamento?.destinatarioId;
   if (!destinatarioAtivo) throw new Error('Destinatário sintético ausente.');
   const receptor = destinatarioAtivo === destinatarioId ? primeiro : segundo;
+  return receptor;
+}
+
+/** A leitura do receptor espera o recolhimento em andamento e termina depois do commit. */
+async function conferirLeituraDuranteRecolhimento(contexto: Contexto, receptor: Sessao) {
+  const { ambiente, porChave, protetor, rascunho, rota } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const bloqueador = await conectarBanco(ambiente, 'migrador');
   let confirmado = false;
   try {
@@ -167,6 +187,11 @@ export async function recolherEConferirConcorrencia(contexto: SaidaDe<typeof enc
     if (!confirmado) await bloqueador.query('ROLLBACK');
     await bloqueador.end();
   }
+}
+
+/** A auditoria tem os eventos do encaminhamento sem motivo nem CPF, e nada foi emitido. */
+async function conferirEventosSemDadosProtegidos(contexto: Contexto, motivo: string) {
+  const { cliente, cpf, rascunho } = contexto;
   const eventos = await cliente.query<{ acao: string; detalhes: unknown }>(
     `
           SELECT acao, detalhes FROM seguranca.auditoria WHERE entidade_id = $1
@@ -189,7 +214,11 @@ export async function recolherEConferirConcorrencia(contexto: SaidaDe<typeof enc
     (await cliente.query('SELECT count(*) FROM documentos.emissao WHERE documento_id = $1', [rascunho.id])).rows[0]
       .count,
   ).toBe('0');
+}
 
+/** Uma alteração de período feita durante o encaminhamento espera e é recusada depois do commit. */
+async function conferirAlteracaoDuranteEncaminhamento(contexto: Contexto) {
+  const { ambiente, cliente, destinatarioId, porChave, rascunho } = contexto;
   const gravador = criarCliente(ambiente, 'aplicativo');
   const encaminhador = criarCliente(ambiente, 'migrador');
   await gravador.connect();
@@ -240,5 +269,4 @@ export async function recolherEConferirConcorrencia(contexto: SaidaDe<typeof enc
     await gravador.end();
     await encaminhador.end();
   }
-  return contexto;
 }

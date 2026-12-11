@@ -9,23 +9,28 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirFonteDivergenteEProtegida } from './fonte-divergente-e-protegida';
 
-export async function conferirRegraELeituraConcorrente(contexto: SaidaDe<typeof conferirFonteDivergenteEProtegida>) {
-  const {
-    ambiente,
-    anos,
-    autor,
-    calculo,
-    cliente,
-    pessoaId,
-    processo,
-    protetor,
-    rascunho,
-    rotaPreconferencia,
-    verificar,
-    vinculoId,
-  } = contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirFonteDivergenteEProtegida>;
+type ResultadoDof = ReturnType<typeof rascunhoDofSchema.parse>['resultado'];
+/** O conteúdo cifrado gravado antes das adulterações e o resultado salvo com o processo. */
+type EstadoSalvo = {
+  anterior: { entrada_cifrada: Buffer; resultado_calculo_cifrado: Buffer };
+  resultadoSalvo: ResultadoDof;
+};
 
+export async function conferirRegraELeituraConcorrente(contexto: Contexto) {
+  await conferirAdmissaoEDataDaFonte(contexto);
+  const estadoSalvo = await lerEstadoSalvo(contexto);
+  await conferirCalculoDivergenteEInvalido(contexto, estadoSalvo);
+  await conferirRegraIncompativel(contexto, estadoSalvo);
+  await conferirPreconferenciaComFonteOcupada(contexto);
+  await conferirLeituraDaFonteSegurandoInsercao(contexto);
+
+  return contexto;
+}
+
+/** Admissão alterada bloqueia; a data da carga gera avisos de dados antigos ou futuros; período alterado bloqueia. */
+async function conferirAdmissaoEDataDaFonte(contexto: Contexto) {
+  const { cliente, pessoaId, rascunho, verificar, vinculoId } = contexto;
   await cliente.query("UPDATE nucleo.pessoa SET data_nascimento = '1958-03-02' WHERE id = $1", [pessoaId]);
   // A matrícula do rascunho vem do próprio vínculo (chave matrícula + número), então não diverge da fonte.
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
@@ -55,7 +60,11 @@ export async function conferirRegraELeituraConcorrente(contexto: SaidaDe<typeof 
   await cliente.query("UPDATE documentos.documento_periodo SET fim = '2024-12-31' WHERE documento_id = $1", [
     rascunho.id,
   ]);
+}
 
+/** Lê a entrada e o resultado cifrados do rascunho e o resultado salvo com o processo. */
+async function lerEstadoSalvo(contexto: Contexto): Promise<EstadoSalvo> {
+  const { cliente, processo, rascunho } = contexto;
   const protegido = await cliente.query<{ entrada_cifrada: Buffer; resultado_calculo_cifrado: Buffer }>(
     `
           SELECT entrada_cifrada, resultado_calculo_cifrado FROM documentos.documento WHERE id = $1
@@ -64,6 +73,12 @@ export async function conferirRegraELeituraConcorrente(contexto: SaidaDe<typeof 
   );
   const anterior = protegido.rows[0];
   const resultadoSalvo = rascunhoDofSchema.parse(JSON.parse(processo.corpo)).resultado;
+  return { anterior, resultadoSalvo };
+}
+
+/** Resultado adulterado diverge do cálculo; entrada com faltas impossíveis é inválida; ao fim, tudo é restaurado. */
+async function conferirCalculoDivergenteEInvalido(contexto: Contexto, { anterior, resultadoSalvo }: EstadoSalvo) {
+  const { anos, calculo, cliente, protetor, rascunho, verificar } = contexto;
   const divergente = {
     ...resultadoSalvo,
     totais: { ...resultadoSalvo.totais, diasBrutos: resultadoSalvo.totais.diasBrutos + 1 },
@@ -107,7 +122,11 @@ export async function conferirRegraELeituraConcorrente(contexto: SaidaDe<typeof 
       [anterior.resultado_calculo_cifrado, anterior.entrada_cifrada, rascunho.id],
     );
   }
+}
 
+/** Um rascunho preso a uma versão de regra anterior é bloqueado por regra incompatível. */
+async function conferirRegraIncompativel(contexto: Contexto, { anterior, resultadoSalvo }: EstadoSalvo) {
+  const { cliente, protetor, rascunho, verificar } = contexto;
   const regraAnterior = await cliente.query<{ id: string }>(
     `
           INSERT INTO documentos.regra_versao (codigo, versao, configuracao, evidencia, vigente_de)
@@ -144,7 +163,12 @@ export async function conferirRegraELeituraConcorrente(contexto: SaidaDe<typeof 
       [regraOriginal.rows[0].regra_versao_id, anterior.resultado_calculo_cifrado, rascunho.id],
     );
   }
+}
 
+/** Com a fonte em atualização, a pré-conferência dá 409. */
+async function conferirPreconferenciaComFonteOcupada(contexto: Contexto) {
+  const { ambiente, autor, rotaPreconferencia, vinculoId } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const escritorFonte = await conectarBanco(ambiente, 'migrador');
   try {
     await escritorFonte.query('BEGIN');
@@ -160,6 +184,11 @@ export async function conferirRegraELeituraConcorrente(contexto: SaidaDe<typeof 
     await escritorFonte.query('ROLLBACK');
     await escritorFonte.end();
   }
+}
+
+/** A leitura da fonte segura a inclusão de outro vínculo da matrícula, que não afeta o rascunho. */
+async function conferirLeituraDaFonteSegurandoInsercao(contexto: Contexto) {
+  const { ambiente, pessoaId, verificar } = contexto;
   const leitorFonte = criarCliente(ambiente, 'aplicativo');
   const inseridor = criarCliente(ambiente, 'migrador');
   await leitorFonte.connect();
@@ -202,6 +231,4 @@ export async function conferirRegraELeituraConcorrente(contexto: SaidaDe<typeof 
     await leitorFonte.end();
     await inseridor.end();
   }
-
-  return contexto;
 }

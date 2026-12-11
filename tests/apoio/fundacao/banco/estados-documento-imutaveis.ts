@@ -4,9 +4,32 @@ import { conferirSqlSintetico, rejeitarSql } from '../banco';
 import type { SaidaDe } from '../contexto';
 import type { conferirEstadosIniciaisDoDocumento } from './estados-documento';
 
-export async function conferirRegistrosImutaveis(contexto: SaidaDe<typeof conferirEstadosIniciaisDoDocumento>) {
+type ContextoEstados = SaidaDe<typeof conferirEstadosIniciaisDoDocumento>;
+
+export async function conferirRegistrosImutaveis(contexto: ContextoEstados) {
   const { cliente, conteudo, dof, regra, usuario } = contexto;
 
+  await conferirConferenciaEDevolucaoSintetica(contexto);
+  await conferirConferidoImutavel(contexto);
+  const emissao = await emitirEConferirEmissaoImutavel(contexto);
+  await rejeitarSql(cliente, "UPDATE documentos.regra_versao SET versao = '2' WHERE id = $1", [regra], '55000');
+  await conferirAuditoriaImutavel(contexto);
+  await cliente.query(
+    `
+        UPDATE documentos.documento SET status = 'cancelado', cancelado_por = $2, cancelado_em = now(),
+          motivo_cancelamento_cifrado = $3 WHERE id = $1
+      `,
+    [dof, usuario, conteudo],
+  );
+  await rejeitarSql(cliente, "UPDATE documentos.documento SET status = 'rascunho' WHERE id = $1", [dof], '55000');
+  expect(
+    (await cliente.query('SELECT snapshot_cifrado FROM documentos.emissao WHERE id = $1', [emissao])).rows[0]
+      .snapshot_cifrado,
+  ).toEqual(conteudo);
+}
+
+/** Recusa saltos de status, confere uma vez, recusa voltar sem devolução e devolve com o registro próprio. */
+async function conferirConferenciaEDevolucaoSintetica({ cliente, conteudo, dof, usuario }: ContextoEstados) {
   await rejeitarSql(cliente, "UPDATE documentos.documento SET status = 'emitido' WHERE id = $1", [dof], '23514');
   await rejeitarSql(
     cliente,
@@ -48,6 +71,10 @@ export async function conferirRegistrosImutaveis(contexto: SaidaDe<typeof confer
       `,
     [dof, usuario],
   );
+}
+
+/** Altera a entrada no rascunho, confere de novo e recusa mexer na entrada, nos períodos e nos ajustes. */
+async function conferirConferidoImutavel({ cliente, conteudo, dof, usuario }: ContextoEstados) {
   await cliente.query('UPDATE documentos.documento SET entrada_cifrada = $2 WHERE id = $1', [dof, conteudo]);
   await conferirSqlSintetico(cliente, dof, usuario);
   await rejeitarSql(
@@ -75,6 +102,10 @@ export async function conferirRegistrosImutaveis(contexto: SaidaDe<typeof confer
     [dof, conteudo, usuario],
     '55000',
   );
+}
+
+/** Só emite depois do registro da emissão, que fica imutável e não pode ser apagado; devolve o id dela. */
+async function emitirEConferirEmissaoImutavel({ cliente, conteudo, dof, usuario }: ContextoEstados): Promise<string> {
   await rejeitarSql(cliente, "UPDATE documentos.documento SET status = 'emitido' WHERE id = $1", [dof], '23514');
   const emissao = randomUUID();
   await cliente.query(
@@ -93,21 +124,13 @@ export async function conferirRegistrosImutaveis(contexto: SaidaDe<typeof confer
     '55000',
   );
   await rejeitarSql(cliente, 'DELETE FROM documentos.emissao WHERE id = $1', [emissao], '55000');
-  await rejeitarSql(cliente, "UPDATE documentos.regra_versao SET versao = '2' WHERE id = $1", [regra], '55000');
+  return emissao;
+}
+
+/** A auditoria aceita inserção e recusa alteração, exclusão e truncamento. */
+async function conferirAuditoriaImutavel({ cliente }: ContextoEstados) {
   await cliente.query("INSERT INTO seguranca.auditoria (acao, entidade) VALUES ('teste', 'sintetico')");
   await rejeitarSql(cliente, "UPDATE seguranca.auditoria SET acao = 'alterada'", [], '55000');
   await rejeitarSql(cliente, 'DELETE FROM seguranca.auditoria', [], '55000');
   await rejeitarSql(cliente, 'TRUNCATE seguranca.auditoria', [], '55000');
-  await cliente.query(
-    `
-        UPDATE documentos.documento SET status = 'cancelado', cancelado_por = $2, cancelado_em = now(),
-          motivo_cancelamento_cifrado = $3 WHERE id = $1
-      `,
-    [dof, usuario, conteudo],
-  );
-  await rejeitarSql(cliente, "UPDATE documentos.documento SET status = 'rascunho' WHERE id = $1", [dof], '55000');
-  expect(
-    (await cliente.query('SELECT snapshot_cifrado FROM documentos.emissao WHERE id = $1', [emissao])).rows[0]
-      .snapshot_cifrado,
-  ).toEqual(conteudo);
 }

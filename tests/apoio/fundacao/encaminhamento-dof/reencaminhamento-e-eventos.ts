@@ -7,28 +7,19 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { devolverEConferirMotivo } from './devolucao';
 
-export async function conferirReencaminhamentoEEventos(contexto: SaidaDe<typeof devolverEConferirMotivo>) {
-  const {
-    ambiente,
-    autor,
-    calculo,
-    cliente,
-    cpf,
-    destinatarioId,
-    motivoDevolucao,
-    outroCoordenadorId,
-    paraCorrida,
-    porChave,
-    primeiro,
-    protetor,
-    rascunho,
-    rota,
-    rotaUltimaDevolucao,
-    segundo,
-    tentativaSql,
-  } = contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof devolverEConferirMotivo>;
 
+export async function conferirReencaminhamentoEEventos(contexto: Contexto) {
+  await conferirDevolucaoDuranteRecolhimento(contexto);
+  await conferirMotivoDeDevolucaoCorrompido(contexto);
+  await conferirEventosDaDevolucao(contexto);
+  await conferirDevolucaoAoCoordenadorAutor(contexto);
+}
+
+/** A devolução espera o recolhimento em andamento e, depois do commit, não acha mais o encaminhamento. */
+async function conferirDevolucaoDuranteRecolhimento(contexto: Contexto) {
+  const { ambiente, paraCorrida, porChave, primeiro, protetor, rascunho, rota, tentativaSql } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const bloqueadorDevolucao = await conectarBanco(ambiente, 'migrador');
   let recolhimentoConfirmado = false;
   try {
@@ -77,6 +68,12 @@ export async function conferirReencaminhamentoEEventos(contexto: SaidaDe<typeof 
     if (!recolhimentoConfirmado) await bloqueadorDevolucao.query('ROLLBACK');
     await bloqueadorDevolucao.end();
   }
+}
+
+/** Com o motivo da devolução corrompido (cifra ou texto vazio), a consulta acusa falha de integridade. */
+async function conferirMotivoDeDevolucaoCorrompido(contexto: Contexto) {
+  const { autor, cliente, destinatarioId, protetor, rascunho, rota, rotaUltimaDevolucao, tentativaSql } = contexto;
+  const { portaHttps } = contexto.ambiente;
   for (const defeito of ['cifra', 'texto'] as const) {
     const antes = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: autor.cookie });
     const atual = rascunhoDofSchema.parse(JSON.parse(antes.corpo));
@@ -120,6 +117,11 @@ export async function conferirReencaminhamentoEEventos(contexto: SaidaDe<typeof 
     expect(invalida.status, invalida.corpo).toBe(409);
     expect(invalida.corpo).toContain('integridade');
   }
+}
+
+/** A auditoria registra devolução, consulta e motivo inválido sem motivo nem CPF, e nada foi emitido. */
+async function conferirEventosDaDevolucao(contexto: Contexto) {
+  const { cliente, cpf, motivoDevolucao, rascunho } = contexto;
   const eventosDevolucao = await cliente.query<{ acao: string; detalhes: unknown }>(
     `
           SELECT acao, detalhes FROM seguranca.auditoria WHERE entidade_id = $1
@@ -135,7 +137,12 @@ export async function conferirReencaminhamentoEEventos(contexto: SaidaDe<typeof 
     (await cliente.query('SELECT count(*) FROM documentos.emissao WHERE documento_id = $1', [rascunho.id])).rows[0]
       .count,
   ).toBe('0');
+}
 
+/** Um coordenador autor recebe a devolução de outro coordenador e lê o motivo. */
+async function conferirDevolucaoAoCoordenadorAutor(contexto: Contexto) {
+  const { calculo, outroCoordenadorId, primeiro, segundo } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const proprioCoordenador = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: '/api/v1/documentos',

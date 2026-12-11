@@ -11,40 +11,42 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirConferenciaConcorrente } from './conferencia-concorrente';
 
-export async function conferirPreviaConferidaEDevolucao(contexto: SaidaDe<typeof conferirConferenciaConcorrente>) {
-  const {
-    autor,
-    cliente,
-    conferido,
-    cpf,
-    destinatario,
-    pedirConferencia,
-    pessoaId,
-    previa,
-    protetor,
-    rascunho,
-    relatorio,
-    relatorioAutorAtual,
-    revisao,
-    rota,
-    sessao,
-  } = contexto;
-  const { portaHttps } = contexto.ambiente;
-  // A prova do autor foi conferida na fase anterior; aqui ela só volta a ser estreitada para o tipo.
-  if (!relatorioAutorAtual.provaRelatorio) throw new Error('Prova sintética do autor ausente.');
-  const lista = async (usuario: { cookie: string }) => {
-    const resposta = await requisitarApi(portaHttps, caPem, {
-      metodo: 'GET',
-      rota: '/api/v1/documentos/conferidos',
-      cookie: usuario.cookie,
-    });
-    expect(resposta.status, resposta.corpo).toBe(200);
-    return paginaConferidosDofSchema.parse(JSON.parse(resposta.corpo)).itens;
-  };
-  expect((await lista(autor)).some((item) => item.id === rascunho.id)).toBe(true);
-  expect((await lista(destinatario)).some((item) => item.id === rascunho.id)).toBe(true);
-  expect((await lista(sessao('outro'))).some((item) => item.id === rascunho.id)).toBe(false);
+type Contexto = SaidaDe<typeof conferirConferenciaConcorrente>;
+/** O contexto da fase anterior, a rota dos dados da prévia conferida e o motivo da devolução. */
+type CenarioDevolucao = Contexto & { rotaDadosPrevia: string; motivo: string };
+
+export async function conferirPreviaConferidaEDevolucao(contexto: Contexto) {
+  const { rota } = contexto;
   const rotaDadosPrevia = `${rota}/dados-previa-conferida`;
+  const motivo = 'Ajustar dado fictício <img src=x>';
+  const cenario: CenarioDevolucao = { ...contexto, rotaDadosPrevia, motivo };
+  await conferirListaEAvisoDeFonteAlterada(cenario);
+  await conferirAcessoAPreviaConferida(cenario);
+  await conferirDadosDaPreviaConferida(cenario);
+  await devolverEConferirRecusas(cenario);
+  await conferirUltimaDevolucao(cenario);
+  await conferirDevolucaoCifradaEImutavel(cenario);
+  await conferirAuditoriaDaDevolucao(cenario);
+}
+
+/** Lista os conferidos visíveis para o usuário. */
+async function listarConferidos(portaHttps: number, usuario: { cookie: string }) {
+  const resposta = await requisitarApi(portaHttps, caPem, {
+    metodo: 'GET',
+    rota: '/api/v1/documentos/conferidos',
+    cookie: usuario.cookie,
+  });
+  expect(resposta.status, resposta.corpo).toBe(200);
+  return paginaConferidosDofSchema.parse(JSON.parse(resposta.corpo)).itens;
+}
+
+/** Autor e destinatário veem o conferido na lista; com a fonte alterada, a lista e a prévia avisam. */
+async function conferirListaEAvisoDeFonteAlterada(cenario: CenarioDevolucao) {
+  const { autor, cliente, destinatario, pessoaId, previa, rascunho, rota, sessao, rotaDadosPrevia } = cenario;
+  const { portaHttps } = cenario.ambiente;
+  expect((await listarConferidos(portaHttps, autor)).some((item) => item.id === rascunho.id)).toBe(true);
+  expect((await listarConferidos(portaHttps, destinatario)).some((item) => item.id === rascunho.id)).toBe(true);
+  expect((await listarConferidos(portaHttps, sessao('outro'))).some((item) => item.id === rascunho.id)).toBe(false);
   const dadosAntesDaAlteracao = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: rotaDadosPrevia,
@@ -53,7 +55,10 @@ export async function conferirPreviaConferidaEDevolucao(contexto: SaidaDe<typeof
   expect(dadosAntesDaAlteracao.status, dadosAntesDaAlteracao.corpo).toBe(200);
   expect(previaConferidaDofSchema.parse(JSON.parse(dadosAntesDaAlteracao.corpo)).fonteSelecionadaAlterada).toBe(false);
   await cliente.query("UPDATE nucleo.pessoa SET nome = 'Pessoa atualizada fictícia' WHERE id = $1", [pessoaId]);
-  expect((await lista(destinatario)).find((item) => item.id === rascunho.id)?.fonteSelecionadaAlterada).toBe(true);
+  expect(
+    (await listarConferidos(portaHttps, destinatario)).find((item) => item.id === rascunho.id)
+      ?.fonteSelecionadaAlterada,
+  ).toBe(true);
   const previaConferida = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: `${rota}/previa-conferida`,
@@ -64,6 +69,12 @@ export async function conferirPreviaConferidaEDevolucao(contexto: SaidaDe<typeof
   expect(previaConferida.headers['cache-control']).toContain('no-store');
   expect(previaConferida.corpo).not.toContain(previa.provaFonte);
   expect(previaConferida.corpo).toContain('A pessoa ou o vínculo mudou após a conferência.');
+}
+
+/** Só quem participa (ou o admin) abre a prévia e os dados conferidos; sem sessão, 401. */
+async function conferirAcessoAPreviaConferida(cenario: CenarioDevolucao) {
+  const { rota, sessao, rotaDadosPrevia } = cenario;
+  const { portaHttps } = cenario.ambiente;
   expect(
     (
       await requisitarApi(portaHttps, caPem, {
@@ -92,6 +103,12 @@ export async function conferirPreviaConferidaEDevolucao(contexto: SaidaDe<typeof
       })
     ).status,
   ).toBe(200);
+}
+
+/** Os dados da prévia conferida trazem a fonte atual e não aceitam fonte de outro documento ou revisão. */
+async function conferirDadosDaPreviaConferida(cenario: CenarioDevolucao) {
+  const { conferido, destinatario, rascunho, rotaDadosPrevia } = cenario;
+  const { portaHttps } = cenario.ambiente;
   const dadosPrevia = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: rotaDadosPrevia,
@@ -121,8 +138,27 @@ export async function conferirPreviaConferidaEDevolucao(contexto: SaidaDe<typeof
       fonte: { ...dadosAtuais.fonte, revisao: dadosAtuais.revisao + 1 },
     }).success,
   ).toBe(false);
+}
 
-  const motivo = 'Ajustar dado fictício <img src=x>';
+/** Só o destinatário devolve, com motivo e na revisão atual; depois, a conferência antiga e os dados somem. */
+async function devolverEConferirRecusas(cenario: CenarioDevolucao) {
+  const {
+    autor,
+    conferido,
+    destinatario,
+    pedirConferencia,
+    previa,
+    rascunho,
+    relatorioAutorAtual,
+    revisao,
+    rota,
+    sessao,
+    rotaDadosPrevia,
+    motivo,
+  } = cenario;
+  const { portaHttps } = cenario.ambiente;
+  // A prova do autor foi conferida na fase anterior; aqui ela só volta a ser estreitada para o tipo.
+  if (!relatorioAutorAtual.provaRelatorio) throw new Error('Prova sintética do autor ausente.');
   const devolver = (usuario: { cookie: string; csrf: string }, revisaoPedido: number, texto = motivo) =>
     requisitarApi(portaHttps, caPem, {
       metodo: 'POST',
@@ -154,6 +190,12 @@ export async function conferirPreviaConferidaEDevolucao(contexto: SaidaDe<typeof
       })
     ).status,
   ).toBe(404);
+}
+
+/** A última devolução mostra o motivo ao autor; decisão 030: outros perfis também a consultam. */
+async function conferirUltimaDevolucao(cenario: CenarioDevolucao) {
+  const { autor, destinatario, rota, motivo } = cenario;
+  const { portaHttps } = cenario.ambiente;
   const ultima = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: `${rota}/ultima-devolucao`,
@@ -171,6 +213,11 @@ export async function conferirPreviaConferidaEDevolucao(contexto: SaidaDe<typeof
       })
     ).status,
   ).toBe(200);
+}
+
+/** A devolução guarda o motivo cifrado e não pode ser apagada, alterada nem truncada. */
+async function conferirDevolucaoCifradaEImutavel(cenario: CenarioDevolucao) {
+  const { cliente, protetor, rascunho, motivo } = cenario;
   const retorno = await cliente.query<{ id: string; motivo_cifrado: Buffer }>(
     `
           SELECT id, motivo_cifrado FROM documentos.devolucao_conferido_dof WHERE documento_id = $1
@@ -203,6 +250,11 @@ export async function conferirPreviaConferidaEDevolucao(contexto: SaidaDe<typeof
   await expect(cliente.query('TRUNCATE documentos.devolucao_conferido_dof')).rejects.toMatchObject({
     code: '55000',
   });
+}
+
+/** A auditoria registra conferência, devolução e recusas sem dados protegidos, e nada foi emitido. */
+async function conferirAuditoriaDaDevolucao(cenario: CenarioDevolucao) {
+  const { cliente, cpf, previa, rascunho, relatorio, motivo } = cenario;
   const auditoria = await cliente.query<{ acao: string; detalhes: unknown }>(
     `
           SELECT acao, detalhes FROM seguranca.auditoria WHERE entidade_id = $1

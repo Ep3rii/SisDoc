@@ -10,10 +10,39 @@ import type { AmbienteFundacao } from '../ambiente';
 import { conectarBanco } from '../banco';
 import { administradorTeste, senhaAdminNova } from '../constantes';
 
-export async function instalarBancoComUsuariosExportados(ambiente: AmbienteFundacao): Promise<void> {
-  const { administradorBanco, opcoes, raizAlternativa, temporario } = ambiente;
+type UsuariosExportados = Awaited<ReturnType<typeof lerUsuariosDoBanco>>;
+/** O arquivo exportado, já gravado, com o SHA-256 do conteúdo. */
+type Exportacao = { exportado: UsuariosExportados; arquivoUsuarios: string; sha: string };
 
-  // Exporta do banco já instalado (somente leitura), como faz npm run exportar-usuarios.
+export async function instalarBancoComUsuariosExportados(ambiente: AmbienteFundacao): Promise<void> {
+  const { raizAlternativa } = ambiente;
+
+  const { exportado, arquivoUsuarios, sha } = await exportarUsuarios(ambiente);
+  const semAdministrador = await conferirRecusasDaInstalacaoComUsuarios(ambiente, { exportado, arquivoUsuarios, sha });
+
+  await instalar({ ...semAdministrador, usuarios: { arquivo: arquivoUsuarios, sha256: sha } });
+  const destino = await conectarBanco(ambiente, 'migrador', 'sisdoc_usuarios');
+  try {
+    const usuarios = await destino.query<{ matricula: string; senha_hash: string; papel: string; ativo: boolean }>(
+      'SELECT matricula, senha_hash, papel, ativo FROM seguranca.usuario ORDER BY matricula',
+    );
+    expect(usuarios.rows.map((u) => [u.matricula, u.papel, u.ativo])).toEqual(
+      exportado.usuarios.map((u) => [u.matricula, u.papel, u.ativo]),
+    );
+    const administrador = usuarios.rows.find((u) => u.matricula === administradorTeste.matricula);
+    expect(administrador).toBeDefined();
+    expect(await verify(administrador!.senha_hash, senhaAdminNova)).toBe(true);
+    const servidores = await destino.query<{ total: number }>('SELECT count(*)::int AS total FROM nucleo.pessoa');
+    expect(servidores.rows[0].total).toBe(0);
+  } finally {
+    await destino.end();
+    await rm(raizAlternativa, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+  }
+}
+
+/** Exporta do banco já instalado (somente leitura), como faz npm run exportar-usuarios. */
+async function exportarUsuarios(ambiente: AmbienteFundacao): Promise<Exportacao> {
+  const { temporario } = ambiente;
   const origem = await conectarBanco(ambiente, 'aplicativo');
   let exportado: Awaited<ReturnType<typeof lerUsuariosDoBanco>>;
   try {
@@ -26,7 +55,14 @@ export async function instalarBancoComUsuariosExportados(ambiente: AmbienteFunda
   const arquivoUsuarios = path.join(temporario, 'usuarios-exportados.json');
   await writeFile(arquivoUsuarios, conteudo);
   const sha = createHash('sha256').update(conteudo).digest('hex');
+  return { exportado, arquivoUsuarios, sha };
+}
 
+/** SHA-256 divergente, arquivo sem administrador ativo ou junto com administrador são recusados sem criar nada. */
+async function conferirRecusasDaInstalacaoComUsuarios(
+  { administradorBanco, opcoes, raizAlternativa, temporario }: AmbienteFundacao,
+  { exportado, arquivoUsuarios, sha }: Exportacao,
+) {
   if (!administradorBanco) throw new Error('Cliente administrativo do banco ausente.');
   await administradorBanco.query('CREATE DATABASE sisdoc_usuarios OWNER sisdoc_migrador');
   const semAdministrador = {
@@ -58,25 +94,7 @@ export async function instalarBancoComUsuariosExportados(ambiente: AmbienteFunda
       usuarios: { arquivo: arquivoUsuarios, sha256: sha },
     }),
   ).rejects.toThrow('parâmetros de instalação');
-
-  await instalar({ ...semAdministrador, usuarios: { arquivo: arquivoUsuarios, sha256: sha } });
-  const destino = await conectarBanco(ambiente, 'migrador', 'sisdoc_usuarios');
-  try {
-    const usuarios = await destino.query<{ matricula: string; senha_hash: string; papel: string; ativo: boolean }>(
-      'SELECT matricula, senha_hash, papel, ativo FROM seguranca.usuario ORDER BY matricula',
-    );
-    expect(usuarios.rows.map((u) => [u.matricula, u.papel, u.ativo])).toEqual(
-      exportado.usuarios.map((u) => [u.matricula, u.papel, u.ativo]),
-    );
-    const administrador = usuarios.rows.find((u) => u.matricula === administradorTeste.matricula);
-    expect(administrador).toBeDefined();
-    expect(await verify(administrador!.senha_hash, senhaAdminNova)).toBe(true);
-    const servidores = await destino.query<{ total: number }>('SELECT count(*)::int AS total FROM nucleo.pessoa');
-    expect(servidores.rows[0].total).toBe(0);
-  } finally {
-    await destino.end();
-    await rm(raizAlternativa, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
-  }
+  return semAdministrador;
 }
 
 export async function conferirHealthSemDetalhes(): Promise<void> {

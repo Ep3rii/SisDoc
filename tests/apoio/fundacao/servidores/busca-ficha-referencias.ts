@@ -11,14 +11,27 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirBuscaPorTermos } from './busca-preparacao';
 
-export async function conferirFichaEReferencias(contexto: SaidaDe<typeof conferirBuscaPorTermos>) {
-  const { alvo, analista, cliente, consultar, duracoes, matriculaA, matriculaB, perfis, pessoaAlvo, sessoes } =
-    contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirBuscaPorTermos>;
 
+export async function conferirFichaEReferencias(contexto: Contexto) {
+  const { consultar, pessoaAlvo } = contexto;
+  await conferirBuscaSemTermo(contexto);
+  await conferirPaginacaoPorNome(contexto);
+  const pessoaId = (await consultar(pessoaAlvo.cpf, 'cpf')).itens[0].pessoaId;
+  await conferirDetalheEFichaPorPerfil(contexto, pessoaId);
+  const vinculoId = await lerPrimeiroVinculo(contexto, pessoaId);
+  await conferirReferenciasDoVinculo(contexto, pessoaId, vinculoId);
+  await conferirSemEdicaoEAuditoria(contexto, pessoaId, vinculoId);
+}
+
+/**
+ * Sem termo não há lista de pessoas (FR-005, SC-005): 400 com a mensagem própria e sem `itens`,
+ * inclusive com paginação; sem sessão, 401 antes da validação.
+ */
+async function conferirBuscaSemTermo(contexto: Contexto) {
+  const { analista } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const vinculoAleatorio = randomUUID();
-  // Sem termo não há lista de pessoas (FR-005, SC-005): 400 com a mensagem própria e sem `itens`,
-  // inclusive com paginação; sem sessão, 401 antes da validação.
   for (const query of ['', '?limite=50', `?cursor=${vinculoAleatorio}`, `?limite=50&cursor=${vinculoAleatorio}`]) {
     const semTermo = await requisitarApi(portaHttps, caPem, {
       metodo: 'GET',
@@ -33,7 +46,12 @@ export async function conferirFichaEReferencias(contexto: SaidaDe<typeof conferi
       401,
     );
   }
-  // Paginação com termo: ordem estável por matrícula e número, sem repetição entre páginas.
+}
+
+/** Paginação com termo: ordem estável por matrícula e número, sem repetição entre páginas. */
+async function conferirPaginacaoPorNome(contexto: Contexto) {
+  const { analista } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const listar = async (query: string) =>
     paginaBuscaServidoresSchema.parse(
       JSON.parse(
@@ -53,8 +71,12 @@ export async function conferirFichaEReferencias(contexto: SaidaDe<typeof conferi
   expect(new Set(chaves.map(([m, n]) => `${m}/${n}`)).size).toBe(100);
   const ordenadas = [...chaves].sort(([ma, na], [mb, nb]) => (ma < mb ? -1 : ma > mb ? 1 : na - nb));
   expect(chaves).toEqual(ordenadas);
+}
 
-  const pessoaId = (await consultar(pessoaAlvo.cpf, 'cpf')).itens[0].pessoaId;
+/** Cada perfil vê o detalhe com o CPF e as matrículas, e a ficha com vínculos, histórico e dependentes. */
+async function conferirDetalheEFichaPorPerfil(contexto: Contexto, pessoaId: string) {
+  const { alvo, matriculaA, matriculaB, perfis, pessoaAlvo, sessoes } = contexto;
+  const { portaHttps } = contexto.ambiente;
   for (const papel of perfis) {
     const sessao = sessoes.get(papel);
     if (!sessao) throw new Error('Sessão funcional sintética ausente.');
@@ -93,7 +115,13 @@ export async function conferirFichaEReferencias(contexto: SaidaDe<typeof conferi
       alvo.dependente.map((d) => [d.nome, d.cpf_dependente, d.parentesco]),
     );
   }
-  const vinculoId = detalheServidorSchema.parse(
+}
+
+/** O id do primeiro vínculo da primeira matrícula da pessoa. */
+async function lerPrimeiroVinculo(contexto: Contexto, pessoaId: string): Promise<string> {
+  const { analista } = contexto;
+  const { portaHttps } = contexto.ambiente;
+  return detalheServidorSchema.parse(
     JSON.parse(
       (
         await requisitarApi(portaHttps, caPem, {
@@ -104,6 +132,12 @@ export async function conferirFichaEReferencias(contexto: SaidaDe<typeof conferi
       ).corpo,
     ),
   ).matriculas[0].vinculos[0].id;
+}
+
+/** As referências do vínculo trazem o cadastro e paginam o histórico funcional, o financeiro e os dependentes. */
+async function conferirReferenciasDoVinculo(contexto: Contexto, pessoaId: string, vinculoId: string) {
+  const { alvo, analista, matriculaA, pessoaAlvo } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const referencia = async (query: string) => {
     const resposta = await requisitarApi(portaHttps, caPem, {
       metodo: 'GET',
@@ -137,6 +171,12 @@ export async function conferirFichaEReferencias(contexto: SaidaDe<typeof conferi
   );
   const dependentes = await referencia('tipo=dependentes&limite=50');
   expect(dependentes.registros.map((r) => r.campos.nome)).toEqual(alvo.dependente.map((d) => d.nome));
+}
+
+/** Pessoa inexistente dá 404; não há edição local; a auditoria registra as consultas sem o CPF. */
+async function conferirSemEdicaoEAuditoria(contexto: Contexto, pessoaId: string, vinculoId: string) {
+  const { analista, cliente, duracoes, pessoaAlvo, sessoes } = contexto;
+  const { portaHttps } = contexto.ambiente;
   expect(
     (
       await requisitarApi(portaHttps, caPem, {

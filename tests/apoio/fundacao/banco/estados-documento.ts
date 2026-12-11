@@ -14,6 +14,31 @@ export async function conferirEstadosIniciaisDoDocumento(contexto: SaidaDe<typeo
 
   const { pessoa, vinculo } = await inserirPessoaEVinculo(cliente);
   const outra = await inserirPessoaEVinculo(cliente);
+  const { usuario, regra, templates } = await inserirUsuarioRegraETemplates(cliente);
+  const documentos: DocumentosSinteticos = {
+    dof: randomUUID(),
+    dtc: randomUUID(),
+    comissionado: randomUUID(),
+    conteudo: randomBytes(48),
+  };
+  await inserirDocumentosSinteticos(cliente, { pessoa, vinculo, outroVinculo: outra.vinculo }, documentos, {
+    regra,
+    usuario,
+    templates,
+  });
+  await conferirPeriodosDosDocumentos(cliente, documentos, usuario);
+  await conferirCargosComissionados(cliente, documentos);
+  await conferirAjusteDeCampo(cliente, documentos, usuario);
+  const { conteudo, dof } = documentos;
+  return { ...contexto, conteudo, dof, regra, usuario };
+}
+
+type Cliente = SaidaDe<typeof abrirTransacaoDosEstados>['cliente'];
+type TemplatesSinteticos = { dof: string; dtc: string; comissionado: string };
+type DocumentosSinteticos = { dof: string; dtc: string; comissionado: string; conteudo: Buffer };
+
+/** Cria o coordenador, a versão de regra e as versões de template de cada tipo de documento. */
+async function inserirUsuarioRegraETemplates(cliente: Cliente) {
   const usuario = randomUUID();
   await cliente.query(
     `
@@ -23,13 +48,7 @@ export async function conferirEstadosIniciaisDoDocumento(contexto: SaidaDe<typeo
     [usuario, `COORD-TESTE-${usuario}`],
   );
   const regra = randomUUID();
-  const templateDof = randomUUID();
-  const templateDtc = randomUUID();
-  const templateComissionado = randomUUID();
-  const dof = randomUUID();
-  const dtc = randomUUID();
-  const comissionado = randomUUID();
-  const conteudo = randomBytes(48);
+  const templates: TemplatesSinteticos = { dof: randomUUID(), dtc: randomUUID(), comissionado: randomUUID() };
   await cliente.query(
     `
         INSERT INTO documentos.regra_versao (id, codigo, versao, configuracao, evidencia, vigente_de)
@@ -44,8 +63,19 @@ export async function conferirEstadosIniciaisDoDocumento(contexto: SaidaDe<typeo
                ($2, 'DTC_INSS', '1', '<p>Modelo sintético</p>', '', '2024-01-01'),
                ($3, 'DTC_COMISSIONADO', '1', '<p>Modelo sintético</p>', '', '2024-01-01')
       `,
-    [templateDof, templateDtc, templateComissionado],
+    [templates.dof, templates.dtc, templates.comissionado],
   );
+  return { usuario, regra, templates };
+}
+
+/** Recusa vínculo de outra pessoa e template de outro tipo; depois insere o DOF, a DTC e a DTC de comissionado. */
+async function inserirDocumentosSinteticos(
+  cliente: Cliente,
+  titular: { pessoa: string; vinculo: string; outroVinculo: string },
+  { dof, dtc, comissionado, conteudo }: DocumentosSinteticos,
+  { regra, usuario, templates }: { regra: string; usuario: string; templates: TemplatesSinteticos },
+): Promise<void> {
+  const { pessoa, vinculo } = titular;
   const inserirDocumento = `
         INSERT INTO documentos.documento (
           id, tipo, pessoa_id, vinculo_id, entrada_cifrada, template_versao_id,
@@ -55,27 +85,35 @@ export async function conferirEstadosIniciaisDoDocumento(contexto: SaidaDe<typeo
   await rejeitarSql(
     cliente,
     inserirDocumento,
-    [randomUUID(), 'DOF', pessoa, outra.vinculo, conteudo, templateDof, regra, usuario],
+    [randomUUID(), 'DOF', pessoa, titular.outroVinculo, conteudo, templates.dof, regra, usuario],
     '23503',
   );
   await rejeitarSql(
     cliente,
     inserirDocumento,
-    [randomUUID(), 'DOF', pessoa, vinculo, conteudo, templateDtc, regra, usuario],
+    [randomUUID(), 'DOF', pessoa, vinculo, conteudo, templates.dtc, regra, usuario],
     '23503',
   );
-  await cliente.query(inserirDocumento, [dof, 'DOF', pessoa, vinculo, conteudo, templateDof, regra, usuario]);
-  await cliente.query(inserirDocumento, [dtc, 'DTC_INSS', pessoa, vinculo, conteudo, templateDtc, regra, usuario]);
+  await cliente.query(inserirDocumento, [dof, 'DOF', pessoa, vinculo, conteudo, templates.dof, regra, usuario]);
+  await cliente.query(inserirDocumento, [dtc, 'DTC_INSS', pessoa, vinculo, conteudo, templates.dtc, regra, usuario]);
   await cliente.query(inserirDocumento, [
     comissionado,
     'DTC_COMISSIONADO',
     pessoa,
     vinculo,
     conteudo,
-    templateComissionado,
+    templates.comissionado,
     regra,
     usuario,
   ]);
+}
+
+/** Recusa conferir sem períodos e confere a ordem, a sobreposição e o limite de períodos do DOF e da DTC. */
+async function conferirPeriodosDosDocumentos(
+  cliente: Cliente,
+  { dof, dtc }: DocumentosSinteticos,
+  usuario: string,
+): Promise<void> {
   await rejeitarSql(
     cliente,
     `
@@ -100,6 +138,11 @@ export async function conferirEstadosIniciaisDoDocumento(contexto: SaidaDe<typeo
       `,
     [dof],
   );
+  await conferirPeriodosDaDtc(cliente, dtc);
+}
+
+/** Na DTC: períodos sem sobreposição e no máximo quatro. */
+async function conferirPeriodosDaDtc(cliente: Cliente, dtc: string): Promise<void> {
   await cliente.query(
     `
         INSERT INTO documentos.documento_periodo (documento_id, ordem, inicio, fim)
@@ -134,6 +177,10 @@ export async function conferirEstadosIniciaisDoDocumento(contexto: SaidaDe<typeo
     [dtc],
     '23514',
   );
+}
+
+/** Cargos comissionados só na DTC de comissionado, sem exoneração e no máximo três. */
+async function conferirCargosComissionados(cliente: Cliente, { dtc, comissionado }: DocumentosSinteticos) {
   await rejeitarSql(
     cliente,
     `
@@ -174,6 +221,14 @@ export async function conferirEstadosIniciaisDoDocumento(contexto: SaidaDe<typeo
     [comissionado],
     '23514',
   );
+}
+
+/** O ajuste de campo exige motivo. */
+async function conferirAjusteDeCampo(
+  cliente: Cliente,
+  { dof, conteudo }: DocumentosSinteticos,
+  usuario: string,
+): Promise<void> {
   await rejeitarSql(
     cliente,
     `
@@ -190,5 +245,4 @@ export async function conferirEstadosIniciaisDoDocumento(contexto: SaidaDe<typeo
       `,
     [dof, conteudo, usuario],
   );
-  return { ...contexto, conteudo, dof, regra, usuario };
 }

@@ -74,10 +74,27 @@ export async function prepararAdministracaoDeUsuarios(ambiente: AmbienteFundacao
   };
 }
 
-export async function conferirCriacaoEPerfisDeUsuarios(contexto: SaidaDe<typeof prepararAdministracaoDeUsuarios>) {
-  const { chamada, cliente, completarTroca, criar, entrar, hashCookie, senhaInicial, senhaRedefinida } = contexto;
+type Contexto = SaidaDe<typeof prepararAdministracaoDeUsuarios>;
+type SessaoTeste = Awaited<ReturnType<Contexto['entrar']>>;
+type UsuarioCriado = Awaited<ReturnType<Contexto['criar']>>;
+
+export async function conferirCriacaoEPerfisDeUsuarios(contexto: Contexto) {
+  const { entrar } = contexto;
 
   const admin = await entrar(administradorTeste.matricula, senhaAdminNova);
+  await conferirConsultasEAutoalteracaoRecusadas(contexto, admin);
+  const analista = await criarUsuariosEConferirRecusas(contexto, admin);
+  await conferirPaginacaoDeUsuarios(contexto, admin, analista);
+  const sessaoAnalista = await conferirPerfisSemAdministracao(contexto);
+  await conferirAuditoriaPeloAdmin(contexto, admin, analista);
+  const aposAtualizar = await redefinirEAtualizarAnalista(contexto, { admin, analista, sessaoAnalista });
+  await conferirExpiracaoDasSessoes(contexto, aposAtualizar);
+
+  return { ...contexto, admin };
+}
+
+/** Limite e cursor inválidos são recusados; o admin não se desativa nem perde o próprio perfil. */
+async function conferirConsultasEAutoalteracaoRecusadas({ chamada }: Contexto, admin: SessaoTeste) {
   expect((await chamada(admin, 'GET', '/api/v1/admin/usuarios?limite=51')).status).toBe(400);
   expect((await chamada(admin, 'GET', '/api/v1/admin/usuarios?cursor=invalido')).status).toBe(400);
   expect((await chamada(admin, 'PATCH', `/api/v1/admin/usuarios/${admin.usuario.id}`, { ativo: false })).status).toBe(
@@ -86,6 +103,11 @@ export async function conferirCriacaoEPerfisDeUsuarios(contexto: SaidaDe<typeof 
   expect(
     (await chamada(admin, 'PATCH', `/api/v1/admin/usuarios/${admin.usuario.id}`, { papel: 'analista' })).status,
   ).toBe(409);
+}
+
+/** Cria analista e coordenador; perfil removido, matrícula repetida e senha comum são recusados. */
+async function criarUsuariosEConferirRecusas(contexto: Contexto, admin: SessaoTeste): Promise<UsuarioCriado> {
+  const { chamada, criar, senhaInicial } = contexto;
   const analista = await criar(admin, 'ANALISTA-SINTETICO', 'analista');
   await criar(admin, 'COORDENADOR-SINTETICO', 'coordenador');
   const perfilRemovido = await chamada(admin, 'POST', '/api/v1/admin/usuarios', {
@@ -112,7 +134,11 @@ export async function conferirCriacaoEPerfisDeUsuarios(contexto: SaidaDe<typeof 
       })
     ).status,
   ).toBe(400);
+  return analista;
+}
 
+/** A paginação percorre os usuários sem repetir nenhum. */
+async function conferirPaginacaoDeUsuarios({ chamada }: Contexto, admin: SessaoTeste, analista: UsuarioCriado) {
   const ids = new Set<string>();
   let cursor: string | null = null;
   do {
@@ -130,7 +156,11 @@ export async function conferirCriacaoEPerfisDeUsuarios(contexto: SaidaDe<typeof 
   // Admin inicial, analista e coordenador; o perfil removido (decisão 030) é recusado acima.
   expect(ids.size).toBe(3);
   expect(ids.has(analista.id)).toBe(true);
+}
 
+/** Analista e coordenador trocam a senha inicial e não acessam usuários nem auditoria; devolve a sessão do analista. */
+async function conferirPerfisSemAdministracao(contexto: Contexto): Promise<SessaoTeste> {
+  const { chamada, completarTroca, senhaInicial } = contexto;
   const sessaoAnalista = await completarTroca('ANALISTA-SINTETICO');
   const sessaoCoordenador = await completarTroca('COORDENADOR-SINTETICO');
   // O perfil secretário adjunto deixou de existir (decisão 030); só os perfis ativos são verificados.
@@ -150,6 +180,11 @@ export async function conferirCriacaoEPerfisDeUsuarios(contexto: SaidaDe<typeof 
   for (const sessao of [sessaoAnalista, sessaoCoordenador]) {
     expect((await chamada(sessao, 'GET', '/api/v1/admin/auditoria')).status).toBe(403);
   }
+  return sessaoAnalista;
+}
+
+/** O admin pagina a auditoria sem repetir eventos e vê a criação do analista. */
+async function conferirAuditoriaPeloAdmin({ chamada }: Contexto, admin: SessaoTeste, analista: UsuarioCriado) {
   for (const sessao of [admin]) {
     const resposta = await chamada(sessao, 'GET', '/api/v1/admin/auditoria?limite=2');
     expect(resposta.status, resposta.corpo).toBe(200);
@@ -167,6 +202,14 @@ export async function conferirCriacaoEPerfisDeUsuarios(contexto: SaidaDe<typeof 
   expect(registros.itens.some((evento) => evento.acao === 'usuario_criado' && evento.entidadeId === analista.id)).toBe(
     true,
   );
+}
+
+/** Redefinir a senha e mudar o perfil derrubam as sessões do analista; devolve a sessão aberta depois. */
+async function redefinirEAtualizarAnalista(
+  contexto: Contexto,
+  { admin, analista, sessaoAnalista }: { admin: SessaoTeste; analista: UsuarioCriado; sessaoAnalista: SessaoTeste },
+): Promise<SessaoTeste> {
+  const { chamada, entrar, senhaRedefinida } = contexto;
   const reset = await chamada(admin, 'POST', `/api/v1/admin/usuarios/${analista.id}/redefinir-senha`, {
     senha: senhaRedefinida,
   });
@@ -184,6 +227,12 @@ export async function conferirCriacaoEPerfisDeUsuarios(contexto: SaidaDe<typeof 
   expect((await chamada(aposReset, 'GET', '/api/v1/auth/me')).status).toBe(401);
   const aposAtualizar = await entrar('ANALISTA-SINTETICO', senhaRedefinida);
   expect(aposAtualizar.usuario.papel).toBe('coordenador');
+  return aposAtualizar;
+}
+
+/** Sessões ociosas há mais de 30 minutos ou além do prazo absoluto expiram. */
+async function conferirExpiracaoDasSessoes(contexto: Contexto, aposAtualizar: SessaoTeste) {
+  const { chamada, cliente, entrar, hashCookie, senhaRedefinida } = contexto;
   await cliente.query("UPDATE seguranca.sessao SET ultimo_uso = now() - interval '31 minutes' WHERE id_hash = $1", [
     hashCookie(aposAtualizar),
   ]);
@@ -197,6 +246,4 @@ export async function conferirCriacaoEPerfisDeUsuarios(contexto: SaidaDe<typeof 
     [hashCookie(outraSessao)],
   );
   expect((await chamada(outraSessao, 'GET', '/api/v1/auth/me')).status).toBe(401);
-
-  return { ...contexto, admin };
 }

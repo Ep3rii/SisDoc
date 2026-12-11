@@ -6,24 +6,23 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirConfirmacaoDeInicio } from './confirmacao-inicio';
 
-export async function conferirFonteDivergenteEProtegida(contexto: SaidaDe<typeof conferirConfirmacaoDeInicio>) {
-  const {
-    anos,
-    autor,
-    calculo,
-    cliente,
-    cpf,
-    destinatarioId,
-    idAjustado,
-    pessoaId,
-    primeiro,
-    protetor,
-    rotaConfirmarInicio,
-    verificar,
-    vinculoId,
-  } = contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirConfirmacaoDeInicio>;
 
+export async function conferirFonteDivergenteEProtegida(contexto: Contexto) {
+  await conferirInicioComFonteDivergente(contexto);
+  await alterarAjustadoEReconfirmar(contexto);
+  await encaminharAjustadoConfirmado(contexto);
+  await recolherAjustadoEConferirEventos(contexto);
+  await conferirCpfInconsistente(contexto);
+  await conferirNomeDaMaeProtegido(contexto);
+  await conferirMaeAusenteENascimentoInconsistente(contexto);
+  return contexto;
+}
+
+/** Confirmado, o início não bloqueia; com a admissão divergente na fonte, a confirmação deixa de valer. */
+async function conferirInicioComFonteDivergente(contexto: Contexto) {
+  const { autor, cliente, idAjustado, vinculoId } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const semBloqueioInicio = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${idAjustado}/preconferencia`,
@@ -49,6 +48,12 @@ export async function conferirFonteDivergenteEProtegida(contexto: SaidaDe<typeof
   });
   expect(processoAjustado.status, processoAjustado.corpo).toBe(200);
   expect(rascunhoDofSchema.parse(JSON.parse(processoAjustado.corpo)).inicioAjustadoConfirmado).toBe(true);
+}
+
+/** Alterar o cálculo apaga a confirmação e a pré-conferência volta a bloquear até o autor reconfirmar. */
+async function alterarAjustadoEReconfirmar(contexto: Contexto) {
+  const { anos, autor, calculo, cliente, idAjustado, rotaConfirmarInicio } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const alterarAjustado = await requisitarApi(portaHttps, caPem, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${idAjustado}`,
@@ -88,6 +93,12 @@ export async function conferirFonteDivergenteEProtegida(contexto: SaidaDe<typeof
     ...autor,
   });
   expect(reconfirmacao.status, reconfirmacao.corpo).toBe(201);
+}
+
+/** O ajustado chega confirmado ao destinatário; ninguém reconfirma enquanto está encaminhado. */
+async function encaminharAjustadoConfirmado(contexto: Contexto) {
+  const { autor, destinatarioId, idAjustado, primeiro, rotaConfirmarInicio } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const ajustadoEncaminhado = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: `/api/v1/documentos/${idAjustado}/encaminhar`,
@@ -125,6 +136,12 @@ export async function conferirFonteDivergenteEProtegida(contexto: SaidaDe<typeof
       })
     ).status,
   ).toBe(403);
+}
+
+/** Recolhido, o ajustado mantém a confirmação; a auditoria registra a confirmação e a fonte ocupada. */
+async function recolherAjustadoEConferirEventos(contexto: Contexto) {
+  const { autor, cliente, idAjustado } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const ajustadoRecolhido = await requisitarApi(portaHttps, caPem, {
     metodo: 'POST',
     rota: `/api/v1/documentos/${idAjustado}/recolher`,
@@ -144,7 +161,11 @@ export async function conferirFonteDivergenteEProtegida(contexto: SaidaDe<typeof
   expect(eventosInicio.rows.map((item) => item.acao)).toEqual(
     expect.arrayContaining(['inicio_ajustado_confirmado', 'confirmacao_inicio_fonte_ocupada']),
   );
+}
 
+/** CPF com hash divergente, inválido ou indisponível bloqueia a pré-conferência. */
+async function conferirCpfInconsistente(contexto: Contexto) {
+  const { cliente, cpf, pessoaId, protetor, verificar } = contexto;
   const cifraCpf = protetor.cifrar(Buffer.from(cpf, 'ascii'), {
     schema: 'nucleo',
     tabela: 'pessoa',
@@ -177,6 +198,11 @@ export async function conferirFonteDivergenteEProtegida(contexto: SaidaDe<typeof
       pessoaId,
     ]);
   }
+}
+
+/** A mãe válida não bloqueia nem aparece no relatório; vazia, de outro registro ou malformada, bloqueia. */
+async function conferirNomeDaMaeProtegido(contexto: Contexto) {
+  const { cliente, pessoaId, protetor, verificar } = contexto;
   const nomeMaeFicticio = 'Filiação sintética protegida';
   const contextoMae = {
     schema: 'nucleo' as const,
@@ -220,10 +246,14 @@ export async function conferirFonteDivergenteEProtegida(contexto: SaidaDe<typeof
   } finally {
     await cliente.query('UPDATE nucleo.pessoa SET nome_mae_cifrado = NULL WHERE id = $1', [pessoaId]);
   }
+}
+
+/** Sem mãe, o campo de referência ausente é apontado; nascimento posterior à admissão é inconsistente. */
+async function conferirMaeAusenteENascimentoInconsistente(contexto: Contexto) {
+  const { cliente, pessoaId, verificar } = contexto;
   expect(
     (await verificar()).bloqueios.find((item) => item.codigo === 'campos_referencia_ausentes')?.mensagem,
   ).toContain('nome da mãe');
   await cliente.query("UPDATE nucleo.pessoa SET data_nascimento = '1990-01-01' WHERE id = $1", [pessoaId]);
   expect((await verificar()).bloqueios.map((item) => item.codigo)).toContain('nascimento_inconsistente');
-  return contexto;
 }

@@ -81,6 +81,9 @@ export async function inserirFonteDaConferencia(contexto: SaidaDe<typeof prepara
   return contexto;
 }
 
+type Sessao = { cookie: string; csrf: string };
+type AcoesConferencia = ReturnType<typeof criarAcoesDaConferencia>;
+
 export async function conferirBloqueiosDaConferencia(contexto: SaidaDe<typeof inserirFonteDaConferencia>) {
   const { cliente, pessoaId, protetor, senha, usuarios, vinculoId } = contexto;
   const { portaHttps } = contexto.ambiente;
@@ -95,6 +98,35 @@ export async function conferirBloqueiosDaConferencia(contexto: SaidaDe<typeof in
   const destinatario = sessao('destinatario');
   const destinatarioId = usuarios.find((usuario) => usuario.chave === 'destinatario')?.id;
   if (!destinatarioId) throw new Error('Destinatário sintético ausente.');
+  const rascunho = await criarRascunhoDe45Anos(portaHttps, { pessoaId, vinculoId }, autor);
+  const rota = `/api/v1/documentos/${rascunho.id}`;
+  const acoes = criarAcoesDaConferencia(portaHttps, rota, autor);
+  const { abrir, verificar, pedirConferencia } = acoes;
+  await conferirBloqueioSemProcesso(portaHttps, rota, acoes, autor);
+  const comProcesso = await salvarProcessoDoRascunho(portaHttps, rota, autor);
+  await conferirCamposDaFonteAusentes({ cliente, pessoaId, protetor, vinculoId }, acoes, autor, comProcesso.revisao);
+  await conferirConferenciaAntesDoEnvio(acoes, autor, destinatario, comProcesso.revisao);
+  return {
+    ...contexto,
+    abrir,
+    autor,
+    comProcesso,
+    destinatario,
+    destinatarioId,
+    pedirConferencia,
+    rascunho,
+    rota,
+    sessao,
+    verificar,
+  };
+}
+
+/** O autor cria um rascunho com os 45 anos declarados, sem ocorrências. */
+async function criarRascunhoDe45Anos(
+  portaHttps: number,
+  { pessoaId, vinculoId }: { pessoaId: string; vinculoId: string },
+  autor: Sessao,
+) {
   const calculo = {
     pessoaId,
     vinculoId,
@@ -123,7 +155,11 @@ export async function conferirBloqueiosDaConferencia(contexto: SaidaDe<typeof in
   expect(criado.status, criado.corpo).toBe(201);
   const rascunho = rascunhoDofSchema.parse(JSON.parse(criado.corpo));
   expect(rascunho.resultado.periodo.linhas).toHaveLength(45);
-  const rota = `/api/v1/documentos/${rascunho.id}`;
+  return rascunho;
+}
+
+/** Ações sobre o rascunho: abrir os dados da prévia, pedir a pré-conferência e pedir a conferência. */
+function criarAcoesDaConferencia(portaHttps: number, rota: string, autor: Sessao) {
   const abrir = async (usuario = autor) => {
     const resposta = await requisitarApi(portaHttps, caPem, {
       metodo: 'GET',
@@ -155,6 +191,16 @@ export async function conferirBloqueiosDaConferencia(contexto: SaidaDe<typeof in
       corpo: { revisao, provaFonte, provaRelatorio, confirmar: true },
       ...usuario,
     });
+  return { abrir, verificar, pedirConferencia };
+}
+
+/** Sem processo, a pré-conferência bloqueia e a conferência é recusada; sem provas, o pedido é inválido. */
+async function conferirBloqueioSemProcesso(
+  portaHttps: number,
+  rota: string,
+  { abrir, verificar, pedirConferencia }: AcoesConferencia,
+  autor: Sessao,
+) {
   const previaSemProcesso = await abrir();
   const bloqueada = await verificar(previaSemProcesso.provaFonte);
   expect(bloqueada.bloqueios.map((item) => item.codigo)).toContain('processo_ausente');
@@ -170,7 +216,10 @@ export async function conferirBloqueiosDaConferencia(contexto: SaidaDe<typeof in
       })
     ).status,
   ).toBe(400);
+}
 
+/** O autor informa o processo; devolve o rascunho com a nova revisão. */
+async function salvarProcessoDoRascunho(portaHttps: number, rota: string, autor: Sessao) {
   const processo = await requisitarApi(portaHttps, caPem, {
     metodo: 'PATCH',
     rota: `${rota}/processo`,
@@ -179,6 +228,21 @@ export async function conferirBloqueiosDaConferencia(contexto: SaidaDe<typeof in
   });
   expect(processo.status, processo.corpo).toBe(200);
   const comProcesso = rascunhoDofSchema.parse(JSON.parse(processo.corpo));
+  return comProcesso;
+}
+
+/** Cada campo de referência ausente na fonte bloqueia a conferência, com o nome do campo na mensagem. */
+async function conferirCamposDaFonteAusentes(
+  {
+    cliente,
+    pessoaId,
+    protetor,
+    vinculoId,
+  }: Pick<SaidaDe<typeof inserirFonteDaConferencia>, 'cliente' | 'pessoaId' | 'protetor' | 'vinculoId'>,
+  { abrir, verificar, pedirConferencia }: AcoesConferencia,
+  autor: Sessao,
+  revisao: number,
+) {
   // Nascimento, regime jurídico e cargo são obrigatórios no modelo novo; não há como faltarem na fonte.
   const camposFonte = [
     {
@@ -217,35 +281,24 @@ export async function conferirBloqueiosDaConferencia(contexto: SaidaDe<typeof in
     );
     if (!incompleta.provaRelatorio) throw new Error('Prova sintética do relatório incompleto ausente.');
     expect(
-      (await pedirConferencia(autor, comProcesso.revisao, previaIncompleta.provaFonte, incompleta.provaRelatorio))
-        .status,
+      (await pedirConferencia(autor, revisao, previaIncompleta.provaFonte, incompleta.provaRelatorio)).status,
     ).toBe(409);
     await cliente.query(campo.sql, [campo.id, campo.completo]);
   }
+}
+
+/** Antes do envio, nem o destinatário encontra o documento para conferir. */
+async function conferirConferenciaAntesDoEnvio(
+  { abrir, verificar, pedirConferencia }: AcoesConferencia,
+  autor: Sessao,
+  destinatario: Sessao,
+  revisao: number,
+) {
   const previaAntesEnvio = await abrir();
   const relatorioAntesEnvio = await verificar(previaAntesEnvio.provaFonte);
   if (!relatorioAntesEnvio.provaRelatorio) throw new Error('Prova sintética do relatório ausente.');
   expect(
-    (
-      await pedirConferencia(
-        destinatario,
-        comProcesso.revisao,
-        previaAntesEnvio.provaFonte,
-        relatorioAntesEnvio.provaRelatorio,
-      )
-    ).status,
+    (await pedirConferencia(destinatario, revisao, previaAntesEnvio.provaFonte, relatorioAntesEnvio.provaRelatorio))
+      .status,
   ).toBe(404);
-  return {
-    ...contexto,
-    abrir,
-    autor,
-    comProcesso,
-    destinatario,
-    destinatarioId,
-    pedirConferencia,
-    rascunho,
-    rota,
-    sessao,
-    verificar,
-  };
 }

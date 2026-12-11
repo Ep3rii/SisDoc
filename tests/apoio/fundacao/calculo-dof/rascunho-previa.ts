@@ -8,28 +8,24 @@ import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirBlocosDoRascunho } from './rascunho-blocos';
 
-export async function conferirPreviaDoRascunho(contexto: SaidaDe<typeof conferirBlocosDoRascunho>) {
-  const {
-    ambiente,
-    analista,
-    cifraMaePrevia,
-    cliente,
-    cpf,
-    motivoBlocos,
-    nomeMaePrevia,
-    pessoaId,
-    primeiroBloco,
-    protetor,
-    rascunhoBlocos,
-    reordenados,
-    rotaBlocos,
-    rotaDadosPrevia,
-    rotaPrevia,
-    segundoBloco,
-    vinculoId,
-  } = contexto;
-  const { portaHttps } = contexto.ambiente;
+type Contexto = SaidaDe<typeof conferirBlocosDoRascunho>;
 
+export async function conferirPreviaDoRascunho(contexto: Contexto) {
+  await conferirHtmlDaPrevia(contexto);
+  await conferirDadosEPendenciasDaPrevia(contexto);
+  await conferirPreviaComIdentidadeInvalida(contexto);
+  await conferirPreviaComFonteOcupada(contexto);
+  await conferirBlocosConcorrentes(contexto);
+  await conferirLeituraDuranteGravacao(contexto);
+  await conferirEventosSemDadosProtegidos(contexto);
+
+  return contexto;
+}
+
+/** A prévia abre rápido, em HTML isolado e sem cache, com os dados escapados e as 45 linhas de frequência. */
+async function conferirHtmlDaPrevia(contexto: Contexto) {
+  const { analista, cpf, primeiroBloco, rotaPrevia } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const inicioPrevia = performance.now();
   const previa = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
@@ -61,7 +57,12 @@ export async function conferirPreviaDoRascunho(contexto: SaidaDe<typeof conferir
   const frequencia = previa.corpo.match(/<table class="frequencia">[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/)?.[1];
   expect(frequencia).toBeDefined();
   expect(frequencia?.match(/<tr>/g)).toHaveLength(46);
+}
 
+/** Os dados da prévia vêm sem cache e a pré-conferência só avisa do nível, sem expor mãe nem CPF. */
+async function conferirDadosEPendenciasDaPrevia(contexto: Contexto) {
+  const { analista, cpf, nomeMaePrevia, rascunhoBlocos, rotaDadosPrevia } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const dadosPrevia = await requisitarApi(portaHttps, caPem, {
     metodo: 'GET',
     rota: rotaDadosPrevia,
@@ -92,6 +93,12 @@ export async function conferirPreviaDoRascunho(contexto: SaidaDe<typeof conferir
   expect(relatorioPrevia.avisos.map((item) => item.codigo)).toContain('nivel_referencia');
   expect(pendenciasPrevia.corpo).not.toContain(nomeMaePrevia);
   expect(pendenciasPrevia.corpo).not.toContain(cpf);
+}
+
+/** Com a mãe cifrada corrompida, a prévia e os dados dão 409 sem vazar identidade. */
+async function conferirPreviaComIdentidadeInvalida(contexto: Contexto) {
+  const { analista, cifraMaePrevia, cliente, cpf, nomeMaePrevia, pessoaId, rotaDadosPrevia, rotaPrevia } = contexto;
+  const { portaHttps } = contexto.ambiente;
   try {
     await cliente.query('UPDATE nucleo.pessoa SET nome_mae_cifrado = $1 WHERE id = $2', [
       Buffer.from('corrompido'),
@@ -111,6 +118,12 @@ export async function conferirPreviaDoRascunho(contexto: SaidaDe<typeof conferir
   } finally {
     await cliente.query('UPDATE nucleo.pessoa SET nome_mae_cifrado = $1 WHERE id = $2', [cifraMaePrevia, pessoaId]);
   }
+}
+
+/** Com a fonte em atualização, a prévia e os dados dão 409. */
+async function conferirPreviaComFonteOcupada(contexto: Contexto) {
+  const { ambiente, analista, rotaDadosPrevia, rotaPrevia, vinculoId } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const escritorPrevia = await conectarBanco(ambiente, 'migrador');
   try {
     await escritorPrevia.query('BEGIN');
@@ -126,7 +139,12 @@ export async function conferirPreviaDoRascunho(contexto: SaidaDe<typeof conferir
     await escritorPrevia.query('ROLLBACK');
     await escritorPrevia.end();
   }
+}
 
+/** Duas edições simultâneas dos blocos: uma passa (revisão 4) e a outra dá conflito. */
+async function conferirBlocosConcorrentes(contexto: Contexto) {
+  const { analista, motivoBlocos, rascunhoBlocos, reordenados, rotaBlocos, segundoBloco } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const concorrentes = await Promise.all(
     ['A', 'B'].map((valor) =>
       requisitarApi(portaHttps, caPem, {
@@ -150,6 +168,12 @@ export async function conferirPreviaDoRascunho(contexto: SaidaDe<typeof conferir
   const aposConcorrencia = rascunhoDofSchema.parse(JSON.parse(abertoBlocos.corpo));
   expect(aposConcorrencia.revisao).toBe(4);
   expect(aposConcorrencia.blocos[0].texto).toMatch(/^Alteração concorrente [AB]$/);
+}
+
+/** A prévia espera a gravação em andamento e mostra a revisão e a fonte já confirmadas. */
+async function conferirLeituraDuranteGravacao(contexto: Contexto) {
+  const { ambiente, analista, protetor, rascunhoBlocos, rotaPrevia, segundoBloco, vinculoId } = contexto;
+  const { portaHttps } = contexto.ambiente;
   const bloqueador = await conectarBanco(ambiente, 'migrador');
   let confirmado = false;
   try {
@@ -197,6 +221,11 @@ export async function conferirPreviaDoRascunho(contexto: SaidaDe<typeof conferir
     if (!confirmado) await bloqueador.query('ROLLBACK');
     await bloqueador.end();
   }
+}
+
+/** A auditoria registra os eventos da prévia e dos blocos sem motivo, texto, mãe nem CPF. */
+async function conferirEventosSemDadosProtegidos(contexto: Contexto) {
+  const { cliente, cpf, motivoBlocos, nomeMaePrevia, rascunhoBlocos, segundoBloco } = contexto;
   const eventosBlocos = await cliente.query<{ acao: string; detalhes: unknown }>(
     `
           SELECT acao, detalhes FROM seguranca.auditoria WHERE entidade_id = $1
@@ -216,6 +245,4 @@ export async function conferirPreviaDoRascunho(contexto: SaidaDe<typeof conferir
   expect(JSON.stringify(eventosBlocos.rows)).not.toContain(segundoBloco.texto);
   expect(JSON.stringify(eventosBlocos.rows)).not.toContain(nomeMaePrevia);
   expect(JSON.stringify(eventosBlocos.rows)).not.toContain(cpf);
-
-  return contexto;
 }
