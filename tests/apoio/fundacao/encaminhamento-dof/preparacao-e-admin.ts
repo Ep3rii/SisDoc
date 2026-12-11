@@ -6,9 +6,9 @@ import { ProtetorDados } from '../../../../apps/api/dist/seguranca/protecao-dado
 import { gerarHashSenha } from '../../../../apps/api/dist/seguranca/senhas.js';
 import { cpfSintetico } from '../../dados-sinteticos.js';
 import { inserirFonteSintetica } from '../../fonte-sintetica.js';
+import { anosDeclaradosEntre } from '../../periodos-sinteticos';
 import type { AmbienteFundacao } from '../ambiente';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { entrarPerfis, requisitarApi } from '../http';
 
@@ -93,7 +93,7 @@ export async function conferirRascunhoEAdminDoEncaminhamento(contexto: SaidaDe<t
   const autor = sessao('autor');
   const primeiro = sessao('primeiro-coordenador');
   const segundo = sessao('segundo-coordenador');
-  const anos = montarAnosDeclarados();
+  const anos = anosDeclaradosEntre(1980, 45);
   const calculo = { pessoaId, vinculoId, inicio: '1980-01-01', fim: '2024-12-31', anos, confirmacaoDados: true };
   const { rascunho, bloco, processo } = await criarRascunhoComBlocoEProcesso(portaHttps, autor, calculo);
   // Fatia 2 (FR-015a; contracts/permissoes-e-emissao.md §5): o admin não escreve em documento.
@@ -111,25 +111,9 @@ export async function conferirRascunhoEAdminDoEncaminhamento(contexto: SaidaDe<t
   return { ...contexto, anos, autor, bloco, calculo, primeiro, processo, rascunho, segundo, sessao };
 }
 
-/** Os 45 anos declarados de 1980 a 2024, sem ocorrências. */
-function montarAnosDeclarados() {
-  return Array.from({ length: 45 }, (_, indice) => ({
-    ano: 1980 + indice,
-    abrangencia: 'intervalo_declarado',
-    faltas: 0,
-    ts: 0,
-    pf: 0,
-    ip: 0,
-    outros: 0,
-    pb: 0,
-    pv: 0,
-    licencaPremio: 0,
-  }));
-}
-
 /** O autor cria o rascunho, grava um bloco com variáveis ausentes e informa o processo (revisão 3). */
 async function criarRascunhoComBlocoEProcesso(portaHttps: number, autor: Sessao, calculo: Calculo) {
-  const criado = await requisitarApi(portaHttps, caPem, {
+  const criado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: { calculo, admissaoEsperada: '1980-01-01', motivo: 'Lançamentos fictícios' },
@@ -144,14 +128,14 @@ async function criarRascunhoComBlocoEProcesso(portaHttps: number, autor: Sessao,
     ativo: true,
     texto: 'Bloco fictício {{nome}} {{inexistente}} {{malformada',
   };
-  const blocos = await requisitarApi(portaHttps, caPem, {
+  const blocos = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${rascunho.id}/blocos`,
     corpo: { revisao: 1, blocos: [bloco], motivo: 'Bloco fictício' },
     ...autor,
   });
   expect(blocos.status, blocos.corpo).toBe(200);
-  const processo = await requisitarApi(portaHttps, caPem, {
+  const processo = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${rascunho.id}/processo`,
     corpo: { revisao: 2, processo: '1234/5678', motivo: 'Processo fictício' },
@@ -163,7 +147,7 @@ async function criarRascunhoComBlocoEProcesso(portaHttps: number, autor: Sessao,
 
 /** Lê uma rota como admin, que deve continuar podendo ler. */
 async function lerComoAdmin(portaHttps: number, administrador: Sessao, rotaLeitura: string) {
-  const resposta = await requisitarApi(portaHttps, caPem, {
+  const resposta = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: rotaLeitura,
     cookie: administrador.cookie,
@@ -208,7 +192,7 @@ async function conferirAdminSemEscritaNoDocumento({
       corpo: { revisao: 1, motivo: 'Edição administrativa de DTC' },
     },
   ]) {
-    const recusa = await requisitarApi(portaHttps, caPem, { ...escrita, ...administrador });
+    const recusa = await requisitarApi(portaHttps, { ...escrita, ...administrador });
     expect(recusa.status, `${escrita.metodo} ${escrita.rota}: ${recusa.corpo}`).toBe(403);
     expect(JSON.parse(recusa.corpo).detail).toBe('Seu perfil não permite esta ação.');
     const lido = rascunhoDofSchema.parse(
@@ -229,7 +213,7 @@ async function conferirConfirmacaoAntigaDoAdmin(
     administradorId,
   }: Pick<SaidaDe<typeof inserirFonteDoEncaminhamento>, 'cliente' | 'protetor'> & { administradorId: string },
 ) {
-  const legado = await requisitarApi(portaHttps, caPem, {
+  const legado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: {
@@ -261,14 +245,14 @@ async function conferirConfirmacaoAntigaDoAdmin(
     JSON.parse((await lerComoAdmin(portaHttps, administrador, `/api/v1/documentos/${legadoId}`)).corpo),
   );
   expect(lidoLegado.inicioAjustadoConfirmado).toBe(true);
-  const doAutor = await requisitarApi(portaHttps, caPem, {
+  const doAutor = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${legadoId}`,
     cookie: autor.cookie,
   });
   expect(doAutor.status, doAutor.corpo).toBe(200);
   expect(rascunhoDofSchema.parse(JSON.parse(doAutor.corpo)).inicioAjustadoConfirmado).toBe(true);
-  const confirmarAdmin = await requisitarApi(portaHttps, caPem, {
+  const confirmarAdmin = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `/api/v1/documentos/${legadoId}/confirmar-inicio`,
     corpo: { revisao: lidoLegado.revisao, confirmar: true },

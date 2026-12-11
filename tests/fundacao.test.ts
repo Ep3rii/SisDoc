@@ -27,7 +27,6 @@ import {
   prepararConferenciaDof,
 } from './apoio/fundacao/conferencia-dof/preparacao-e-bloqueios';
 import { conferirPreviaConferidaEDevolucao } from './apoio/fundacao/conferencia-dof/previa-conferida-e-devolucao';
-import { caPem } from './apoio/fundacao/constantes';
 import { conferirConfirmacaoDeInicio } from './apoio/fundacao/encaminhamento-dof/confirmacao-inicio';
 import { devolverEConferirMotivo } from './apoio/fundacao/encaminhamento-dof/devolucao';
 import { encaminharEConferirRecebidos } from './apoio/fundacao/encaminhamento-dof/encaminhar-e-receber';
@@ -172,7 +171,7 @@ describe('fundação em recursos descartáveis', () => {
   });
 
   it('administra usuários com perfis isolados, auditoria, expiração e proteção do último admin', async () => {
-    const encerrar = await iniciarServico(ambiente.portaHttps, caPem, ambiente.arquivoConfig);
+    const encerrar = await iniciarServico(ambiente.portaHttps, ambiente.arquivoConfig);
     const preparo = await prepararAdministracaoDeUsuarios(ambiente);
     try {
       const criados = await conferirCriacaoEPerfisDeUsuarios(preparo);
@@ -187,7 +186,7 @@ describe('fundação em recursos descartáveis', () => {
     const preparo = await prepararBusca(ambiente);
     try {
       const fonte = await carregarVolumeDeBusca(preparo);
-      const encerrar = await iniciarServico(ambiente.portaHttps, caPem, ambiente.arquivoConfig);
+      const encerrar = await iniciarServico(ambiente.portaHttps, ambiente.arquivoConfig);
       try {
         const buscados = await conferirBuscaPorTermos(fonte);
         await conferirFichaEReferencias(buscados);
@@ -203,7 +202,7 @@ describe('fundação em recursos descartáveis', () => {
     const preparo = await prepararCalculoDof(ambiente);
     try {
       const fonte = await inserirFonteDoCalculo(preparo);
-      const encerrar = await iniciarServico(ambiente.portaHttps, caPem, ambiente.arquivoConfig);
+      const encerrar = await iniciarServico(ambiente.portaHttps, ambiente.arquivoConfig);
       try {
         const calculado = await conferirPermissoesDoCalculo(fonte);
         const criado = await criarRascunhoEConferirFonteOcupada(calculado);
@@ -224,7 +223,7 @@ describe('fundação em recursos descartáveis', () => {
     const preparo = await prepararEncaminhamentoDof(ambiente);
     try {
       const fonte = await inserirFonteDoEncaminhamento(preparo);
-      const encerrar = await iniciarServico(ambiente.portaHttps, caPem, ambiente.arquivoConfig);
+      const encerrar = await iniciarServico(ambiente.portaHttps, ambiente.arquivoConfig);
       try {
         const rascunhado = await conferirRascunhoEAdminDoEncaminhamento(fonte);
         const preconferido = await conferirPendenciasDaPreconferencia(rascunhado);
@@ -247,7 +246,7 @@ describe('fundação em recursos descartáveis', () => {
     const preparo = await prepararPreconferenciaDof(ambiente);
     try {
       const fonte = await inserirFonteDaPreconferencia(preparo);
-      const encerrar = await iniciarServico(ambiente.portaHttps, caPem, ambiente.arquivoConfig);
+      const encerrar = await iniciarServico(ambiente.portaHttps, ambiente.arquivoConfig);
       try {
         const provaConferida = await conferirProvaDaFonte(fonte);
         await conferirFonteAlterada(provaConferida);
@@ -263,7 +262,7 @@ describe('fundação em recursos descartáveis', () => {
     const preparo = await prepararConferenciaDof(ambiente);
     try {
       const fonte = await inserirFonteDaConferencia(preparo);
-      const encerrar = await iniciarServico(ambiente.portaHttps, caPem, ambiente.arquivoConfig);
+      const encerrar = await iniciarServico(ambiente.portaHttps, ambiente.arquivoConfig);
       try {
         const bloqueiosConferidos = await conferirBloqueiosDaConferencia(fonte);
         const conferido = await conferirConferenciaConcorrente(bloqueiosConferidos);

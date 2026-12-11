@@ -2,17 +2,12 @@
 // instalado do zero, API externa simulada, uma aplicação com a sincronização configurada e outra sem ela, e três
 // usuários sintéticos. Tudo em 127.0.0.1 e fictício; nada toca a Produção.
 import { randomUUID } from 'node:crypto';
-import {
-  cargaResumoSchema,
-  respostaSessaoSchema,
-  situacaoSincronizacaoSchema,
-  type ConfiguracaoSincronizacao,
-} from '@sisdoc/contratos';
+import { cargaResumoSchema, situacaoSincronizacaoSchema, type ConfiguracaoSincronizacao } from '@sisdoc/contratos';
 import { afterAll, beforeAll, expect } from 'vitest';
-import { gerarHashSenha } from '../../apps/api/dist/seguranca/senhas.js';
 import type { SincronizacaoService } from '../../apps/api/dist/sincronizacao/sincronizacao.js';
 import { origemTeste } from './ambiente-servico';
 import { requisitarHttp, type RespostaHttp } from './http-teste';
+import { gravarUsuarioSintetico, sessaoDoLogin } from './instalacao-descartavel';
 import {
   configuracaoSinc,
   encerrarAmbienteSincronizacao,
@@ -83,25 +78,14 @@ function pedirSincronizacao(
 async function criarUsuario(estado: EstadoSincronizacao, chave: string, papel: string): Promise<void> {
   const id = randomUUID();
   const matricula = `SINC-${chave.toUpperCase()}`;
-  await banco(estado).query(
-    `
-      INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
-      VALUES ($1, $2, $3, $4, $5, false)
-    `,
-    [id, matricula, `Operador sintético ${chave}`, await gerarHashSenha(senhaUsuarios), papel],
-  );
+  await gravarUsuarioSintetico(banco(estado), { id, matricula, chave, papel, senha: senhaUsuarios });
   const login = await requisitar(estado, {
     metodo: 'POST',
     rota: 'auth/login',
     corpo: { matricula, senha: senhaUsuarios },
   });
-  expect(login.status, login.corpo).toBe(200);
   const cookie = login.headers['set-cookie']?.[0].split(';')[0];
-  if (!cookie) throw new Error('Cookie sintético ausente.');
-  estado.usuarios.set(chave, {
-    id,
-    sessao: { cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf },
-  });
+  estado.usuarios.set(chave, { id, sessao: sessaoDoLogin(login.status, login.corpo, cookie) });
 }
 
 async function situacao(estado: EstadoSincronizacao, quem: string, porta: number) {

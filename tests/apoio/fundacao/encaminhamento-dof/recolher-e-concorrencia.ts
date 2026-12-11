@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { conectarBanco, criarCliente, rejeitarSql } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { encaminharEConferirRecebidos } from './encaminhar-e-receber';
@@ -29,7 +28,7 @@ async function recolherEConferirMotivoCifrado(contexto: Contexto, motivo: string
   const { portaHttps } = contexto.ambiente;
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/recolher`,
         corpo: { revisao: 4, motivo: ' ' },
@@ -37,7 +36,7 @@ async function recolherEConferirMotivoCifrado(contexto: Contexto, motivo: string
       })
     ).status,
   ).toBe(400);
-  const recolhido = await requisitarApi(portaHttps, caPem, {
+  const recolhido = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `${rota}/recolher`,
     corpo: { revisao: 4, motivo },
@@ -48,7 +47,7 @@ async function recolherEConferirMotivoCifrado(contexto: Contexto, motivo: string
     revisao: 5,
     encaminhamento: null,
   });
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
   const historico = await cliente.query<{ id: string; motivo_cifrado: Buffer }>(
     `
           SELECT id, motivo_cifrado FROM documentos.encaminhamento_dof WHERE documento_id = $1
@@ -97,7 +96,7 @@ async function conferirDestinatarioOcupado(contexto: Contexto) {
   try {
     await usuarioOcupado.query('BEGIN');
     await usuarioOcupado.query('SELECT id FROM seguranca.usuario WHERE id = $1 FOR UPDATE', [destinatarioId]);
-    const ocupado = await requisitarApi(portaHttps, caPem, {
+    const ocupado = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: `${rota}/encaminhar`,
       corpo: { revisao: 5, destinatarioId },
@@ -117,7 +116,7 @@ async function encaminharConcorrentemente(contexto: Contexto): Promise<Sessao> {
   const { portaHttps } = contexto.ambiente;
   const concorrentes = await Promise.all(
     [destinatarioId, outroCoordenadorId].map((destino) =>
-      requisitarApi(portaHttps, caPem, {
+      requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/encaminhar`,
         corpo: { revisao: 5, destinatarioId: destino },
@@ -168,7 +167,7 @@ async function conferirLeituraDuranteRecolhimento(contexto: Contexto, receptor: 
     );
     await bloqueador.query('UPDATE documentos.documento SET revisao = revisao + 1 WHERE id = $1', [rascunho.id]);
     let leituraFinalizada = false;
-    const leitura = requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: receptor.cookie });
+    const leitura = requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: receptor.cookie });
     void leitura.then(
       () => {
         leituraFinalizada = true;

@@ -1,7 +1,6 @@
 import { dadosFontePreviaDofSchema, rascunhoDofSchema } from '@sisdoc/contratos';
 import { expect } from 'vitest';
 import { conectarBanco, rejeitarSql } from '../banco';
-import { caPem } from '../constantes';
 import { requisitarApi } from '../http';
 import type { Contexto } from './encaminhar-e-receber';
 
@@ -11,20 +10,20 @@ import type { Contexto } from './encaminhar-e-receber';
 export async function conferirLeituraPeloDestinatario(contexto: Contexto) {
   const { cpf, primeiro, rascunho, rota, rotaPreconferencia, segundo, verificar } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const recebido = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie });
+  const recebido = await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: primeiro.cookie });
   expect(recebido.status, recebido.corpo).toBe(200);
   expect(rascunhoDofSchema.parse(JSON.parse(recebido.corpo)).resultado.periodo.linhas).toHaveLength(45);
   expect((await verificar(primeiro.cookie)).revisao).toBe(4);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: rotaPreconferencia,
         cookie: segundo.cookie,
       })
     ).status,
   ).toBe(404);
-  const previa = await requisitarApi(portaHttps, caPem, {
+  const previa = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `${rota}/previa`,
     cookie: primeiro.cookie,
@@ -32,7 +31,7 @@ export async function conferirLeituraPeloDestinatario(contexto: Contexto) {
   expect(previa.status, previa.corpo).toBe(200);
   expect(previa.headers['x-sisdoc-revisao']).toBe('4');
   expect(previa.corpo).toContain('Bloco fictício');
-  const dadosRecebidos = await requisitarApi(portaHttps, caPem, {
+  const dadosRecebidos = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `${rota}/dados-previa`,
     cookie: primeiro.cookie,
@@ -51,17 +50,17 @@ export async function conferirConsultaEEdicaoBloqueadas(contexto: Contexto) {
   const { portaHttps } = contexto.ambiente;
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: `${rota}/dados-previa`,
         cookie: segundo.cookie,
       })
     ).status,
   ).toBe(200);
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: segundo.cookie })).status).toBe(200);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: segundo.cookie })).status).toBe(200);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota,
         cookie: sessao('outro-analista').cookie,
@@ -70,7 +69,7 @@ export async function conferirConsultaEEdicaoBloqueadas(contexto: Contexto) {
   ).toBe(200);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/recolher`,
         corpo: { revisao: 4, motivo: 'Tentativa indevida' },
@@ -86,8 +85,8 @@ export async function conferirConsultaEEdicaoBloqueadas(contexto: Contexto) {
     },
     { rota: `${rota}/processo`, corpo: { revisao: 4, processo: '4321/8765', motivo: 'Tentativa' } },
   ]) {
-    expect((await requisitarApi(portaHttps, caPem, { metodo: 'PATCH', ...alteracao, ...autor })).status).toBe(409);
-    expect((await requisitarApi(portaHttps, caPem, { metodo: 'PATCH', ...alteracao, ...primeiro })).status).toBe(409);
+    expect((await requisitarApi(portaHttps, { metodo: 'PATCH', ...alteracao, ...autor })).status).toBe(409);
+    expect((await requisitarApi(portaHttps, { metodo: 'PATCH', ...alteracao, ...primeiro })).status).toBe(409);
   }
 }
 
@@ -139,10 +138,10 @@ export async function conferirDestinatarioSemPerfil(contexto: Contexto) {
   const { portaHttps } = contexto.ambiente;
   await cliente.query("UPDATE seguranca.usuario SET papel = 'analista' WHERE id = $1", [destinatarioId]);
   try {
-    expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
+    expect((await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
     expect(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'GET',
           rota: rotaPreconferencia,
           cookie: primeiro.cookie,
@@ -151,7 +150,7 @@ export async function conferirDestinatarioSemPerfil(contexto: Contexto) {
     ).toBe(404);
     expect(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'GET',
           rota: `${rota}/dados-previa`,
           cookie: primeiro.cookie,
@@ -160,14 +159,14 @@ export async function conferirDestinatarioSemPerfil(contexto: Contexto) {
     ).toBe(200);
     expect(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'GET',
           rota: '/api/v1/documentos/encaminhados',
           cookie: primeiro.cookie,
         })
       ).status,
     ).toBe(403);
-    const indisponivel = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: autor.cookie });
+    const indisponivel = await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: autor.cookie });
     expect(rascunhoDofSchema.parse(JSON.parse(indisponivel.corpo)).encaminhamento?.destinatarioDisponivel).toBe(false);
   } finally {
     await cliente.query("UPDATE seguranca.usuario SET papel = 'coordenador' WHERE id = $1", [destinatarioId]);

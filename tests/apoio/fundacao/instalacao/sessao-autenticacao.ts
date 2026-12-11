@@ -3,25 +3,25 @@ import { expect } from 'vitest';
 import { z } from 'zod';
 import type { AmbienteFundacao } from '../ambiente';
 import { conectarBanco } from '../banco';
-import { administradorTeste, caPem, senhaAdmin, senhaAdminNova, senhaComum } from '../constantes';
+import { administradorTeste, senhaAdmin, senhaAdminNova, senhaComum } from '../constantes';
 import { requisitar, requisitarApi } from '../http';
 import { iniciarServico } from '../processos';
 
 export async function iniciarServicoComHealth(ambiente: AmbienteFundacao): Promise<void> {
   const { arquivoConfig, portaHttps } = ambiente;
 
-  const encerrar = await iniciarServico(portaHttps, caPem, arquivoConfig);
+  const encerrar = await iniciarServico(portaHttps, arquivoConfig);
   try {
-    const health = await requisitar(portaHttps, caPem);
+    const health = await requisitar(portaHttps);
     expect(health.status).toBe(200);
     expect(JSON.parse(health.corpo)).toEqual({ status: 'ok' });
     expect(health.headers['cache-control']).toBe('no-store');
     expect(health.headers['content-security-policy']).toContain("default-src 'self'");
     expect(health.headers['strict-transport-security']).toContain('max-age=');
-    const pagina = await requisitar(portaHttps, caPem, '/');
+    const pagina = await requisitar(portaHttps, '/');
     expect(pagina.status).toBe(200);
     expect(pagina.corpo).toContain('<title>SisDoc</title>');
-    expect((await requisitar(portaHttps, caPem, '/api/v1/servidores')).status).toBe(401);
+    expect((await requisitar(portaHttps, '/api/v1/servidores')).status).toBe(401);
   } finally {
     await encerrar();
   }
@@ -35,7 +35,7 @@ const formatoSessao = z.object({
 export async function autenticarPorHttps(ambiente: AmbienteFundacao): Promise<void> {
   const { arquivoConfig, portaHttps } = ambiente;
 
-  const encerrar = await iniciarServico(portaHttps, caPem, arquivoConfig);
+  const encerrar = await iniciarServico(portaHttps, arquivoConfig);
   try {
     await conferirLoginsRecusados(portaHttps);
     const { cookie, csrf } = await entrarComSenhaInicial(ambiente);
@@ -49,22 +49,22 @@ export async function autenticarPorHttps(ambiente: AmbienteFundacao): Promise<vo
 
 /** Sem sessão, 401 em problem+json; de outra origem, 403; matrícula inexistente e senha errada respondem igual. */
 async function conferirLoginsRecusados(portaHttps: number) {
-  const semSessao = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/auth/me' });
+  const semSessao = await requisitarApi(portaHttps, { metodo: 'GET', rota: '/api/v1/auth/me' });
   expect(semSessao.status).toBe(401);
   expect(semSessao.headers['content-type']).toContain('application/problem+json');
-  const origemInvalida = await requisitarApi(portaHttps, caPem, {
+  const origemInvalida = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/login',
     origem: 'https://outro.local',
     corpo: { matricula: administradorTeste.matricula, senha: senhaAdmin },
   });
   expect(origemInvalida.status).toBe(403);
-  const inexistente = await requisitarApi(portaHttps, caPem, {
+  const inexistente = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/login',
     corpo: { matricula: 'INEXISTENTE-SINTETICA', senha: senhaAdmin },
   });
-  const incorreta = await requisitarApi(portaHttps, caPem, {
+  const incorreta = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/login',
     corpo: { matricula: administradorTeste.matricula, senha: 'SenhaErradaFicticia!12345' },
@@ -77,7 +77,7 @@ async function conferirLoginsRecusados(portaHttps: number) {
 /** Entra com a senha inicial: troca obrigatória, cookie seguro e sessão guardada só pelo hash, por 8 horas. */
 async function entrarComSenhaInicial(ambiente: AmbienteFundacao) {
   const { portaHttps } = ambiente;
-  const login = await requisitarApi(portaHttps, caPem, {
+  const login = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/login',
     corpo: { matricula: administradorTeste.matricula, senha: senhaAdmin },
@@ -110,20 +110,18 @@ async function entrarComSenhaInicial(ambiente: AmbienteFundacao) {
 
 /** A sessão vale para /me (mas não para a administração); a troca exige CSRF, mesma origem e senha nova e incomum. */
 async function conferirSessaoERecusasDaTroca(portaHttps: number, cookie: string, csrf: string) {
-  const me = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/auth/me', cookie });
+  const me = await requisitarApi(portaHttps, { metodo: 'GET', rota: '/api/v1/auth/me', cookie });
   expect(me.status).toBe(200);
   expect(formatoSessao.parse(JSON.parse(me.corpo)).csrf).toBe(csrf);
-  expect(
-    (await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/admin/usuarios', cookie })).status,
-  ).toBe(403);
-  const semCsrf = await requisitarApi(portaHttps, caPem, {
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota: '/api/v1/admin/usuarios', cookie })).status).toBe(403);
+  const semCsrf = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
     corpo: { senhaAtual: senhaAdmin, senhaNova: senhaAdminNova },
   });
   expect(semCsrf.status).toBe(403);
-  const outraOrigem = await requisitarApi(portaHttps, caPem, {
+  const outraOrigem = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
@@ -132,7 +130,7 @@ async function conferirSessaoERecusasDaTroca(portaHttps: number, cookie: string,
     corpo: { senhaAtual: senhaAdmin, senhaNova: senhaAdminNova },
   });
   expect(outraOrigem.status).toBe(403);
-  const senhaComumResposta = await requisitarApi(portaHttps, caPem, {
+  const senhaComumResposta = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
@@ -141,7 +139,7 @@ async function conferirSessaoERecusasDaTroca(portaHttps: number, cookie: string,
   });
   expect(senhaComumResposta.status).toBe(400);
   expect(senhaComumResposta.corpo).toContain('lista local de senhas comuns');
-  const mesmaSenha = await requisitarApi(portaHttps, caPem, {
+  const mesmaSenha = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
@@ -153,7 +151,7 @@ async function conferirSessaoERecusasDaTroca(portaHttps: number, cookie: string,
 
 /** A troca de senha encerra a sessão atual. */
 async function trocarSenha(portaHttps: number, cookie: string, csrf: string) {
-  const troca = await requisitarApi(portaHttps, caPem, {
+  const troca = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/trocar-senha',
     cookie,
@@ -162,12 +160,12 @@ async function trocarSenha(portaHttps: number, cookie: string, csrf: string) {
   });
   expect(troca.status).toBe(200);
   expect(troca.headers['set-cookie']?.[0]).toContain('Max-Age=0');
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/auth/me', cookie })).status).toBe(401);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota: '/api/v1/auth/me', cookie })).status).toBe(401);
 }
 
 /** O novo login não exige troca; entrar de novo rotaciona o cookie; o logout exige CSRF e encerra a sessão. */
 async function conferirNovoLoginERotacao(portaHttps: number, cookie: string) {
-  const novoLogin = await requisitarApi(portaHttps, caPem, {
+  const novoLogin = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/login',
     corpo: { matricula: administradorTeste.matricula, senha: senhaAdminNova },
@@ -178,7 +176,7 @@ async function conferirNovoLoginERotacao(portaHttps: number, cookie: string) {
   const novoCookie = novoLogin.headers['set-cookie']?.[0].split(';')[0];
   if (!novoCookie) throw new Error('Novo cookie ausente.');
   expect(novoCookie).not.toBe(cookie);
-  const rotacao = await requisitarApi(portaHttps, caPem, {
+  const rotacao = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/login',
     cookie: novoCookie,
@@ -189,12 +187,12 @@ async function conferirNovoLoginERotacao(portaHttps: number, cookie: string) {
   const cookieRotacionado = rotacao.headers['set-cookie']?.[0].split(';')[0];
   if (!cookieRotacionado) throw new Error('Cookie rotacionado ausente.');
   expect(cookieRotacionado).not.toBe(novoCookie);
-  expect(
-    (await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/auth/me', cookie: novoCookie })).status,
-  ).toBe(401);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota: '/api/v1/auth/me', cookie: novoCookie })).status).toBe(
+    401,
+  );
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/auth/logout',
         cookie: cookieRotacionado,
@@ -202,7 +200,7 @@ async function conferirNovoLoginERotacao(portaHttps: number, cookie: string) {
       })
     ).status,
   ).toBe(403);
-  const logout = await requisitarApi(portaHttps, caPem, {
+  const logout = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/logout',
     cookie: cookieRotacionado,
@@ -210,7 +208,6 @@ async function conferirNovoLoginERotacao(portaHttps: number, cookie: string) {
   });
   expect(logout.status).toBe(200);
   expect(
-    (await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/auth/me', cookie: cookieRotacionado }))
-      .status,
+    (await requisitarApi(portaHttps, { metodo: 'GET', rota: '/api/v1/auth/me', cookie: cookieRotacionado })).status,
   ).toBe(401);
 }

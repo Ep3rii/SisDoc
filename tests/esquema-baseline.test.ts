@@ -2,14 +2,12 @@
 // (specs/000-baseline/data-model.md) e não tem nenhuma coluna de origem.
 import { randomBytes } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
-import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
-import EmbeddedPostgres from 'embedded-postgres';
 import { Client } from 'pg';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { aplicarEsquema } from '../apps/api/dist/esquema/esquema.js';
-import { iniciarPostgres } from './apoio/ambiente-servico';
+import { criarClusterPostgres, portaLivre } from './apoio/banco-descartavel';
 import { COLUNAS_DE_APOIO, colunasEsperadas } from './apoio/dicionario-dados';
 
 const COLUNAS_DE_ORIGEM = [
@@ -24,18 +22,8 @@ const COLUNAS_DE_ORIGEM = [
   'importado_em',
 ];
 
-async function portaLivre(): Promise<number> {
-  const servidor = net.createServer();
-  await new Promise<void>((resolver) => servidor.listen(0, '127.0.0.1', resolver));
-  const endereco = servidor.address();
-  await new Promise<void>((resolver) => servidor.close(() => resolver()));
-  if (!endereco || typeof endereco === 'string') throw new Error('Porta indisponível.');
-  return endereco.port;
-}
-
 describe('esquema do modelo de dados alvo (000-baseline)', () => {
   let temporario = '';
-  let postgres: EmbeddedPostgres | undefined;
   let parar: (() => Promise<void>) | undefined;
   let cliente: Client | undefined;
 
@@ -44,21 +32,13 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     temporario = await mkdtemp(path.join(base, 'sisdoc-esquema-'));
     const porta = await portaLivre();
     const senha = randomBytes(18).toString('base64url');
-    postgres = new EmbeddedPostgres({
-      databaseDir: path.join(temporario, 'postgres'),
-      user: 'postgres',
-      password: senha,
-      port: porta,
-      persistent: true,
-      authMethod: 'scram-sha-256',
-      initdbFlags: ['--encoding=UTF8'],
-      postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
-      onLog: () => {},
+    const cluster = await criarClusterPostgres({
+      diretorio: path.join(temporario, 'postgres'),
+      porta,
+      senhaSuperusuario: senha,
     });
-    await postgres.initialise();
-    parar = await iniciarPostgres(postgres, path.join(temporario, 'postgres'), porta);
-    const administrador = postgres.getPgClient();
-    await administrador.connect();
+    parar = cluster.parar;
+    const administrador = cluster.administrador;
     await administrador.query('CREATE ROLE sisdoc_aplicativo LOGIN');
     await administrador.query('CREATE DATABASE sisdoc_esquema');
     await administrador.end();

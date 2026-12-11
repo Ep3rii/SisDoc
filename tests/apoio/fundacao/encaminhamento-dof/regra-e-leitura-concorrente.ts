@@ -4,7 +4,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { CHAVE_BLOQUEIO_FONTE_DOF } from '../../../../apps/api/dist/esquema/constantes.js';
 import { conectarBanco, criarCliente } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirFonteDivergenteEProtegida } from './fonte-divergente-e-protegida';
@@ -173,7 +172,7 @@ async function conferirPreconferenciaComFonteOcupada(contexto: Contexto) {
   try {
     await escritorFonte.query('BEGIN');
     await escritorFonte.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [vinculoId]);
-    const ocupada = await requisitarApi(portaHttps, caPem, {
+    const ocupada = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: rotaPreconferencia,
       cookie: autor.cookie,

@@ -4,15 +4,18 @@ import type { Page, Request, Route } from 'playwright';
 import { calcularPreviaDof } from '@sisdoc/calculo';
 import { criarRascunhoDofSchema, mascararCpf } from '@sisdoc/contratos';
 import {
+  cadastroServidoraFicticia,
   coordenador,
   cpf,
   csrf,
   documentoNovo,
   emissoesFicticias,
+  fichaServidoraFicticia,
   financeiro,
   funcional,
   pessoas,
   situacao,
+  usuarioAnalistaFicticio,
   vinculos,
 } from './cliques-massa.js';
 import { consultaReferenciaValida } from './consulta-referencia';
@@ -48,13 +51,7 @@ const json = (corpo: unknown, status = 200): Resposta => ({
 function respostaDaSessao(caminho: string): Resposta | undefined {
   if (caminho === 'auth/me')
     return json({
-      usuario: {
-        id: '44444444-4444-4444-8444-444444444444',
-        matricula: 'ANALISTA-FICTICIO',
-        nome: 'Analista fictício',
-        papel: 'analista',
-        trocaSenhaObrigatoria: false,
-      },
+      usuario: usuarioAnalistaFicticio,
       csrf,
     });
   if (caminho === 'notificacoes/declaracoes') return json({ encaminhados: 0, retornos: 0 });
@@ -83,42 +80,6 @@ function buscaDeServidores(url: URL): unknown {
   };
 }
 
-function fichaDaServidora(): unknown {
-  return {
-    pessoa: { id: pessoas[0], nome: 'Servidora fictícia 1', cpf },
-    matriculas: [
-      {
-        matricula: '15-1',
-        matricula2: null,
-        vinculos: [
-          {
-            id: vinculos[0],
-            numeroVinculo: 1,
-            situacao: 'ATIVO',
-            categoria: null,
-            regimeJuridico: 'ESTATUTARIO',
-            tipoVinculo: null,
-            cargo: 'Cargo fictício',
-            classe: null,
-            nivel: null,
-            referencia: 'UNICA',
-            setor: 'Setor fictício',
-            orgao: 'Órgão fictício',
-            unidadeExercicio: null,
-            turno: null,
-            jornadaSemanal: 40,
-            admissao: '2005-03-01',
-            desligamento: null,
-          },
-        ],
-      },
-    ],
-    dependentes: [],
-    totalVinculos: 1,
-    totalHistoricoFuncional: 20,
-  };
-}
-
 /** Históricos da servidora; a consulta fora do contrato é recusada e conta como erro. */
 function referenciasDaServidora(sim: SimulacaoFicha, url: URL): Resposta {
   if (!consultaReferenciaValida(url.toString())) {
@@ -136,32 +97,7 @@ function referenciasDaServidora(sim: SimulacaoFicha, url: URL): Resposta {
     vinculoId: vinculos[0],
     revisaoPessoa: '1',
     revisaoVinculo: '1',
-    cadastro: {
-      nome: 'Servidora fictícia 1',
-      cpf,
-      nascimento: null,
-      nomeMae: null,
-      nomePai: null,
-      pisPasep: null,
-      rgNumero: null,
-      rgOrgao: null,
-      rgExpedicao: null,
-      tituloEleitor: null,
-      endereco: null,
-      matricula: '15-1',
-      numeroVinculo: 1,
-      situacao: 'ATIVO',
-      regimeJuridico: null,
-      cargo: null,
-      classe: null,
-      nivel: null,
-      referencia: null,
-      setor: null,
-      orgaoCodigo: null,
-      orgao: null,
-      admissao: '2005-03-01',
-      desligamento: null,
-    },
+    cadastro: cadastroServidoraFicticia,
     pessoa: { Nome: 'Servidora fictícia 1' },
     registros: fonte.filter((r) => !filtro || r.campos.tipo === filtro),
     proximoCursor: null,
@@ -170,7 +106,7 @@ function referenciasDaServidora(sim: SimulacaoFicha, url: URL): Resposta {
 
 function respostaDeServidores(sim: SimulacaoFicha, url: URL, caminho: string): Resposta | undefined {
   if (caminho === 'servidores') return json(buscaDeServidores(url));
-  if (caminho === `servidores/${pessoas[0]}/ficha`) return json(fichaDaServidora());
+  if (caminho === `servidores/${pessoas[0]}/ficha`) return json(fichaServidoraFicticia(20));
   if (caminho === `servidores/${pessoas[0]}/documentos`) return json({ itens: [], proximoCursor: null });
   if (caminho === `servidores/${pessoas[0]}/referencias`) return referenciasDaServidora(sim, url);
   return undefined;

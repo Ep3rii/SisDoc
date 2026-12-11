@@ -3,10 +3,10 @@ import { agora, documentoId, nomes, quantidade, usuarioId, uuid } from './fixtur
 import type { ConfiguracaoVisual } from './tipos';
 
 /**
- * Ações do Histórico pela matriz real de perfis (R12; mesma regra de `emissoes.ts`): a fixture não
- * inventa permissão. O escopo simulado é o próprio, então o usuário participa da emissão e a vê
- * (`podeVer`: participa e consulta emissões, ou consulta histórico de terceiros); baixar exige
- * ainda o PDF disponível.
+ * Ações do Histórico pela matriz real de perfis (R12; mesma regra de `acoesDaEmissao` em
+ * apps/api/src/documentos/situacao-emissao.ts): a fixture não inventa permissão. O escopo simulado é
+ * o próprio, então o usuário participa da emissão e a vê (`podeVerEmissao`: participa e consulta
+ * emissões, ou consulta histórico de terceiros); baixar exige ainda o PDF disponível.
  */
 export function acoesHistorico(config: ConfiguracaoVisual, status: 'emitido' | 'cancelado', pdfDisponivel: boolean) {
   if (config.perfil === 'sem-login')

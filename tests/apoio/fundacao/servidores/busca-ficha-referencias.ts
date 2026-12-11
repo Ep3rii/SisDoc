@@ -6,7 +6,6 @@ import {
 } from '@sisdoc/contratos';
 import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirBuscaPorTermos } from './busca-preparacao';
@@ -33,7 +32,7 @@ async function conferirBuscaSemTermo(contexto: Contexto) {
   const { portaHttps } = contexto.ambiente;
   const vinculoAleatorio = randomUUID();
   for (const query of ['', '?limite=50', `?cursor=${vinculoAleatorio}`, `?limite=50&cursor=${vinculoAleatorio}`]) {
-    const semTermo = await requisitarApi(portaHttps, caPem, {
+    const semTermo = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `/api/v1/servidores${query}`,
       cookie: analista.cookie,
@@ -42,9 +41,7 @@ async function conferirBuscaSemTermo(contexto: Contexto) {
     const corpo = JSON.parse(semTermo.corpo) as Record<string, unknown>;
     expect(corpo).not.toHaveProperty('itens');
     expect(JSON.stringify(corpo)).toContain('Informe o termo de busca.');
-    expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: `/api/v1/servidores${query}` })).status).toBe(
-      401,
-    );
+    expect((await requisitarApi(portaHttps, { metodo: 'GET', rota: `/api/v1/servidores${query}` })).status).toBe(401);
   }
 }
 
@@ -56,7 +53,7 @@ async function conferirPaginacaoPorNome(contexto: Contexto) {
     paginaBuscaServidoresSchema.parse(
       JSON.parse(
         (
-          await requisitarApi(portaHttps, caPem, {
+          await requisitarApi(portaHttps, {
             metodo: 'GET',
             rota: `/api/v1/servidores?tipo=nome&q=${encodeURIComponent('PESSOA FICTICIA')}${query}`,
             cookie: analista.cookie,
@@ -83,7 +80,7 @@ async function conferirDetalheEFichaPorPerfil(contexto: Contexto, pessoaId: stri
     const detalhe = detalheServidorSchema.parse(
       JSON.parse(
         (
-          await requisitarApi(portaHttps, caPem, {
+          await requisitarApi(portaHttps, {
             metodo: 'GET',
             rota: `/api/v1/servidores/${pessoaId}`,
             cookie: sessao.cookie,
@@ -101,7 +98,7 @@ async function conferirDetalheEFichaPorPerfil(contexto: Contexto, pessoaId: stri
     const ficha = fichaServidorSchema.parse(
       JSON.parse(
         (
-          await requisitarApi(portaHttps, caPem, {
+          await requisitarApi(portaHttps, {
             metodo: 'GET',
             rota: `/api/v1/servidores/${pessoaId}/ficha`,
             cookie: sessao.cookie,
@@ -124,7 +121,7 @@ async function lerPrimeiroVinculo(contexto: Contexto, pessoaId: string): Promise
   return detalheServidorSchema.parse(
     JSON.parse(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'GET',
           rota: `/api/v1/servidores/${pessoaId}`,
           cookie: analista.cookie,
@@ -139,7 +136,7 @@ async function conferirReferenciasDoVinculo(contexto: Contexto, pessoaId: string
   const { alvo, analista, matriculaA, pessoaAlvo } = contexto;
   const { portaHttps } = contexto.ambiente;
   const referencia = async (query: string) => {
-    const resposta = await requisitarApi(portaHttps, caPem, {
+    const resposta = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `/api/v1/servidores/${pessoaId}/referencias?vinculoId=${vinculoId}&${query}`,
       cookie: analista.cookie,
@@ -179,7 +176,7 @@ async function conferirSemEdicaoEAuditoria(contexto: Contexto, pessoaId: string,
   const { portaHttps } = contexto.ambiente;
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: `/api/v1/servidores/${randomUUID()}/referencias?vinculoId=${vinculoId}`,
         cookie: analista.cookie,
@@ -189,7 +186,7 @@ async function conferirSemEdicaoEAuditoria(contexto: Contexto, pessoaId: string,
   // Não há mais edição local do cadastro (R7).
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: `/api/v1/servidores/${pessoaId}`,
         corpo: {},

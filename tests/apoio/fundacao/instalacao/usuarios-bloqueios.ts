@@ -4,7 +4,7 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect } from 'vitest';
 import { carregarConfiguracao } from '../../../../apps/api/dist/configuracao.js';
-import { administradorTeste, caPem, senhaAdmin, senhaAdminNova } from '../constantes';
+import { administradorTeste, senhaAdmin, senhaAdminNova } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import { executarInterativo, iniciarServico, portaLivre } from '../processos';
@@ -29,7 +29,7 @@ async function conferirBloqueioPorMatricula(contexto: Contexto) {
   const bloqueado = await criar(admin, 'BLOQUEIO-SINTETICO', 'analista');
   const falhas = await Promise.all(
     Array.from({ length: 5 }, () =>
-      requisitarApi(portaHttps, caPem, {
+      requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/auth/login',
         corpo: { matricula: 'BLOQUEIO-SINTETICO', senha: 'SenhaErradaFicticia!12345' },
@@ -46,7 +46,7 @@ async function conferirBloqueioPorMatricula(contexto: Contexto) {
   expect(estadoBloqueio.rows[0]).toEqual({ tentativas_falhas: 5, bloqueado: true });
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/auth/login',
         corpo: { matricula: 'BLOQUEIO-SINTETICO', senha: senhaInicial },
@@ -72,7 +72,7 @@ async function conferirBloqueioPorIp(contexto: Contexto) {
   );
   const falhasIp = await Promise.all(
     Array.from({ length: 20 }, (_, indice) =>
-      requisitarApi(portaHttps, caPem, {
+      requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/auth/login',
         corpo: { matricula: `IP-INVALIDO-SINTETICO-${indice}`, senha: senhaInicial },
@@ -86,7 +86,7 @@ async function conferirBloqueioPorIp(contexto: Contexto) {
   expect(estadoIp.rows).toEqual([{ falhas: 20, bloqueado: true }]);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/auth/login',
         corpo: { matricula: administradorTeste.matricula, senha: senhaAdminNova },
@@ -139,9 +139,9 @@ async function conferirServicoSemListaDeSenhas(contexto: Contexto) {
   semLista.porta = await portaLivre();
   const arquivoSemLista = path.join(temporario, 'configuracao-sem-lista.json');
   await writeFile(arquivoSemLista, JSON.stringify(semLista), 'utf8');
-  const encerrarSemLista = await iniciarServico(semLista.porta, caPem, arquivoSemLista);
+  const encerrarSemLista = await iniciarServico(semLista.porta, arquivoSemLista);
   try {
-    const loginSemLista = await requisitarApi(semLista.porta, caPem, {
+    const loginSemLista = await requisitarApi(semLista.porta, {
       metodo: 'POST',
       rota: '/api/v1/auth/login',
       corpo: { matricula: administradorTeste.matricula, senha: senhaAdminNova },
@@ -150,7 +150,7 @@ async function conferirServicoSemListaDeSenhas(contexto: Contexto) {
     const dadosSemLista = respostaSessaoSchema.parse(JSON.parse(loginSemLista.corpo));
     const cookieSemLista = loginSemLista.headers['set-cookie']?.[0].split(';')[0];
     if (!cookieSemLista) throw new Error('Cookie da configuração sem lista ausente.');
-    const falhaLista = await requisitarApi(semLista.porta, caPem, {
+    const falhaLista = await requisitarApi(semLista.porta, {
       metodo: 'POST',
       rota: '/api/v1/admin/usuarios',
       cookie: cookieSemLista,
@@ -166,7 +166,7 @@ async function conferirServicoSemListaDeSenhas(contexto: Contexto) {
     expect(falhaLista.corpo).toContain('Configure a lista local de senhas comuns');
     expect(
       (
-        await requisitarApi(semLista.porta, caPem, {
+        await requisitarApi(semLista.porta, {
           metodo: 'GET',
           rota: '/api/v1/auth/me',
           cookie: cookieSemLista,
@@ -186,7 +186,7 @@ async function conferirFalhasDeCredencialEDeBanco(contexto: Contexto) {
   await cliente.query("UPDATE seguranca.usuario SET senha_hash = 'hash-ficticio-invalido' WHERE id = $1", [
     credencialInvalida.id,
   ]);
-  const erroHash = await requisitarApi(portaHttps, caPem, {
+  const erroHash = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/auth/login',
     corpo: { matricula: 'HASH-INVALIDO-SINTETICO', senha: senhaInicial },
@@ -195,7 +195,7 @@ async function conferirFalhasDeCredencialEDeBanco(contexto: Contexto) {
   expect(erroHash.corpo).toContain('Não foi possível verificar a credencial');
   await cliente.query('REVOKE SELECT ON seguranca.usuario FROM sisdoc_aplicativo');
   try {
-    const falhaBanco = await requisitarApi(portaHttps, caPem, {
+    const falhaBanco = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: '/api/v1/auth/login',
       corpo: { matricula: administradorTeste.matricula, senha: senhaAdminNova },

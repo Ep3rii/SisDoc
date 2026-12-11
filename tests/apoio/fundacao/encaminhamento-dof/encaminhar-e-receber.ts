@@ -8,7 +8,6 @@ import { randomUUID } from 'node:crypto';
 import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect } from 'vitest';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import { iniciarServico, portaLivre } from '../processos';
@@ -48,9 +47,9 @@ async function conferirPreconferenciaSemMascaraValida(contexto: Contexto) {
       arquivoAlternativo,
       JSON.stringify({ ...config, porta: portaAlternativa, processos: caso.processos }),
     );
-    const encerrarAlternativo = await iniciarServico(portaAlternativa, caPem, arquivoAlternativo);
+    const encerrarAlternativo = await iniciarServico(portaAlternativa, arquivoAlternativo);
     try {
-      const respostaAlternativa = await requisitarApi(portaAlternativa, caPem, {
+      const respostaAlternativa = await requisitarApi(portaAlternativa, {
         metodo: 'GET',
         rota: rotaPreconferencia,
         cookie: autor.cookie,
@@ -69,12 +68,12 @@ async function conferirPreconferenciaSemMascaraValida(contexto: Contexto) {
 async function conferirAcessoAoEncaminhamento(contexto: Contexto) {
   const { autor, pedido, rota } = contexto;
   const { portaHttps } = contexto.ambiente;
-  expect(
-    (await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/documentos/encaminhados' })).status,
-  ).toBe(401);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota: '/api/v1/documentos/encaminhados' })).status).toBe(
+    401,
+  );
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: '/api/v1/documentos/encaminhados',
         cookie: autor.cookie,
@@ -83,7 +82,7 @@ async function conferirAcessoAoEncaminhamento(contexto: Contexto) {
   ).toBe(403);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/encaminhar`,
         corpo: pedido,
@@ -97,7 +96,7 @@ async function conferirAcessoAoEncaminhamento(contexto: Contexto) {
 async function conferirCandidatosEDestinatariosInvalidos(contexto: Contexto) {
   const { autor, destinatarioId, outroCoordenadorId, pedido, porChave, rota, sessao } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const candidatos = await requisitarApi(portaHttps, caPem, {
+  const candidatos = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: '/api/v1/documentos/coordenadores?limite=50',
     cookie: autor.cookie,
@@ -114,7 +113,7 @@ async function conferirCandidatosEDestinatariosInvalidos(contexto: Contexto) {
   ]) {
     expect(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'POST',
           rota: `${rota}/encaminhar`,
           corpo: invalido,
@@ -125,7 +124,7 @@ async function conferirCandidatosEDestinatariosInvalidos(contexto: Contexto) {
   }
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/encaminhar`,
         corpo: pedido,
@@ -139,7 +138,7 @@ async function conferirCandidatosEDestinatariosInvalidos(contexto: Contexto) {
 async function encaminharEConferirListas(contexto: Contexto) {
   const { autor, destinatarioId, pedido, primeiro, rascunho, rota, segundo } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const enviado = await requisitarApi(portaHttps, caPem, {
+  const enviado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `${rota}/encaminhar`,
     corpo: pedido,
@@ -151,7 +150,7 @@ async function encaminharEConferirListas(contexto: Contexto) {
     revisao: 4,
     encaminhamento: { destinatarioId, destinatarioDisponivel: true },
   });
-  const recebidos = await requisitarApi(portaHttps, caPem, {
+  const recebidos = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: '/api/v1/documentos/encaminhados',
     cookie: primeiro.cookie,
@@ -159,7 +158,7 @@ async function encaminharEConferirListas(contexto: Contexto) {
   expect(paginaEncaminhamentosDofSchema.parse(JSON.parse(recebidos.corpo)).itens.map((item) => item.id)).toContain(
     rascunho.id,
   );
-  const outrosRecebidos = await requisitarApi(portaHttps, caPem, {
+  const outrosRecebidos = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: '/api/v1/documentos/encaminhados',
     cookie: segundo.cookie,

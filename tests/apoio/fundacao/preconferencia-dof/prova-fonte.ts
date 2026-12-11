@@ -7,7 +7,6 @@ import { gerarHashSenha } from '../../../../apps/api/dist/seguranca/senhas.js';
 import { cpfSintetico } from '../../dados-sinteticos.js';
 import type { AmbienteFundacao } from '../ambiente';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { entrarPerfis, requisitarApi } from '../http';
 
@@ -135,7 +134,7 @@ async function criarRascunhoDeUmAno(
       },
     ],
   };
-  const criado = await requisitarApi(portaHttps, caPem, {
+  const criado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: { calculo, admissaoEsperada: '2020-01-01', motivo: 'Revisão sintética da fonte' },
@@ -149,7 +148,7 @@ async function criarRascunhoDeUmAno(
 /** Ações sobre o rascunho: abrir os dados da prévia (sem cache) e pedir a pré-conferência com a prova da fonte. */
 function criarAcoesDaPrevia(portaHttps: number, rota: string, autor: Sessao) {
   const abrir = async (cookie = autor.cookie) => {
-    const resposta = await requisitarApi(portaHttps, caPem, {
+    const resposta = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `${rota}/dados-previa`,
       cookie,
@@ -159,7 +158,7 @@ function criarAcoesDaPrevia(portaHttps: number, rota: string, autor: Sessao) {
     return dadosFontePreviaDofSchema.parse(JSON.parse(resposta.corpo));
   };
   const verificar = (provaFonte?: string, cookie = autor.cookie) =>
-    requisitarApi(portaHttps, caPem, {
+    requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `${rota}/preconferencia`,
       cookie,
@@ -193,7 +192,7 @@ async function conferirProvaInicial({ abrir, verificar }: Acoes, cpf: string, ou
 
 /** A prévia HTML não traz a prova da fonte. */
 async function conferirHtmlSemProva(portaHttps: number, rota: string, autor: Sessao, provaFonte: string) {
-  const html = await requisitarApi(portaHttps, caPem, {
+  const html = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `${rota}/previa`,
     cookie: autor.cookie,

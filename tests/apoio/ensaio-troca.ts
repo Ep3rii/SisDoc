@@ -14,6 +14,7 @@ import { carregarConfiguracao } from '../../apps/api/dist/configuracao.js';
 import { aguardarSaude, type OpcoesRecriacao } from '../../apps/api/dist/setup/recriar-banco.js';
 import { contaServicoTeste, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
 import { criarClusterPostgres, criarPapeisEBanco, portaLivre } from './banco-descartavel';
+import { restaurarVariavel } from './instalacao-descartavel';
 import {
   comoMigrador,
   nomeBanco,
@@ -161,11 +162,6 @@ async function prepararClusterERaiz(estado: EstadoEnsaio): Promise<void> {
     senhaMigrador,
     senhaAplicativo,
   });
-}
-
-function restaurarVariavel(nome: string, anterior: string | undefined): void {
-  if (anterior === undefined) delete process.env[nome];
-  else process.env[nome] = anterior;
 }
 
 /** Registra (dentro do describe do ensaio) o beforeAll e o afterAll do cluster e da raiz descartáveis. */

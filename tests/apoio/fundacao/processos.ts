@@ -1,19 +1,11 @@
 import { execFile as execFileCallback } from 'node:child_process';
-import net from 'node:net';
 import { setTimeout as delay } from 'node:timers/promises';
 import { promisify } from 'node:util';
 import * as pty from '@lydell/node-pty';
 import { senhaAdmin, senhaAplicativo, senhaMigrador } from './constantes';
 import { requisitar } from './http';
 
-export async function portaLivre(): Promise<number> {
-  const servidor = net.createServer();
-  await new Promise<void>((resolve, reject) => servidor.once('error', reject).listen(0, '127.0.0.1', resolve));
-  const endereco = servidor.address();
-  if (!endereco || typeof endereco === 'string') throw new Error('Porta temporária indisponível.');
-  await new Promise<void>((resolve, reject) => servidor.close((erro) => (erro ? reject(erro) : resolve())));
-  return endereco.port;
-}
+export { portaLivre } from '../banco-descartavel';
 
 /** Variáveis do processo atual, sem as entradas indefinidas, para repassar a processos filhos. */
 export function variaveisDoProcesso(): Record<string, string> {
@@ -80,24 +72,24 @@ export async function executarInterativo(
 }
 
 /** Uma tentativa de health; falha de conexão conta como "ainda não respondeu", após uma pausa curta. */
-async function respondeu(porta: number, ca: string): Promise<boolean> {
+async function respondeu(porta: number): Promise<boolean> {
   try {
-    return (await requisitar(porta, ca)).status === 200;
+    return (await requisitar(porta)).status === 200;
   } catch {
     await delay(200);
     return false;
   }
 }
 
-async function aguardarResposta(porta: number, ca: string): Promise<void> {
+async function aguardarResposta(porta: number): Promise<void> {
   const limite = Date.now() + 30000;
   while (Date.now() < limite) {
-    if (await respondeu(porta, ca)) return;
+    if (await respondeu(porta)) return;
   }
   throw new Error('O serviço não ficou disponível no prazo.');
 }
 
-export async function iniciarServico(porta: number, ca: string, arquivoConfig: string): Promise<() => Promise<void>> {
+export async function iniciarServico(porta: number, arquivoConfig: string): Promise<() => Promise<void>> {
   const terminal = pty.spawn(...shell('npm start'), {
     name: 'xterm-color',
     cols: 200,
@@ -122,7 +114,7 @@ export async function iniciarServico(porta: number, ca: string, arquivoConfig: s
     if (!saiu) throw new Error('O serviço temporário não foi encerrado.');
   };
   try {
-    await aguardarResposta(porta, ca);
+    await aguardarResposta(porta);
   } catch (erro) {
     await encerrar();
     throw erro;

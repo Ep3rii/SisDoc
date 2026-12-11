@@ -3,12 +3,10 @@ import http from 'node:http';
 import { respostaSessaoSchema } from '@sisdoc/contratos';
 import { expect } from 'vitest';
 import { origemTeste } from '../ambiente-servico';
-import { caPem } from './constantes';
 
 /** GET direto à API em loopback; o TLS é do proxy e não participa destes testes. */
 export async function requisitar(
   porta: number,
-  _ca: string,
   rota = '/api/v1/health',
 ): Promise<{
   status: number | undefined;
@@ -40,7 +38,6 @@ export async function requisitar(
 
 export async function requisitarApi(
   porta: number,
-  ca: string,
   opcoes: {
     metodo: 'GET' | 'POST' | 'PATCH';
     rota: string;
@@ -96,7 +93,7 @@ export async function entrarPerfis(
 ): Promise<Map<string, { cookie: string; csrf: string }>> {
   const sessoes = new Map<string, { cookie: string; csrf: string }>();
   for (const usuario of usuarios) {
-    const login = await requisitarApi(porta, caPem, {
+    const login = await requisitarApi(porta, {
       metodo: 'POST',
       rota: '/api/v1/auth/login',
       corpo: { matricula: usuario.matricula, senha },

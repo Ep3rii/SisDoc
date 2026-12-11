@@ -3,7 +3,6 @@ import { writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { expect } from 'vitest';
 import { conferirSqlSintetico, rejeitarSql } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import { iniciarServico, portaLivre } from '../processos';
@@ -33,7 +32,7 @@ async function conferirRecusasDoProcesso(cenario: CenarioProcesso) {
   const { portaHttps } = cenario.ambiente;
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaProcesso,
         corpo: pedidoProcesso,
@@ -43,7 +42,7 @@ async function conferirRecusasDoProcesso(cenario: CenarioProcesso) {
   ).toBe(403);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaProcesso,
         corpo: { ...pedidoProcesso, processo: '12345678' },
@@ -59,7 +58,7 @@ async function conferirRecusasDoProcesso(cenario: CenarioProcesso) {
   ]) {
     expect(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'PATCH',
           rota: rotaProcesso,
           corpo: invalido,
@@ -74,7 +73,7 @@ async function conferirRecusasDoProcesso(cenario: CenarioProcesso) {
 async function salvarEConferirProcessoCifrado(cenario: CenarioProcesso) {
   const { cliente, coordenador, protetor, rascunhoBlocos, rotaProcesso, pedidoProcesso } = cenario;
   const { portaHttps } = cenario.ambiente;
-  const salvoProcesso = await requisitarApi(portaHttps, caPem, {
+  const salvoProcesso = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: rotaProcesso,
     corpo: pedidoProcesso,
@@ -123,7 +122,7 @@ async function conferirConflitosEPreviaDoProcesso(cenario: CenarioProcesso) {
   const { portaHttps } = cenario.ambiente;
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaProcesso,
         corpo: pedidoProcesso,
@@ -133,7 +132,7 @@ async function conferirConflitosEPreviaDoProcesso(cenario: CenarioProcesso) {
   ).toBe(409);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaProcesso,
         corpo: { ...pedidoProcesso, revisao: 6 },
@@ -141,7 +140,7 @@ async function conferirConflitosEPreviaDoProcesso(cenario: CenarioProcesso) {
       })
     ).status,
   ).toBe(409);
-  const previaComProcesso = await requisitarApi(portaHttps, caPem, {
+  const previaComProcesso = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: rotaPrevia,
     cookie: analista.cookie,
@@ -158,7 +157,7 @@ async function conferirAlteracoesConcorrentesEEventos(cenario: CenarioProcesso) 
   const { portaHttps } = cenario.ambiente;
   const alteracoesProcesso = await Promise.all(
     ['1111/1111', '2222/2222'].map((processo) =>
-      requisitarApi(portaHttps, caPem, {
+      requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaProcesso,
         corpo: { revisao: 6, processo, motivo: pedidoProcesso.motivo },
@@ -184,7 +183,7 @@ async function conferirServicoSemMascara(cenario: CenarioProcesso) {
   const portaSemMascara = await portaLivre();
   const arquivoSemMascara = path.join(temporario, 'config-sem-mascara-ficticia.json');
   await writeFile(arquivoSemMascara, JSON.stringify({ ...config, porta: portaSemMascara, processos: undefined }));
-  const encerrarSemMascara = await iniciarServico(portaSemMascara, caPem, arquivoSemMascara);
+  const encerrarSemMascara = await iniciarServico(portaSemMascara, arquivoSemMascara);
   try {
     await conferirRemocaoSemMascara(cenario, portaSemMascara);
   } finally {
@@ -195,7 +194,7 @@ async function conferirServicoSemMascara(cenario: CenarioProcesso) {
 /** Entra no serviço sem máscara, recusa alterar e remove o processo (revisão 8) com confirmação. */
 async function conferirRemocaoSemMascara(cenario: CenarioProcesso, portaSemMascara: number) {
   const { senha, rotaProcesso, pedidoProcesso } = cenario;
-  const loginSemMascara = await requisitarApi(portaSemMascara, caPem, {
+  const loginSemMascara = await requisitarApi(portaSemMascara, {
     metodo: 'POST',
     rota: '/api/v1/auth/login',
     corpo: { matricula: 'CALCULO-ANALISTA-FICTICIO', senha },
@@ -204,7 +203,7 @@ async function conferirRemocaoSemMascara(cenario: CenarioProcesso, portaSemMasca
   const sessaoSemMascara = respostaSessaoSchema.parse(JSON.parse(loginSemMascara.corpo));
   const cookieSemMascara = loginSemMascara.headers['set-cookie']?.[0].split(';')[0];
   if (!cookieSemMascara) throw new Error('Cookie da sessão sintética sem máscara ausente.');
-  const semMascara = await requisitarApi(portaSemMascara, caPem, {
+  const semMascara = await requisitarApi(portaSemMascara, {
     metodo: 'PATCH',
     rota: rotaProcesso,
     corpo: { revisao: 7, processo: '3333/3333', motivo: pedidoProcesso.motivo },
@@ -213,7 +212,7 @@ async function conferirRemocaoSemMascara(cenario: CenarioProcesso, portaSemMasca
   });
   expect(semMascara.status, semMascara.corpo).toBe(503);
   expect(semMascara.corpo).toContain('Nenhuma máscara de processo foi configurada');
-  const remocaoSemConfirmacao = await requisitarApi(portaSemMascara, caPem, {
+  const remocaoSemConfirmacao = await requisitarApi(portaSemMascara, {
     metodo: 'PATCH',
     rota: rotaProcesso,
     corpo: { revisao: 7, processo: null, motivo: 'Remoção fictícia' },
@@ -221,7 +220,7 @@ async function conferirRemocaoSemMascara(cenario: CenarioProcesso, portaSemMasca
     csrf: sessaoSemMascara.csrf,
   });
   expect(remocaoSemConfirmacao.status).toBe(400);
-  const remocao = await requisitarApi(portaSemMascara, caPem, {
+  const remocao = await requisitarApi(portaSemMascara, {
     metodo: 'PATCH',
     rota: rotaProcesso,
     corpo: { revisao: 7, processo: null, motivo: 'Remoção fictícia', confirmarRemocao: true },

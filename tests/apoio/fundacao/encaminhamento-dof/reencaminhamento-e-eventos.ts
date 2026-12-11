@@ -2,7 +2,6 @@ import { rascunhoDofSchema, ultimaDevolucaoDofSchema } from '@sisdoc/contratos';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { devolverEConferirMotivo } from './devolucao';
@@ -45,7 +44,7 @@ async function conferirDevolucaoDuranteRecolhimento(contexto: Contexto) {
       rascunho.id,
     ]);
     let finalizada = false;
-    const devolucaoConcorrente = requisitarApi(portaHttps, caPem, {
+    const devolucaoConcorrente = requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: `${rota}/devolver`,
       corpo: { revisao: paraCorrida.revisao, motivo: 'Devolução concorrente fictícia' },
@@ -75,9 +74,9 @@ async function conferirMotivoDeDevolucaoCorrompido(contexto: Contexto) {
   const { autor, cliente, destinatarioId, protetor, rascunho, rota, rotaUltimaDevolucao, tentativaSql } = contexto;
   const { portaHttps } = contexto.ambiente;
   for (const defeito of ['cifra', 'texto'] as const) {
-    const antes = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: autor.cookie });
+    const antes = await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: autor.cookie });
     const atual = rascunhoDofSchema.parse(JSON.parse(antes.corpo));
-    const novoEncaminhamento = await requisitarApi(portaHttps, caPem, {
+    const novoEncaminhamento = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: `${rota}/encaminhar`,
       corpo: { revisao: atual.revisao, destinatarioId },
@@ -109,7 +108,7 @@ async function conferirMotivoDeDevolucaoCorrompido(contexto: Contexto) {
       await cliente.query('ROLLBACK');
       throw erro;
     }
-    const invalida = await requisitarApi(portaHttps, caPem, {
+    const invalida = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: rotaUltimaDevolucao,
       cookie: autor.cookie,
@@ -143,7 +142,7 @@ async function conferirEventosDaDevolucao(contexto: Contexto) {
 async function conferirDevolucaoAoCoordenadorAutor(contexto: Contexto) {
   const { calculo, outroCoordenadorId, primeiro, segundo } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const proprioCoordenador = await requisitarApi(portaHttps, caPem, {
+  const proprioCoordenador = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: { calculo, admissaoEsperada: '1980-01-01', motivo: 'Rascunho fictício do coordenador' },
@@ -152,7 +151,7 @@ async function conferirDevolucaoAoCoordenadorAutor(contexto: Contexto) {
   expect(proprioCoordenador.status, proprioCoordenador.corpo).toBe(201);
   const outroDocumento = rascunhoDofSchema.parse(JSON.parse(proprioCoordenador.corpo));
   const outraRota = `/api/v1/documentos/${outroDocumento.id}`;
-  const enviadoOutro = await requisitarApi(portaHttps, caPem, {
+  const enviadoOutro = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `${outraRota}/encaminhar`,
     corpo: { revisao: outroDocumento.revisao, destinatarioId: outroCoordenadorId },
@@ -161,7 +160,7 @@ async function conferirDevolucaoAoCoordenadorAutor(contexto: Contexto) {
   expect(enviadoOutro.status, enviadoOutro.corpo).toBe(201);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${outraRota}/devolver`,
         corpo: { revisao: outroDocumento.revisao + 1, motivo: 'Não sou o destinatário' },
@@ -169,14 +168,14 @@ async function conferirDevolucaoAoCoordenadorAutor(contexto: Contexto) {
       })
     ).status,
   ).toBe(404);
-  const segundaDevolucao = await requisitarApi(portaHttps, caPem, {
+  const segundaDevolucao = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `${outraRota}/devolver`,
     corpo: { revisao: outroDocumento.revisao + 1, motivo: 'Ajuste ao autor coordenador' },
     ...segundo,
   });
   expect(segundaDevolucao.status, segundaDevolucao.corpo).toBe(201);
-  const motivoAoCoordenador = await requisitarApi(portaHttps, caPem, {
+  const motivoAoCoordenador = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `${outraRota}/ultima-devolucao`,
     cookie: primeiro.cookie,

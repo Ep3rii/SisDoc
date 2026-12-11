@@ -6,7 +6,6 @@ import {
 } from '@sisdoc/contratos';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirConferenciaConcorrente } from './conferencia-concorrente';
@@ -31,7 +30,7 @@ export async function conferirPreviaConferidaEDevolucao(contexto: Contexto) {
 
 /** Lista os conferidos visíveis para o usuário. */
 async function listarConferidos(portaHttps: number, usuario: { cookie: string }) {
-  const resposta = await requisitarApi(portaHttps, caPem, {
+  const resposta = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: '/api/v1/documentos/conferidos',
     cookie: usuario.cookie,
@@ -47,7 +46,7 @@ async function conferirListaEAvisoDeFonteAlterada(cenario: CenarioDevolucao) {
   expect((await listarConferidos(portaHttps, autor)).some((item) => item.id === rascunho.id)).toBe(true);
   expect((await listarConferidos(portaHttps, destinatario)).some((item) => item.id === rascunho.id)).toBe(true);
   expect((await listarConferidos(portaHttps, sessao('outro'))).some((item) => item.id === rascunho.id)).toBe(false);
-  const dadosAntesDaAlteracao = await requisitarApi(portaHttps, caPem, {
+  const dadosAntesDaAlteracao = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: rotaDadosPrevia,
     cookie: destinatario.cookie,
@@ -59,7 +58,7 @@ async function conferirListaEAvisoDeFonteAlterada(cenario: CenarioDevolucao) {
     (await listarConferidos(portaHttps, destinatario)).find((item) => item.id === rascunho.id)
       ?.fonteSelecionadaAlterada,
   ).toBe(true);
-  const previaConferida = await requisitarApi(portaHttps, caPem, {
+  const previaConferida = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `${rota}/previa-conferida`,
     cookie: destinatario.cookie,
@@ -77,17 +76,17 @@ async function conferirAcessoAPreviaConferida(cenario: CenarioDevolucao) {
   const { portaHttps } = cenario.ambiente;
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: `${rota}/previa-conferida`,
         cookie: sessao('outro').cookie,
       })
     ).status,
   ).toBe(404);
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: rotaDadosPrevia })).status).toBe(401);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota: rotaDadosPrevia })).status).toBe(401);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: rotaDadosPrevia,
         cookie: sessao('outro').cookie,
@@ -96,7 +95,7 @@ async function conferirAcessoAPreviaConferida(cenario: CenarioDevolucao) {
   ).toBe(404);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: rotaDadosPrevia,
         cookie: sessao('administrador').cookie,
@@ -109,7 +108,7 @@ async function conferirAcessoAPreviaConferida(cenario: CenarioDevolucao) {
 async function conferirDadosDaPreviaConferida(cenario: CenarioDevolucao) {
   const { conferido, destinatario, rascunho, rotaDadosPrevia } = cenario;
   const { portaHttps } = cenario.ambiente;
-  const dadosPrevia = await requisitarApi(portaHttps, caPem, {
+  const dadosPrevia = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: rotaDadosPrevia,
     cookie: destinatario.cookie,
@@ -160,7 +159,7 @@ async function devolverEConferirRecusas(cenario: CenarioDevolucao) {
   // A prova do autor foi conferida na fase anterior; aqui ela só volta a ser estreitada para o tipo.
   if (!relatorioAutorAtual.provaRelatorio) throw new Error('Prova sintética do autor ausente.');
   const devolver = (usuario: { cookie: string; csrf: string }, revisaoPedido: number, texto = motivo) =>
-    requisitarApi(portaHttps, caPem, {
+    requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: `${rota}/devolver-conferido`,
       corpo: { revisao: revisaoPedido, motivo: texto },
@@ -183,7 +182,7 @@ async function devolverEConferirRecusas(cenario: CenarioDevolucao) {
   );
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: rotaDadosPrevia,
         cookie: autor.cookie,
@@ -196,7 +195,7 @@ async function devolverEConferirRecusas(cenario: CenarioDevolucao) {
 async function conferirUltimaDevolucao(cenario: CenarioDevolucao) {
   const { autor, destinatario, rota, motivo } = cenario;
   const { portaHttps } = cenario.ambiente;
-  const ultima = await requisitarApi(portaHttps, caPem, {
+  const ultima = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `${rota}/ultima-devolucao`,
     cookie: autor.cookie,
@@ -206,7 +205,7 @@ async function conferirUltimaDevolucao(cenario: CenarioDevolucao) {
   // Rascunho devolvido é consultável por outros perfis (decisão 030), inclusive por quem devolveu.
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: `${rota}/ultima-devolucao`,
         cookie: destinatario.cookie,

@@ -3,7 +3,17 @@
 import type { Page, Route } from 'playwright';
 import type { ConteudoDtc, DocumentoDtc, TipoDtc } from '@sisdoc/contratos';
 import { dtcFicticia, motivoDevolucao } from './cliques-dtc-dados.js';
-import { coordenador, cpf, csrf, pessoas, situacao, vinculos } from './cliques-massa.js';
+import {
+  cadastroServidoraFicticia,
+  coordenador,
+  cpf,
+  csrf,
+  fichaServidoraFicticia,
+  pessoas,
+  situacao,
+  usuarioAnalistaFicticio,
+  vinculos,
+} from './cliques-massa.js';
 import { consultaReferenciaValida } from './consulta-referencia';
 import { respostaDoInicio, rotaDoInicio } from './inicio-simulado';
 import { semCampos } from './objetos.js';
@@ -40,13 +50,7 @@ function pendencias({ atual, devolvida }: EstadoCliques): unknown {
 function respostaDaSessao(caminho: string, estado: EstadoCliques): Resposta | null {
   if (caminho === 'auth/me') {
     return ok({
-      usuario: {
-        id: '44444444-4444-4444-8444-444444444444',
-        matricula: 'ANALISTA-FICTICIO',
-        nome: 'Analista fictício',
-        papel: 'analista',
-        trocaSenhaObrigatoria: false,
-      },
+      usuario: usuarioAnalistaFicticio,
       csrf,
     });
   }
@@ -57,70 +61,14 @@ function respostaDaSessao(caminho: string, estado: EstadoCliques): Resposta | nu
   return null;
 }
 
-/** Ficha da servidora fictícia 1, com um vínculo estatutário ativo. */
-function fichaDaServidora(): unknown {
-  const vinculo = {
-    id: vinculos[0],
-    numeroVinculo: 1,
-    situacao: 'ATIVO',
-    categoria: null,
-    regimeJuridico: 'ESTATUTARIO',
-    tipoVinculo: null,
-    cargo: 'Cargo fictício',
-    classe: null,
-    nivel: null,
-    referencia: 'UNICA',
-    setor: 'Setor fictício',
-    orgao: 'Órgão fictício',
-    unidadeExercicio: null,
-    turno: null,
-    jornadaSemanal: 40,
-    admissao: '2005-03-01',
-    desligamento: null,
-  };
-  return {
-    pessoa: { id: pessoas[0], nome: 'Servidora fictícia 1', cpf },
-    matriculas: [{ matricula: '15-1', matricula2: null, vinculos: [vinculo] }],
-    dependentes: [],
-    totalVinculos: 1,
-    totalHistoricoFuncional: 0,
-  };
-}
-
 /** Referências da servidora fictícia 1: o cadastro do vínculo, sem registros. */
 function referenciasDaServidora(): unknown {
-  const cadastro = {
-    nome: 'Servidora fictícia 1',
-    cpf,
-    nascimento: null,
-    nomeMae: null,
-    nomePai: null,
-    pisPasep: null,
-    rgNumero: null,
-    rgOrgao: null,
-    rgExpedicao: null,
-    tituloEleitor: null,
-    endereco: null,
-    matricula: '15-1',
-    numeroVinculo: 1,
-    situacao: 'ATIVO',
-    regimeJuridico: null,
-    cargo: null,
-    classe: null,
-    nivel: null,
-    referencia: null,
-    setor: null,
-    orgaoCodigo: null,
-    orgao: null,
-    admissao: '2005-03-01',
-    desligamento: null,
-  };
   return {
     pessoaId: pessoas[0],
     vinculoId: vinculos[0],
     revisaoPessoa: '1',
     revisaoVinculo: '1',
-    cadastro,
+    cadastro: cadastroServidoraFicticia,
     pessoa: { Nome: 'Servidora fictícia 1' },
     registros: [],
     proximoCursor: null,
@@ -129,7 +77,7 @@ function referenciasDaServidora(): unknown {
 
 /** Ficha, referências (conferindo a consulta) e coordenadores para o encaminhamento. */
 function respostaDaServidora(url: URL, caminho: string, sim: SimulacaoDtc): Resposta | null {
-  if (caminho === `servidores/${pessoas[0]}/ficha`) return ok(fichaDaServidora());
+  if (caminho === `servidores/${pessoas[0]}/ficha`) return ok(fichaServidoraFicticia(0));
   if (caminho === `servidores/${pessoas[0]}/referencias`) {
     if (!consultaReferenciaValida(url.toString())) sim.erros.push(`consulta inválida: ${url.search}`);
     return ok(referenciasDaServidora());

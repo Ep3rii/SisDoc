@@ -1,7 +1,6 @@
 import { rascunhoDofSchema } from '@sisdoc/contratos';
 import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirEdicaoDoRascunho } from './rascunho-edicao';
@@ -25,7 +24,7 @@ async function reduzirComConfirmacao(contexto: Contexto): Promise<RascunhoDof> {
   const { admissaoEsperada, analista, rascunho, reduzida } = contexto;
   const { portaHttps } = contexto.ambiente;
   for (const confirmados of [undefined, [2023]]) {
-    const semConfirmacao = await requisitarApi(portaHttps, caPem, {
+    const semConfirmacao = await requisitarApi(portaHttps, {
       metodo: 'PATCH',
       rota: `/api/v1/documentos/${rascunho.id}`,
       corpo: {
@@ -39,7 +38,7 @@ async function reduzirComConfirmacao(contexto: Contexto): Promise<RascunhoDof> {
     });
     expect(semConfirmacao.status, semConfirmacao.corpo).toBe(400);
   }
-  const reducao = await requisitarApi(portaHttps, caPem, {
+  const reducao = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${rascunho.id}`,
     corpo: {
@@ -136,13 +135,13 @@ async function conferirBloqueioDaRegraAntiga(
 ) {
   const { admissaoEsperada, alterada, analista, cliente, motivo, rascunho } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const aberturaAntiga = await requisitarApi(portaHttps, caPem, {
+  const aberturaAntiga = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${rascunho.id}`,
     cookie: analista.cookie,
   });
   expect(rascunhoDofSchema.parse(JSON.parse(aberturaAntiga.corpo)).resultado.regra.versao).toBe(versaoAntiga);
-  const edicaoRegraAntiga = await requisitarApi(portaHttps, caPem, {
+  const edicaoRegraAntiga = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${rascunho.id}`,
     corpo: { calculo: alterada, motivo, admissaoEsperada, revisao: 4 },

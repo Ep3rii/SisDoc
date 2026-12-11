@@ -7,9 +7,9 @@ import { gerarHashSenha } from '../../../../apps/api/dist/seguranca/senhas.js';
 import { cpfSintetico } from '../../dados-sinteticos.js';
 import type { AmbienteFundacao } from '../ambiente';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { entrarPerfis, requisitarApi } from '../http';
+import { anosDeclaradosEntre } from '../../periodos-sinteticos';
 
 export async function prepararConferenciaDof(ambiente: AmbienteFundacao) {
   const { arquivoConfig } = ambiente;
@@ -133,20 +133,9 @@ async function criarRascunhoDe45Anos(
     inicio: '1980-01-01',
     fim: '2024-12-31',
     confirmacaoDados: true,
-    anos: Array.from({ length: 45 }, (_, indice) => ({
-      ano: 1980 + indice,
-      abrangencia: 'intervalo_declarado',
-      faltas: 0,
-      ts: 0,
-      pf: 0,
-      ip: 0,
-      outros: 0,
-      pb: 0,
-      pv: 0,
-      licencaPremio: 0,
-    })),
+    anos: anosDeclaradosEntre(1980, 45),
   };
-  const criado = await requisitarApi(portaHttps, caPem, {
+  const criado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: { calculo, admissaoEsperada: '1980-01-01', motivo: 'Cálculo sintético de 45 anos' },
@@ -161,7 +150,7 @@ async function criarRascunhoDe45Anos(
 /** Ações sobre o rascunho: abrir os dados da prévia, pedir a pré-conferência e pedir a conferência. */
 function criarAcoesDaConferencia(portaHttps: number, rota: string, autor: Sessao) {
   const abrir = async (usuario = autor) => {
-    const resposta = await requisitarApi(portaHttps, caPem, {
+    const resposta = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `${rota}/dados-previa`,
       cookie: usuario.cookie,
@@ -170,7 +159,7 @@ function criarAcoesDaConferencia(portaHttps: number, rota: string, autor: Sessao
     return dadosFontePreviaDofSchema.parse(JSON.parse(resposta.corpo));
   };
   const verificar = async (prova: string, usuario = autor) => {
-    const resposta = await requisitarApi(portaHttps, caPem, {
+    const resposta = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `${rota}/preconferencia`,
       cookie: usuario.cookie,
@@ -185,7 +174,7 @@ function criarAcoesDaConferencia(portaHttps: number, rota: string, autor: Sessao
     provaFonte: string,
     provaRelatorio: string,
   ) =>
-    requisitarApi(portaHttps, caPem, {
+    requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: `${rota}/conferir`,
       corpo: { revisao, provaFonte, provaRelatorio, confirmar: true },
@@ -208,7 +197,7 @@ async function conferirBloqueioSemProcesso(
   expect((await pedirConferencia(autor, 1, previaSemProcesso.provaFonte, bloqueada.provaRelatorio)).status).toBe(409);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/conferir`,
         corpo: { revisao: 1, confirmar: true },
@@ -220,7 +209,7 @@ async function conferirBloqueioSemProcesso(
 
 /** O autor informa o processo; devolve o rascunho com a nova revisão. */
 async function salvarProcessoDoRascunho(portaHttps: number, rota: string, autor: Sessao) {
-  const processo = await requisitarApi(portaHttps, caPem, {
+  const processo = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `${rota}/processo`,
     corpo: { revisao: 1, processo: '1234/5678', motivo: 'Processo fictício' },

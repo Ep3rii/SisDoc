@@ -3,7 +3,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { limiteTempo } from '../../tempo.js';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirBlocosDoRascunho } from './rascunho-blocos';
@@ -27,7 +26,7 @@ async function conferirHtmlDaPrevia(contexto: Contexto) {
   const { analista, cpf, primeiroBloco, rotaPrevia } = contexto;
   const { portaHttps } = contexto.ambiente;
   const inicioPrevia = performance.now();
-  const previa = await requisitarApi(portaHttps, caPem, {
+  const previa = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: rotaPrevia,
     cookie: analista.cookie,
@@ -63,7 +62,7 @@ async function conferirHtmlDaPrevia(contexto: Contexto) {
 async function conferirDadosEPendenciasDaPrevia(contexto: Contexto) {
   const { analista, cpf, nomeMaePrevia, rascunhoBlocos, rotaDadosPrevia } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const dadosPrevia = await requisitarApi(portaHttps, caPem, {
+  const dadosPrevia = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: rotaDadosPrevia,
     cookie: analista.cookie,
@@ -82,7 +81,7 @@ async function conferirDadosEPendenciasDaPrevia(contexto: Contexto) {
     avisoNivel: 'Referência sem hífen; confira o nível.',
     admissao: '1980-01-01',
   });
-  const pendenciasPrevia = await requisitarApi(portaHttps, caPem, {
+  const pendenciasPrevia = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${rascunhoBlocos.id}/preconferencia`,
     cookie: analista.cookie,
@@ -105,7 +104,7 @@ async function conferirPreviaComIdentidadeInvalida(contexto: Contexto) {
       pessoaId,
     ]);
     for (const rota of [rotaPrevia, rotaDadosPrevia]) {
-      const identidadeInvalida = await requisitarApi(portaHttps, caPem, {
+      const identidadeInvalida = await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota,
         cookie: analista.cookie,
@@ -131,7 +130,7 @@ async function conferirPreviaComFonteOcupada(contexto: Contexto) {
       vinculoId,
     ]);
     for (const rota of [rotaPrevia, rotaDadosPrevia]) {
-      const ocupada = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: analista.cookie });
+      const ocupada = await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: analista.cookie });
       expect(ocupada.status, ocupada.corpo).toBe(409);
       expect(ocupada.corpo).toContain('fonte está sendo atualizada');
     }
@@ -147,7 +146,7 @@ async function conferirBlocosConcorrentes(contexto: Contexto) {
   const { portaHttps } = contexto.ambiente;
   const concorrentes = await Promise.all(
     ['A', 'B'].map((valor) =>
-      requisitarApi(portaHttps, caPem, {
+      requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaBlocos,
         corpo: {
@@ -160,7 +159,7 @@ async function conferirBlocosConcorrentes(contexto: Contexto) {
     ),
   );
   expect(concorrentes.map((resposta) => resposta.status).sort()).toEqual([200, 409]);
-  const abertoBlocos = await requisitarApi(portaHttps, caPem, {
+  const abertoBlocos = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${rascunhoBlocos.id}`,
     cookie: analista.cookie,
@@ -180,7 +179,7 @@ async function conferirLeituraDuranteGravacao(contexto: Contexto) {
     await bloqueador.query('BEGIN');
     await bloqueador.query('SELECT id FROM documentos.documento WHERE id = $1 FOR UPDATE', [rascunhoBlocos.id]);
     let leituraFinalizada = false;
-    const leituraBloqueada = requisitarApi(portaHttps, caPem, {
+    const leituraBloqueada = requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: rotaPrevia,
       cookie: analista.cookie,

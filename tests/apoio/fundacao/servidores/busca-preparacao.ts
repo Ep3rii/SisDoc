@@ -10,7 +10,6 @@ import { gerarPacoteSintetico } from '../../modelo-sintetico';
 import { limiteTempo } from '../../tempo.js';
 import type { AmbienteFundacao } from '../ambiente';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { entrarPerfis, requisitarApi } from '../http';
 
@@ -100,7 +99,7 @@ export async function conferirBuscaPorTermos(contexto: SaidaDe<typeof carregarVo
   const analista = sessoes.get('analista');
   if (!analista) throw new Error('Sessão sintética ausente.');
   expect(
-    (await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: '/api/v1/servidores?q=pessoa&tipo=nome' })).status,
+    (await requisitarApi(portaHttps, { metodo: 'GET', rota: '/api/v1/servidores?q=pessoa&tipo=nome' })).status,
   ).toBe(401);
   const { consultar, duracoes } = criarConsultaCronometrada(portaHttps, analista);
   await conferirBuscasPorCpfMatriculaENome(contexto, consultar);
@@ -113,7 +112,7 @@ function criarConsultaCronometrada(portaHttps: number, analista: { cookie: strin
   const duracoes = { nome: 0, cpf: 0, matricula: 0 };
   const consultar = async (q: string, tipo: 'nome' | 'cpf' | 'matricula') => {
     const inicio = performance.now();
-    const resposta = await requisitarApi(portaHttps, caPem, {
+    const resposta = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `/api/v1/servidores?tipo=${tipo}&q=${encodeURIComponent(q)}`,
       cookie: analista.cookie,
@@ -159,7 +158,7 @@ async function conferirCpfOcultoEFiltrosInvalidos(
   consultar: Consultar,
 ) {
   const { portaHttps } = ambiente;
-  const brutoComTermo = await requisitarApi(portaHttps, caPem, {
+  const brutoComTermo = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/servidores?tipo=cpf&q=${pessoaAlvo.cpf}`,
     cookie: analista.cookie,
@@ -178,7 +177,7 @@ async function conferirCpfOcultoEFiltrosInvalidos(
     '/api/v1/servidores?q=nome&tipo=nome&outro=1',
     '/api/v1/servidores/invalido',
   ]) {
-    expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: analista.cookie })).status).toBe(400);
+    expect((await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: analista.cookie })).status).toBe(400);
   }
   expect((await consultar('%__', 'nome')).itens).toHaveLength(0);
 }

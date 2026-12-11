@@ -1,6 +1,5 @@
 import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
-import { caPem } from '../constantes';
 import { requisitarApi } from '../http';
 
 // Recusas da edição dos blocos do rascunho: acesso, propostas inválidas, revisões antigas e lotação.
@@ -28,11 +27,11 @@ export async function conferirAcessoAPreviaEAosBlocos(
   { rotaPrevia, rotaDadosPrevia }: { rotaPrevia: string; rotaDadosPrevia: string },
   coordenador: Sessao,
 ) {
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: rotaPrevia })).status).toBe(401);
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota: rotaDadosPrevia })).status).toBe(401);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota: rotaPrevia })).status).toBe(401);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota: rotaDadosPrevia })).status).toBe(401);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: rotaPrevia,
         cookie: coordenador.cookie,
@@ -41,7 +40,7 @@ export async function conferirAcessoAPreviaEAosBlocos(
   ).toBe(200);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: rotaDadosPrevia,
         cookie: coordenador.cookie,
@@ -50,7 +49,7 @@ export async function conferirAcessoAPreviaEAosBlocos(
   ).toBe(200);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaBlocos,
         corpo: proposta,
@@ -60,7 +59,7 @@ export async function conferirAcessoAPreviaEAosBlocos(
   ).toBe(403);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaBlocos,
         corpo: proposta,
@@ -87,7 +86,7 @@ export async function conferirPropostasInvalidas({
   ]) {
     expect(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'PATCH',
           rota: rotaBlocos,
           corpo: invalido,
@@ -105,7 +104,7 @@ export async function conferirConflitosDeRevisao(
 ) {
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaBlocos,
         corpo: { ...proposta, revisao: 2 },
@@ -115,7 +114,7 @@ export async function conferirConflitosDeRevisao(
   ).toBe(409);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaBlocos,
         corpo: { revisao: 3, motivo: motivoBlocos, blocos: reordenados },
@@ -143,7 +142,7 @@ export async function conferirLotacaoEOutroRascunho(
   expect(Buffer.byteLength(JSON.stringify(lotacao), 'utf8')).toBeLessThan(100 * 1024);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: rotaBlocos,
         corpo: lotacao,
@@ -153,7 +152,7 @@ export async function conferirLotacaoEOutroRascunho(
   ).toBe(409);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: `/api/v1/documentos/${rascunhoPosteriorId}/blocos`,
         corpo: { revisao: 2, motivo: motivoBlocos, blocos: [primeiroBloco] },

@@ -16,6 +16,7 @@ import {
   USUARIOS_COMPLETOS,
   type ContextoDescartavel,
 } from './rascunho-dof-descartavel';
+import { anosDeclaradosEntre } from './periodos-sinteticos';
 
 export type ChavePendencias = 'analista' | 'analista2' | 'coordenador' | 'coordenador2' | 'admin';
 type Chave = ChavePendencias;
@@ -37,18 +38,7 @@ function corpoDtc(tipo: TipoDtc, pessoaId: string, vinculoId: string) {
         fim: '1984-12-31',
         categoria: tipo === 'DTC_INSS' ? 'efetivo' : null,
         cargo: tipo === 'DTC_INSS' ? 'Cargo fictício das pendências' : null,
-        anos: Array.from({ length: 5 }, (_, posicao) => ({
-          ano: 1980 + posicao,
-          abrangencia: 'intervalo_declarado',
-          faltas: 0,
-          ts: 0,
-          pf: 0,
-          ip: 0,
-          outros: 0,
-          pb: 0,
-          pv: 0,
-          licencaPremio: 0,
-        })),
+        anos: anosDeclaradosEntre(1980, 5),
       },
     ],
     cargos: [],
