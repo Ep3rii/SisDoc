@@ -12,7 +12,7 @@ testes. Localmente, use `npm run formatar` para formatar e `npm run lint` para c
 
 | Regra | Verificação automática (`eslint.config.mjs`) | Na revisão do PR |
 |-------|----------------------------------------------|------------------|
-| Q1 Tamanho | `max-lines` 300 (sem linhas em branco e comentários), `max-lines-per-function` 60 | Se a divisão segue responsabilidades e não é só um corte para caber no limite |
+| Q1 Tamanho | `max-lines` 300 (sem linhas em branco e comentários), `max-lines-per-function` 60; em `tests/`, a regra local `sisdoc/max-linhas-funcao-apoio` (`eslint-regras/`) aplica as mesmas 60 linhas a toda função, menos os callbacks passados direto a `describe`/`it`/`test` e aos ganchos do vitest (teste em `tests/regra-funcao-apoio.test.ts`) | Se a divisão segue responsabilidades e não é só um corte para caber no limite |
 | Q2 Responsabilidade única | `max-classes-per-file` 1 | Se o módulo tem um único motivo para mudar |
 | Q3 Nomes buscáveis | `id-denylist` (helper, helpers, util, utils, temp, tmp, handle, foo, bar, obj) | Abreviações ambíguas e nomes de arquivo genéricos |
 | Q4 Comentários | — | Se o comentário explica o porquê, sem repetir o código |
@@ -31,8 +31,12 @@ testes. Localmente, use `npm run formatar` para formatar e `npm run lint` para c
 - **A palavra `data`** não entra na lista de nomes proibidos. Em português ela é data de
   calendário, e o domínio usa o termo o tempo todo (`data_admissao`, `dataEmSaoPaulo`).
 - **Testes.** `describe` e `it` organizam os casos e não são funções de negócio. Por isso, nos
-  testes não se aplicam o limite de linhas por função, o de callbacks aninhados nem o de tipos
-  nas exportações. O limite de 300 linhas por arquivo continua valendo.
+  testes não se aplicam o limite de callbacks aninhados nem o de tipos nas exportações. O limite
+  de 300 linhas por arquivo continua valendo. O limite de 60 linhas por função vale para as
+  funções de apoio pela regra local `sisdoc/max-linhas-funcao-apoio`; só ficam isentos os
+  callbacks passados direto a `describe`, `suite`, `it`, `test`, `beforeAll`, `afterAll`,
+  `beforeEach` e `afterEach` (inclusive com `.each`, `.for`, `.concurrent`, `.sequential`,
+  `.skip`, `.only`, `.todo`, `.fails`, `.skipIf` e `.runIf`).
 - **CLIs (`*.cli.ts`) e `scripts/`** podem usar `console`, porque o terminal é a interface
   deles com o operador.
 - **A regra `consistent-type-imports` fica fora do projeto.** A API usa `emitDecoratorMetadata`,
@@ -66,7 +70,8 @@ Como o arquivo funciona:
 - **O número de violações só diminui.** Depois de refatorar, rode `npm run lint:baixar-divida`
   para tirar do arquivo o que deixou de existir.
 - **Nunca rode `eslint --suppress-all` nem `--suppress-rule` para encaixar código novo.** Esses
-  comandos serviram uma única vez, para registrar a dívida de 09/12/2026.
+  comandos serviram para registrar a dívida de 09/12/2026 e, na R8, as violações que a checagem
+  nova `sisdoc/max-linhas-funcao-apoio` encontrou no código de teste que já existia.
 - **Formatação inicial.** Ela foi feita nos commits listados em `.git-blame-ignore-revs`. O
   GitHub já ignora esses commits no blame; localmente, use
   `git blame --ignore-revs-file .git-blame-ignore-revs`.
@@ -91,12 +96,18 @@ Regras comuns a todas as fatias:
 | R5 | `packages/calculo`, `packages/contratos`, `packages/templates` | Cálculo com os casos de `packages/calculo/casos`; PDF idêntico. **Concluída na v0.14.6**: 51 → 0 violações; dívida total 431 → 380 |
 | R6 | Logs estruturados (Q13) em toda a API | Logger com campos nomeados, injetado; regra transversal. **Concluída na v0.14.7**: 11 pontos de log do serviço em JSON com campos nomeados; regra de lint contra saída direta |
 | R7 | `tests/` (fundacao.test.ts 4.394 linhas e outros 28 acima de 300) | Divisão por assunto; mesma contagem de testes antes e depois. **Concluída na v0.14.8**: 334 → 0 violações; dívida total 380 → 46 (só `importacao`); mesmos 494 testes listados |
-| — | `apps/api/src/importacao` | Não tem fatia própria: será reescrita pela spec da importação da base de 18 tabelas (fatia 13), já dentro da política |
+| R8 | Funções de apoio dos testes (`tests/`) | Checagem nova `sisdoc/max-linhas-funcao-apoio` e divisão das funções acima de 60 linhas; mesmo conjunto de testes, auditoria visual sem atualizar a linha de base. **Em andamento**: 81 violações registradas como dívida ao criar a checagem |
+| R9 | `apps/api/src/importacao` | Refatorada dentro da política mesmo que a fatia 13 (spec da importação da base de 18 tabelas) venha a reescrevê-la; 46 violações |
+| R10 | Auditoria das regras sem checagem automática (Q2, Q4, Q6, Q8, Q9) em todo o código | Revisão de responsabilidade única, comentários, duplicação, pastas e injeção de dependência; correções em PR próprio |
+| — | `apps/api/src/importacao` | Coberta pela R9 |
 
-**Dívida conhecida após a R7.** O limite de 60 linhas por função (Q1) não é verificado em `tests/**`,
-porque o ESLint não separa os blocos `describe`/`it` das funções de apoio. Na R7, boa parte dos testes
-virou funções de apoio, e 84 delas passam de 60 linhas (medição de 10/12/2026). Dividi-las e criar uma
-verificação que as alcance fica para uma fatia futura, que ainda precisa ser aprovada.
+**Dívida em correção na R8.** Até a R7, o limite de 60 linhas por função (Q1) não era verificado
+em `tests/**`, porque o ESLint não separa os blocos `describe`/`it` das funções de apoio. Na R7, boa
+parte dos testes virou funções de apoio, e várias passaram de 60 linhas. A R8 criou a regra local
+`sisdoc/max-linhas-funcao-apoio`, que alcança essas funções e isenta só os callbacks passados direto
+às funções de organização do vitest. Ao entrar, ela acusou 81 funções em 67 arquivos, registradas em
+`eslint-suppressions.json` para que os grupos da R8 as zerem; ao fim da fatia, a dívida de `tests/`
+volta a zero. O teste da regra (`tests/regra-funcao-apoio.test.ts`) acrescenta 16 casos à suíte.
 
 A ordem segue a concentração de dívida e o risco. Ela pode mudar se uma feature for mexer
 antes em uma das áreas; nesse caso, a refatoração da área vai junto com a feature.

@@ -56,5 +56,340 @@
     "max-lines-per-function": {
       "count": 1
     }
+  },
+  "tests/apoio/ambiente-importacao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/ambiente-sincronizacao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/api-dtc-ficha-fila.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/api-dtc-simulada.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/api-simulada.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/auditoria-filtrada.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/busca-servidor-simulada.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/cargas-simuladas.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/cenario-emissoes-busca.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/cenario-pendencias.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/cliques-dtc-rotas.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/cliques-ficha-simulada.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/codigos-auditoria.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/dtc-lista-sintetica.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/emitidos-simulados.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/ensaio-troca.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fonte-sintetica.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/ambiente.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/banco/estados-documento-imutaveis.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/banco/estados-documento.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/banco/gatilhos-fatia3.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/banco/modelo-novo.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/banco/privilegios-e-concorrencia.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/fundacao/calculo-dof/calculo-permissoes.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/calculo-dof/rascunho-blocos.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/calculo-dof/rascunho-criacao-e-fonte-ocupada.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/calculo-dof/rascunho-edicao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/calculo-dof/rascunho-previa.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/calculo-dof/rascunho-processo.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/calculo-dof/rascunho-reducao-e-regra.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/conferencia-dof/conferencia-concorrente.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/conferencia-dof/preparacao-e-bloqueios.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/conferencia-dof/previa-conferida-e-devolucao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/confirmacao-inicio.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/devolucao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/encaminhar-e-receber.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/fonte-divergente-e-protegida.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/pendencias-preconferencia.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/preparacao-e-admin.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/recolher-e-concorrencia.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/reencaminhamento-e-eventos.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/encaminhamento-dof/regra-e-leitura-concorrente.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/instalacao/sessao-autenticacao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/instalacao/setup-interativo.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/instalacao/usuarios-administracao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/instalacao/usuarios-bloqueios.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/instalacao/usuarios-exportados.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/preconferencia-dof/fonte-alterada.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/preconferencia-dof/prova-fonte.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/servidores/busca-ficha-referencias.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/fundacao/servidores/busca-preparacao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/modelos-sinteticos.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/navegador-web-estatica.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/rascunhos-rotas-gravacao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/rascunhos-rotas-listas.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/servico-descartavel.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/apoio/suite-dtc.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/suite-emissao.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/usuarios-simulados.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/apoio/verificacoes-emissao-dof.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/interface-inicio-recentes.test.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/interface-rascunhos-revisao.test.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/visual/auditoria-captura.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/visual/auditoria-medidas.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/visual/cenarios-dtc-admin.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
+  },
+  "tests/visual/fixtures-documentos.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 2
+    }
+  },
+  "tests/visual/fixtures-rotas.ts": {
+    "sisdoc/max-linhas-funcao-apoio": {
+      "count": 1
+    }
   }
 }
