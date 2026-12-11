@@ -25,6 +25,7 @@ import {
 } from '@sisdoc/contratos';
 import { identificadorUuid } from '../identificador-uuid';
 import { mensagemPersonalizada } from '../mensagem-validacao';
+import { AuditoriaService } from './auditoria-administrativa';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from './guarda';
 import { UsuariosService } from './usuarios';
 
@@ -34,7 +35,10 @@ function idUsuario(valor: string): string {
 
 @Controller('admin')
 export class UsuariosController {
-  constructor(private readonly usuarios: UsuariosService) {}
+  constructor(
+    private readonly usuarios: UsuariosService,
+    private readonly auditoriaAdministrativa: AuditoriaService,
+  ) {}
 
   @ExigirAcao('gerenciar_usuarios')
   @Get('usuarios')
@@ -84,7 +88,7 @@ export class UsuariosController {
     const dados = paginaAuditoriaQuerySchema.safeParse(consulta);
     if (!dados.success)
       throw new BadRequestException(mensagemPersonalizada(dados.error, 'Paginação inválida; o limite máximo é 50.'));
-    return this.usuarios.listarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
+    return this.auditoriaAdministrativa.listarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
   }
 
   /** Exportação em CSV com os mesmos filtros (fatia 9; contracts/auditoria.md §2). */
@@ -98,7 +102,11 @@ export class UsuariosController {
     const dados = exportacaoAuditoriaQuerySchema.safeParse(consulta);
     if (!dados.success)
       throw new BadRequestException(mensagemPersonalizada(dados.error, 'Confira os filtros da exportação.'));
-    const arquivo = await this.usuarios.exportarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
+    const arquivo = await this.auditoriaAdministrativa.exportarAuditoria(
+      exigirSessao(req),
+      ipRequisicao(req),
+      dados.data,
+    );
     resposta.setHeader('Content-Type', 'text/csv; charset=utf-8');
     resposta.setHeader('Content-Disposition', `attachment; filename="${arquivo.nome}"`);
     resposta.setHeader('Content-Length', String(arquivo.conteudo.length));

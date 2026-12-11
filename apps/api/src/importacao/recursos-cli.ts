@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { Client } from 'pg';
+import { opcoesConexaoAplicativo } from '../banco';
 import { carregarConfiguracao } from '../configuracao';
 import { ProtetorDados } from '../seguranca/protecao-dados';
 import { LIMITE_ARQUIVO_BYTES } from './planilhas';
@@ -22,14 +23,7 @@ export async function lerArquivo(arquivo: string): Promise<Buffer> {
 export async function conectarAplicacao(): Promise<{ cliente: Client; protetor: ProtetorDados }> {
   const configuracao = await carregarConfiguracao();
   const protetor = new ProtetorDados(configuracao.chaves);
-  const cliente = new Client({
-    host: configuracao.banco.host,
-    port: configuracao.banco.porta,
-    database: configuracao.banco.nome,
-    user: configuracao.banco.usuario,
-    password: configuracao.banco.senha,
-    connectionTimeoutMillis: 5000,
-  });
+  const cliente = new Client(opcoesConexaoAplicativo(configuracao));
   try {
     await cliente.connect();
   } catch (erroConexao) {

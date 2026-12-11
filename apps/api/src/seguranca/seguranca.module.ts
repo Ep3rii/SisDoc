@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import type { Configuracao } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
 import { BANCO, CONFIGURACAO } from '../injecao';
+import { AuditoriaService } from './auditoria-administrativa';
 import { AutenticacaoService } from './autenticacao';
 import { AutenticacaoController } from './autenticacao.controller';
 import { GuardaAcesso } from './guarda';
@@ -22,6 +23,11 @@ import { UsuariosController } from './usuarios.controller';
       provide: UsuariosService,
       useFactory: (banco: Pool, autenticacao: AutenticacaoService) => new UsuariosService(banco, autenticacao),
       inject: [BANCO, AutenticacaoService],
+    },
+    {
+      provide: AuditoriaService,
+      useFactory: (banco: Pool) => new AuditoriaService(banco),
+      inject: [BANCO],
     },
     { provide: APP_GUARD, useClass: GuardaAcesso },
   ],

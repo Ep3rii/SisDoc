@@ -46,7 +46,10 @@ export class SincronizacaoService implements OnApplicationBootstrap, OnModuleDes
   private temporizador: NodeJS.Timeout | null = null;
   /** Ajustes para testes: espera entre repetições e leitura da credencial. */
   opcoesCliente: OpcoesClienteApi = {};
-  /** Relógio injetável (testes de agenda). */
+  /**
+   * Único ponto de leitura da hora para a agenda, o disjuntor e o próximo pull; quem monta o serviço
+   * pode substituí-lo para que todas essas decisões usem o mesmo relógio.
+   */
   relogio: () => Date = () => new Date();
 
   constructor(

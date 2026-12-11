@@ -12,7 +12,7 @@ import { ErroImportacao, hashPacote } from './estado-importacao';
 import { ErroPacote, lerPacote } from './pacote';
 import { ErroPlanilha, listarAbasXlsx } from './planilhas';
 import { atualizarEstatisticasNucleo } from './estatisticas';
-import { desfazerCarga, type ResultadoRollback } from './rollback-importacao';
+import { desfazerCarga, sqlAlteracoesSobrepostas, type ResultadoRollback } from './rollback-importacao';
 
 export type EnvioCarga = {
   modo: 'validar' | 'gravar';
@@ -126,10 +126,7 @@ export class ImportacaoService {
         SELECT c.id::text, c.canal, c.modo, c.situacao, u.nome AS usuario, c.contagens, c.iniciada_em, c.concluida_em, c.desfeita_em,
           to_char(c.iniciada_em AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS cursor,
           (c.situacao = 'gravada' AND NOT EXISTS (
-            SELECT 1 FROM importacao.carga_alteracao propria
-            JOIN importacao.carga_alteracao posterior ON posterior.tabela = propria.tabela AND posterior.chave = propria.chave
-            JOIN importacao.carga outra ON outra.id = posterior.carga_id
-            WHERE propria.carga_id = c.id AND outra.id <> c.id AND outra.situacao = 'gravada' AND outra.iniciada_em > c.iniciada_em
+            SELECT 1 ${sqlAlteracoesSobrepostas('c.id', 'c.iniciada_em')}
           )) AS pode_desfazer
         FROM importacao.carga c LEFT JOIN seguranca.usuario u ON u.id = c.usuario_id
         WHERE ($1::timestamptz IS NULL OR c.iniciada_em < $1::timestamptz)

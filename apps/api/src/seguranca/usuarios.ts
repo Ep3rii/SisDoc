@@ -1,22 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, NotFoundException } from '@nestjs/common';
 import {
-  paginaAuditoriaSchema,
   papelSchema,
   type AtualizarUsuario,
-  type ConsultaAuditoria,
   type CriarUsuario,
-  type FiltrosConsultaAuditoria,
-  type PaginaAuditoria,
   type PaginaUsuarios,
   type UsuarioAdministrativo,
 } from '@sisdoc/contratos';
 import { DatabaseError, type Pool, type PoolClient } from 'pg';
 import { transacao } from '../banco';
-import { escreverCsv } from '../importacao/planilhas';
-import { consultarEventos, nomesFiltros, traduzirTempoEsgotado } from './auditoria-consulta';
-import { LIMITE_EXPORTACAO, linhasCsv, nomeArquivoExportacao } from './auditoria-exportacao';
 import { AutenticacaoService, type SessaoAutenticada } from './autenticacao';
+import { registrarEvento } from './evento-administrativo';
 import { papeisPermitidos } from './permissoes';
 import { gerarHashSenha } from './senhas';
 import { confirmarSessao } from './sessao-transacao';
@@ -41,26 +35,6 @@ function usuarioAdministrativo(usuario: UsuarioBanco): UsuarioAdministrativo {
     ativo: usuario.ativo,
     trocaSenhaObrigatoria: usuario.troca_senha_obrigatoria,
   };
-}
-
-async function registrarEvento(
-  cliente: PoolClient,
-  sessao: SessaoAutenticada,
-  acao: string,
-  entidade: string,
-  entidadeId: string | null,
-  ip: string,
-  campos: readonly string[] = [],
-  /** Só nomes e contagens (fatia 9: os nomes dos filtros da auditoria e o total exportado), nunca valores. */
-  extras: { filtros?: readonly string[]; linhas?: number } = {},
-): Promise<void> {
-  await cliente.query(
-    `
-    INSERT INTO seguranca.auditoria (usuario_id, acao, entidade, entidade_id, ip, detalhes)
-    VALUES ($1, $2, $3, $4, $5, jsonb_build_object('campos', $6::text[]) || $7::jsonb)
-  `,
-    [sessao.usuario.id, acao, entidade, entidadeId, ip, campos, JSON.stringify(extras)],
-  );
 }
 
 async function bloquearAdministracao(cliente: PoolClient): Promise<void> {
@@ -188,49 +162,5 @@ export class UsuariosService {
       await cliente.query('DELETE FROM seguranca.sessao WHERE usuario_id = $1', [id]);
       await registrarEvento(cliente, sessao, 'senha_redefinida', 'usuario', id, ip);
     });
-  }
-
-  /**
-   * `GET /admin/auditoria` (fatia 9; contracts/auditoria.md §1): filtros no servidor, frase, nome, matrícula e alvo;
-   * sem filtros, o comportamento anterior (cursor e limite). A consulta é auditada com os nomes dos filtros.
-   */
-  async listarAuditoria(sessao: SessaoAutenticada, ip: string, consulta: ConsultaAuditoria): Promise<PaginaAuditoria> {
-    const { cursor, limite, ...filtros } = consulta;
-    try {
-      return await transacao(this.banco, async (cliente) => {
-        await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_auditoria'));
-        const itens = await consultarEventos(cliente, filtros, limite, cursor);
-        await registrarEvento(cliente, sessao, 'auditoria_consultada', 'auditoria', null, ip, [], {
-          filtros: nomesFiltros(filtros),
-        });
-        return paginaAuditoriaSchema.parse({
-          itens: itens.slice(0, limite),
-          proximoCursor: itens.length > limite ? itens[limite - 1].id : null,
-        });
-      });
-    } catch (erro) {
-      return traduzirTempoEsgotado(erro);
-    }
-  }
-
-  /** `GET /admin/auditoria/exportacao` (§2): CSV com até 10.000 linhas, auditado com os filtros e o total. */
-  async exportarAuditoria(
-    sessao: SessaoAutenticada,
-    ip: string,
-    filtros: FiltrosConsultaAuditoria,
-  ): Promise<{ nome: string; conteudo: Buffer }> {
-    try {
-      return await transacao(this.banco, async (cliente) => {
-        await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_auditoria'));
-        const linhas = linhasCsv(await consultarEventos(cliente, filtros, LIMITE_EXPORTACAO));
-        await registrarEvento(cliente, sessao, 'auditoria_exportada', 'auditoria', null, ip, [], {
-          filtros: nomesFiltros(filtros),
-          linhas: linhas.length - 1,
-        });
-        return { nome: nomeArquivoExportacao(new Date()), conteudo: escreverCsv(linhas) };
-      });
-    } catch (erro) {
-      return traduzirTempoEsgotado(erro);
-    }
   }
 }

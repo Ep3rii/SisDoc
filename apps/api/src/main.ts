@@ -1,19 +1,13 @@
 import { DatabaseError, Pool } from 'pg';
 import { criarAplicacao } from './aplicacao';
+import { opcoesConexaoAplicativo } from './banco';
 import { carregarConfiguracao } from './configuracao';
 import { RegistroEventos } from './infraestrutura/registro-eventos';
 
 /** Valida a configuração, confirma o acesso ao banco, cria o pool único e atende o proxy em loopback. */
 async function iniciar(): Promise<void> {
   const configuracao = await carregarConfiguracao();
-  const banco = new Pool({
-    host: configuracao.banco.host,
-    port: configuracao.banco.porta,
-    database: configuracao.banco.nome,
-    user: configuracao.banco.usuario,
-    password: configuracao.banco.senha,
-    connectionTimeoutMillis: 5000,
-  });
+  const banco = new Pool(opcoesConexaoAplicativo(configuracao));
   // O pool existe antes do container do Nest, então o registro é criado aqui; ele não tem estado,
   // e a instância do container escreve no mesmo formato e nos mesmos destinos.
   const registroBanco = new RegistroEventos().paraContexto('Banco');
