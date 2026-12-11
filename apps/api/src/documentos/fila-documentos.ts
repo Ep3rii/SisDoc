@@ -23,8 +23,9 @@ export const lateralUltimaDevolucao = `LEFT JOIN LATERAL (
 ) devolucao ON true`;
 
 /**
- * Aprovação formal vigente do modelo do tipo para a regra do documento `d` (mesma condição da emissão,
- * emissao-dof.ts e dtcs.ts) e regra vigente; `$templates` é o JSON de TEMPLATES_OFICIAIS e `$regra`, o da regra.
+ * Aprovação formal vigente do modelo do tipo para a regra do documento `d` (mesma condição da emissão:
+ * consultarAprovacaoDof em emissao-dof-gravacao.ts e consultarAprovacaoDtc em dtc/emissao-conferida-dtc.ts) e regra
+ * vigente; `$templates` é o JSON de TEMPLATES_OFICIAIS e `$regra`, o da regra.
  */
 export function colunasModelo(templates: string, codigo: string, versao: string, configuracao: string): string {
   return `EXISTS (SELECT 1 FROM documentos.template_versao t

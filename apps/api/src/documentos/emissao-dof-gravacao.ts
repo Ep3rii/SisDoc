@@ -7,22 +7,16 @@ import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import type { LinhaRascunho } from './contexto-dof';
 import type { ContextoEmissaoDof, DependenciasEmissaoDof } from './dependencias-emissao-dof';
+import {
+  registrarEmissao,
+  reservarNumeroEmissao,
+  type AprovacaoEmissao,
+  type NumeroReservadoEmissao,
+} from './gravacao-emissao';
 import { consultarSituacaoEmissao } from './situacao-emissao';
 
 /** Aprovação formal vigente da regra do documento e do modelo oficial da DOF. */
-export type AprovacaoDof = {
-  id: string;
-  aprovado_por: string;
-  referencia_decisao: string;
-  aprovado_em: Date;
-  regra_id: string;
-  regra_codigo: string;
-  regra_versao: string;
-  template_id: string;
-  template_versao: string;
-  autor_id: string;
-  autor_nome: string;
-};
+export type AprovacaoDof = AprovacaoEmissao;
 
 /** Quem conferiu a revisão emitida, para a assinatura do snapshot. */
 export type ConferenteDof = { conferido_por: string; conferente_nome: string };
@@ -39,8 +33,6 @@ export type EmissaoDofValidada = {
   conferente: ConferenteDof;
 };
 
-type NumeroReservadoDof = { numero: number; numeroFormatado: string };
-
 const SQL_APROVACAO_DOF = `
       SELECT a.id, a.aprovado_por, a.referencia_decisao, a.aprovado_em,
         r.id AS regra_id, r.codigo AS regra_codigo, r.versao AS regra_versao,
@@ -52,53 +44,15 @@ const SQL_APROVACAO_DOF = `
       JOIN documentos.aprovacao_modelo a ON a.tipo = 'DOF' AND a.regra_versao_id = r.id AND a.template_versao_id = t.id
       WHERE d.id = $1
     `;
-const SQL_CRIAR_NUMERACAO_DOF = `
-      INSERT INTO documentos.numeracao (tipo, ano, sufixo) VALUES ('DOF', $1, 'P')
-      ON CONFLICT (tipo, ano) DO NOTHING
-    `;
-const SQL_TRAVAR_NUMERACAO_DOF = `
-      SELECT ultimo_numero::text, sufixo FROM documentos.numeracao WHERE tipo = 'DOF' AND ano = $1 FOR UPDATE
-    `;
-const SQL_AVANCAR_NUMERACAO_DOF = `
-      UPDATE documentos.numeracao SET ultimo_numero = ultimo_numero + 1
-      WHERE tipo = 'DOF' AND ano = $1 RETURNING ultimo_numero::text
-    `;
-const SQL_INSERIR_EMISSAO_DOF = `
-      INSERT INTO documentos.emissao
-        (id, documento_id, tipo, ano, numero, numero_formatado, chave_idempotencia, snapshot_cifrado, emitido_por)
-      VALUES ($1, $2, 'DOF', $3, $4, $5, $6, $7, $8)
-    `;
-const SQL_INSERIR_APROVACAO_EMISSAO_DOF = `
-      INSERT INTO documentos.emissao_aprovacao (emissao_id, aprovacao_id, tipo) VALUES ($1, $2, 'DOF')
-    `;
-const SQL_INSERIR_JOB_PDF = `
-      INSERT INTO documentos.job_pdf (id, emissao_id, status) VALUES ($1, $2, 'pendente')
-    `;
-const SQL_MARCAR_EMITIDO = `
-      UPDATE documentos.documento SET status = 'emitido', atualizado_por = $2, atualizado_em = now()
-      WHERE id = $1 AND status = 'conferido' AND revisao = $3
-    `;
-
 export async function consultarAprovacaoDof(cliente: PoolClient, id: string): Promise<AprovacaoDof | undefined> {
   const aprovacoes = await cliente.query<AprovacaoDof>(SQL_APROVACAO_DOF, [id, TEMPLATES_OFICIAIS.DOF]);
   return aprovacoes.rows[0];
 }
 
-/** Reserva o próximo número do ano com a linha da numeração travada até o fim da transação. */
-async function reservarNumeroDof(cliente: PoolClient, ano: number): Promise<NumeroReservadoDof> {
-  await cliente.query(SQL_CRIAR_NUMERACAO_DOF, [ano]);
-  const numeracao = await cliente.query<{ ultimo_numero: string; sufixo: string }>(SQL_TRAVAR_NUMERACAO_DOF, [ano]);
-  if (!numeracao.rows[0]) throw new Error('A numeração da DOF não pôde ser reservada.');
-  const reservado = await cliente.query<{ ultimo_numero: string }>(SQL_AVANCAR_NUMERACAO_DOF, [ano]);
-  const numero = Number(reservado.rows[0].ultimo_numero);
-  if (!Number.isSafeInteger(numero) || numero < 1) throw new Error('O número reservado para a DOF é inválido.');
-  return { numero, numeroFormatado: `N° ${numero}${numeracao.rows[0].sufixo}/${ano}` };
-}
-
 function montarSnapshotDof(
   sessao: SessaoAutenticada,
   emissao: EmissaoDofValidada,
-  oficial: NumeroReservadoDof & { emissaoId: string; ano: number; agora: Date; dataEmissao: string },
+  oficial: NumeroReservadoEmissao & { emissaoId: string; ano: number; agora: Date; dataEmissao: string },
 ): unknown {
   const { id, atual, rascunho, fonte, aprovacao, conferente } = emissao;
   return snapshotEmissaoDofSchema.parse({
@@ -151,23 +105,22 @@ export async function gravarEmissaoDof(
   const agora = tempo.rows[0].agora;
   const dataEmissao = dataEmSaoPaulo(agora);
   const ano = Number(dataEmissao.slice(0, 4));
-  const reservado = await reservarNumeroDof(cliente, ano);
+  const reservado = await reservarNumeroEmissao(cliente, 'DOF', ano, 'P', 'DOF');
   const emissaoId = randomUUID();
   const snapshot = montarSnapshotDof(sessao, emissao, { ...reservado, emissaoId, ano, agora, dataEmissao });
-  await cliente.query(SQL_INSERIR_EMISSAO_DOF, [
+  await registrarEmissao(cliente, {
     emissaoId,
-    id,
+    documentoId: id,
+    tipo: 'DOF',
     ano,
-    reservado.numero,
-    reservado.numeroFormatado,
+    numero: reservado.numero,
+    numeroFormatado: reservado.numeroFormatado,
     chave,
-    dependencias.escrita.cifrar('emissao', emissaoId, 'snapshot_cifrado', snapshot),
-    sessao.usuario.id,
-  ]);
-  await cliente.query(SQL_INSERIR_APROVACAO_EMISSAO_DOF, [emissaoId, aprovacao.id]);
-  await cliente.query(SQL_INSERIR_JOB_PDF, [randomUUID(), emissaoId]);
-  const atualizado = await cliente.query(SQL_MARCAR_EMITIDO, [id, sessao.usuario.id, atual.revisao]);
-  if (atualizado.rowCount !== 1) throw new Error('A transição para emitido não pôde ser registrada.');
+    snapshotCifrado: dependencias.escrita.cifrar('emissao', emissaoId, 'snapshot_cifrado', snapshot),
+    aprovacaoId: aprovacao.id,
+    usuarioId: sessao.usuario.id,
+    revisao: atual.revisao,
+  });
   await auditarConsultaFuncional(
     cliente,
     sessao,

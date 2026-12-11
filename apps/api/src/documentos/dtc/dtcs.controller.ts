@@ -30,19 +30,13 @@ import {
   type SituacaoEmissao,
   type UltimaDevolucaoDtc,
 } from '@sisdoc/contratos';
-import { z } from 'zod';
+import { identificadorUuid } from '../../identificador-uuid';
+import { mensagemPersonalizada } from '../../mensagem-validacao';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../../seguranca/guarda';
 import { DtcService } from './dtcs';
 
 function identificador(valor: string): string {
-  const resultado = z.uuid().safeParse(valor);
-  if (!resultado.success) throw new BadRequestException('Identificador de DTC inválido.');
-  return resultado.data;
-}
-
-function mensagemValidacao(erro: z.ZodError, padrao: string): string {
-  const personalizada = erro.issues.find((problema) => problema.code === 'custom')?.message;
-  return personalizada ?? padrao;
+  return identificadorUuid(valor, 'Identificador de DTC inválido.');
 }
 
 @Controller('dtc')
@@ -63,7 +57,7 @@ export class DtcController {
     const dados = criarDtcSchema.safeParse(corpo);
     if (!dados.success) {
       throw new BadRequestException(
-        mensagemValidacao(dados.error, 'Confira os períodos, os dados do tipo de DTC e a confirmação dos dados.'),
+        mensagemPersonalizada(dados.error, 'Confira os períodos, os dados do tipo de DTC e a confirmação dos dados.'),
       );
     }
     return this.dtc.criar(exigirSessao(req), ipRequisicao(req), dados.data);
@@ -82,7 +76,7 @@ export class DtcController {
     const dados = atualizarDtcSchema.safeParse(corpo);
     if (!dados.success) {
       throw new BadRequestException(
-        mensagemValidacao(dados.error, 'Confira os períodos, a revisão e o motivo da alteração.'),
+        mensagemPersonalizada(dados.error, 'Confira os períodos, a revisão e o motivo da alteração.'),
       );
     }
     return this.dtc.atualizar(exigirSessao(req), ipRequisicao(req), documentoId, dados.data);

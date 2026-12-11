@@ -9,11 +9,11 @@ import type { PoolClient } from 'pg';
 import { auditarConsultaFuncional } from '../../seguranca/auditoria-funcional';
 import { calcularDtc } from '../../calculos/calculo-dtc';
 import { dataEmSaoPaulo } from '../../data';
-import type { SessaoAutenticada } from '../../seguranca/autenticacao';
-import { perfilPermiteAcao } from '../../seguranca/permissoes';
 import type { ProtetorDados } from '../../seguranca/protecao-dados';
 import { tentarBloqueioFonte } from '../contexto-dof';
 import type { Tentativa } from '../resultado-transacao';
+import { podeCopiarEmissao } from '../situacao-emissao';
+import { decifrarSnapshotEmissao } from '../snapshot-emissao';
 import type { ContextoOperacaoDtc, DependenciasDtc } from './dependencias-dtc';
 import { inserirRascunhoDtc } from './gravacao-dtc';
 import { TIPOS_DTC } from './linha-dtc';
@@ -48,29 +48,10 @@ async function consultarOrigemDaCopia(cliente: PoolClient, documentoId: string):
   return origem.rows[0];
 }
 
-/** Autor, emitente ou perfil com histórico de terceiros que também cria rascunhos. */
-function podeCopiarEmissao(sessao: SessaoAutenticada, origem: OrigemCopiaDtc): boolean {
-  return (
-    origem.criado_por === sessao.usuario.id ||
-    origem.emitido_por === sessao.usuario.id ||
-    (perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros') &&
-      perfilPermiteAcao(sessao.usuario.papel, 'criar_rascunho'))
-  );
-}
-
 /** Decifra e valida o snapshot; um snapshot de outra emissão é erro interno. */
 function lerSnapshotDaCopia(protetor: ProtetorDados, origem: OrigemCopiaDtc, documentoId: string): SnapshotEmissaoDtc {
   const snapshot = snapshotEmissaoDtcSchema.parse(
-    JSON.parse(
-      protetor
-        .decifrar(origem.snapshot_cifrado, {
-          schema: 'documentos',
-          tabela: 'emissao',
-          registroId: origem.emissao_id,
-          campo: 'snapshot_cifrado',
-        })
-        .toString('utf8'),
-    ),
+    decifrarSnapshotEmissao(protetor, origem.emissao_id, origem.snapshot_cifrado),
   );
   if (
     snapshot.documentoId !== documentoId ||
@@ -107,7 +88,7 @@ export async function copiarEmitidoDtc(
   }
   // A cópia é um novo pedido: processo e confirmação do início ajustado devem ser informados de novo.
   const conteudo = normalizarConteudoDtc({ ...snapshot.conteudo, processo: null, confirmarInicioAjustado: false });
-  const calculo = calcularDtc(origem.tipo, conteudo, admissao, dataEmSaoPaulo(new Date()));
+  const calculo = calcularDtc(origem.tipo, conteudo, admissao, dataEmSaoPaulo(dependencias.relogio()));
   if ('erro' in calculo) return falhaDtc('invalido', calculo.erro);
   const id = await inserirRascunhoDtc(cliente, dependencias.escrita, sessao, {
     tipo: origem.tipo,

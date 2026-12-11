@@ -4,7 +4,7 @@ import type { SessaoAutenticada } from '../../seguranca/autenticacao';
 import { papeisPermitidos } from '../../seguranca/permissoes';
 import { confirmarSessao } from '../../seguranca/sessao-transacao';
 import type { ConsultasDof } from '../consulta-dof';
-import { dadoProtegidoInvalido } from '../dado-protegido';
+import { dadoProtegidoInvalido } from '../../seguranca/protecao-dados';
 import { MENSAGEM_SO_PARTICIPANTES, participaDoDocumento } from '../participantes';
 import { concluir, type Falha, type Tentativa } from '../resultado-transacao';
 import type { DependenciasRascunho, OperacaoRascunho } from './dependencias-rascunho';

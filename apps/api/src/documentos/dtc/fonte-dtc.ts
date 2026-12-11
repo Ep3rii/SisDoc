@@ -1,8 +1,7 @@
 import { aplicarAjustesCadastro, fonteDtcSchema, type ConteudoDtc, type FonteDtc } from '@sisdoc/contratos';
 import type { PoolClient } from 'pg';
-import type { ProtetorDados } from '../../seguranca/protecao-dados';
+import { dadoProtegidoInvalido, type ProtetorDados } from '../../seguranca/protecao-dados';
 import { enderecoDe } from '../../servidores/endereco';
-import { dadoProtegidoInvalido } from '../dado-protegido';
 import type { LinhaDtc, RevisoesFonte } from './linha-dtc';
 import type { PeriodoFonteDtc } from './revisao-fonte-dtc';
 

@@ -45,14 +45,13 @@ import {
 } from '@sisdoc/contratos';
 import { renderizarPreviaDof } from '@sisdoc/templates';
 import { z } from 'zod';
+import { identificadorUuid } from '../../identificador-uuid';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../../seguranca/guarda';
 import { RascunhosService } from './rascunhos';
 import { ListaDocumentosService } from '../lista-documentos';
 
 function idDocumento(valor: string): string {
-  const resultado = z.uuid().safeParse(valor);
-  if (!resultado.success) throw new BadRequestException('Identificador de rascunho inválido.');
-  return resultado.data;
+  return identificadorUuid(valor, 'Identificador de rascunho inválido.');
 }
 
 /** As quatro filas paginadas por UUID recusam a consulta com a mesma mensagem. */

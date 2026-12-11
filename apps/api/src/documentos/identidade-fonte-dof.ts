@@ -1,6 +1,6 @@
 import { timingSafeEqual } from 'node:crypto';
 import { cpfSchema } from '@sisdoc/contratos';
-import type { ProtetorDados } from '../seguranca/protecao-dados';
+import { dadoProtegidoInvalido, type ProtetorDados } from '../seguranca/protecao-dados';
 
 // eslint-disable-next-line no-control-regex -- o nome da mãe vem decifrado da fonte e não pode conter caracteres de controle
 const CARACTERES_DE_CONTROLE = /[\u0000-\u001f\u007f]/;
@@ -13,7 +13,7 @@ function decifrarPessoa(protetor: ProtetorDados, pessoaId: string, campo: string
   try {
     return protetor.decifrar(valor, { schema: 'nucleo', tabela: 'pessoa', registroId: pessoaId, campo });
   } catch (erro) {
-    if (!(erro instanceof Error) || erro.message !== 'Dado protegido inválido ou corrompido.') throw erro;
+    if (!dadoProtegidoInvalido(erro)) throw erro;
     return null;
   }
 }

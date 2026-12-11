@@ -1,11 +1,11 @@
 import { REGRAS_PLANILHA } from '@sisdoc/calculo';
-import type { FonteDtc, TipoDtc } from '@sisdoc/contratos';
+import { tipoDtcSchema, type FonteDtc, type TipoDtc } from '@sisdoc/contratos';
 import type { PoolClient } from 'pg';
 import type { SessaoAutenticada } from '../../seguranca/autenticacao';
 import type { ProtetorDados } from '../../seguranca/protecao-dados';
 import type { PeriodoFonteDtc } from './revisao-fonte-dtc';
 
-export const TIPOS_DTC: readonly TipoDtc[] = ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'];
+export const TIPOS_DTC: readonly TipoDtc[] = tipoDtcSchema.options;
 
 export type LinhaDtc = {
   id: string;

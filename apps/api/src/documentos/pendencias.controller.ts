@@ -7,6 +7,7 @@ import {
   type Recentes,
 } from '@sisdoc/contratos';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
+import { PainelAdminService } from './painel-admin';
 import { PendenciasService } from './pendencias';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -26,7 +27,10 @@ function itensDaConsulta(item: unknown): string[] {
 
 @Controller()
 export class PendenciasController {
-  constructor(private readonly pendencias: PendenciasService) {}
+  constructor(
+    private readonly pendencias: PendenciasService,
+    private readonly painelAdmin: PainelAdminService,
+  ) {}
 
   @ExigirAcao('consultar_documentos')
   @Get('pendencias')
@@ -48,6 +52,6 @@ export class PendenciasController {
   @ExigirAcao('administrar_importacao')
   @Get('admin/painel')
   painel(@Req() req: RequisicaoAutenticada): Promise<PainelAdmin> {
-    return this.pendencias.painel(exigirSessao(req));
+    return this.painelAdmin.painel(exigirSessao(req));
   }
 }

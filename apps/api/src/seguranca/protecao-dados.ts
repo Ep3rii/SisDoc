@@ -26,6 +26,17 @@ const revisaoFonteDofSchema = z.strictObject({
 
 export type ContextoCifra = z.input<typeof contextoSchema>;
 
+/** Texto fixo da falha de decifração ou autenticação; não revela detalhes criptográficos. */
+export const MENSAGEM_DADO_PROTEGIDO_INVALIDO = 'Dado protegido inválido ou corrompido.';
+
+/**
+ * Reconhece a falha de decifração ou autenticação de um dado protegido (lançada por `ProtetorDados.decifrar`).
+ * Quem chama decide se trata também `SyntaxError`, o JSON decifrado que não pôde ser lido.
+ */
+export function dadoProtegidoInvalido(erro: unknown): boolean {
+  return erro instanceof Error && erro.message === MENSAGEM_DADO_PROTEGIDO_INVALIDO;
+}
+
 const versao = 1;
 const tamanhoNonce = 12;
 const tamanhoTag = 16;
@@ -83,7 +94,7 @@ export class ProtetorDados {
   decifrar(valor: Buffer, contexto: ContextoCifra): Buffer {
     const autenticados = dadosAutenticados(contexto);
     if (valor.length < tamanhoCabecalho || valor[0] !== versao) {
-      throw new Error('Dado protegido inválido ou corrompido.');
+      throw new Error(MENSAGEM_DADO_PROTEGIDO_INVALIDO);
     }
     const nonce = valor.subarray(1, 1 + tamanhoNonce);
     const tag = valor.subarray(1 + tamanhoNonce, tamanhoCabecalho);
@@ -94,7 +105,7 @@ export class ProtetorDados {
       cifra.setAuthTag(tag);
       return Buffer.concat([cifra.update(conteudo), cifra.final()]);
     } catch {
-      throw new Error('Dado protegido inválido ou corrompido.');
+      throw new Error(MENSAGEM_DADO_PROTEGIDO_INVALIDO);
     }
   }
 

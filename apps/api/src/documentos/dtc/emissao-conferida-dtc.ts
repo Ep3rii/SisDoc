@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import { auditarConsultaFuncional } from '../../seguranca/auditoria-funcional';
 import { consultarSituacaoEmissao, MENSAGEM_SEM_APROVACAO } from '../emissoes';
+import type { AprovacaoEmissao } from '../gravacao-emissao';
 import type { Falha, Tentativa } from '../resultado-transacao';
 import type { LinhaDtc, RevisoesFonte } from './consulta-dtc';
 import type { ContextoOperacaoDtc, DependenciasDtc } from './dependencias-dtc';
@@ -18,19 +19,7 @@ import { gravarEmissaoDtc, reservarNumeroDtc } from './numeracao-emissao-dtc';
 import { falhaDtc } from './recusas-dtc';
 
 /** Aprovação formal vigente da regra do documento e do modelo oficial do tipo de DTC. */
-export type AprovacaoDtc = {
-  id: string;
-  aprovado_por: string;
-  referencia_decisao: string;
-  aprovado_em: Date;
-  regra_id: string;
-  regra_codigo: string;
-  regra_versao: string;
-  template_id: string;
-  template_versao: string;
-  autor_id: string;
-  autor_nome: string;
-};
+export type AprovacaoDtc = AprovacaoEmissao;
 
 type ConferenciaRegistrada = {
   revisao_pessoa: string;

@@ -12,6 +12,8 @@ export type DependenciasDtc = {
   protetor: ProtetorDados;
   consulta: ConsultasDtc;
   escrita: EscritaDof;
+  /** Relógio do processo: a data de referência do cálculo (períodos não passam de hoje) sai dele. */
+  relogio: () => Date;
 };
 
 /** Cliente da transação aberta pela fachada, sessão confirmada e IP de quem pediu a operação. */

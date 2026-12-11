@@ -23,18 +23,13 @@ import {
   type PaginaUsuarios,
   type UsuarioAdministrativo,
 } from '@sisdoc/contratos';
-import type { z } from 'zod';
 import { identificadorUuid } from '../identificador-uuid';
+import { mensagemPersonalizada } from '../mensagem-validacao';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from './guarda';
 import { UsuariosService } from './usuarios';
 
 function idUsuario(valor: string): string {
   return identificadorUuid(valor, 'Identificador de usuário inválido.');
-}
-
-/** Mensagem das regras dos filtros (período, janela, datas), nunca o valor recebido; senão, a mensagem padrão. */
-function mensagemFiltros(erro: z.ZodError, padrao: string): string {
-  return erro.issues.find((problema) => problema.code === 'custom')?.message ?? padrao;
 }
 
 @Controller('admin')
@@ -88,7 +83,7 @@ export class UsuariosController {
   auditoria(@Query() consulta: unknown, @Req() req: RequisicaoAutenticada): Promise<PaginaAuditoria> {
     const dados = paginaAuditoriaQuerySchema.safeParse(consulta);
     if (!dados.success)
-      throw new BadRequestException(mensagemFiltros(dados.error, 'Paginação inválida; o limite máximo é 50.'));
+      throw new BadRequestException(mensagemPersonalizada(dados.error, 'Paginação inválida; o limite máximo é 50.'));
     return this.usuarios.listarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
   }
 
@@ -102,7 +97,7 @@ export class UsuariosController {
   ): Promise<void> {
     const dados = exportacaoAuditoriaQuerySchema.safeParse(consulta);
     if (!dados.success)
-      throw new BadRequestException(mensagemFiltros(dados.error, 'Confira os filtros da exportação.'));
+      throw new BadRequestException(mensagemPersonalizada(dados.error, 'Confira os filtros da exportação.'));
     const arquivo = await this.usuarios.exportarAuditoria(exigirSessao(req), ipRequisicao(req), dados.data);
     resposta.setHeader('Content-Type', 'text/csv; charset=utf-8');
     resposta.setHeader('Content-Disposition', `attachment; filename="${arquivo.nome}"`);
