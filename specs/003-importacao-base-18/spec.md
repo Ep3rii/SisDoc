@@ -41,6 +41,17 @@ fonte depois dessa versão exige revisão desta spec.
 - Q: Por quanto tempo o pacote recebido fica no servidor depois de a carga terminar? → A: É
   apagado ao fim da gravação ou do descarte da conferência (também se cancelada ou
   interrompida); a retomada exige enviar o pacote de novo (FR-067).
+- Q: Qual chave decide que duas linhas são a mesma pessoa? → A: O CPF, com o `cod_pessoa`
+  guardado e cruzado; discordância entre os dois é problema na linha (FR-011).
+- Q: Quando o recalculado diverge do recebido, qual valor vai para DOF e DTC? → A: O
+  recebido; a divergência é só aviso (FR-030).
+- Q: Quem registra no SisDoc as correspondências e marcações aprovadas pela área? → A: O
+  admin, com a referência da aprovação; não há perfil novo (FR-019).
+- Q: O que acontece com o pacote atual de 6 tabelas e o pull atual? → A: Os dois são
+  retirados; os dependentes aguardam a P9 (FR-055).
+- Q: Qual meta de tempo e de disponibilidade vale para a carga completa? → A: Conferir em
+  até 2 h, gravar e desfazer em até 4 h, com o SisDoc em uso (95% das buscas e fichas em até
+  3 s); a carga pode rodar no expediente (SC-004, SC-005, SC-007).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -52,7 +63,7 @@ Perfis:
 - **analista** e **coordenador**: não importam. Usam os dados gravados nas telas da spec 002.
 - **área** (gestão de pessoas, folha, previdência): aprova as tabelas de correspondência e as
   marcações de evento. Não opera a importação; o admin registra o que ela aprovou, com a
-  referência da aprovação (padrão, a confirmar).
+  referência da aprovação (confirmado em 11/12/2026).
 
 Termos de tela (glossário da spec 002, FR-033): cada tabela da base é uma **planilha**, cada
 CSV um **arquivo**, e cada ocorrência um **problema** ou **aviso**.
@@ -460,7 +471,8 @@ e conferir que o relatório e a carga são iguais aos do mesmo pacote enviado po
   `numfunc`, ela MUST ser guardada por vínculo e mostrada como matrícula 2 (proposta da P2,
   adotada; padrão, a confirmar).
 - **FR-011**: A pessoa MUST ser identificada pelo CPF. O `cod_pessoa` MUST ser guardado e
-  cruzado com o CPF (K4, K5, K8, K9) (padrão, a confirmar).
+  cruzado com o CPF (K4, K5, K8, K9); quando os dois discordam, a linha fica com problema
+  (confirmado em 11/12/2026).
 - **FR-012**: O vínculo MUST mostrar o cargo efetivo (DI-9). Os períodos de
   `historico_cargo` MUST entrar como períodos de salário no histórico financeiro, e a classe
   do período aberto MUST ser a classe do vínculo. O cargo em comissão MUST entrar como
@@ -538,7 +550,7 @@ e conferir que o relatório e a carga são iguais aos do mesmo pacote enviado po
   como recebidos, identificados como valor da origem, e recalculados pelas fórmulas da fonte
   detalhada. Diferença MUST gerar aviso com o esperado e o recebido. O SisDoc MUST NOT trocar
   o recebido pelo recalculado (DI-5; princípio III). O documento que usar esses valores MUST
-  usar o recebido; o recalculado só aparece na ocorrência (padrão, a confirmar). Quando uma
+  usar o recebido; o recalculado só aparece na ocorrência (confirmado em 11/12/2026). Quando uma
   linha de entrada foi rejeitada, o aviso MUST dizer que o valor não foi recalculado e
   apontar a causa raiz.
 - **FR-031**: As fórmulas das médias de progressão e promoção (R6, R7) MUST ficar marcadas
@@ -631,7 +643,7 @@ e conferir que o relatório e a carga são iguais aos do mesmo pacote enviado po
 - **FR-055**: Depois desta spec, o pacote atual de 6 tabelas (canal arquivo) MUST ser retirado
   junto com o pull atual, porque a importação é única (DI-1; ROADMAP frente E). Os
   dependentes, que a base não traz, aguardam a pendência P9; até lá, nenhum documento exige o
-  bloco do dependente (padrão, a confirmar).
+  bloco do dependente (confirmado em 11/12/2026).
 
 #### Área Dados (spec 002, US7)
 
@@ -769,16 +781,16 @@ Com as tabelas de correspondência de teste registradas para a base fictícia (X
 - **SC-004**: **Volume:** no servidor de teste com a mesma configuração da Produção, a base
   limpa inteira (17 planilhas e os 5 anos do financeiro, cerca de 19,8 milhões de
   lançamentos) é conferida em até 2 horas e gravada em até 4 horas, sem carregar um ano
-  inteiro do financeiro na memória (padrão, a confirmar).
+  inteiro do financeiro na memória (confirmado em 11/12/2026).
 - **SC-005**: **Disponibilidade:** no mesmo servidor de teste, durante a conferência, a
   gravação e o desfazer da base limpa, 95% das buscas e aberturas de ficha respondem em até 3
-  segundos, sem indisponibilidade (padrão, a confirmar).
+  segundos, sem indisponibilidade; a carga pode rodar no expediente (confirmado em 11/12/2026).
 - **SC-006**: **Cancelamento e retomada:** depois de cancelar, a carga para em até 1 minuto
   (padrão, a confirmar); nenhum lote fica gravado pela metade; reenviar o mesmo pacote leva
   ao mesmo resultado de uma gravação sem interrupção.
 - **SC-007**: **Desfazer:** no mesmo servidor de teste, desfazer a carga inicial da base limpa
   devolve o banco ao estado anterior, com contagens e conteúdo idênticos, em até 4 horas
-  (padrão, a confirmar).
+  (confirmado em 11/12/2026).
 - **SC-008**: **Relatório:** cada causa raiz aparece uma vez, com a contagem da cascata. O
   admin chega à planilha e à linha de qualquer problema em no máximo 2 cliques a partir de
   Importações realizadas, e importa um pacote em no máximo 5 cliques (spec 002, US7).
@@ -805,7 +817,7 @@ Com as tabelas de correspondência de teste registradas para a base fictícia (X
   - a lista de valores recebidos conferidos por recálculo (FR-030);
   - o uso do campo de origem (FR-017: gravado, fora de cálculo);
   - qual valor o documento usa: o recebido; o recalculado só aparece na ocorrência (FR-030;
-    padrão, a confirmar).
+    confirmado em 11/12/2026).
 - **Spec 002:** esta spec refina a US7 cena 2 da spec 002 ("sem CPF, nome ou valor"). Na
   ocorrência podem aparecer só valores não sensíveis (datas fora da pessoa, notas, dias,
   códigos e conceitos). Os valores financeiros são tratados como sensíveis e aparecem como
@@ -815,8 +827,13 @@ Com as tabelas de correspondência de teste registradas para a base fictícia (X
   origem. A spec 001 as absorve.
 - **Testes de US1 a US3:** as tabelas de correspondência de teste (X3 a X6) e as marcações de
   evento são pré-registradas para a base fictícia. O registro pela tela é testado na US7.
+- **Padrões confirmados pelo responsável em 11/12/2026** (seção Clarifications): CPF como
+  chave da pessoa, com `cod_pessoa` cruzado (FR-011); o documento usa o valor recebido
+  (FR-030); o admin registra correspondências e marcações aprovadas pela área, com a
+  referência da aprovação, sem perfil novo (FR-019, FR-059; a DI-11 diz "mantidas pela
+  área"); retirada do pacote de 6 tabelas e do pull atual (FR-055); metas de tempo e
+  disponibilidade (SC-004, SC-005, SC-007).
 - **Padrões adotados, a confirmar pelo responsável:**
-  - CPF como chave única da pessoa, com `cod_pessoa` guardado e cruzado (FR-011);
   - chave natural composta onde a base não traz `id` (FR-020) e o tratamento do componente
     preenchido depois (FR-021);
   - valores de `nivel`, `referencia` e `situacao` gravados sem corte (FR-016);
@@ -826,15 +843,10 @@ Com as tabelas de correspondência de teste registradas para a base fictícia (X
     difere da letra da DI-3 (matrícula do SIARH na matrícula), porque quem tem dois vínculos
     tem duas matrículas do SIARH (8.000 pessoas na base limpa);
   - período de comissão do comissionado puro a partir de `historico_cargo` (FR-012);
-  - a área não tem perfil no SisDoc: o admin registra as correspondências e as marcações de
-    evento que ela aprovou, com a referência da aprovação (FR-019, FR-059). A DI-11 diz
-    "mantidas pela área";
-  - o documento usa o valor recebido, não o recalculado (FR-030);
   - leitura dos campos pelo nome, sem exigir a ordem do dicionário (FR-003);
   - DOF e DTC seguem normais durante a carga, com aviso (FR-050);
-  - retirada do pacote de 6 tabelas e do pull atual (FR-055);
   - `texto_ocr` não importado (FR-018);
-  - limites do pacote (FR-007) e metas de tempo e desempenho (SC-004 a SC-007, SC-009);
+  - limites do pacote (FR-007) e metas de cancelamento e progresso (SC-006, SC-009);
   - a base fictícia não é referência numérica para cálculo (IPAM, eventos 116 e 117; N37
     fora do aceite).
 - **Dependências externas (pendências de `docs/DADOS_SISDOC.md`, seção 6):**
