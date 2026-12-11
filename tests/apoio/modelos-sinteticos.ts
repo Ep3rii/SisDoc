@@ -74,9 +74,9 @@ export function snapshotDofModelo(): SnapshotEmissaoDof {
   });
 }
 
-/** Monta snapshot DTC validado para cada formulário sem dados pessoais de modelos ou produção. */
-export function snapshotDtcModelo(tipo: TipoDtc): SnapshotEmissaoDtc {
-  const conteudo: ConteudoDtc = {
+/** Conteúdo DTC fictício do formulário: dois anos sem ocorrências e os blocos próprios de cada tipo. */
+function conteudoDtcModelo(tipo: TipoDtc): ConteudoDtc {
+  return {
     periodos: [
       {
         inicio: '2020-01-01',
@@ -122,6 +122,38 @@ export function snapshotDtcModelo(tipo: TipoDtc): SnapshotEmissaoDtc {
     processo: '1234/2026',
     confirmarInicioAjustado: false,
   };
+}
+
+/** Dados da fonte, todos fictícios, como a emissão os congela. */
+function fonteDtcModelo(nome: string): SnapshotEmissaoDtc['fonte'] {
+  return {
+    consultadoEm: '2026-11-01T12:00:00.000Z',
+    nome,
+    matricula: 'FICTICIA',
+    cpf: cpfSintetico(),
+    nascimento: '1980-01-01',
+    nomeMae: 'Mãe fictícia',
+    nomePai: 'Pai fictício',
+    rg: 'RG FICTICIO',
+    rgOrgao: 'Órgão fictício',
+    rgExpedicao: '2000-01-01',
+    pisPasep: null,
+    tituloEleitor: null,
+    endereco: 'Endereço fictício',
+    regimeJuridico: 'ESTATUTARIO',
+    cargo: 'Cargo fictício',
+    referencia: 'A',
+    orgao: 'Órgão fictício',
+    admissao: '2020-01-01',
+    periodosIpam: [{ inicio: '2020-01-01', fim: '2021-12-31' }],
+    numeroVinculo: 1,
+    situacao: 'ATIVO',
+  };
+}
+
+/** Monta snapshot DTC validado para cada formulário sem dados pessoais de modelos ou produção. */
+export function snapshotDtcModelo(tipo: TipoDtc): SnapshotEmissaoDtc {
+  const conteudo = conteudoDtcModelo(tipo);
   const calculo = calcularDtc(tipo, conteudo, '2020-01-01', '2026-11-01');
   if ('erro' in calculo) throw new Error(calculo.erro);
   const nome = 'Pessoa fictícia <script>fictício</script>';
@@ -136,29 +168,7 @@ export function snapshotDtcModelo(tipo: TipoDtc): SnapshotEmissaoDtc {
     conteudo,
     resultado: calculo.resultado,
     processo: conteudo.processo,
-    fonte: {
-      consultadoEm: '2026-11-01T12:00:00.000Z',
-      nome,
-      matricula: 'FICTICIA',
-      cpf: cpfSintetico(),
-      nascimento: '1980-01-01',
-      nomeMae: 'Mãe fictícia',
-      nomePai: 'Pai fictício',
-      rg: 'RG FICTICIO',
-      rgOrgao: 'Órgão fictício',
-      rgExpedicao: '2000-01-01',
-      pisPasep: null,
-      tituloEleitor: null,
-      endereco: 'Endereço fictício',
-      regimeJuridico: 'ESTATUTARIO',
-      cargo: 'Cargo fictício',
-      referencia: 'A',
-      orgao: 'Órgão fictício',
-      admissao: '2020-01-01',
-      periodosIpam: [{ inicio: '2020-01-01', fim: '2021-12-31' }],
-      numeroVinculo: 1,
-      situacao: 'ATIVO',
-    },
+    fonte: fonteDtcModelo(nome),
     template: { id: randomUUID(), versao: TEMPLATES_OFICIAIS[tipo] },
   });
 }
