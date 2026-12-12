@@ -64,7 +64,7 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
   async function colunasReais(): Promise<Map<string, { tipo: string; obrigatoria: boolean }>> {
     const resultado = await cliente!.query<{ tabela: string; coluna: string; tipo: string; nulavel: string }>(`
       SELECT table_schema || '.' || table_name AS tabela, column_name AS coluna, data_type AS tipo, is_nullable AS nulavel
-      FROM information_schema.columns WHERE table_schema IN ('nucleo', 'importacao')`);
+      FROM information_schema.columns WHERE table_schema IN ('nucleo', 'importacao', 'preparo')`);
     return new Map(
       resultado.rows.map((r) => [`${r.tabela}.${r.coluna}`, { tipo: r.tipo, obrigatoria: r.nulavel === 'NO' }]),
     );
@@ -74,7 +74,14 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     const resultado = await cliente!.query<{ nome: string }>(
       "SELECT nspname AS nome FROM pg_namespace WHERE nspname NOT LIKE 'pg\\_%' AND nspname NOT IN ('information_schema', 'public') ORDER BY 1",
     );
-    expect(resultado.rows.map((r) => r.nome)).toEqual(['documentos', 'extensoes', 'importacao', 'nucleo', 'seguranca']);
+    expect(resultado.rows.map((r) => r.nome)).toEqual([
+      'documentos',
+      'extensoes',
+      'importacao',
+      'nucleo',
+      'preparo',
+      'seguranca',
+    ]);
   });
 
   it('tem todas as tabelas e colunas do dicionário, com tipo e obrigatoriedade', async () => {
@@ -96,6 +103,16 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     expect(problemas).toEqual([]);
   });
 
+  // Spec 003, fatia 1 (T009): o dicionário cobre também as tabelas novas do núcleo, de importacao e do preparo.
+  it('o dicionário descreve as tabelas de nucleo, importacao e preparo que o banco tem', async () => {
+    const reais = await cliente!.query<{ tabela: string }>(`
+      SELECT n.nspname || '.' || c.relname AS tabela FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      WHERE c.relkind = 'r' AND n.nspname IN ('nucleo', 'importacao', 'preparo') ORDER BY 1`);
+    const doDicionario = [...new Set(colunasEsperadas().map((c) => c.tabela))].sort();
+    expect(doDicionario).toEqual(reais.rows.map((r) => r.tabela));
+    expect(doDicionario.filter((tabela) => tabela.startsWith('preparo.'))).toHaveLength(18);
+  });
+
   it('não tem colunas fora do dicionário', async () => {
     const reais = await colunasReais();
     const esperadas = new Set(colunasEsperadas().map((c) => `${c.tabela}.${c.coluna}`));
@@ -104,14 +121,16 @@ describe('esquema do modelo de dados alvo (000-baseline)', () => {
     expect([...reais.keys()].filter((chave) => !esperadas.has(chave)).sort()).toEqual([]);
   });
 
-  it('não tem nenhuma coluna de origem em nenhum esquema', async () => {
+  // A única exceção é a da constituição (princípio I, desde a 2.0.0): o campo de origem que a própria fonte traz
+  // como dado do registro, `ato_funcional.origem` (SIARH, DOSSIÊ FÍSICO ou CADASTRO MANUAL), gravado como veio.
+  it('não tem nenhuma coluna de origem em nenhum esquema, salvo a origem do ato trazida pela fonte', async () => {
     const resultado = await cliente!.query<{ coluna: string }>(
       `
       SELECT table_schema || '.' || table_name || '.' || column_name AS coluna FROM information_schema.columns
       WHERE table_schema IN ('documentos', 'importacao', 'nucleo', 'seguranca') AND column_name = ANY($1)`,
       [COLUNAS_DE_ORIGEM],
     );
-    expect(resultado.rows.map((r) => r.coluna)).toEqual([]);
+    expect(resultado.rows.map((r) => r.coluna)).toEqual(['nucleo.ato_funcional.origem']);
   });
 
   // Fatia 3 da 002 (contracts/bloqueio-banco.md item 3): só uma trigger nova; nenhuma tabela, coluna ou tipo muda.

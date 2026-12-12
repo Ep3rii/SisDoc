@@ -1335,10 +1335,37 @@ CREATE TABLE importacao.carga (
     iniciada_em timestamp with time zone DEFAULT now() NOT NULL,
     concluida_em timestamp with time zone,
     desfeita_em timestamp with time zone,
+    formato text DEFAULT 'pacote6'::text NOT NULL,
+    fase text,
+    data_corte date,
+    manifesto boolean,
+    versao_depara integer,
+    versao_catalogo integer,
+    versoes_correspondencia jsonb,
+    retoma_carga_id uuid,
+    conferida_em timestamp with time zone,
+    gravacao_iniciada_em timestamp with time zone,
+    cancelamento_pedido_em timestamp with time zone,
+    cancelado_por uuid,
+    interrompida_em timestamp with time zone,
+    motivo_interrupcao text,
+    motivo_descarte text,
+    motivo_recusa text,
+    desfazer_motivo text,
+    desfeita_por uuid,
+    pulso_em timestamp with time zone,
     CONSTRAINT carga_pkey PRIMARY KEY (id),
     CONSTRAINT carga_canal_check CHECK ((canal = ANY (ARRAY['arquivo'::text, 'api'::text]))),
     CONSTRAINT carga_modo_check CHECK ((modo = ANY (ARRAY['incremental'::text, 'completa'::text]))),
-    CONSTRAINT carga_situacao_check CHECK ((situacao = ANY (ARRAY['validada'::text, 'gravada'::text, 'falhou'::text, 'desfeita'::text]))),
+    CONSTRAINT carga_situacao_check CHECK ((situacao = ANY (ARRAY['validada'::text, 'gravada'::text, 'falhou'::text, 'desfeita'::text, 'conferindo'::text, 'conferida'::text, 'gravando'::text, 'interrompida'::text, 'desfazendo'::text, 'descartada'::text, 'recusada'::text]))),
+    CONSTRAINT carga_formato_check CHECK ((formato = ANY (ARRAY['pacote6'::text, 'base18'::text]))),
+    CONSTRAINT carga_fase_check CHECK (((fase IS NULL) OR (fase = ANY (ARRAY['recebendo'::text, 'lendo'::text, 'chaves'::text, 'integridade'::text, 'coerencia'::text, 'recalculo'::text, 'area'::text, 'comparacao'::text, 'gravando'::text, 'desfazendo'::text])))),
+    CONSTRAINT carga_data_corte_check CHECK (((formato <> 'base18'::text) OR (data_corte IS NOT NULL))),
+    CONSTRAINT carga_versoes_check CHECK ((((versao_depara IS NULL) OR (versao_depara >= 1)) AND ((versao_catalogo IS NULL) OR (versao_catalogo >= 1)))),
+    CONSTRAINT carga_motivo_interrupcao_check CHECK (((motivo_interrupcao IS NULL) OR (motivo_interrupcao = ANY (ARRAY['cancelamento'::text, 'parada_do_servico'::text, 'falta_de_espaco'::text, 'falha'::text, 'desfazer_incompleto'::text])))),
+    CONSTRAINT carga_motivo_descarte_check CHECK (((motivo_descarte IS NULL) OR (motivo_descarte = ANY (ARRAY['cancelada'::text, 'sem_mudancas'::text, 'substituida'::text, 'parada_do_servico'::text])))),
+    CONSTRAINT carga_motivo_recusa_check CHECK (((motivo_recusa IS NULL) OR ((btrim(motivo_recusa) <> ''::text) AND (char_length(motivo_recusa) <= 500)))),
+    CONSTRAINT carga_desfazer_motivo_check CHECK (((desfazer_motivo IS NULL) OR ((btrim(desfazer_motivo) <> ''::text) AND (char_length(desfazer_motivo) <= 500)))),
     CONSTRAINT carga_hash_pacote_check CHECK (((hash_pacote IS NULL) OR (hash_pacote ~ '^[0-9a-f]{64}$'::text))),
     CONSTRAINT carga_usuario_canal_check CHECK (((canal = 'api'::text) OR (usuario_id IS NOT NULL))),
     CONSTRAINT carga_desfeita_check CHECK (((situacao = 'desfeita'::text) = (desfeita_em IS NOT NULL)))
@@ -1379,8 +1406,19 @@ CREATE TABLE nucleo.pessoa (
     agencia_cifrada bytea,
     conta_corrente_cifrada bytea,
     sindicato text,
+    cod_pessoa integer,
+    nome_social text,
+    uf_nascimento text,
+    rg_uf text,
+    ctps_uf text,
+    escolaridade text,
+    end_complemento_cifrado bytea,
+    email_cifrado bytea,
+    telefone_cifrado bytea,
+    hash_sensivel bytea,
     revisao_fonte bigint DEFAULT 1 NOT NULL,
     carga_id uuid,
+    carga_inclusao_id uuid,
     atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT pessoa_pkey PRIMARY KEY (id),
     CONSTRAINT pessoa_cpf_hash_key UNIQUE (cpf_hash),
@@ -1402,7 +1440,15 @@ CREATE TABLE nucleo.pessoa (
     CONSTRAINT pessoa_forma_pagamento_check CHECK (((forma_pagamento IS NULL) OR (char_length(forma_pagamento) <= 20))),
     CONSTRAINT pessoa_banco_check CHECK (((banco IS NULL) OR (char_length(banco) <= 40))),
     CONSTRAINT pessoa_sindicato_check CHECK (((sindicato IS NULL) OR (char_length(sindicato) <= 60))),
-    CONSTRAINT pessoa_revisao_fonte_check CHECK ((revisao_fonte > 0))
+    CONSTRAINT pessoa_revisao_fonte_check CHECK ((revisao_fonte > 0)),
+    CONSTRAINT pessoa_cod_pessoa_key UNIQUE (cod_pessoa),
+    CONSTRAINT pessoa_cod_pessoa_check CHECK (((cod_pessoa IS NULL) OR (cod_pessoa >= 0))),
+    CONSTRAINT pessoa_nome_social_check CHECK (((nome_social IS NULL) OR ((btrim(nome_social) <> ''::text) AND (char_length(nome_social) <= 120)))),
+    CONSTRAINT pessoa_uf_nascimento_check CHECK (((uf_nascimento IS NULL) OR (char_length(uf_nascimento) <= 2))),
+    CONSTRAINT pessoa_rg_uf_check CHECK (((rg_uf IS NULL) OR (char_length(rg_uf) <= 2))),
+    CONSTRAINT pessoa_ctps_uf_check CHECK (((ctps_uf IS NULL) OR (char_length(ctps_uf) <= 2))),
+    CONSTRAINT pessoa_escolaridade_check CHECK (((escolaridade IS NULL) OR (char_length(escolaridade) <= 40))),
+    CONSTRAINT pessoa_hash_sensivel_check CHECK (((hash_sensivel IS NULL) OR (octet_length(hash_sensivel) = 32)))
 );
 
 
@@ -1411,6 +1457,7 @@ CREATE TABLE nucleo.matricula (
     pessoa_id uuid NOT NULL,
     matricula_2 text,
     carga_id uuid,
+    carga_inclusao_id uuid,
     CONSTRAINT matricula_pkey PRIMARY KEY (matricula),
     CONSTRAINT matricula_matricula_pessoa_id_key UNIQUE (matricula, pessoa_id),
     CONSTRAINT matricula_matricula_2_key UNIQUE (matricula_2),
@@ -1452,13 +1499,39 @@ CREATE TABLE nucleo.vinculo (
     horario_fim time without time zone,
     vinculo_anterior text,
     vinculo_posterior text,
+    matricula_siarh text,
+    id_funcionario bigint,
+    cod_vinculo integer,
+    tipo_vinculo_descricao text,
+    processo_admissao text,
+    status_admissao text,
+    fim_contrato date,
+    motivo_codigo integer,
+    cargo_origem text,
+    carreira text,
+    tabela_salarial text,
+    letra_padrao text,
+    valor_salario numeric(15,2),
+    horas_mensais integer,
+    secretaria_codigo text,
+    secretaria text,
+    secretaria_sigla text,
+    local_codigo text,
+    local text,
+    data_base_tempo date,
+    readaptado boolean,
+    data_aposentadoria date,
+    beneficio_aposentadoria text,
+    data_licenca_premio date,
+    tipo_orcamento text,
     revisao_fonte bigint DEFAULT 1 NOT NULL,
     carga_id uuid,
+    carga_inclusao_id uuid,
     CONSTRAINT vinculo_pkey PRIMARY KEY (matricula, numero_vinculo),
     CONSTRAINT vinculo_id_key UNIQUE (id),
     CONSTRAINT vinculo_id_pessoa_id_key UNIQUE (id, pessoa_id),
     CONSTRAINT vinculo_numero_vinculo_check CHECK ((numero_vinculo >= 1)),
-    CONSTRAINT vinculo_situacao_check CHECK (((btrim(situacao) <> ''::text) AND (char_length(situacao) <= 20))),
+    CONSTRAINT vinculo_situacao_check CHECK (((btrim(situacao) <> ''::text) AND (char_length(situacao) <= 30))),
     CONSTRAINT vinculo_categoria_check CHECK (((categoria IS NULL) OR (char_length(categoria) <= 40))),
     CONSTRAINT vinculo_regime_juridico_check CHECK (((btrim(regime_juridico) <> ''::text) AND (char_length(regime_juridico) <= 30))),
     CONSTRAINT vinculo_tipo_vinculo_check CHECK (((tipo_vinculo IS NULL) OR (char_length(tipo_vinculo) <= 30))),
@@ -1468,8 +1541,8 @@ CREATE TABLE nucleo.vinculo (
     CONSTRAINT vinculo_cargo_descricao_check CHECK (((btrim(cargo_descricao) <> ''::text) AND (char_length(cargo_descricao) <= 100))),
     CONSTRAINT vinculo_cargo_cbo_check CHECK (((cargo_cbo IS NULL) OR (char_length(cargo_cbo) <= 10))),
     CONSTRAINT vinculo_classe_check CHECK (((classe IS NULL) OR (char_length(classe) <= 10))),
-    CONSTRAINT vinculo_nivel_check CHECK (((nivel IS NULL) OR (char_length(nivel) <= 10))),
-    CONSTRAINT vinculo_referencia_check CHECK (((referencia IS NULL) OR (char_length(referencia) <= 10))),
+    CONSTRAINT vinculo_nivel_check CHECK (((nivel IS NULL) OR (char_length(nivel) <= 20))),
+    CONSTRAINT vinculo_referencia_check CHECK (((referencia IS NULL) OR (char_length(referencia) <= 20))),
     CONSTRAINT vinculo_codigo_orgao_check CHECK (((codigo_orgao IS NULL) OR (char_length(codigo_orgao) <= 10))),
     CONSTRAINT vinculo_orgao_check CHECK (((orgao IS NULL) OR (char_length(orgao) <= 100))),
     CONSTRAINT vinculo_orgao_vinculacao_check CHECK (((orgao_vinculacao IS NULL) OR (char_length(orgao_vinculacao) <= 100))),
@@ -1480,7 +1553,26 @@ CREATE TABLE nucleo.vinculo (
     CONSTRAINT vinculo_jornada_semanal_check CHECK (((jornada_semanal IS NULL) OR ((jornada_semanal >= 1) AND (jornada_semanal <= 168)))),
     CONSTRAINT vinculo_vinculo_anterior_check CHECK (((vinculo_anterior IS NULL) OR (char_length(vinculo_anterior) <= 30))),
     CONSTRAINT vinculo_vinculo_posterior_check CHECK (((vinculo_posterior IS NULL) OR (char_length(vinculo_posterior) <= 30))),
-    CONSTRAINT vinculo_revisao_fonte_check CHECK ((revisao_fonte > 0))
+    CONSTRAINT vinculo_revisao_fonte_check CHECK ((revisao_fonte > 0)),
+    CONSTRAINT vinculo_matricula_siarh_key UNIQUE (matricula_siarh),
+    CONSTRAINT vinculo_id_funcionario_key UNIQUE (id_funcionario),
+    CONSTRAINT vinculo_matricula_siarh_check CHECK (((matricula_siarh IS NULL) OR ((btrim(matricula_siarh) = matricula_siarh) AND (matricula_siarh <> ''::text) AND (char_length(matricula_siarh) <= 15)))),
+    CONSTRAINT vinculo_tipo_vinculo_descricao_check CHECK (((tipo_vinculo_descricao IS NULL) OR (char_length(tipo_vinculo_descricao) <= 40))),
+    CONSTRAINT vinculo_processo_admissao_check CHECK (((processo_admissao IS NULL) OR (char_length(processo_admissao) <= 30))),
+    CONSTRAINT vinculo_status_admissao_check CHECK (((status_admissao IS NULL) OR (char_length(status_admissao) <= 20))),
+    CONSTRAINT vinculo_cargo_origem_check CHECK (((cargo_origem IS NULL) OR (char_length(cargo_origem) <= 100))),
+    CONSTRAINT vinculo_carreira_check CHECK (((carreira IS NULL) OR (char_length(carreira) <= 60))),
+    CONSTRAINT vinculo_tabela_salarial_check CHECK (((tabela_salarial IS NULL) OR (char_length(tabela_salarial) <= 15))),
+    CONSTRAINT vinculo_letra_padrao_check CHECK (((letra_padrao IS NULL) OR (char_length(letra_padrao) <= 1))),
+    CONSTRAINT vinculo_valor_salario_check CHECK (((valor_salario IS NULL) OR (valor_salario >= (0)::numeric))),
+    CONSTRAINT vinculo_horas_mensais_check CHECK (((horas_mensais IS NULL) OR (horas_mensais >= 0))),
+    CONSTRAINT vinculo_secretaria_codigo_check CHECK (((secretaria_codigo IS NULL) OR (char_length(secretaria_codigo) <= 10))),
+    CONSTRAINT vinculo_secretaria_check CHECK (((secretaria IS NULL) OR (char_length(secretaria) <= 100))),
+    CONSTRAINT vinculo_secretaria_sigla_check CHECK (((secretaria_sigla IS NULL) OR (char_length(secretaria_sigla) <= 15))),
+    CONSTRAINT vinculo_local_codigo_check CHECK (((local_codigo IS NULL) OR (char_length(local_codigo) <= 10))),
+    CONSTRAINT vinculo_local_check CHECK (((local IS NULL) OR (char_length(local) <= 100))),
+    CONSTRAINT vinculo_beneficio_aposentadoria_check CHECK (((beneficio_aposentadoria IS NULL) OR (char_length(beneficio_aposentadoria) <= 60))),
+    CONSTRAINT vinculo_tipo_orcamento_check CHECK (((tipo_orcamento IS NULL) OR (char_length(tipo_orcamento) <= 10)))
 );
 
 
@@ -1493,6 +1585,7 @@ CREATE TABLE nucleo.dependente (
     parentesco text NOT NULL,
     data_nascimento date NOT NULL,
     carga_id uuid,
+    carga_inclusao_id uuid,
     CONSTRAINT dependente_pkey PRIMARY KEY (pessoa_id, seq),
     CONSTRAINT dependente_pessoa_id_cpf_dependente_hash_key UNIQUE (pessoa_id, cpf_dependente_hash),
     CONSTRAINT dependente_seq_check CHECK ((seq >= 1)),
@@ -1503,7 +1596,7 @@ CREATE TABLE nucleo.dependente (
 
 
 CREATE TABLE nucleo.historico_funcional (
-    id bigint NOT NULL,
+    id bigint GENERATED BY DEFAULT AS IDENTITY NOT NULL,
     matricula text NOT NULL,
     numero_vinculo integer NOT NULL,
     tipo text NOT NULL,
@@ -1522,8 +1615,29 @@ CREATE TABLE nucleo.historico_funcional (
     evento_referencia text,
     evento_jornada_semanal integer,
     observacao_cifrada bytea,
+    chave_carga text,
+    tipo_recebido text,
+    situacao_recebida text,
+    conta_efetivo_exercicio boolean,
+    suspende_estagio boolean,
+    ato_data date,
+    memorando text,
+    evento_cargo_codigo text,
+    evento_horas_mensais integer,
+    evento_valor numeric(15,2),
+    hash_sensivel bytea,
     carga_id uuid,
+    carga_inclusao_id uuid,
     CONSTRAINT historico_funcional_pkey PRIMARY KEY (id),
+    CONSTRAINT historico_funcional_chave_carga_key UNIQUE (chave_carga),
+    CONSTRAINT historico_funcional_chave_carga_check CHECK (((chave_carga IS NULL) OR ((btrim(chave_carga) <> ''::text) AND (char_length(chave_carga) <= 200)))),
+    CONSTRAINT historico_funcional_tipo_recebido_check CHECK (((tipo_recebido IS NULL) OR (char_length(tipo_recebido) <= 60))),
+    CONSTRAINT historico_funcional_situacao_recebida_check CHECK (((situacao_recebida IS NULL) OR (char_length(situacao_recebida) <= 20))),
+    CONSTRAINT historico_funcional_memorando_check CHECK (((memorando IS NULL) OR (char_length(memorando) <= 30))),
+    CONSTRAINT historico_funcional_evento_cargo_codigo_check CHECK (((evento_cargo_codigo IS NULL) OR (char_length(evento_cargo_codigo) <= 10))),
+    CONSTRAINT historico_funcional_evento_horas_mensais_check CHECK (((evento_horas_mensais IS NULL) OR (evento_horas_mensais >= 0))),
+    CONSTRAINT historico_funcional_evento_valor_check CHECK (((evento_valor IS NULL) OR (evento_valor >= (0)::numeric))),
+    CONSTRAINT historico_funcional_hash_sensivel_check CHECK (((hash_sensivel IS NULL) OR (octet_length(hash_sensivel) = 32))),
     CONSTRAINT historico_funcional_id_check CHECK ((id >= 1)),
     CONSTRAINT historico_funcional_tipo_check CHECK ((tipo = ANY (ARRAY['LICENCA_PREMIO'::text, 'LICENCA_SAUDE'::text, 'LICENCA_SEM_REMUNERACAO'::text, 'INCORPORACAO_PUBLICA'::text, 'INCORPORACAO_PRIVADA'::text, 'INCORPORACAO_LICENCA_PREMIO'::text, 'LICENCA_CAPACITACAO'::text, 'LICENCA_OUTRA'::text, 'FERIAS'::text, 'FALTA'::text, 'ABONO'::text, 'PROMOCAO'::text, 'PROGRESSAO'::text, 'EVENTO'::text, 'REGISTRO_GERAL'::text, 'OBSERVACAO'::text]))),
     CONSTRAINT historico_funcional_periodo_check CHECK (((data_fim IS NULL) OR (data_fim >= data_inicio))),
@@ -1534,7 +1648,7 @@ CREATE TABLE nucleo.historico_funcional (
     CONSTRAINT historico_funcional_aquisitivo_check CHECK (((aquisitivo_fim IS NULL) OR (aquisitivo_inicio IS NULL) OR (aquisitivo_fim >= aquisitivo_inicio))),
     CONSTRAINT historico_funcional_situacao_check CHECK (((situacao IS NULL) OR (situacao = ANY (ARRAY['GOZADAS'::text, 'PARCIAL'::text, 'PROGRAMADA'::text])))),
     CONSTRAINT historico_funcional_terco_check CHECK (((terco_constitucional IS NULL) OR (terco_constitucional = ANY (ARRAY['S'::text, 'N'::text])))),
-    CONSTRAINT historico_funcional_evento_check CHECK (((tipo = 'EVENTO'::text) OR ((evento_setor IS NULL) AND (evento_cargo IS NULL) AND (evento_referencia IS NULL) AND (evento_jornada_semanal IS NULL)))),
+    CONSTRAINT historico_funcional_evento_check CHECK (((tipo = 'EVENTO'::text) OR COALESCE((chave_carga ~~ 'historico_vinculo:%'::text), false) OR ((evento_setor IS NULL) AND (evento_cargo IS NULL) AND (evento_referencia IS NULL) AND (evento_jornada_semanal IS NULL) AND (evento_cargo_codigo IS NULL) AND (evento_horas_mensais IS NULL) AND (evento_valor IS NULL)))),
     CONSTRAINT historico_funcional_evento_setor_check CHECK (((evento_setor IS NULL) OR (char_length(evento_setor) <= 100))),
     CONSTRAINT historico_funcional_evento_cargo_check CHECK (((evento_cargo IS NULL) OR (char_length(evento_cargo) <= 100))),
     CONSTRAINT historico_funcional_evento_referencia_check CHECK (((evento_referencia IS NULL) OR (char_length(evento_referencia) <= 10))),
@@ -1543,7 +1657,7 @@ CREATE TABLE nucleo.historico_funcional (
 
 
 CREATE TABLE nucleo.historico_financeiro (
-    id bigint NOT NULL,
+    id bigint GENERATED BY DEFAULT AS IDENTITY NOT NULL,
     matricula text NOT NULL,
     numero_vinculo integer NOT NULL,
     tipo text NOT NULL,
@@ -1554,14 +1668,44 @@ CREATE TABLE nucleo.historico_financeiro (
     codigo text,
     simbolo text,
     descricao text,
-    valor numeric(15,2) NOT NULL,
+    valor numeric(15,2),
     observacao text,
+    chave_carga text,
+    cargo_codigo text,
+    cargo_descricao text,
+    horas_mensais integer,
+    letra_padrao text,
+    tabela_salarial text,
+    nivel text,
+    classe text,
+    lotacao_codigo text,
+    lotacao text,
+    secretaria_codigo text,
+    secretaria text,
+    especialidade text,
+    carreira text,
     carga_id uuid,
+    carga_inclusao_id uuid,
     CONSTRAINT historico_financeiro_pkey PRIMARY KEY (id),
+    CONSTRAINT historico_financeiro_chave_carga_key UNIQUE (chave_carga),
+    CONSTRAINT historico_financeiro_chave_carga_check CHECK (((chave_carga IS NULL) OR ((btrim(chave_carga) <> ''::text) AND (char_length(chave_carga) <= 200)))),
+    CONSTRAINT historico_financeiro_cargo_codigo_check CHECK (((cargo_codigo IS NULL) OR (char_length(cargo_codigo) <= 10))),
+    CONSTRAINT historico_financeiro_cargo_descricao_check CHECK (((cargo_descricao IS NULL) OR (char_length(cargo_descricao) <= 100))),
+    CONSTRAINT historico_financeiro_horas_mensais_check CHECK (((horas_mensais IS NULL) OR (horas_mensais >= 0))),
+    CONSTRAINT historico_financeiro_letra_padrao_check CHECK (((letra_padrao IS NULL) OR (char_length(letra_padrao) <= 1))),
+    CONSTRAINT historico_financeiro_tabela_salarial_check CHECK (((tabela_salarial IS NULL) OR (char_length(tabela_salarial) <= 15))),
+    CONSTRAINT historico_financeiro_nivel_check CHECK (((nivel IS NULL) OR (char_length(nivel) <= 20))),
+    CONSTRAINT historico_financeiro_classe_check CHECK (((classe IS NULL) OR (char_length(classe) <= 5))),
+    CONSTRAINT historico_financeiro_lotacao_codigo_check CHECK (((lotacao_codigo IS NULL) OR (char_length(lotacao_codigo) <= 10))),
+    CONSTRAINT historico_financeiro_lotacao_check CHECK (((lotacao IS NULL) OR (char_length(lotacao) <= 100))),
+    CONSTRAINT historico_financeiro_secretaria_codigo_check CHECK (((secretaria_codigo IS NULL) OR (char_length(secretaria_codigo) <= 10))),
+    CONSTRAINT historico_financeiro_secretaria_check CHECK (((secretaria IS NULL) OR (char_length(secretaria) <= 100))),
+    CONSTRAINT historico_financeiro_especialidade_check CHECK (((especialidade IS NULL) OR (char_length(especialidade) <= 100))),
+    CONSTRAINT historico_financeiro_carreira_check CHECK (((carreira IS NULL) OR (char_length(carreira) <= 60))),
     CONSTRAINT historico_financeiro_id_check CHECK ((id >= 1)),
     CONSTRAINT historico_financeiro_tipo_check CHECK ((tipo = ANY (ARRAY['SALARIO'::text, 'COMISSAO'::text, 'VANTAGEM'::text]))),
     CONSTRAINT historico_financeiro_periodo_check CHECK (((data_fim IS NULL) OR (data_fim >= data_inicio))),
-    CONSTRAINT historico_financeiro_valor_check CHECK ((valor >= (0)::numeric)),
+    CONSTRAINT historico_financeiro_valor_check CHECK (CASE WHEN (valor IS NULL) THEN ((tipo = 'COMISSAO'::text) AND COALESCE((chave_carga ~~ 'historico_vinculo:comissao:%'::text), false)) ELSE (valor >= (0)::numeric) END),
     CONSTRAINT historico_financeiro_referencia_check CHECK (((referencia IS NULL) OR (char_length(referencia) <= 15))),
     CONSTRAINT historico_financeiro_codigo_check CHECK (((codigo IS NULL) OR (char_length(codigo) <= 10))),
     CONSTRAINT historico_financeiro_simbolo_check CHECK (((simbolo IS NULL) OR (char_length(simbolo) <= 10))),
@@ -1578,7 +1722,7 @@ CREATE TABLE importacao.carga_alteracao (
     acao text NOT NULL,
     anterior_cifrado bytea,
     CONSTRAINT carga_alteracao_pkey PRIMARY KEY (id),
-    CONSTRAINT carga_alteracao_tabela_check CHECK ((tabela = ANY (ARRAY['pessoa'::text, 'matricula'::text, 'vinculo'::text, 'dependente'::text, 'historico_funcional'::text, 'historico_financeiro'::text]))),
+    CONSTRAINT carga_alteracao_tabela_check CHECK ((tabela = ANY (ARRAY['pessoa'::text, 'matricula'::text, 'vinculo'::text, 'dependente'::text, 'historico_funcional'::text, 'historico_financeiro'::text, 'evento'::text, 'lancamento_financeiro'::text, 'ato_funcional'::text, 'documento_referencia'::text, 'fator_avaliacao'::text, 'estagio_probatorio'::text, 'avaliacao'::text, 'avaliacao_fator'::text, 'progressao'::text, 'promocao'::text, 'capacitacao_titulacao'::text, 'comissao_desenvolvimento'::text]))),
     CONSTRAINT carga_alteracao_acao_check CHECK ((acao = ANY (ARRAY['incluido'::text, 'alterado'::text]))),
     CONSTRAINT carga_alteracao_anterior_check CHECK (((acao = 'alterado'::text) = ((anterior_cifrado IS NOT NULL) AND (octet_length(anterior_cifrado) > 0))))
 );
@@ -1590,12 +1734,27 @@ CREATE TABLE importacao.carga_ocorrencia (
     tabela text NOT NULL,
     posicao integer,
     tipo text NOT NULL,
-    motivo text NOT NULL,
+    motivo text,
+    arquivo text,
+    regra text,
+    campo text,
+    causa_ocorrencia_id bigint,
+    valor_original text,
+    valor_novo text,
+    valor_original_cifrado bytea,
+    valor_novo_cifrado bytea,
+    nao_recalculado boolean DEFAULT false NOT NULL,
     CONSTRAINT carga_ocorrencia_pkey PRIMARY KEY (id),
-    CONSTRAINT carga_ocorrencia_tabela_check CHECK ((tabela = ANY (ARRAY['pessoa'::text, 'matricula'::text, 'vinculo'::text, 'dependente'::text, 'historico_funcional'::text, 'historico_financeiro'::text]))),
+    CONSTRAINT carga_ocorrencia_tabela_check CHECK ((tabela = ANY (ARRAY['pessoa'::text, 'matricula'::text, 'vinculo'::text, 'dependente'::text, 'historico_funcional'::text, 'historico_financeiro'::text, 'historico_vinculo'::text, 'historico_cargo'::text, 'ferias'::text, 'afastamento_licenca'::text, 'ato_funcional'::text, 'documento_digitalizado'::text, 'evento'::text, 'lancamento_financeiro'::text, 'estagio_probatorio'::text, 'avaliacao'::text, 'avaliacao_fator'::text, 'fator_avaliacao'::text, 'progressao'::text, 'promocao'::text, 'capacitacao_titulacao'::text, 'comissao_desenvolvimento'::text]))),
     CONSTRAINT carga_ocorrencia_posicao_check CHECK (((posicao IS NULL) OR (posicao >= 1))),
-    CONSTRAINT carga_ocorrencia_tipo_check CHECK ((tipo = ANY (ARRAY['rejeitada'::text, 'divergente'::text, 'removida'::text]))),
-    CONSTRAINT carga_ocorrencia_motivo_check CHECK (((btrim(motivo) <> ''::text) AND (char_length(motivo) <= 500)))
+    CONSTRAINT carga_ocorrencia_tipo_check CHECK ((tipo = ANY (ARRAY['rejeitada'::text, 'divergente'::text, 'removida'::text, 'normalizada'::text, 'aviso'::text]))),
+    CONSTRAINT carga_ocorrencia_motivo_check CHECK ((((motivo IS NULL) AND (regra IS NOT NULL)) OR ((motivo IS NOT NULL) AND (btrim(motivo) <> ''::text) AND (char_length(motivo) <= 500)))),
+    CONSTRAINT carga_ocorrencia_arquivo_check CHECK (((arquivo IS NULL) OR (char_length(arquivo) <= 60))),
+    CONSTRAINT carga_ocorrencia_regra_check CHECK (((regra IS NULL) OR ((btrim(regra) <> ''::text) AND (char_length(regra) <= 6)))),
+    CONSTRAINT carga_ocorrencia_campo_check CHECK (((campo IS NULL) OR (char_length(campo) <= 60))),
+    CONSTRAINT carga_ocorrencia_valor_original_check CHECK (((valor_original IS NULL) OR (char_length(valor_original) <= 200))),
+    CONSTRAINT carga_ocorrencia_valor_novo_check CHECK (((valor_novo IS NULL) OR (char_length(valor_novo) <= 200))),
+    CONSTRAINT carga_ocorrencia_valor_claro_ou_cifrado_check CHECK ((((valor_original IS NULL) OR (valor_original_cifrado IS NULL)) AND ((valor_novo IS NULL) OR (valor_novo_cifrado IS NULL))))
 );
 
 
@@ -4439,18 +4598,25 @@ BEGIN
 END;
 $$;
 
--- Histórico de um vínculo alterado: incrementa a revisão do vínculo (prova de revisão dos rascunhos).
+-- Histórico de um vínculo alterado: incrementa a revisão do vínculo (prova de revisão dos rascunhos). Gatilho por
+-- comando, com tabela de transição (spec 003, R11): cada vínculo afetado sobe uma vez por comando, e não uma vez por
+-- linha, para que a carga em lotes não atualize o mesmo vínculo milhares de vezes.
 CREATE FUNCTION nucleo.revisar_vinculo_do_historico() RETURNS trigger
     LANGUAGE plpgsql
     AS $$
 BEGIN
-  IF TG_OP IN ('UPDATE', 'DELETE') THEN
-    UPDATE nucleo.vinculo SET revisao_fonte = revisao_fonte
-      WHERE matricula = OLD.matricula AND numero_vinculo = OLD.numero_vinculo;
-  END IF;
-  IF TG_OP IN ('INSERT', 'UPDATE') THEN
-    UPDATE nucleo.vinculo SET revisao_fonte = revisao_fonte
-      WHERE matricula = NEW.matricula AND numero_vinculo = NEW.numero_vinculo;
+  IF TG_OP = 'INSERT' THEN
+    UPDATE nucleo.vinculo v SET revisao_fonte = v.revisao_fonte
+      FROM (SELECT DISTINCT matricula, numero_vinculo FROM novas) a
+     WHERE v.matricula = a.matricula AND v.numero_vinculo = a.numero_vinculo;
+  ELSIF TG_OP = 'DELETE' THEN
+    UPDATE nucleo.vinculo v SET revisao_fonte = v.revisao_fonte
+      FROM (SELECT DISTINCT matricula, numero_vinculo FROM antigas) a
+     WHERE v.matricula = a.matricula AND v.numero_vinculo = a.numero_vinculo;
+  ELSE
+    UPDATE nucleo.vinculo v SET revisao_fonte = v.revisao_fonte
+      FROM (SELECT matricula, numero_vinculo FROM antigas UNION SELECT matricula, numero_vinculo FROM novas) a
+     WHERE v.matricula = a.matricula AND v.numero_vinculo = a.numero_vinculo;
   END IF;
   RETURN NULL;
 END;
@@ -4467,11 +4633,14 @@ CREATE TRIGGER historico_financeiro_conferencia BEFORE INSERT OR DELETE OR UPDAT
 
 CREATE TRIGGER pessoa_revisao_fonte BEFORE INSERT OR UPDATE ON nucleo.pessoa FOR EACH ROW EXECUTE FUNCTION nucleo.atualizar_revisao_fonte();
 CREATE TRIGGER vinculo_revisao_fonte BEFORE INSERT OR UPDATE ON nucleo.vinculo FOR EACH ROW EXECUTE FUNCTION nucleo.atualizar_revisao_fonte();
-CREATE TRIGGER historico_funcional_revisa_vinculo AFTER INSERT OR DELETE OR UPDATE ON nucleo.historico_funcional FOR EACH ROW EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
-CREATE TRIGGER historico_financeiro_revisa_vinculo AFTER INSERT OR DELETE OR UPDATE ON nucleo.historico_financeiro FOR EACH ROW EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
+CREATE TRIGGER historico_funcional_revisa_vinculo_inclusao AFTER INSERT ON nucleo.historico_funcional REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
+CREATE TRIGGER historico_funcional_revisa_vinculo_alteracao AFTER UPDATE ON nucleo.historico_funcional REFERENCING OLD TABLE AS antigas NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
+CREATE TRIGGER historico_funcional_revisa_vinculo_exclusao AFTER DELETE ON nucleo.historico_funcional REFERENCING OLD TABLE AS antigas FOR EACH STATEMENT EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
+CREATE TRIGGER historico_financeiro_revisa_vinculo_inclusao AFTER INSERT ON nucleo.historico_financeiro REFERENCING NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
+CREATE TRIGGER historico_financeiro_revisa_vinculo_alteracao AFTER UPDATE ON nucleo.historico_financeiro REFERENCING OLD TABLE AS antigas NEW TABLE AS novas FOR EACH STATEMENT EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
+CREATE TRIGGER historico_financeiro_revisa_vinculo_exclusao AFTER DELETE ON nucleo.historico_financeiro REFERENCING OLD TABLE AS antigas FOR EACH STATEMENT EXECUTE FUNCTION nucleo.revisar_vinculo_do_historico();
 
 CREATE TRIGGER carga_alteracao_imutavel BEFORE DELETE OR UPDATE ON importacao.carga_alteracao FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
-CREATE TRIGGER carga_ocorrencia_imutavel BEFORE DELETE OR UPDATE ON importacao.carga_ocorrencia FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
 
 
 -- Estatísticas do núcleo logo após cada carga confirmada (arquivo, pull e desfazer). Até o autovacuum
@@ -4484,7 +4653,10 @@ CREATE FUNCTION nucleo.atualizar_estatisticas() RETURNS void
     AS $$
 BEGIN
   ANALYZE nucleo.pessoa, nucleo.matricula, nucleo.vinculo, nucleo.dependente,
-    nucleo.historico_funcional, nucleo.historico_financeiro;
+    nucleo.historico_funcional, nucleo.historico_financeiro, nucleo.evento, nucleo.evento_marcacao,
+    nucleo.lancamento_financeiro, nucleo.ato_funcional, nucleo.documento_referencia, nucleo.fator_avaliacao,
+    nucleo.estagio_probatorio, nucleo.avaliacao, nucleo.avaliacao_fator, nucleo.progressao, nucleo.promocao,
+    nucleo.capacitacao_titulacao, nucleo.comissao_desenvolvimento;
 END;
 $$;
 
@@ -4506,3 +4678,1104 @@ GRANT UPDATE(situacao, contagens, concluida_em, desfeita_em) ON TABLE importacao
 GRANT SELECT,INSERT ON TABLE importacao.carga_alteracao TO {{PAPEL_APLICATIVO}};
 GRANT SELECT,INSERT ON TABLE importacao.carga_ocorrencia TO {{PAPEL_APLICATIVO}};
 GRANT SELECT,INSERT,UPDATE ON TABLE importacao.pull_estado TO {{PAPEL_APLICATIVO}};
+
+
+--
+-- Spec 003 (importação única da base de 18 tabelas do SIARH), fatia 1: todo o esquema novo, de uma vez e aditivo
+-- (research.md R15). Núcleo ampliado, importação ampliada e preparo; dicionário em specs/000-baseline/data-model.md.
+--
+
+-- Carga: quem cancelou, quem desfez e a carga interrompida que esta completa; uma única carga ativa (R14).
+ALTER TABLE ONLY importacao.carga
+    ADD CONSTRAINT carga_cancelado_por_fkey FOREIGN KEY (cancelado_por) REFERENCES seguranca.usuario(id);
+ALTER TABLE ONLY importacao.carga
+    ADD CONSTRAINT carga_desfeita_por_fkey FOREIGN KEY (desfeita_por) REFERENCES seguranca.usuario(id);
+ALTER TABLE ONLY importacao.carga
+    ADD CONSTRAINT carga_retoma_carga_id_fkey FOREIGN KEY (retoma_carga_id) REFERENCES importacao.carga(id);
+CREATE UNIQUE INDEX carga_ativa_unica ON importacao.carga USING btree ((true))
+    WHERE (situacao = ANY (ARRAY['conferindo'::text, 'gravando'::text, 'desfazendo'::text]));
+
+ALTER TABLE ONLY importacao.carga_ocorrencia
+    ADD CONSTRAINT carga_ocorrencia_causa_fkey FOREIGN KEY (causa_ocorrencia_id) REFERENCES importacao.carga_ocorrencia(id);
+
+-- Carga que incluiu o registro (desfazer em escala, R13), nas tabelas do núcleo que já existiam.
+ALTER TABLE ONLY nucleo.pessoa
+    ADD CONSTRAINT pessoa_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.matricula
+    ADD CONSTRAINT matricula_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.vinculo
+    ADD CONSTRAINT vinculo_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.dependente
+    ADD CONSTRAINT dependente_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.historico_funcional
+    ADD CONSTRAINT historico_funcional_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.historico_financeiro
+    ADD CONSTRAINT historico_financeiro_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX pessoa_carga_inclusao ON nucleo.pessoa USING btree (carga_inclusao_id);
+CREATE INDEX matricula_carga_inclusao ON nucleo.matricula USING btree (carga_inclusao_id);
+CREATE INDEX vinculo_carga_inclusao ON nucleo.vinculo USING btree (carga_inclusao_id);
+CREATE INDEX dependente_carga_inclusao ON nucleo.dependente USING btree (carga_inclusao_id);
+CREATE INDEX historico_funcional_carga_inclusao ON nucleo.historico_funcional USING btree (carga_inclusao_id);
+CREATE INDEX historico_financeiro_carga_inclusao ON nucleo.historico_financeiro USING btree (carga_inclusao_id);
+
+
+--
+-- Núcleo ampliado: 13 tabelas novas (data-model.md da spec 003, seção 3). O vínculo é referenciado por
+-- (matricula, numero_vinculo) (princípio IV). Sem o bloqueio da conferência da DOF: nenhum documento lê estas
+-- tabelas nesta spec (P10).
+--
+
+CREATE TABLE nucleo.evento (
+    cod_evento integer NOT NULL,
+    nome_evento text NOT NULL,
+    tipo_evento text NOT NULL,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT evento_pkey PRIMARY KEY (cod_evento),
+    CONSTRAINT evento_nome_evento_check CHECK (((btrim(nome_evento) <> ''::text) AND (char_length(nome_evento) <= 100))),
+    CONSTRAINT evento_tipo_evento_check CHECK ((tipo_evento = ANY (ARRAY['PROVENTO'::text, 'DESCONTO'::text])))
+);
+
+-- Marcações mantidas no SisDoc pela área (DI-11, FR-019): uma linha por mudança; vigente = sem substituida_em.
+CREATE TABLE nucleo.evento_marcacao (
+    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    cod_evento integer NOT NULL,
+    base_ipam boolean NOT NULL,
+    base_inss boolean NOT NULL,
+    usar_em_dof boolean NOT NULL,
+    usar_em_dtc boolean NOT NULL,
+    referencia_aprovacao text NOT NULL,
+    registrado_por uuid NOT NULL,
+    registrado_em timestamp with time zone DEFAULT now() NOT NULL,
+    substituida_em timestamp with time zone,
+    CONSTRAINT evento_marcacao_pkey PRIMARY KEY (id),
+    CONSTRAINT evento_marcacao_referencia_check CHECK (((btrim(referencia_aprovacao) <> ''::text) AND (char_length(referencia_aprovacao) <= 200)))
+);
+
+CREATE TABLE nucleo.lancamento_financeiro (
+    id bigint GENERATED BY DEFAULT AS IDENTITY NOT NULL,
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    ano integer NOT NULL,
+    mes integer NOT NULL,
+    tipo_folha text NOT NULL,
+    cod_evento integer NOT NULL,
+    quantidade numeric(15,2),
+    valor numeric(15,2) NOT NULL,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT lancamento_financeiro_pkey PRIMARY KEY (id),
+    CONSTRAINT lancamento_financeiro_chave_key UNIQUE (matricula, numero_vinculo, ano, mes, tipo_folha, cod_evento),
+    CONSTRAINT lancamento_financeiro_ano_check CHECK (((ano >= 1900) AND (ano <= 9999))),
+    CONSTRAINT lancamento_financeiro_mes_check CHECK (((mes >= 1) AND (mes <= 12))),
+    CONSTRAINT lancamento_financeiro_tipo_folha_check CHECK (((btrim(tipo_folha) <> ''::text) AND (char_length(tipo_folha) <= 25))),
+    CONSTRAINT lancamento_financeiro_valor_check CHECK ((valor >= (0)::numeric))
+);
+
+CREATE TABLE nucleo.ato_funcional (
+    id_ato bigint NOT NULL,
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    tipo_ato text NOT NULL,
+    numero_ato text NOT NULL,
+    data_ato date NOT NULL,
+    data_publicacao_dom date,
+    assunto text NOT NULL,
+    data_efeito date NOT NULL,
+    origem text NOT NULL,
+    id_documento bigint,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT ato_funcional_pkey PRIMARY KEY (id_ato),
+    CONSTRAINT ato_funcional_tipo_ato_check CHECK (((btrim(tipo_ato) <> ''::text) AND (char_length(tipo_ato) <= 20))),
+    CONSTRAINT ato_funcional_numero_ato_check CHECK (((btrim(numero_ato) <> ''::text) AND (char_length(numero_ato) <= 20))),
+    CONSTRAINT ato_funcional_assunto_check CHECK (((btrim(assunto) <> ''::text) AND (char_length(assunto) <= 60))),
+    CONSTRAINT ato_funcional_origem_check CHECK (((btrim(origem) <> ''::text) AND (char_length(origem) <= 20)))
+);
+
+CREATE TABLE nucleo.documento_referencia (
+    id_documento bigint NOT NULL,
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    caminho_arquivo text NOT NULL,
+    pagina integer NOT NULL,
+    tipo_documento text NOT NULL,
+    status_ocr text NOT NULL,
+    conferido_por text,
+    data_conferencia date,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT documento_referencia_pkey PRIMARY KEY (id_documento),
+    CONSTRAINT documento_referencia_pagina_key UNIQUE (matricula, numero_vinculo, pagina),
+    CONSTRAINT documento_referencia_caminho_check CHECK (((btrim(caminho_arquivo) <> ''::text) AND (char_length(caminho_arquivo) <= 500))),
+    CONSTRAINT documento_referencia_pagina_check CHECK ((pagina >= 1)),
+    CONSTRAINT documento_referencia_tipo_documento_check CHECK (((btrim(tipo_documento) <> ''::text) AND (char_length(tipo_documento) <= 60))),
+    CONSTRAINT documento_referencia_status_ocr_check CHECK ((status_ocr = ANY (ARRAY['PENDENTE'::text, 'PROCESSADO'::text, 'CONFERIDO'::text]))),
+    CONSTRAINT documento_referencia_conferido_por_check CHECK (((conferido_por IS NULL) OR (char_length(conferido_por) <= 15)))
+);
+
+CREATE TABLE nucleo.fator_avaliacao (
+    cod_fator integer NOT NULL,
+    descricao text NOT NULL,
+    peso numeric(6,4) NOT NULL,
+    vigencia_inicio date NOT NULL,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT fator_avaliacao_pkey PRIMARY KEY (cod_fator),
+    CONSTRAINT fator_avaliacao_descricao_check CHECK (((btrim(descricao) <> ''::text) AND (char_length(descricao) <= 100)))
+);
+
+CREATE TABLE nucleo.estagio_probatorio (
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    data_inicio date NOT NULL,
+    data_fim_prevista date NOT NULL,
+    dias_suspensos integer NOT NULL,
+    resultado text,
+    data_estabilidade date,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT estagio_probatorio_pkey PRIMARY KEY (matricula, numero_vinculo),
+    CONSTRAINT estagio_probatorio_dias_suspensos_check CHECK ((dias_suspensos >= 0)),
+    CONSTRAINT estagio_probatorio_resultado_check CHECK (((resultado IS NULL) OR (char_length(resultado) <= 15)))
+);
+
+CREATE TABLE nucleo.avaliacao (
+    id_avaliacao bigint NOT NULL,
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    tipo text NOT NULL,
+    periodo_referencia text NOT NULL,
+    avaliador_matricula text NOT NULL,
+    nota_autoavaliacao numeric(5,2) NOT NULL,
+    nota_chefia numeric(5,2) NOT NULL,
+    divergencia_maior_20 boolean NOT NULL,
+    nota_final numeric(5,2) NOT NULL,
+    conceito text,
+    decisao_comissao text,
+    data_ciencia date NOT NULL,
+    recurso text,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT avaliacao_pkey PRIMARY KEY (id_avaliacao),
+    CONSTRAINT avaliacao_tipo_check CHECK (((btrim(tipo) <> ''::text) AND (char_length(tipo) <= 20))),
+    CONSTRAINT avaliacao_periodo_referencia_check CHECK (((btrim(periodo_referencia) <> ''::text) AND (char_length(periodo_referencia) <= 20))),
+    CONSTRAINT avaliacao_avaliador_matricula_check CHECK (((btrim(avaliador_matricula) <> ''::text) AND (char_length(avaliador_matricula) <= 15))),
+    CONSTRAINT avaliacao_conceito_check CHECK (((conceito IS NULL) OR (char_length(conceito) <= 15))),
+    CONSTRAINT avaliacao_decisao_comissao_check CHECK (((decisao_comissao IS NULL) OR (char_length(decisao_comissao) <= 60))),
+    CONSTRAINT avaliacao_recurso_check CHECK (((recurso IS NULL) OR (char_length(recurso) <= 200)))
+);
+
+CREATE TABLE nucleo.avaliacao_fator (
+    id_avaliacao bigint NOT NULL,
+    fator integer NOT NULL,
+    nota numeric(5,2) NOT NULL,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT avaliacao_fator_pkey PRIMARY KEY (id_avaliacao, fator)
+);
+
+CREATE TABLE nucleo.progressao (
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    padrao_anterior text NOT NULL,
+    padrao_novo text NOT NULL,
+    inicio_intersticio date NOT NULL,
+    media_avaliacoes numeric(5,2) NOT NULL,
+    data_processamento date NOT NULL,
+    data_efeito_financeiro date,
+    resultado text NOT NULL,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT progressao_pkey PRIMARY KEY (matricula, numero_vinculo, data_processamento),
+    CONSTRAINT progressao_padrao_anterior_check CHECK ((char_length(padrao_anterior) = 1)),
+    CONSTRAINT progressao_padrao_novo_check CHECK ((char_length(padrao_novo) = 1)),
+    CONSTRAINT progressao_resultado_check CHECK (((btrim(resultado) <> ''::text) AND (char_length(resultado) <= 12)))
+);
+
+CREATE TABLE nucleo.promocao (
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    classe_anterior text NOT NULL,
+    classe_nova text NOT NULL,
+    inicio_intersticio date NOT NULL,
+    media_3_ultimas numeric(5,2) NOT NULL,
+    data_processamento date NOT NULL,
+    data_efeito_financeiro date,
+    resultado text NOT NULL,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT promocao_pkey PRIMARY KEY (matricula, numero_vinculo, data_processamento),
+    CONSTRAINT promocao_classe_anterior_check CHECK (((btrim(classe_anterior) <> ''::text) AND (char_length(classe_anterior) <= 5))),
+    CONSTRAINT promocao_classe_nova_check CHECK (((btrim(classe_nova) <> ''::text) AND (char_length(classe_nova) <= 5))),
+    CONSTRAINT promocao_resultado_check CHECK (((btrim(resultado) <> ''::text) AND (char_length(resultado) <= 30)))
+);
+
+-- Sem id na origem: a chave natural (todos os campos menos id_documento) fica em chave_carga (FR-020).
+CREATE TABLE nucleo.capacitacao_titulacao (
+    id bigint GENERATED BY DEFAULT AS IDENTITY NOT NULL,
+    chave_carga text NOT NULL,
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    tipo text NOT NULL,
+    titulo_curso text NOT NULL,
+    instituicao text NOT NULL,
+    carga_horaria integer NOT NULL,
+    data_conclusao date NOT NULL,
+    id_documento bigint,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT capacitacao_titulacao_pkey PRIMARY KEY (id),
+    CONSTRAINT capacitacao_titulacao_chave_carga_key UNIQUE (chave_carga),
+    CONSTRAINT capacitacao_titulacao_chave_carga_check CHECK (((btrim(chave_carga) <> ''::text) AND (char_length(chave_carga) <= 600))),
+    CONSTRAINT capacitacao_titulacao_tipo_check CHECK (((btrim(tipo) <> ''::text) AND (char_length(tipo) <= 15))),
+    CONSTRAINT capacitacao_titulacao_titulo_check CHECK (((btrim(titulo_curso) <> ''::text) AND (char_length(titulo_curso) <= 200))),
+    CONSTRAINT capacitacao_titulacao_instituicao_check CHECK (((btrim(instituicao) <> ''::text) AND (char_length(instituicao) <= 200))),
+    CONSTRAINT capacitacao_titulacao_carga_horaria_check CHECK ((carga_horaria >= 0))
+);
+
+CREATE TABLE nucleo.comissao_desenvolvimento (
+    matricula text NOT NULL,
+    numero_vinculo integer NOT NULL,
+    forma_ingresso text NOT NULL,
+    mandato_inicio date NOT NULL,
+    mandato_fim date NOT NULL,
+    carga_id uuid,
+    carga_inclusao_id uuid,
+    CONSTRAINT comissao_desenvolvimento_pkey PRIMARY KEY (matricula, numero_vinculo, mandato_inicio),
+    CONSTRAINT comissao_desenvolvimento_forma_ingresso_check CHECK (((btrim(forma_ingresso) <> ''::text) AND (char_length(forma_ingresso) <= 10)))
+);
+
+ALTER TABLE ONLY nucleo.evento_marcacao
+    ADD CONSTRAINT evento_marcacao_cod_evento_fkey FOREIGN KEY (cod_evento) REFERENCES nucleo.evento(cod_evento);
+ALTER TABLE ONLY nucleo.evento_marcacao
+    ADD CONSTRAINT evento_marcacao_registrado_por_fkey FOREIGN KEY (registrado_por) REFERENCES seguranca.usuario(id);
+CREATE UNIQUE INDEX evento_marcacao_vigente ON nucleo.evento_marcacao USING btree (cod_evento) WHERE (substituida_em IS NULL);
+ALTER TABLE ONLY nucleo.lancamento_financeiro
+    ADD CONSTRAINT lancamento_financeiro_cod_evento_fkey FOREIGN KEY (cod_evento) REFERENCES nucleo.evento(cod_evento);
+CREATE INDEX lancamento_financeiro_cod_evento ON nucleo.lancamento_financeiro USING btree (cod_evento);
+ALTER TABLE ONLY nucleo.avaliacao_fator
+    ADD CONSTRAINT avaliacao_fator_id_avaliacao_fkey FOREIGN KEY (id_avaliacao) REFERENCES nucleo.avaliacao(id_avaliacao);
+ALTER TABLE ONLY nucleo.avaliacao_fator
+    ADD CONSTRAINT avaliacao_fator_fator_fkey FOREIGN KEY (fator) REFERENCES nucleo.fator_avaliacao(cod_fator);
+CREATE INDEX avaliacao_fator_fator ON nucleo.avaliacao_fator USING btree (fator);
+
+ALTER TABLE ONLY nucleo.lancamento_financeiro
+    ADD CONSTRAINT lancamento_financeiro_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.ato_funcional
+    ADD CONSTRAINT ato_funcional_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+CREATE INDEX ato_funcional_vinculo ON nucleo.ato_funcional USING btree (matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.documento_referencia
+    ADD CONSTRAINT documento_referencia_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.estagio_probatorio
+    ADD CONSTRAINT estagio_probatorio_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.avaliacao
+    ADD CONSTRAINT avaliacao_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+CREATE INDEX avaliacao_vinculo ON nucleo.avaliacao USING btree (matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.progressao
+    ADD CONSTRAINT progressao_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.promocao
+    ADD CONSTRAINT promocao_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.capacitacao_titulacao
+    ADD CONSTRAINT capacitacao_titulacao_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+CREATE INDEX capacitacao_titulacao_vinculo ON nucleo.capacitacao_titulacao USING btree (matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.comissao_desenvolvimento
+    ADD CONSTRAINT comissao_desenvolvimento_vinculo_fkey FOREIGN KEY (matricula, numero_vinculo) REFERENCES nucleo.vinculo(matricula, numero_vinculo);
+ALTER TABLE ONLY nucleo.evento
+    ADD CONSTRAINT evento_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.evento
+    ADD CONSTRAINT evento_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX evento_carga_inclusao ON nucleo.evento USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.lancamento_financeiro
+    ADD CONSTRAINT lancamento_financeiro_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.lancamento_financeiro
+    ADD CONSTRAINT lancamento_financeiro_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX lancamento_financeiro_carga_inclusao ON nucleo.lancamento_financeiro USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.ato_funcional
+    ADD CONSTRAINT ato_funcional_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.ato_funcional
+    ADD CONSTRAINT ato_funcional_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX ato_funcional_carga_inclusao ON nucleo.ato_funcional USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.documento_referencia
+    ADD CONSTRAINT documento_referencia_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.documento_referencia
+    ADD CONSTRAINT documento_referencia_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX documento_referencia_carga_inclusao ON nucleo.documento_referencia USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.fator_avaliacao
+    ADD CONSTRAINT fator_avaliacao_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.fator_avaliacao
+    ADD CONSTRAINT fator_avaliacao_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX fator_avaliacao_carga_inclusao ON nucleo.fator_avaliacao USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.estagio_probatorio
+    ADD CONSTRAINT estagio_probatorio_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.estagio_probatorio
+    ADD CONSTRAINT estagio_probatorio_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX estagio_probatorio_carga_inclusao ON nucleo.estagio_probatorio USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.avaliacao
+    ADD CONSTRAINT avaliacao_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.avaliacao
+    ADD CONSTRAINT avaliacao_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX avaliacao_carga_inclusao ON nucleo.avaliacao USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.avaliacao_fator
+    ADD CONSTRAINT avaliacao_fator_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.avaliacao_fator
+    ADD CONSTRAINT avaliacao_fator_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX avaliacao_fator_carga_inclusao ON nucleo.avaliacao_fator USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.progressao
+    ADD CONSTRAINT progressao_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.progressao
+    ADD CONSTRAINT progressao_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX progressao_carga_inclusao ON nucleo.progressao USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.promocao
+    ADD CONSTRAINT promocao_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.promocao
+    ADD CONSTRAINT promocao_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX promocao_carga_inclusao ON nucleo.promocao USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.capacitacao_titulacao
+    ADD CONSTRAINT capacitacao_titulacao_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.capacitacao_titulacao
+    ADD CONSTRAINT capacitacao_titulacao_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX capacitacao_titulacao_carga_inclusao ON nucleo.capacitacao_titulacao USING btree (carga_inclusao_id);
+ALTER TABLE ONLY nucleo.comissao_desenvolvimento
+    ADD CONSTRAINT comissao_desenvolvimento_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY nucleo.comissao_desenvolvimento
+    ADD CONSTRAINT comissao_desenvolvimento_carga_inclusao_id_fkey FOREIGN KEY (carga_inclusao_id) REFERENCES importacao.carga(id);
+CREATE INDEX comissao_desenvolvimento_carga_inclusao ON nucleo.comissao_desenvolvimento USING btree (carga_inclusao_id);
+
+-- Valor calculado que a origem envia pronto (princípio III, DI-5): gravado como veio e conferido por recálculo.
+COMMENT ON COLUMN nucleo.estagio_probatorio.data_fim_prevista IS 'Valor calculado recebido da origem; conferido pela regra R5';
+COMMENT ON COLUMN nucleo.estagio_probatorio.dias_suspensos IS 'Valor calculado recebido da origem; conferido pela regra R4';
+COMMENT ON COLUMN nucleo.avaliacao.nota_chefia IS 'Valor calculado recebido da origem; conferido pela regra R1';
+COMMENT ON COLUMN nucleo.avaliacao.divergencia_maior_20 IS 'Valor calculado recebido da origem; conferido pela regra N23';
+COMMENT ON COLUMN nucleo.avaliacao.nota_final IS 'Valor calculado recebido da origem; conferido pela regra R2';
+COMMENT ON COLUMN nucleo.avaliacao.conceito IS 'Valor calculado recebido da origem; conferido pela regra R3';
+COMMENT ON COLUMN nucleo.progressao.media_avaliacoes IS 'Valor calculado recebido da origem; conferido pela regra R6';
+COMMENT ON COLUMN nucleo.promocao.media_3_ultimas IS 'Valor calculado recebido da origem; conferido pela regra R7';
+
+
+--
+-- Importação ampliada (data-model.md da spec 003, seção 4).
+--
+
+CREATE TABLE importacao.carga_arquivo (
+    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    carga_id uuid NOT NULL,
+    nome text NOT NULL,
+    planilha text NOT NULL,
+    ano integer,
+    linhas bigint,
+    bytes bigint,
+    sha256 text,
+    CONSTRAINT carga_arquivo_pkey PRIMARY KEY (id),
+    CONSTRAINT carga_arquivo_nome_check CHECK (((btrim(nome) <> ''::text) AND (char_length(nome) <= 60))),
+    CONSTRAINT carga_arquivo_planilha_check CHECK (((btrim(planilha) <> ''::text) AND (char_length(planilha) <= 30))),
+    CONSTRAINT carga_arquivo_contagens_check CHECK ((((linhas IS NULL) OR (linhas >= 0)) AND ((bytes IS NULL) OR (bytes >= 0)))),
+    CONSTRAINT carga_arquivo_sha256_check CHECK (((sha256 IS NULL) OR (sha256 ~ '^[0-9a-f]{64}$'::text)))
+);
+
+CREATE TABLE importacao.carga_progresso (
+    carga_id uuid NOT NULL,
+    planilha text NOT NULL,
+    fase text NOT NULL,
+    linhas_total bigint DEFAULT 0 NOT NULL,
+    linhas_feitas bigint DEFAULT 0 NOT NULL,
+    lotes_total integer DEFAULT 0 NOT NULL,
+    lotes_feitos integer DEFAULT 0 NOT NULL,
+    atualizado_em timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT carga_progresso_pkey PRIMARY KEY (carga_id, planilha, fase),
+    CONSTRAINT carga_progresso_planilha_check CHECK (((btrim(planilha) <> ''::text) AND (char_length(planilha) <= 30))),
+    CONSTRAINT carga_progresso_fase_check CHECK (((btrim(fase) <> ''::text) AND (char_length(fase) <= 20))),
+    CONSTRAINT carga_progresso_contagens_check CHECK (((linhas_total >= 0) AND (linhas_feitas >= 0) AND (lotes_total >= 0) AND (lotes_feitos >= 0)))
+);
+
+CREATE TABLE importacao.carga_contagem (
+    carga_id uuid NOT NULL,
+    planilha text NOT NULL,
+    lidas bigint DEFAULT 0 NOT NULL,
+    normalizadas bigint DEFAULT 0 NOT NULL,
+    rejeitadas_diretas bigint DEFAULT 0 NOT NULL,
+    rejeitadas_cascata bigint DEFAULT 0 NOT NULL,
+    com_aviso bigint DEFAULT 0 NOT NULL,
+    incluir bigint DEFAULT 0 NOT NULL,
+    alterar bigint DEFAULT 0 NOT NULL,
+    inalteradas bigint DEFAULT 0 NOT NULL,
+    divergentes bigint DEFAULT 0 NOT NULL,
+    removidas bigint DEFAULT 0 NOT NULL,
+    CONSTRAINT carga_contagem_pkey PRIMARY KEY (carga_id, planilha),
+    CONSTRAINT carga_contagem_planilha_check CHECK (((btrim(planilha) <> ''::text) AND (char_length(planilha) <= 30)))
+);
+
+-- Cascata por causa raiz, compacta (R9): as linhas levadas, por planilha e arquivo.
+CREATE TABLE importacao.carga_cascata (
+    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    carga_id uuid NOT NULL,
+    causa_ocorrencia_id bigint NOT NULL,
+    planilha text NOT NULL,
+    arquivo text NOT NULL,
+    total integer NOT NULL,
+    linhas integer[] NOT NULL,
+    CONSTRAINT carga_cascata_pkey PRIMARY KEY (id),
+    CONSTRAINT carga_cascata_planilha_check CHECK (((btrim(planilha) <> ''::text) AND (char_length(planilha) <= 30))),
+    CONSTRAINT carga_cascata_arquivo_check CHECK (((btrim(arquivo) <> ''::text) AND (char_length(arquivo) <= 60))),
+    CONSTRAINT carga_cascata_total_check CHECK ((total >= 1))
+);
+
+-- Versões do de-para e do catálogo usadas pelas cargas (R16): registradas na primeira conferência de cada versão.
+CREATE TABLE importacao.versao_artefato (
+    tipo text NOT NULL,
+    versao integer NOT NULL,
+    sha256 text NOT NULL,
+    conteudo jsonb NOT NULL,
+    registrada_em timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT versao_artefato_pkey PRIMARY KEY (tipo, versao),
+    CONSTRAINT versao_artefato_tipo_check CHECK ((tipo = ANY (ARRAY['depara'::text, 'catalogo'::text]))),
+    CONSTRAINT versao_artefato_versao_check CHECK ((versao >= 1)),
+    CONSTRAINT versao_artefato_sha256_check CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))
+);
+
+-- Tabelas de correspondência aprovadas pela área (FR-014, FR-059): dados, não código.
+CREATE TABLE importacao.correspondencia_versao (
+    id bigint GENERATED ALWAYS AS IDENTITY NOT NULL,
+    tipo text NOT NULL,
+    versao integer NOT NULL,
+    referencia_aprovacao text NOT NULL,
+    registrada_por uuid NOT NULL,
+    registrada_em timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT correspondencia_versao_pkey PRIMARY KEY (id),
+    CONSTRAINT correspondencia_versao_tipo_versao_key UNIQUE (tipo, versao),
+    CONSTRAINT correspondencia_versao_tipo_check CHECK ((tipo = ANY (ARRAY['afastamento'::text, 'ferias_status'::text, 'cod_vinculo'::text, 'tipo_mudanca'::text]))),
+    CONSTRAINT correspondencia_versao_versao_check CHECK ((versao >= 1)),
+    CONSTRAINT correspondencia_versao_referencia_check CHECK (((btrim(referencia_aprovacao) <> ''::text) AND (char_length(referencia_aprovacao) <= 200)))
+);
+
+CREATE TABLE importacao.correspondencia_item (
+    versao_id bigint NOT NULL,
+    codigo_origem text NOT NULL,
+    valor jsonb NOT NULL,
+    CONSTRAINT correspondencia_item_pkey PRIMARY KEY (versao_id, codigo_origem),
+    CONSTRAINT correspondencia_item_codigo_check CHECK (((btrim(codigo_origem) <> ''::text) AND (char_length(codigo_origem) <= 100)))
+);
+
+ALTER TABLE ONLY importacao.carga_arquivo
+    ADD CONSTRAINT carga_arquivo_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY importacao.carga_progresso
+    ADD CONSTRAINT carga_progresso_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY importacao.carga_contagem
+    ADD CONSTRAINT carga_contagem_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY importacao.carga_cascata
+    ADD CONSTRAINT carga_cascata_carga_id_fkey FOREIGN KEY (carga_id) REFERENCES importacao.carga(id);
+ALTER TABLE ONLY importacao.carga_cascata
+    ADD CONSTRAINT carga_cascata_causa_fkey FOREIGN KEY (causa_ocorrencia_id) REFERENCES importacao.carga_ocorrencia(id);
+ALTER TABLE ONLY importacao.correspondencia_versao
+    ADD CONSTRAINT correspondencia_versao_registrada_por_fkey FOREIGN KEY (registrada_por) REFERENCES seguranca.usuario(id);
+ALTER TABLE ONLY importacao.correspondencia_item
+    ADD CONSTRAINT correspondencia_item_versao_id_fkey FOREIGN KEY (versao_id) REFERENCES importacao.correspondencia_versao(id);
+CREATE INDEX carga_arquivo_carga ON importacao.carga_arquivo USING btree (carga_id, id);
+CREATE INDEX carga_cascata_carga ON importacao.carga_cascata USING btree (carga_id, causa_ocorrencia_id);
+CREATE INDEX carga_ocorrencia_causa ON importacao.carga_ocorrencia USING btree (causa_ocorrencia_id);
+
+-- Ocorrências e cascatas: imutáveis, salvo apagar as de carga descartada há mais de 30 dias (R24; D6). Os
+-- metadados e as contagens da carga ficam para sempre.
+CREATE FUNCTION importacao.proteger_ocorrencia_retida() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF TG_OP = 'DELETE' AND EXISTS (
+    SELECT 1 FROM importacao.carga c
+     WHERE c.id = OLD.carga_id AND c.situacao = 'descartada' AND c.concluida_em < now() - interval '30 days'
+  ) THEN
+    RETURN OLD;
+  END IF;
+  RAISE EXCEPTION 'Registro imutável não pode ser alterado ou apagado.' USING ERRCODE = '55000';
+END;
+$$;
+
+-- Arquivos reconhecidos: mudam durante a conferência; a partir da gravação, ficam como estão.
+CREATE FUNCTION importacao.proteger_arquivo_de_carga_gravada() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM importacao.carga c
+     WHERE c.id = OLD.carga_id
+       AND c.situacao = ANY (ARRAY['gravando', 'gravada', 'interrompida', 'desfazendo', 'desfeita'])
+  ) THEN
+    RAISE EXCEPTION 'Registro imutável não pode ser alterado ou apagado.' USING ERRCODE = '55000';
+  END IF;
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER carga_ocorrencia_imutavel BEFORE DELETE OR UPDATE ON importacao.carga_ocorrencia FOR EACH ROW EXECUTE FUNCTION importacao.proteger_ocorrencia_retida();
+CREATE TRIGGER carga_cascata_imutavel BEFORE DELETE OR UPDATE ON importacao.carga_cascata FOR EACH ROW EXECUTE FUNCTION importacao.proteger_ocorrencia_retida();
+CREATE TRIGGER carga_arquivo_gravada_imutavel BEFORE DELETE OR UPDATE ON importacao.carga_arquivo FOR EACH ROW EXECUTE FUNCTION importacao.proteger_arquivo_de_carga_gravada();
+CREATE TRIGGER versao_artefato_imutavel BEFORE DELETE OR UPDATE ON importacao.versao_artefato FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
+CREATE TRIGGER correspondencia_versao_imutavel BEFORE DELETE OR UPDATE ON importacao.correspondencia_versao FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
+CREATE TRIGGER correspondencia_item_imutavel BEFORE DELETE OR UPDATE ON importacao.correspondencia_item FOR EACH ROW EXECUTE FUNCTION seguranca.bloquear_mutacao();
+
+
+--
+-- Preparo (data-model.md da spec 003, seção 5; research.md R5): uma tabela UNLOGGED por planilha, descartável e
+-- esvaziada por TRUNCATE. A etapa (a) grava a linha já normalizada e tipada; os campos cifrados entram cifrados e
+-- o CPF também como HMAC (R8). Os índices são os das junções das regras: o papel do aplicativo não cria objetos.
+--
+
+CREATE SCHEMA preparo;
+
+CREATE UNLOGGED TABLE preparo.pessoa (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    cod_pessoa bigint,
+    cpf_cifrado bytea,
+    cpf_hash bytea,
+    nome text,
+    nome_social text,
+    data_nascimento date,
+    sexo text,
+    estado_civil text,
+    nome_mae_cifrado bytea,
+    nome_pai_cifrado bytea,
+    nacionalidade text,
+    naturalidade text,
+    uf_nascimento text,
+    rg_numero_cifrado bytea,
+    rg_orgao_emissor text,
+    rg_uf text,
+    rg_data_emissao date,
+    pis_pasep_cifrado bytea,
+    titulo_eleitor_cifrado bytea,
+    titulo_zona text,
+    titulo_secao text,
+    ctps_numero_cifrado bytea,
+    ctps_serie text,
+    ctps_uf text,
+    escolaridade text,
+    endereco_logradouro_cifrado bytea,
+    endereco_numero_cifrado bytea,
+    endereco_complemento_cifrado bytea,
+    endereco_bairro text,
+    endereco_cidade text,
+    endereco_uf text,
+    endereco_cep_cifrado bytea,
+    email_cifrado bytea,
+    telefone_cifrado bytea,
+    CONSTRAINT pessoa_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT pessoa_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX pessoa_linha ON preparo.pessoa USING btree (linha);
+CREATE INDEX pessoa_cod_pessoa ON preparo.pessoa USING btree (cod_pessoa);
+CREATE INDEX pessoa_cpf_hash ON preparo.pessoa USING btree (cpf_hash);
+
+CREATE UNLOGGED TABLE preparo.vinculo (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    id_funcionario bigint,
+    numfunc bigint,
+    numvinc bigint,
+    cod_pessoa bigint,
+    cpf_cifrado bytea,
+    cpf_hash bytea,
+    data_admissao date,
+    data_nomeacao date,
+    processo_admissao text,
+    cod_vinculo bigint,
+    vinculo text,
+    status_admissao text,
+    demitido boolean,
+    data_demissao date,
+    fim_contrato date,
+    mov_vacancia_cod bigint,
+    mov_vacancia text,
+    cod_cargo_atual bigint,
+    cargo_atual text,
+    cod_cargo_efetivo bigint,
+    cargo_efetivo text,
+    comissionado boolean,
+    cod_cargo_comissionado bigint,
+    cargo_origem text,
+    cbo text,
+    carreira text,
+    nivel text,
+    referencia text,
+    tabela text,
+    letra_padrao text,
+    valor_salario numeric,
+    horas_semanais bigint,
+    horas_mensais_efetivo bigint,
+    cod_unidade bigint,
+    unidade text,
+    sigla_unidade text,
+    cod_local bigint,
+    local text,
+    data_base_tempo date,
+    readaptado boolean,
+    data_aposentadoria date,
+    beneficio_aposentadoria text,
+    data_licenca_premio date,
+    situacao_atual text,
+    tipo_orcamento text,
+    CONSTRAINT vinculo_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT vinculo_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX vinculo_linha ON preparo.vinculo USING btree (linha);
+CREATE INDEX vinculo_matricula ON preparo.vinculo USING btree (matricula);
+CREATE INDEX vinculo_cod_pessoa ON preparo.vinculo USING btree (cod_pessoa);
+CREATE INDEX vinculo_cpf_hash ON preparo.vinculo USING btree (cpf_hash);
+
+CREATE UNLOGGED TABLE preparo.historico_vinculo (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    data_movimento date,
+    tipo_mudanca text,
+    ato_numero text,
+    ato_ano bigint,
+    ato_descricao_cifrado bytea,
+    cod_vinculo bigint,
+    cod_cargo bigint,
+    cargo text,
+    horas_mensais bigint,
+    cod_salario text,
+    valor_salario numeric,
+    CONSTRAINT historico_vinculo_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT historico_vinculo_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX historico_vinculo_linha ON preparo.historico_vinculo USING btree (linha);
+CREATE INDEX historico_vinculo_matricula ON preparo.historico_vinculo USING btree (matricula);
+
+CREATE UNLOGGED TABLE preparo.historico_cargo (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    cod_cargo bigint,
+    cargo text,
+    data_inicio date,
+    data_fim date,
+    horas_mensais bigint,
+    cod_referencia text,
+    letra_padrao text,
+    tabela text,
+    nivel text,
+    classe text,
+    valor_salario numeric,
+    cod_unidade bigint,
+    unidade text,
+    cod_unidade_pai bigint,
+    unidade_pai text,
+    especialidade text,
+    carreira text,
+    observacao text,
+    CONSTRAINT historico_cargo_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT historico_cargo_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX historico_cargo_linha ON preparo.historico_cargo USING btree (linha);
+CREATE INDEX historico_cargo_matricula ON preparo.historico_cargo USING btree (matricula);
+
+CREATE UNLOGGED TABLE preparo.ferias (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    movi_id bigint,
+    matricula text,
+    movimento text,
+    data_inicio date,
+    data_fim date,
+    qtd_dias bigint,
+    aquisitivo_inicio date,
+    aquisitivo_fim date,
+    status text,
+    memorando text,
+    observacao_cifrada bytea,
+    CONSTRAINT ferias_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT ferias_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX ferias_linha ON preparo.ferias USING btree (linha);
+CREATE INDEX ferias_matricula ON preparo.ferias USING btree (matricula);
+
+CREATE UNLOGGED TABLE preparo.afastamento_licenca (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    tipo_afastamento text,
+    data_inicio date,
+    data_fim date,
+    conta_efetivo_exercicio boolean,
+    suspende_estagio boolean,
+    ato_numero text,
+    ato_data date,
+    CONSTRAINT afastamento_licenca_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT afastamento_licenca_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX afastamento_licenca_linha ON preparo.afastamento_licenca USING btree (linha);
+CREATE INDEX afastamento_licenca_matricula ON preparo.afastamento_licenca USING btree (matricula);
+
+CREATE UNLOGGED TABLE preparo.ato_funcional (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    id_ato bigint,
+    matricula text,
+    tipo_ato text,
+    numero_ato text,
+    data_ato date,
+    data_publicacao_dom date,
+    assunto text,
+    data_efeito date,
+    origem text,
+    id_documento bigint,
+    CONSTRAINT ato_funcional_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT ato_funcional_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX ato_funcional_linha ON preparo.ato_funcional USING btree (linha);
+CREATE INDEX ato_funcional_matricula ON preparo.ato_funcional USING btree (matricula);
+CREATE INDEX ato_funcional_id_documento ON preparo.ato_funcional USING btree (id_documento);
+
+CREATE UNLOGGED TABLE preparo.documento_digitalizado (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    id_documento bigint,
+    matricula text,
+    caminho_arquivo text,
+    pagina bigint,
+    tipo_documento text,
+    status_ocr text,
+    conferido_por text,
+    data_conferencia date,
+    CONSTRAINT documento_digitalizado_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT documento_digitalizado_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX documento_digitalizado_linha ON preparo.documento_digitalizado USING btree (linha);
+CREATE INDEX documento_digitalizado_matricula ON preparo.documento_digitalizado USING btree (matricula);
+CREATE INDEX documento_digitalizado_id_documento ON preparo.documento_digitalizado USING btree (id_documento);
+
+CREATE UNLOGGED TABLE preparo.evento (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    cod_evento bigint,
+    nome_evento text,
+    tipo_evento text,
+    base_ipam boolean,
+    base_inss boolean,
+    usar_em_dof boolean,
+    usar_em_dtc boolean,
+    CONSTRAINT evento_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT evento_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX evento_linha ON preparo.evento USING btree (linha);
+CREATE INDEX evento_cod_evento ON preparo.evento USING btree (cod_evento);
+
+CREATE UNLOGGED TABLE preparo.lancamento_financeiro (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    ano bigint,
+    mes bigint,
+    tipo_folha text,
+    cod_evento bigint,
+    quantidade numeric,
+    valor numeric,
+    CONSTRAINT lancamento_financeiro_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT lancamento_financeiro_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX lancamento_financeiro_linha ON preparo.lancamento_financeiro USING btree (arquivo, linha);
+CREATE INDEX lancamento_financeiro_matricula ON preparo.lancamento_financeiro USING btree (matricula);
+CREATE INDEX lancamento_financeiro_cod_evento ON preparo.lancamento_financeiro USING btree (cod_evento);
+
+CREATE UNLOGGED TABLE preparo.estagio_probatorio (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    data_inicio date,
+    data_fim_prevista date,
+    dias_suspensos bigint,
+    resultado text,
+    data_estabilidade date,
+    CONSTRAINT estagio_probatorio_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT estagio_probatorio_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX estagio_probatorio_linha ON preparo.estagio_probatorio USING btree (linha);
+CREATE INDEX estagio_probatorio_matricula ON preparo.estagio_probatorio USING btree (matricula);
+
+CREATE UNLOGGED TABLE preparo.avaliacao (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    id_avaliacao bigint,
+    matricula text,
+    tipo text,
+    periodo_referencia text,
+    avaliador_matricula text,
+    nota_autoavaliacao numeric,
+    nota_chefia numeric,
+    divergencia_maior_20 boolean,
+    nota_final numeric,
+    conceito text,
+    decisao_comissao text,
+    data_ciencia date,
+    recurso text,
+    CONSTRAINT avaliacao_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT avaliacao_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX avaliacao_linha ON preparo.avaliacao USING btree (linha);
+CREATE INDEX avaliacao_matricula ON preparo.avaliacao USING btree (matricula);
+CREATE INDEX avaliacao_id_avaliacao ON preparo.avaliacao USING btree (id_avaliacao);
+
+CREATE UNLOGGED TABLE preparo.avaliacao_fator (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    id_avaliacao bigint,
+    fator bigint,
+    nota numeric,
+    CONSTRAINT avaliacao_fator_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT avaliacao_fator_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX avaliacao_fator_linha ON preparo.avaliacao_fator USING btree (linha);
+CREATE INDEX avaliacao_fator_id_avaliacao ON preparo.avaliacao_fator USING btree (id_avaliacao);
+
+CREATE UNLOGGED TABLE preparo.fator_avaliacao (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    cod_fator bigint,
+    descricao text,
+    peso numeric,
+    vigencia_inicio date,
+    CONSTRAINT fator_avaliacao_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT fator_avaliacao_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX fator_avaliacao_linha ON preparo.fator_avaliacao USING btree (linha);
+
+CREATE UNLOGGED TABLE preparo.progressao (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    padrao_anterior text,
+    padrao_novo text,
+    inicio_intersticio date,
+    media_avaliacoes numeric,
+    data_processamento date,
+    data_efeito_financeiro date,
+    resultado text,
+    CONSTRAINT progressao_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT progressao_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX progressao_linha ON preparo.progressao USING btree (linha);
+CREATE INDEX progressao_matricula ON preparo.progressao USING btree (matricula);
+
+CREATE UNLOGGED TABLE preparo.promocao (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    classe_anterior text,
+    classe_nova text,
+    inicio_intersticio date,
+    media_3_ultimas numeric,
+    data_processamento date,
+    data_efeito_financeiro date,
+    resultado text,
+    CONSTRAINT promocao_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT promocao_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX promocao_linha ON preparo.promocao USING btree (linha);
+CREATE INDEX promocao_matricula ON preparo.promocao USING btree (matricula);
+
+CREATE UNLOGGED TABLE preparo.capacitacao_titulacao (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula text,
+    tipo text,
+    titulo_curso text,
+    instituicao text,
+    carga_horaria bigint,
+    data_conclusao date,
+    id_documento bigint,
+    CONSTRAINT capacitacao_titulacao_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT capacitacao_titulacao_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX capacitacao_titulacao_linha ON preparo.capacitacao_titulacao USING btree (linha);
+CREATE INDEX capacitacao_titulacao_matricula ON preparo.capacitacao_titulacao USING btree (matricula);
+CREATE INDEX capacitacao_titulacao_id_documento ON preparo.capacitacao_titulacao USING btree (id_documento);
+
+CREATE UNLOGGED TABLE preparo.comissao_desenvolvimento (
+    linha integer NOT NULL,
+    arquivo integer,
+    resumo_bruto bytea NOT NULL,
+    estado text NOT NULL,
+    causa_ocorrencia_id bigint,
+    acao text,
+    chave_bruta text,
+    registro_destino text,
+    matricula_membro text,
+    forma_ingresso text,
+    mandato_inicio date,
+    mandato_fim date,
+    CONSTRAINT comissao_desenvolvimento_estado_check CHECK ((estado = ANY (ARRAY['formato_ok'::text, 'rejeitada'::text, 'divergente'::text, 'ok'::text]))),
+    CONSTRAINT comissao_desenvolvimento_acao_check CHECK (((acao IS NULL) OR (acao = ANY (ARRAY['incluir'::text, 'alterar'::text, 'inalterada'::text, 'divergente'::text]))))
+);
+
+CREATE INDEX comissao_desenvolvimento_linha ON preparo.comissao_desenvolvimento USING btree (linha);
+CREATE INDEX comissao_desenvolvimento_matricula_membro ON preparo.comissao_desenvolvimento USING btree (matricula_membro);
+
+-- ANALYZE do preparo depois da carga de cada planilha: o papel do aplicativo não é dono das tabelas.
+CREATE FUNCTION preparo.atualizar_estatisticas() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER
+    SET search_path TO 'pg_catalog', 'pg_temp'
+    AS $$
+BEGIN
+  ANALYZE preparo.pessoa, preparo.vinculo, preparo.historico_vinculo, preparo.historico_cargo, preparo.ferias,
+    preparo.afastamento_licenca, preparo.ato_funcional, preparo.documento_digitalizado, preparo.evento,
+    preparo.lancamento_financeiro, preparo.estagio_probatorio, preparo.avaliacao, preparo.avaliacao_fator,
+    preparo.fator_avaliacao, preparo.progressao, preparo.promocao, preparo.capacitacao_titulacao,
+    preparo.comissao_desenvolvimento;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION preparo.atualizar_estatisticas() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION preparo.atualizar_estatisticas() TO {{PAPEL_APLICATIVO}};
+
+
+-- Permissões do aplicativo nas estruturas da spec 003.
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.evento TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT ON TABLE nucleo.evento_marcacao TO {{PAPEL_APLICATIVO}};
+GRANT UPDATE(substituida_em) ON TABLE nucleo.evento_marcacao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.lancamento_financeiro TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.ato_funcional TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.documento_referencia TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.fator_avaliacao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.estagio_probatorio TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.avaliacao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.avaliacao_fator TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.progressao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.promocao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.capacitacao_titulacao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE nucleo.comissao_desenvolvimento TO {{PAPEL_APLICATIVO}};
+GRANT UPDATE(hash_pacote, fase, data_corte, manifesto, versao_depara, versao_catalogo, versoes_correspondencia, conferida_em, gravacao_iniciada_em, cancelamento_pedido_em, cancelado_por, interrompida_em, motivo_interrupcao, motivo_descarte, motivo_recusa, desfazer_motivo, desfeita_por, pulso_em) ON TABLE importacao.carga TO {{PAPEL_APLICATIVO}};
+GRANT DELETE ON TABLE importacao.carga_ocorrencia TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE importacao.carga_arquivo TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE importacao.carga_progresso TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE ON TABLE importacao.carga_contagem TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,DELETE ON TABLE importacao.carga_cascata TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT ON TABLE importacao.versao_artefato TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT ON TABLE importacao.correspondencia_versao TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT ON TABLE importacao.correspondencia_item TO {{PAPEL_APLICATIVO}};
+GRANT USAGE ON SCHEMA preparo TO {{PAPEL_APLICATIVO}};
+GRANT SELECT,INSERT,UPDATE,DELETE,TRUNCATE ON ALL TABLES IN SCHEMA preparo TO {{PAPEL_APLICATIVO}};

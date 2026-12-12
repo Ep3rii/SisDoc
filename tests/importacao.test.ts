@@ -57,6 +57,17 @@ describe('Importação única pelo canal arquivo', () => {
       await banco().query('SELECT canal, modo, situacao FROM importacao.carga WHERE id = $1', [gravada.cargaId])
     ).rows[0];
     expect(carga).toEqual({ canal: 'arquivo', modo: 'incremental', situacao: 'gravada' });
+    // Spec 003, fatia 1 (T012; data-model.md, seção 6): o pacote de 6 tabelas grava o formato e os ids dos históricos.
+    const formato = await banco().query('SELECT formato FROM importacao.carga WHERE id = $1', [gravada.cargaId]);
+    expect(formato.rows[0].formato).toBe('pacote6');
+    for (const tabela of ['historico_funcional', 'historico_financeiro'] as const) {
+      const ids = pacote[tabela].map((linha) => linha.id);
+      const gravados = await banco().query(
+        `SELECT count(*)::int AS n FROM nucleo.${tabela} WHERE id = ANY($1::bigint[])`,
+        [ids],
+      );
+      expect(gravados.rows[0].n, tabela).toBe(ids.length);
+    }
 
     const repetida = await enviar(zip, { gravar: true });
     expect(repetida.status, repetida.corpo).toBe(200);
