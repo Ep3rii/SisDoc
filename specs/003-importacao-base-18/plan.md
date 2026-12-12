@@ -428,9 +428,12 @@ Sem violações da constituição a justificar. As escolhas que acrescentam peç
 esquema `preparo`, coluna `chave_carga`) estão justificadas em [research.md](research.md) R1, R5 e
 R10 e não violam nenhum princípio nem regra de qualidade.
 
-## Decisões abertas para o responsável
+## Decisões do responsável
 
-Cada uma tem recomendação. Nenhuma reabre as Clarifications da spec.
+**Decididas em 11/12/2026:** o responsável aceitou as onze recomendações abaixo (D1 a D11). D2:
+as metas são medidas numa máquina separada, com a mesma configuração da Produção, providenciada
+pelo responsável. D1 continua exigindo confirmação explícita na hora da troca. As marcadas
+"a confirmar" seguem assim.
 
 | #   | Decisão                                                                                                                                                                                                                                                           | Recomendação                                                                                                                                                                     | Até quando                                   |
 | --- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
