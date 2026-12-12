@@ -256,7 +256,7 @@ aceitas na spec:
 | DIV-13 | Férias gozadas depois do desligamento | 4.508 | Deveriam ser indenizadas |
 | DIV-14 | Afastamentos sobrepostos da mesma matrícula | 3.801 | Precisa de regra de tratamento na importação |
 | DIV-15 | Avaliações com ciência depois do desligamento | 877 | — |
-| DIV-16 | Progressões e promoções com efeito depois do desligamento | 652 e 42 | Aparecem na C5; a C9 só olha o efeito até o desligamento |
+| DIV-16 | Progressões e promoções com efeito depois do desligamento | 652 e 42 | Aparecem na C5, também na linha `PROGRESSÃO`/`PROMOÇÃO` do `historico_vinculo` e no ato, como a DIV-7; a C9 só olha o efeito até o desligamento |
 | DIV-17 | NEGADA com média exatamente 70,0 (arredondada de 69,995 a 69,999) | 10 e 1 | A regra "média ≥ 70" precisa dizer se vale sobre o valor arredondado |
 | DIV-18 | `historico_vinculo` e `afastamento_licenca` sem chave única na chave declarada; `capacitacao_titulacao` sem chave declarada | 8.244, 18 e 1 | Resolvido pela chave natural composta ([DADOS_E_IMPORTACAO.md](DADOS_E_IMPORTACAO.md#de-para-para-o-núcleo-di-2)) |
 | DIV-19 | `historico_cargo.observacao` e `capacitacao_titulacao.id_documento` sempre vazios | — | A importação de teste não exercita esses campos |

@@ -413,7 +413,8 @@ e conferir que o relatório e a carga são iguais aos do mesmo pacote enviado po
 - **Registro do banco que não veio no pacote:** vira `removida`, sem apagar. Registro cuja
   linha veio mas foi rejeitada ou divergente fica como está, sem `removida`.
 - **Linha que falta porque foi rejeitada:** uma regra de coerência ou de recálculo não marca
-  a falta de uma linha que foi rejeitada no mesmo pacote; aponta a causa raiz.
+  a falta de uma linha que foi rejeitada no mesmo pacote; aponta a causa raiz. Critério: existe
+  linha rejeitada da mesma matrícula (ou do mesmo `id_avaliacao`) na tabela da linha que falta.
 - **Volume acima dos limites** (FR-007): o tamanho descompactado é conferido antes de ler; o
   limite de linhas recusa o pacote assim que é excedido. Nos dois casos, nada é gravado.
 - **Pacote entregue em vários ZIPs** (como a base fictícia, em 7): não é aceito como uma
@@ -545,14 +546,18 @@ e conferir que o relatório e a carga são iguais aos do mesmo pacote enviado po
   o valor recebido MUST ser gravado como referência pendente (K11, K16, K22).
 - **FR-029**: As regras de coerência entre tabelas (C1 a C18) MUST gerar aviso: a linha entra
   e a divergência fica para conferência. Elas MUST NOT marcar a falta de uma linha que foi
-  rejeitada ou ficou divergente no mesmo pacote; nesse caso, apontam a causa raiz.
+  rejeitada ou ficou divergente no mesmo pacote; nesse caso, apontam a causa raiz. A falta é
+  atribuída quando existe linha rejeitada ou divergente da mesma matrícula (ou do mesmo
+  `id_avaliacao`) na tabela da linha que falta.
 - **FR-030**: Os valores calculados recebidos prontos (R1 a R7, N20, N23) MUST ser gravados
   como recebidos, identificados como valor da origem, e recalculados pelas fórmulas da fonte
   detalhada. Diferença MUST gerar aviso com o esperado e o recebido. O SisDoc MUST NOT trocar
   o recebido pelo recalculado (DI-5; princípio III). O documento que usar esses valores MUST
   usar o recebido; o recalculado só aparece na ocorrência (confirmado em 11/12/2026). Quando uma
   linha de entrada foi rejeitada, o aviso MUST dizer que o valor não foi recalculado e
-  apontar a causa raiz.
+  apontar a causa raiz. N20 e N23 usam só a própria linha e MUST rodar em toda linha que
+  passou na etapa de formato, inclusive nas rejeitadas em cascata. R6 e R7 MUST comparar o
+  recebido e o recalculado arredondados para 2 casas.
 - **FR-031**: As fórmulas das médias de progressão e promoção (R6, R7) MUST ficar marcadas
   como proposta até a decisão da pendência P7. A conferência do IPAM (N37) MUST rodar só com a
   marcação `base_ipam` aprovada e fica fora do critério de aceite (padrão, a confirmar).
@@ -774,8 +779,10 @@ Com as tabelas de correspondência de teste registradas para a base fictícia (X
 - **SC-002**: **Base suja**, a partir de um banco vazio ou recriado: 100% dos 47.335 erros
   injetados detectados, cada um pela regra do seu tipo e no campo certo (quadro da fonte
   detalhada). Toda outra marcação é cascata ou vítima atribuída à causa raiz, ou um aviso DIV
-  conhecido. Nenhuma marcação sem causa. Critério provisório: depende da medição das regras C
-  e R na base suja, feita antes do `/speckit-plan` (Assumptions).
+  conhecido. Nenhuma marcação sem causa. As vítimas de chave alterada pelo injetor (a linha que falta
+  ficou órfã sob outra chave) contam como cascata quando o teste as atribui pelo
+  `valor_original` do gabarito; na medição de 11/12/2026 foram 4.881
+  (`medicao-regras-cr.md`).
 - **SC-003**: **Reenvio:** a partir do banco com a base limpa gravada, reenviar o mesmo
   pacote dá 100% de inalteradas, e nenhuma carga nova é gravada.
 - **SC-004**: **Volume:** no servidor de teste com a mesma configuração da Produção, a base
@@ -880,9 +887,9 @@ Com as tabelas de correspondência de teste registradas para a base fictícia (X
 - **Base fictícia:** serve para testar formato, chaves, volume, recall e cruzamento, como
   critério de aceite. Não serve de amostra real nem de referência numérica de cálculo. Ela foi
   entregue em 7 ZIPs; para o teste, as 18 tabelas são reunidas num único pacote.
-- **Regras C e R na base suja:** ainda não foram medidas. A medição é feita antes do
-  `/speckit-plan`. Toda marcação sem causa volta para revisão desta spec, e o SC-002 só deixa
-  de ser provisório depois dela, sem afrouxar a exigência de nenhuma marcação sem causa.
+- **Regras C e R na base suja:** medidas em 11/12/2026 (`medicao-regras-cr.md`): 38.625
+  marcações, nenhuma sem causa. As leituras adotadas onde a fonte era ambígua estão lá e na
+  fonte detalhada.
 - **Divergências do gerador:** DIV-11 e DIV-17 dependem das pendências P12 e P7 e não geram
   ocorrência até lá. DIV-18 deixa de existir com a chave natural, e DIV-19 não gera
   ocorrência.
