@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { existe } from './arquivos-troca';
 import { ErroRecriacao } from './erro-recriacao';
 import type { ExecucaoTroca } from './execucao-troca';
+import { conferirImportacaoParada } from './pre-condicoes-importacao';
 
 /** Leitura tolerante da configuração atual: só os campos que o instalador reaproveita. */
 const configuracaoAnteriorSchema = z.object({
@@ -65,6 +66,7 @@ export async function verificarPreCondicoes(execucao: ExecucaoTroca): Promise<Co
   if (!(await existe(opcoes.caddyfile))) throw new ErroRecriacao('Caddyfile não encontrado.');
   await conferirVersoesDasFerramentas(execucao);
   const tamanhoBanco = await medirBancoAtual(execucao);
+  await conferirImportacaoParada(execucao);
   const disco = await statfs(raiz);
   if (disco.bavail * disco.bsize < tamanhoBanco * 3) {
     throw new ErroRecriacao('Espaço livre em disco menor que 3 vezes o tamanho do banco atual.');

@@ -736,7 +736,7 @@ períodos abertos), 925 em `historico_vinculo` (220 `ADMISSÃO` e 76
 | --- | --- | --- | --- |
 | C1 | `vinculo` × `historico_cargo` | Vínculo ativo sem exatamente um período aberto; desligado com período aberto; fim do último período diferente de `data_demissao` | 0 |
 | C2 | `vinculo` × `historico_cargo` | Período aberto com cargo diferente de `cod_cargo_efetivo`, letra diferente de `letra_padrao`, `tabela` ou `nivel` diferentes dos do vínculo, `cod_unidade` diferente de `cod_local` ou `cod_unidade_pai` diferente de `vinculo.cod_unidade` | 0 |
-| C3 | `historico_cargo` | Períodos sobrepostos, com lacuna ou antes da admissão; 1º período fora da admissão | 0 |
+| C3 | `historico_cargo` | Períodos sobrepostos, com lacuna (o seguinte não começa no dia seguinte ao fim do anterior) ou antes da admissão; 1º período fora da admissão | 0 |
 | C4 | `vinculo` × `historico_vinculo` | Sem exatamente uma `ADMISSÃO` na data de admissão; desligado sem exatamente um `DESLIGAMENTO - <mov_vacancia>` na data de demissão; ativo com desligamento; `readaptado = SIM` sem `READAPTAÇÃO`; `cod_vinculo` diferente do vínculo | 0 |
 | C5 | `historico_vinculo`, `ato_funcional`, `progressao`, `promocao` × `vinculo` | Movimento, ato ou efeito depois do desligamento | DIV-16 (progressões e promoções) |
 | C6 | `vinculo` × `historico_vinculo` (DI-9), só efetivos e estabilizados (`cod_vinculo` 1 e 2) | Vínculo ativo com `comissionado = SIM` sem nomeação em comissão aberta, ou o contrário; `cod_cargo_comissionado` diferente de `cod_cargo_atual`; não comissionado com cargo atual diferente do efetivo; vínculo desligado com nomeação sem exoneração (o período em comissão fica sem fim) | 0; desligados: DIV-21 |
@@ -745,7 +745,7 @@ períodos abertos), 925 em `historico_vinculo` (220 `ADMISSÃO` e 76
 | C8 | `progressao`, `promocao` × `historico_vinculo` (DI-10) | CONCEDIDA sem a linha `PROGRESSÃO X→Y` ou `PROMOÇÃO CLASSE` na data de efeito, com as mesmas letras ou classes; linha no histórico sem concedida correspondente | 0 |
 | C9 | `progressao`, `promocao` × `vinculo`, `historico_cargo` | `letra_padrao` do vínculo diferente do padrão novo da última progressão concedida com efeito até o desligamento (ou até o corte, se ativo); classe do último período diferente da classe nova da última promoção concedida, com o mesmo limite. O que tem efeito depois do desligamento é da C5 | 0 |
 | C10 | `progressao`, `promocao` × `vinculo`, `estagio_probatorio` | Vínculo que não é efetivo nem estabilizado; efetivo sem estágio APROVADO com `data_estabilidade` até a `data_processamento`; interstício diferente do processamento da progressão anterior ou do efeito da promoção anterior | 0 nas progressões; promoções: DIV-23 |
-| C11 | `ferias` × `vinculo` | Gozo ou aquisitivo antes da admissão; aquisitivo depois do desligamento; gozo depois do desligamento | DIV-13 |
+| C11 | `ferias` × `vinculo` | Gozo ou aquisitivo antes da admissão; aquisitivo depois do desligamento; fim do gozo depois do desligamento | DIV-13 |
 | C12 | `afastamento_licenca` × `vinculo` | Início antes da admissão ou fim depois do desligamento; afastamentos da mesma matrícula sobrepostos | DIV-14 |
 | C13 | `estagio_probatorio` × `vinculo`, `historico_vinculo` | Estágio de quem não é ESTATUTÁRIO EFETIVO; efetivo sem estágio; início diferente da admissão; REPROVADO sem desligamento por reprovação, ou o contrário; APROVADO com estabilidade diferente do fim previsto | 0 |
 | C14 | `avaliacao` × `vinculo` | Avaliador igual ao avaliado; avaliação de estágio de quem não é efetivo; ciência fora do período do vínculo | DIV-15 |
@@ -766,9 +766,9 @@ aviso diz que o valor não foi recalculado e aponta a causa raiz.
 | --- | --- | --- | --- |
 | R1 | `avaliacao.nota_chefia` | Soma de nota × peso do fator (`fator_avaliacao.peso`) dos 5 fatores, tolerância de 0,01. Na base, todos os pesos são 0,2 | 0 |
 | R2 | `avaliacao.nota_final` | Igual à `nota_chefia`, salvo `decisao_comissao` = NOTA REVISTA PELA COMISSÃO (então não é recalculada) | 0 |
-| N23 | `avaliacao.divergencia_maior_20` | \|auto − chefia\| / chefia **maior que** 0,20, com a chefia como denominador | 0 |
+| N23 | `avaliacao.divergencia_maior_20` | \|auto − chefia\| / chefia **maior que** 0,20, com a chefia como denominador. Roda em toda linha que passou na etapa (a), inclusive nas rejeitadas em cascata | 0 |
 | R3 | `avaliacao.conceito` (só estágio) | Faixa da nota final: INSATISFATÓRIO < 60 ≤ REGULAR < 75 ≤ BOM < 90 ≤ EXCELENTE | 0 |
-| N20 | `ferias.qtd_dias` | Contagem inclusiva: fim − início + 1 | 0 |
+| N20 | `ferias.qtd_dias` | Contagem inclusiva: fim − início + 1. Como a N23, usa só a própria linha e roda em toda linha que passou na etapa (a), inclusive nas rejeitadas em cascata | 0 |
 | R4 | `estagio_probatorio.dias_suspensos` | Soma de (fim − início + 1) dos afastamentos com `suspende_estagio = SIM`, em ordem de início, que começam antes do fim já prorrogado | DIV-12 |
 | R5 | `estagio_probatorio.data_fim_prevista` | Início + 3 anos civis + `dias_suspensos` dias. 29/02 + 3 anos = 28/02 quando o ano não é bissexto (os 45 estágios que começam em 29/02 usam 28/02; somar anos com `Date` do JavaScript daria 01/03) | 0 |
 | R6 | `progressao.media_avaliacoes` | Média das notas finais das avaliações de desempenho anual com ano de referência maior que o ano do início do interstício e até o ano do processamento, com 2 casas (proposta; fórmula a confirmar) | DIV-8 a DIV-10 |

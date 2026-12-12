@@ -27,6 +27,21 @@ A origem entrega um arquivo CSV por tabela (formato em [DADOS_E_IMPORTACAO.md](D
 | 5. Avaliação e carreira | `estagio_probatorio`, `avaliacao`, `avaliacao_fator`, `fator_avaliacao`, `progressao`, `promocao`, `capacitacao_titulacao`, `comissao_desenvolvimento` | 53 | 45 | 6 | Nasce no SisDoc (cadastro) | 0 | 53 | 0 |
 | **Total** | **18** | **214** | **154** | **17** | 103 disponíveis, 39 falta exportar, 72 cadastro/dossiê | **77** | **125** | **12** |
 
+**Versão 1 do de-para (spec 003, fatia 1, 11/12/2026).** O de-para versionado
+(`packages/contratos/src/importacao-base/depara.ts`, `VERSAO_DEPARA = 1`) fixa um destino
+para cada um dos 214 campos: **62** em coluna que já existia no núcleo, **136** no núcleo
+ampliado (coluna ou tabela nova), **4** gravados como vieram e traduzidos por uma
+correspondência aprovada pela área (`cod_vinculo`, `tipo_mudanca`, `tipo_afastamento` e o
+`status` das férias) e **12** só no cruzamento. Os números diferem dos 77 / 125 / 12 da
+tabela acima porque a versão 1 guarda em coluna própria o que vinha só por renomeação ou
+correspondência (o texto do vínculo, o tipo e a situação como vieram, o `movi_id` na chave
+de carga), põe secretaria e local em colunas próprias (decisão D4) e conta a matrícula do
+SIARH como coluna nova do vínculo. A matrícula do SIARH é **por vínculo**
+(`vinculo.matricula_siarh`, única e buscável), e não `matricula.matricula_2`: quem tem dois
+vínculos tem duas matrículas do SIARH para o mesmo `numfunc` (FR-010). A ficha e a busca a
+mostram como "matrícula 2". O teste `tests/importacao-base-depara.test.ts` guarda estas
+contagens.
+
 O que isso quer dizer (decisões de 04/12/2026, seção 6):
 
 - **Todas as 18 tabelas entram**, num só pacote (DI-1), adaptadas ao núcleo por um de-para versionado. Onde o núcleo não tem destino, ele é ampliado (DI-2).

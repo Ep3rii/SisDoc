@@ -5,6 +5,22 @@ de São Luís), em ordem cronológica inversa. Decisões e justificativas ficam 
 [docs/decisoes](docs/decisoes/); o planejamento das próximas etapas, em
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## 12/12/2026 — spec 003, fatia 1: esquema fechado da importação da base de 18 tabelas (v0.15.0)
+
+Primeira fatia da [spec 003](specs/003-importacao-base-18/spec.md). **A troca do esquema na
+Produção é feita por `recriar-banco`, com confirmação do responsável.** A importação nova
+continua desligada até o aceite (fatia 10).
+
+- **Esquema** — núcleo ampliado com 13 tabelas novas (eventos, lançamentos financeiros, atos,
+  referências de dossiê, avaliação e carreira) e colunas novas em pessoa, vínculo e históricos;
+  matrícula do SIARH por vínculo; esquema `importacao` ampliado (arquivos, progresso, cascata,
+  versões, correspondências; uma carga ativa por vez); esquema `preparo` com 18 tabelas
+  `UNLOGGED`.
+- **De-para e catálogo** — versão 1 do de-para (214 campos) e do catálogo de regras (116
+  regras), versionados por SHA-256.
+- **Busca e ficha** — a matrícula do SIARH aparece como "matrícula 2".
+- **Troca** — o `recriar-banco` recusa a troca quando há importação em andamento.
+
 ## 25/11/2026 — spec 000-baseline (implementada; troca na Produção pendente)
 
 Entrega da [spec 000-baseline](specs/000-baseline/spec.md), que leva o sistema ao

@@ -1,10 +1,18 @@
 // Lê o dicionário de dados contratual (specs/000-baseline/data-model.md) e devolve as colunas
-// físicas esperadas dos esquemas nucleo e importacao. É a fonte única do teste de estrutura:
+// físicas esperadas dos esquemas nucleo, importacao e preparo. É a fonte única do teste de estrutura:
 // se o esquema e o dicionário divergirem, o teste falha (constituição, "Restrições de modelagem").
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
-export type ColunaEsperada = { tabela: string; coluna: string; tipos: string[]; obrigatoria: boolean };
+/** `logica`: nome da linha do dicionário (sem `_cifrado`); `tamanho`: o n de TEXTO(n), quando houver. */
+export type ColunaEsperada = {
+  tabela: string;
+  coluna: string;
+  logica: string;
+  tipos: string[];
+  obrigatoria: boolean;
+  tamanho: number | null;
+};
 
 const ARQUIVO = path.join(process.cwd(), 'specs', '000-baseline', 'data-model.md');
 
@@ -17,7 +25,8 @@ export const COLUNAS_DE_APOIO: Record<string, string[]> = {
 };
 
 function tiposFisicos(tipo: string): string[] {
-  if (/^TEXTO\(\d+\)$/.test(tipo)) return ['text'];
+  if (/^TEXTO(\(\d+\))?$/.test(tipo)) return ['text'];
+  if (/^DECIMAL(\(\d+,\d+\))?$/.test(tipo)) return ['numeric'];
   switch (tipo) {
     case 'DATA':
       return ['date'];
@@ -27,8 +36,10 @@ function tiposFisicos(tipo: string): string[] {
       return ['uuid'];
     case 'MOMENTO':
       return ['timestamp with time zone'];
-    case 'DECIMAL(15,2)':
-      return ['numeric'];
+    case 'BOOLEANO':
+      return ['boolean'];
+    case 'LISTA DE INTEIROS':
+      return ['ARRAY'];
     case 'HORA':
       return ['time without time zone'];
     case 'JSON':
@@ -46,16 +57,13 @@ function colunasDaLinha(tabela: string, nome: string, tipoBruto: string, obr: st
   const hmac = tipoBruto.includes('#');
   const tipo = tipoBruto.replace(/[🔒#]/gu, '').trim();
   const obrigatoria = obr === 'S';
-  if (!cifrada) return [{ tabela, coluna: nome, tipos: tiposFisicos(tipo), obrigatoria }];
+  const tamanho = Number(/^TEXTO\((\d+)\)$/.exec(tipo)?.[1] ?? Number.NaN);
+  const base = { tabela, logica: nome, obrigatoria, tamanho: Number.isNaN(tamanho) ? null : tamanho };
+  if (!cifrada) return [{ ...base, coluna: nome, tipos: tiposFisicos(tipo) }];
   const colunas: ColunaEsperada[] = [
-    {
-      tabela,
-      coluna: `${nome}_${FEMININAS.has(nome) ? 'cifrada' : 'cifrado'}`,
-      tipos: ['bytea'],
-      obrigatoria,
-    },
+    { ...base, coluna: `${nome}_${FEMININAS.has(nome) ? 'cifrada' : 'cifrado'}`, tipos: ['bytea'] },
   ];
-  if (hmac) colunas.push({ tabela, coluna: `${nome}_hash`, tipos: ['bytea'], obrigatoria });
+  if (hmac) colunas.push({ ...base, coluna: `${nome}_hash`, tipos: ['bytea'], tamanho: null });
   return colunas;
 }
 

@@ -1,4 +1,4 @@
-// Busca do cadastro por nome, CPF (HMAC), matrícula ou matrícula 2.
+// Busca do cadastro por nome, CPF (HMAC), matrícula ou matrícula 2 (a da matrícula ou a do SIARH, por vínculo).
 import { mascararCpf, type BuscarServidoresQuery, type PaginaBuscaServidores } from '@sisdoc/contratos';
 import { transacao } from '../banco';
 import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
@@ -30,7 +30,7 @@ const SQL_BUSCA_SERVIDORES = `
         WHERE ($4::uuid IS NULL OR (v.matricula, v.numero_vinculo) >
             (SELECT c.matricula, c.numero_vinculo FROM nucleo.vinculo c WHERE c.id = $4::uuid))
           AND (($1::text IS NOT NULL AND p.nome_busca LIKE $1 ESCAPE '#')
-            OR ($2::text IS NOT NULL AND (v.matricula = $2 OR m.matricula_2 = $2))
+            OR ($2::text IS NOT NULL AND (v.matricula = $2 OR m.matricula_2 = $2 OR v.matricula_siarh = $2))
             OR ($3::bytea IS NOT NULL AND p.cpf_hash = $3))
         ORDER BY v.matricula, v.numero_vinculo LIMIT $5
       `;
@@ -51,6 +51,7 @@ function itemDaBusca(linha: LinhaBusca, protetor: ProtetorDados): PaginaBuscaSer
 
 /**
  * Busca por nome, CPF (HMAC), matrícula ou matrícula 2; uma linha por vínculo, em ordem de matrícula e número.
+ * A matrícula do SIARH é do vínculo (spec 003, FR-010): o termo dela traz só o vínculo dela.
  * Sempre com termo (FR-005: não há lista de pessoas sem termo) e com o CPF mascarado (D8).
  */
 export async function buscarServidores(
