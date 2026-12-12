@@ -29,3 +29,7 @@ export * from './permissoes';
 export * from './pendencias';
 export * from './frases-auditoria';
 export * from './configuracao';
+export * from './importacao-base/planilhas';
+export * from './importacao-base/depara';
+export * from './importacao-base/catalogo-regras';
+export * from './importacao-base/artefato-versionado';
