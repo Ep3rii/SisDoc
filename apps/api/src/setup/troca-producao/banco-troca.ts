@@ -34,7 +34,9 @@ export async function esvaziarBanco(cliente: Client): Promise<void> {
 /** Tabelas declaradas no esquema consolidado; a verificação final exige exatamente estas. */
 async function tabelasDoEsquema(): Promise<Set<string>> {
   const texto = await readFile(ARQUIVO_ESQUEMA, 'utf8');
-  return new Set([...texto.matchAll(/^CREATE TABLE (\w+)\.(\w+) \(/gm)].map((item) => `${item[1]}.${item[2]}`));
+  return new Set(
+    [...texto.matchAll(/^CREATE (?:UNLOGGED )?TABLE (\w+)\.(\w+) \(/gm)].map((item) => `${item[1]}.${item[2]}`),
+  );
 }
 
 /** Passo 9: o banco novo começa sem servidores, com todos os usuários exportados e a estrutura do esquema. */

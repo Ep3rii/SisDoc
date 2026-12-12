@@ -93,6 +93,16 @@ describe.skipIf(!disponivel)('troca do banco da Produção (ensaio)', () => {
         true,
       );
       expect((await cliente.query("SELECT to_regnamespace('legado') IS NULL AS ausente")).rows[0].ausente).toBe(true);
+      // Spec 003, fatia 1 (T011): o esquema novo traz o núcleo ampliado, a importação ampliada e o preparo vazio.
+      const novas = await cliente.query<{ ausentes: string[] }>(`
+        SELECT array_agg(nome) FILTER (WHERE to_regclass(nome) IS NULL) AS ausentes FROM unnest(ARRAY[
+          'nucleo.evento', 'nucleo.lancamento_financeiro', 'nucleo.avaliacao', 'importacao.versao_artefato',
+          'importacao.carga_arquivo', 'preparo.pessoa', 'preparo.lancamento_financeiro']) AS nome`);
+      expect(novas.rows[0].ausentes).toBeNull();
+      const preparo = await contarLinhas(cliente);
+      const doPreparo = [...preparo.entries()].filter(([nome]) => nome.startsWith('preparo.'));
+      expect(doPreparo).toHaveLength(18);
+      expect(doPreparo.filter(([, linhas]) => linhas > 0)).toEqual([]);
       // Fatia 3 da 002 (T057): o recriar-banco entrega o esquema novo (B1/B2, contracts/bloqueio-banco.md).
       const gatilho = await cliente.query<{ eventos: string[] }>(`
         SELECT array_agg(event_manipulation::text ORDER BY event_manipulation) AS eventos FROM information_schema.triggers
@@ -118,6 +128,34 @@ describe.skipIf(!disponivel)('troca do banco da Produção (ensaio)', () => {
       expect(await login(ensaio.portaApi, usuario.matricula, usuario.senha), usuario.papel).toBe(200);
     }
     expect(await login(ensaio.portaApi, USUARIOS[0].matricula, 'SenhaErradaFicticia!99')).toBe(401);
+  }, 600000);
+
+  it('para na verificação, sem mudar nada, com carga ativa ou linha no preparo, e segue sem elas (spec 003)', async () => {
+    await limparRaizes();
+    await prepararInstalacaoAntiga();
+    await servicos.iniciar();
+    // Banco que já tem o preparo e as cargas novas, como estará na Produção depois da fatia 1 da spec 003.
+    await comoMigrador(async (cliente) => {
+      await cliente.query('CREATE SCHEMA preparo; CREATE UNLOGGED TABLE preparo.pessoa (linha integer)');
+      await cliente.query('CREATE SCHEMA importacao; CREATE TABLE importacao.carga (situacao text)');
+      await cliente.query('INSERT INTO preparo.pessoa VALUES (2)');
+    });
+    const antes = await comoMigrador((cliente) => contarLinhas(cliente));
+    await expect(recriarBanco(opcoes())).rejects.toThrow(/preparo/);
+    await comoMigrador(async (cliente) => {
+      await cliente.query('DELETE FROM preparo.pessoa');
+      await cliente.query("INSERT INTO importacao.carga VALUES ('gravando')");
+    });
+    await expect(recriarBanco(opcoes())).rejects.toThrow(/carga .*gravando/);
+    // Nada mudou: mesmas tabelas e contagens (com a carga ativa no lugar da linha do preparo) e nenhum backup.
+    const depois = await comoMigrador((cliente) => contarLinhas(cliente));
+    expect([...depois.keys()]).toEqual([...antes.keys()]);
+    expect(depois.get('preparo.pessoa')).toBe(0);
+    expect(await readdir(path.join(ensaio.raiz, 'backup'))).toEqual([]);
+    expect(ensaio.aplicacao).not.toBeNull();
+    await comoMigrador((cliente) => cliente.query("UPDATE importacao.carga SET situacao = 'gravada'"));
+    const resultado = await recriarBanco(opcoes());
+    expect(resultado.situacao, resultado.falha).toBe('concluida');
   }, 600000);
 
   for (const passoFalho of [5, 7]) {
