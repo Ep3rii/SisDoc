@@ -13,7 +13,7 @@ demais. Campo fora do schema continua impedindo o serviço de subir. Decisões e
 | `ambiente`                | `"producao"`                      | `"producao"` ou `"teste"`; com `"teste"`, a CLI roda sem a liberação (medição e aceite no servidor de teste)               |
 | `memoriaProcessoMb`       | 512                               | 256 a 2048; `--max-old-space-size` do processo filho                                                                       |
 | `pausaEntreLotesMs`       | 0                                 | 0 a 5000; folga entre lotes, se a medição do SC-005 pedir                                                                  |
-| `retencaoDescartadasDias` | 30                                | 1 a 365 (R24; padrão, a confirmar)                                                                                         |
+| `retencaoDescartadasDias` | 30                                | 30 a 365 (R24; o banco só permite apagar depois de 30 dias; padrão, a confirmar)                                           |
 
 Sem o bloco: a área Importar planilhas mostra que a importação não está configurada; o resto do
 SisDoc funciona.
