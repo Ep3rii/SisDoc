@@ -354,6 +354,30 @@ próprio rascunho (DOF e DTC) e a emissão mostra "Emitida sem conferência" ou
 do coordenador), **Retirar encaminhamento** e a aba **Encaminhadas**; o
 coordenador destinatário confere, emite ou devolve ao autor a DTC encaminhada.
 
+### Troca da fatia 1 da spec 003 (esquema da base de 18 tabelas)
+
+A fatia 1 da spec 003-importacao-base-18 fecha, de uma vez, todo o esquema da
+importação única da base de 18 tabelas do SIARH
+([data-model.md](../specs/003-importacao-base-18/data-model.md)): colunas
+novas em `pessoa`, `vinculo` e nos dois históricos (entre elas a matrícula do
+SIARH por vínculo, mostrada como "matrícula 2" na ficha e na busca), 13
+tabelas novas do núcleo (eventos, lançamentos da folha, atos, referências de
+dossiê e o módulo de avaliação e carreira), a importação ampliada (situações
+novas da carga, arquivos, progresso, contagens, cascata, versões e
+correspondências) e o esquema `preparo`, que só tem linhas durante uma
+conferência. É a única troca da spec (decisão D1): as fatias 2 a 10 entram
+pela atualização normal, com a importação desligada. **Pré-condição:** a
+Produção ainda **não tem servidores nem documentos**; se já houver, pare e
+peça nova decisão, porque o banco volta vazio. O `npm run recriar-banco`
+também recusa, sem mudar nada, quando há carga em `conferindo`, `gravando` ou
+`desfazendo` ou linha no `preparo`. Perdem-se só a auditoria e o registro das
+aprovações de modelo; os usuários e as senhas ficam. Depois da troca, refaça
+as quatro aprovações (`npm run aprovar-modelo`, seção **Depois**, passo 1) e
+confira com `npm run verificar-instalacao`. O ensaio
+`tests/troca-producao.test.ts` confere que o banco recriado tem as tabelas
+novas e o `preparo` vazio e que a troca para na verificação durante uma
+importação. Nenhuma tela muda de aparência.
+
 ### Antes (dia anterior)
 
 1. Avise os operadores sobre a janela de manutenção e sobre o que muda:
