@@ -49,6 +49,17 @@ const COLUNAS_VINCULO = `v.id::text, v.matricula, m.matricula_2, v.numero_vincul
   v.jornada_semanal, to_char(v.data_admissao, 'YYYY-MM-DD') AS data_admissao,
   to_char(v.data_desligamento, 'YYYY-MM-DD') AS data_desligamento`;
 
+/**
+ * Matrícula 2 mostrada na ficha: a matrícula do SIARH dos vínculos da matrícula, quando houver (spec 003, FR-010;
+ * com dois vínculos, as duas, na ordem do número); senão, a matrícula 2 da própria matrícula, como antes.
+ */
+const SQL_MATRICULAS = `
+  SELECT m.matricula, COALESCE((
+      SELECT string_agg(v.matricula_siarh, ' / ' ORDER BY v.numero_vinculo) FROM nucleo.vinculo v
+       WHERE v.matricula = m.matricula AND v.matricula_siarh IS NOT NULL
+    ), m.matricula_2) AS matricula_2
+  FROM nucleo.matricula m WHERE m.pessoa_id = $1 ORDER BY m.matricula`;
+
 function vinculoDetalhado(v: LinhaVinculo): VinculoDetalhado {
   return {
     id: v.id,
@@ -82,10 +93,7 @@ async function lerDetalhe(cliente: PoolClient, protetor: ProtetorDados, pessoaId
   );
   const pessoa = pessoas.rows[0];
   if (!pessoa) throw new NotFoundException('Pessoa não encontrada.');
-  const matriculas = await cliente.query<{ matricula: string; matricula_2: string | null }>(
-    'SELECT matricula, matricula_2 FROM nucleo.matricula WHERE pessoa_id = $1 ORDER BY matricula',
-    [pessoaId],
-  );
+  const matriculas = await cliente.query<{ matricula: string; matricula_2: string | null }>(SQL_MATRICULAS, [pessoaId]);
   const vinculos = await cliente.query<LinhaVinculo>(
     `
       SELECT ${COLUNAS_VINCULO} FROM nucleo.vinculo v JOIN nucleo.matricula m ON m.matricula = v.matricula
