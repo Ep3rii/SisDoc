@@ -1,5 +1,5 @@
 import { renderizarModeloDof, type DadosModeloDof } from './modelo-dof';
-import { ESTILO_MODELOS_OFICIAIS } from './versoes';
+import { ESTILO_MODELOS_OFICIAIS } from './estilo-modelos-oficiais';
 
 export const ESTILO_PREVIA_DOF = ESTILO_MODELOS_OFICIAIS;
 

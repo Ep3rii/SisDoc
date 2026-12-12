@@ -1,6 +1,6 @@
 import { buscarServidoresQuerySchema, cpfSchema } from '@sisdoc/contratos';
 import { ErroApi } from '../../infraestrutura/api';
-import type { Consulta } from '../contexto';
+import type { Consulta } from './memoria-busca';
 
 const CPF_PONTUADO = /^\d{3}\.\d{3}\.\d{3}-\d{2}$/;
 const SO_DIGITOS_OU_MATRICULA = /^\d+(?:-\d+)*$/;

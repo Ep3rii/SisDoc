@@ -1,5 +1,7 @@
 import { z } from 'zod';
+import { canalCargaSchema, situacaoCargaSchema } from './carga';
 import { tipoDtcSchema } from './dtc';
+import { abaDocumentosSchema } from './lista-documentos';
 
 /**
  * Pendências do Início, "Continuar de onde parei" e painel do admin (fatia 8; specs/002-telas-operador/contracts/
@@ -60,7 +62,7 @@ export const itemRecenteSchema = z.string().regex(new RegExp(`^(?:s:${UUID}(?::$
 export const consultaRecentesSchema = z.array(itemRecenteSchema).max(5);
 
 /** Situação de um documento recente: a aba da lista em que ele está (abre na revisão quando `conferidas`). */
-export const situacaoRecenteSchema = z.enum(['rascunhos', 'encaminhadas', 'devolvidas', 'conferidas']);
+export const situacaoRecenteSchema = abaDocumentosSchema;
 
 /** Resposta de `GET /recentes` (§2): rótulos só aqui; itens sem acesso ou inexistentes em `descartados`. */
 export const recentesSchema = z.strictObject({
@@ -102,9 +104,9 @@ export const painelAdminSchema = z.strictObject({
   ultimaCarga: z
     .strictObject({
       id: z.uuid(),
-      canal: z.enum(['arquivo', 'api']),
+      canal: canalCargaSchema,
       em: z.iso.datetime(),
-      situacao: z.enum(['validada', 'gravada', 'falhou', 'desfeita']),
+      situacao: situacaoCargaSchema,
       ocorrencias: quantidade,
     })
     .nullable(),

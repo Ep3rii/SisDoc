@@ -1,17 +1,14 @@
-import { referenciaServidorSchema, type ReferenciaServidor, type TipoReferencia } from '@sisdoc/contratos';
+import type { ReferenciaServidor, TipoReferencia } from '@sisdoc/contratos';
 import { useEffect, useState } from 'react';
 import { falhaDaLista } from '../../compartilhado/estado-conteudo';
-import { requisitar, validar } from '../../infraestrutura/api';
+import { api } from '../../infraestrutura/api';
 import type { Props } from '../contexto';
 
 export const TAMANHO = 50;
 
 export type LeituraReferencia = { dados: ReferenciaServidor | null; falha: string | null };
 
-/**
- * Leitura auditada de `GET /servidores/:id/referencias` (somente leitura; sem mudança de API). `tipoRegistro` é o
- * filtro por tipo que a API já aceita: o código gravado vai como está (FR-008: o dado não muda).
- */
+/** Uma página das referências do vínculo, refeita quando muda o filtro, a página ou a versão (somente leitura). */
 export function useReferencia(
   pessoaId: string,
   vinculoId: string,
@@ -28,12 +25,10 @@ export function useReferencia(
     let ativa = true;
     setDados(null);
     setFalha(null);
-    const query = new URLSearchParams({ vinculoId, tipo, limite: String(limite) });
-    if (tipoRegistro) query.set('tipoRegistro', tipoRegistro);
-    if (cursor) query.set('cursor', cursor);
-    requisitar(`servidores/${pessoaId}/referencias?${query}`)
+    api
+      .referenciasServidor(pessoaId, { vinculoId, tipo, limite: String(limite), tipoRegistro, cursor })
       .then((resultado) => {
-        if (ativa) setDados(validar(referenciaServidorSchema, resultado));
+        if (ativa) setDados(resultado);
       })
       .catch((erro: unknown) => {
         if (ativa) setFalha(falhaDaLista(erro, onErro));

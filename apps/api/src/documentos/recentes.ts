@@ -1,14 +1,9 @@
-import type { Recentes } from '@sisdoc/contratos';
+import { ROTULOS_DTC, type Recentes } from '@sisdoc/contratos';
 import type { PoolClient } from 'pg';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { parametrosVisibilidade, regraVisibilidade, sqlClassificados } from './lista-documentos';
 
-const NOMES_TIPO: Record<string, string> = {
-  DOF: 'DOF',
-  DTC_IPAM: 'DTC IPAM',
-  DTC_COMISSIONADO: 'DTC Comissionado',
-  DTC_INSS: 'DTC INSS',
-};
+const NOMES_TIPO: Record<string, string> = { DOF: 'DOF', ...ROTULOS_DTC };
 
 /** Item pedido: `s:pessoa[:vínculo]` (servidor), `d:documento` (DOF) ou `t:documento` (DTC). */
 export type PedidoRecente = { item: string; tipo: string; id: string; vinculo: string };

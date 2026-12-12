@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import type { EtapaDof } from '../../aplicacao/rotas';
+import { focarAposTrocaDeEtapa } from '../../compartilhado/abas-etapas';
 import type { EditorDof } from '../use-editor-dof';
 
 export type TitulosEtapasDof = Record<EtapaDof, RefObject<HTMLHeadingElement | null>>;
@@ -20,10 +21,7 @@ export function useFocoAssistenteDof(
   }, [focarTitulo, titulo]);
   useEffect(() => {
     if (e.focoEtapa === 0) return;
-    const alvo = e.alvoFoco.current ? document.getElementById(e.alvoFoco.current) : null;
-    const focavel =
-      alvo && !alvo.matches(':disabled') && !alvo.closest('[hidden]') && alvo.getClientRects().length > 0 ? alvo : null;
-    (focavel ?? titulos[e.etapa].current)?.focus();
+    focarAposTrocaDeEtapa(e.alvoFoco.current, titulos[e.etapa].current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só a troca pedida pelo operador move o foco
   }, [e.focoEtapa]);
 }

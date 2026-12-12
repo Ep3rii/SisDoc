@@ -1,7 +1,6 @@
 import { rascunhoDofSchema, resultadoDevolucaoDofSchema, ultimaDevolucaoDofSchema } from '@sisdoc/contratos';
 import { expect } from 'vitest';
 import { rejeitarSql } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { recolherEConferirConcorrencia } from './recolher-e-concorrencia';
@@ -46,7 +45,7 @@ export async function devolverEConferirMotivo(contexto: Contexto) {
 /** Abre o rascunho encaminhado ao destinatário, como o autor o vê antes da devolução. */
 async function abrirAntesDeDevolver({ autor, destinatarioId, rota, ambiente }: Contexto) {
   const { portaHttps } = ambiente;
-  const abertoParaDevolucao = await requisitarApi(portaHttps, caPem, {
+  const abertoParaDevolucao = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota,
     cookie: autor.cookie,
@@ -60,7 +59,7 @@ async function abrirAntesDeDevolver({ autor, destinatarioId, rota, ambiente }: C
 async function conferirUltimaDevolucaoAusente(cenario: CenarioDevolucao) {
   const { autor, primeiro, rascunho, sessao, antesDeDevolver, rotaUltimaDevolucao } = cenario;
   const { portaHttps } = cenario.ambiente;
-  const semDevolucao = await requisitarApi(portaHttps, caPem, {
+  const semDevolucao = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: rotaUltimaDevolucao,
     cookie: autor.cookie,
@@ -74,7 +73,7 @@ async function conferirUltimaDevolucaoAusente(cenario: CenarioDevolucao) {
   expect(semDevolucao.headers['cache-control']).toContain('no-store');
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: rotaUltimaDevolucao,
         cookie: primeiro.cookie,
@@ -85,7 +84,7 @@ async function conferirUltimaDevolucaoAusente(cenario: CenarioDevolucao) {
   // o destinatário do encaminhamento participa, outro analista não.
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: rotaUltimaDevolucao,
         cookie: sessao('outro-analista').cookie,
@@ -100,7 +99,7 @@ async function conferirRecusasDaDevolucao(cenario: CenarioDevolucao) {
   const { portaHttps } = cenario.ambiente;
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/devolver`,
         corpo: pedidoDevolucao,
@@ -110,7 +109,7 @@ async function conferirRecusasDaDevolucao(cenario: CenarioDevolucao) {
   ).toBe(403);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/devolver`,
         corpo: pedidoDevolucao,
@@ -120,7 +119,7 @@ async function conferirRecusasDaDevolucao(cenario: CenarioDevolucao) {
   ).toBe(404);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/devolver`,
         corpo: pedidoDevolucao,
@@ -130,7 +129,7 @@ async function conferirRecusasDaDevolucao(cenario: CenarioDevolucao) {
   ).toBe(403);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/devolver`,
         corpo: { ...pedidoDevolucao, motivo: ' ' },
@@ -140,7 +139,7 @@ async function conferirRecusasDaDevolucao(cenario: CenarioDevolucao) {
   ).toBe(400);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/devolver`,
         corpo: { ...pedidoDevolucao, revisao: antesDeDevolver.revisao - 1 },
@@ -175,7 +174,7 @@ async function conferirDevolucaoSoPeloDestinatario(cenario: CenarioDevolucao): P
 async function devolverEConferirResposta(cenario: CenarioDevolucao) {
   const { autor, primeiro, rascunho, rota, antesDeDevolver, motivoDevolucao, pedidoDevolucao } = cenario;
   const { portaHttps } = cenario.ambiente;
-  const devolvido = await requisitarApi(portaHttps, caPem, {
+  const devolvido = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `${rota}/devolver`,
     corpo: pedidoDevolucao,
@@ -187,10 +186,10 @@ async function devolverEConferirResposta(cenario: CenarioDevolucao) {
     revisao: antesDeDevolver.revisao + 1,
   });
   expect(devolvido.corpo).not.toContain(motivoDevolucao);
-  expect((await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
+  expect((await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: primeiro.cookie })).status).toBe(200);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/devolver`,
         corpo: pedidoDevolucao,
@@ -200,7 +199,7 @@ async function devolverEConferirResposta(cenario: CenarioDevolucao) {
   ).toBe(404);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/recolher`,
         corpo: { revisao: antesDeDevolver.revisao + 1, motivo: 'Recolhimento tardio fictício' },
@@ -224,7 +223,7 @@ async function conferirMotivoCifradoDaDevolucao(cenario: CenarioDevolucao, idEnc
     tentativaSql,
   } = cenario;
   const { portaHttps } = cenario.ambiente;
-  const consultaDevolucao = await requisitarApi(portaHttps, caPem, {
+  const consultaDevolucao = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: rotaUltimaDevolucao,
     cookie: autor.cookie,
@@ -265,13 +264,13 @@ async function conferirMotivoCifradoDaDevolucao(cenario: CenarioDevolucao, idEnc
 async function ajustarEReencaminhar(cenario: CenarioDevolucao) {
   const { autor, destinatarioId, rota, antesDeDevolver } = cenario;
   const { portaHttps } = cenario.ambiente;
-  const rascunhoDevolvido = await requisitarApi(portaHttps, caPem, { metodo: 'GET', rota, cookie: autor.cookie });
+  const rascunhoDevolvido = await requisitarApi(portaHttps, { metodo: 'GET', rota, cookie: autor.cookie });
   expect(rascunhoDofSchema.parse(JSON.parse(rascunhoDevolvido.corpo))).toMatchObject({
     revisao: antesDeDevolver.revisao + 1,
     status: 'rascunho',
     encaminhamento: null,
   });
-  const alteradoDepois = await requisitarApi(portaHttps, caPem, {
+  const alteradoDepois = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `${rota}/processo`,
     corpo: { revisao: antesDeDevolver.revisao + 1, processo: '4321/8765', motivo: 'Ajuste fictício solicitado' },
@@ -279,7 +278,7 @@ async function ajustarEReencaminhar(cenario: CenarioDevolucao) {
   });
   expect(alteradoDepois.status, alteradoDepois.corpo).toBe(200);
   const depoisDoAjuste = rascunhoDofSchema.parse(JSON.parse(alteradoDepois.corpo));
-  const reencaminhado = await requisitarApi(portaHttps, caPem, {
+  const reencaminhado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `${rota}/encaminhar`,
     corpo: { revisao: depoisDoAjuste.revisao, destinatarioId },

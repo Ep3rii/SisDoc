@@ -1,13 +1,8 @@
 import { z } from 'zod';
 import { cpfSchema, dataFuncionalSchema } from './dominio';
+import { SEM_CONTROLE_ASCII } from './internos/texto-seguro';
 
-const texto = z
-  .string()
-  .trim()
-  .min(1)
-  .max(200)
-  // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no texto de cadastro
-  .regex(/^[^\x00-\x1f\x7f]+$/);
+const texto = z.string().trim().min(1).max(200).regex(SEM_CONTROLE_ASCII);
 export const ajustesCadastroSchema = z.strictObject({
   nome: texto.optional(),
   matricula: texto.max(100).optional(),
@@ -54,20 +49,3 @@ export function aplicarAjustesCadastro<T extends { nome: string; matricula: stri
 ): T {
   return { ...fonte, ...Object.fromEntries(Object.entries(ajustes ?? {}).filter(([campo]) => campo in fonte)) };
 }
-
-export const notificacoesDeclaracoesSchema = z.strictObject({
-  encaminhados: z.number().int().nonnegative(),
-  retornos: z.number().int().nonnegative(),
-});
-export const retornosDeclaracoesSchema = z.strictObject({
-  itens: z.array(
-    z.strictObject({
-      id: z.uuid(),
-      tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),
-      nome: z.string(),
-      matricula: z.string(),
-      devolvidoEm: z.iso.datetime(),
-    }),
-  ),
-  proximoCursor: z.uuid().nullable(),
-});

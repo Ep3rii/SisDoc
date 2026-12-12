@@ -14,7 +14,8 @@ import { expect } from 'vitest';
 import { registrarAprovacaoModelo } from '../../apps/api/dist/setup/aprovacao-modelo.js';
 import { cpfSintetico } from './dados-sinteticos.js';
 import { inserirFonteSintetica } from './fonte-sintetica.js';
-import { anosSemOcorrencias as anos, type ContextoDescartavel } from './rascunho-dof-descartavel';
+import { anosDeclaradosEntre } from './periodos-sinteticos';
+import type { ContextoDescartavel } from './rascunho-dof-descartavel';
 import type { ServicoDescartavel } from './servico-descartavel';
 
 export type ChaveBusca = 'analista' | 'analista2' | 'coordenador' | 'admin';
@@ -45,7 +46,9 @@ async function criarDtc(contexto: Contexto, pessoas: PessoaBusca[], indicePessoa
       pessoaId,
       vinculoId,
       confirmacaoDados: true,
-      periodos: [{ inicio: '1980-01-01', fim: '1984-12-31', categoria: null, cargo: null, anos: anos(1980, 5) }],
+      periodos: [
+        { inicio: '1980-01-01', fim: '1984-12-31', categoria: null, cargo: null, anos: anosDeclaradosEntre(1980, 5) },
+      ],
       cargos: [],
       processo: '1234/5678',
       confirmarInicioAjustado: false,
@@ -130,7 +133,7 @@ export async function emitirPrimeiraDof(contexto: Contexto, pessoa: PessoaBusca)
         inicio: '1980-01-01',
         fim: '2024-12-31',
         confirmacaoDados: true,
-        anos: anos(1980, 45),
+        anos: anosDeclaradosEntre(1980, 45),
       },
       admissaoEsperada: '1980-01-01',
       processo: '1234/5678',

@@ -1,4 +1,17 @@
-import type { Pool, PoolClient } from 'pg';
+import type { Configuracao } from '@sisdoc/contratos';
+import type { ClientConfig, Pool, PoolClient } from 'pg';
+
+/** Opções de conexão com o papel do aplicativo, as mesmas para o pool da API e para os clientes das CLIs. */
+export function opcoesConexaoAplicativo(configuracao: Configuracao): ClientConfig {
+  return {
+    host: configuracao.banco.host,
+    port: configuracao.banco.porta,
+    database: configuracao.banco.nome,
+    user: configuracao.banco.usuario,
+    password: configuracao.banco.senha,
+    connectionTimeoutMillis: 5000,
+  };
+}
 
 type FalhaTransacao = { lancar: unknown; descartar?: Error };
 

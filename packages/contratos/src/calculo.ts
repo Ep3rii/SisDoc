@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { dataFuncionalSchema } from './dominio';
 import { ajustesCadastroSchema } from './ajustes-cadastro';
+import { avisoCalculoSchema, referenciaRegraCalculoSchema } from './internos/campos-documento';
 
 const quantidade = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 
@@ -72,11 +73,7 @@ export const totaisCalculoSchema = z.strictObject({
 
 export const resultadoCalculoDofSchema = z.strictObject({
   admissaoConsiderada: dataFuncionalSchema,
-  regra: z.strictObject({
-    codigo: z.string().min(1),
-    versao: z.string().min(1),
-    classificacao: z.literal('provisoria'),
-  }),
+  regra: referenciaRegraCalculoSchema,
   periodo: z.strictObject({
     inicioInformado: dataFuncionalSchema,
     inicioEfetivo: dataFuncionalSchema,
@@ -85,14 +82,7 @@ export const resultadoCalculoDofSchema = z.strictObject({
   }),
   totais: totaisCalculoSchema,
   declaracao: z.array(z.string()),
-  avisos: z.array(
-    z.strictObject({
-      codigo: z.string(),
-      mensagem: z.string(),
-      periodo: z.number().int().optional(),
-      ano: z.number().int().optional(),
-    }),
-  ),
+  avisos: z.array(avisoCalculoSchema),
 });
 
 export type AnoCalculo = z.infer<typeof anoCalculoSchema>;

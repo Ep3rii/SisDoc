@@ -1,9 +1,9 @@
 import type { PaginaCoordenadoresDof } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type JSX } from 'react';
-import { memoriaFiltros } from '../documentos/memoria-filtros';
+import { memoriaFiltros } from '../aplicacao/sessao/memoria-filtros';
 import { api } from '../infraestrutura/api';
 
-/** Coordenador escolhido para conferir a DOF, no formato que a escolha recebe e devolve. */
+/** Coordenador escolhido para conferir a DOF ou a DTC, no formato que a escolha recebe e devolve. */
 export type Coordenador = { id: string; nome: string };
 
 type Props = {
@@ -15,7 +15,7 @@ type Props = {
   onErro: (erro: unknown) => void;
 };
 
-type CoordenadoresDof = {
+type ListaCoordenadores = {
   pagina: PaginaCoordenadoresDof | null;
   /** Cursor da página aberta (`undefined` na primeira). */
   cursor: string | undefined;
@@ -28,8 +28,8 @@ type CoordenadoresDof = {
  * usuário, e deixa sugerido o último escolhido nesta aba (só o UUID, na memória; apagado ao sair). A busca filtra a
  * página carregada e a paginação leva a outros coordenadores.
  */
-export function EscolhaCoordenadorDof({ id, destinatario, desabilitado, onEscolher, onErro }: Props): JSX.Element {
-  const { pagina, cursor, carregando, carregar } = useCoordenadoresDof(onEscolher, destinatario, onErro);
+export function EscolhaCoordenador({ id, destinatario, desabilitado, onEscolher, onErro }: Props): JSX.Element {
+  const { pagina, cursor, carregando, carregar } = useListaCoordenadores(onEscolher, destinatario, onErro);
   const [busca, setBusca] = useState('');
   return (
     <fieldset className="separado" disabled={desabilitado}>
@@ -37,7 +37,7 @@ export function EscolhaCoordenadorDof({ id, destinatario, desabilitado, onEscolh
       {carregando && !pagina && <p role="status">Carregando coordenadores...</p>}
       {pagina && pagina.itens.length === 0 && <p>Nenhum coordenador ativo disponível nesta página.</p>}
       {pagina && pagina.itens.length > 0 && (
-        <SeletorCoordenadorDof
+        <SeletorCoordenador
           id={id}
           pagina={pagina}
           destinatario={destinatario}
@@ -47,18 +47,18 @@ export function EscolhaCoordenadorDof({ id, destinatario, desabilitado, onEscolh
         />
       )}
       {pagina && (cursor || pagina.proximoCursor) && (
-        <PaginacaoCoordenadoresDof pagina={pagina} cursor={cursor} carregando={carregando} onCarregar={carregar} />
+        <PaginacaoCoordenadores pagina={pagina} cursor={cursor} carregando={carregando} onCarregar={carregar} />
       )}
     </fieldset>
   );
 }
 
 /** Páginas da lista de coordenadores, com a sugestão do último escolhido aplicada só quando ainda não há escolha. */
-function useCoordenadoresDof(
+function useListaCoordenadores(
   onEscolher: (coordenador: Coordenador | null) => void,
   destinatario: Coordenador | null,
   onErro: (erro: unknown) => void,
-): CoordenadoresDof {
+): ListaCoordenadores {
   const [pagina, setPagina] = useState<PaginaCoordenadoresDof | null>(null);
   const [cursor, setCursor] = useState<string | undefined>();
   const [carregando, setCarregando] = useState(false);
@@ -103,7 +103,7 @@ function useCoordenadoresDof(
   return { pagina, cursor, carregando, carregar };
 }
 
-function SeletorCoordenadorDof({
+function SeletorCoordenador({
   id,
   pagina,
   destinatario,
@@ -162,7 +162,7 @@ function SeletorCoordenadorDof({
   );
 }
 
-function PaginacaoCoordenadoresDof({
+function PaginacaoCoordenadores({
   pagina,
   cursor,
   carregando,

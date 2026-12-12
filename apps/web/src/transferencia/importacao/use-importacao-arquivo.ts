@@ -1,7 +1,8 @@
 import type { TabelaCarga } from '@sisdoc/contratos';
 import { useState } from 'react';
 import type { Confirmar } from '../../compartilhado/dialogo-confirmacao';
-import { enviarBruto, ErroApi, jsonDaResposta, validar } from '../../infraestrutura/api';
+import { api, ErroApi } from '../../infraestrutura/api';
+import type { RespostaCarga } from '../../infraestrutura/importacao.api';
 import {
   consultaDoEnvio,
   motivoDeConferir,
@@ -9,7 +10,7 @@ import {
   resumoDaGravacao,
   type ModoEnvio,
 } from './envio-importacao';
-import { abasSchema, LIMITE_BYTES, respostaCargaSchema, type RespostaCarga } from './esquemas-importacao';
+import { LIMITE_BYTES } from './limite-importacao';
 
 type EntradaImportacao = {
   csrf: string;
@@ -60,14 +61,7 @@ function consultaDasAbas(estado: Estado, entrada: EntradaImportacao): () => Prom
     if (!estado.arquivo) return;
     estado.setEnviando(true);
     try {
-      const resposta = await enviarBruto(
-        'admin/cargas/abas',
-        entrada.csrf,
-        estado.arquivo,
-        'application/octet-stream',
-        'Não foi possível consultar as abas.',
-      );
-      const nomes = validar(abasSchema, await jsonDaResposta(resposta));
+      const nomes = await api.consultarAbasCarga(entrada.csrf, estado.arquivo);
       estado.setAbas(nomes);
       estado.setAbaArquivo(nomes[0]);
       estado.limpar();
@@ -113,14 +107,7 @@ function processamento(estado: Estado, entrada: EntradaImportacao): (modo: ModoE
     const consulta = consultaDoEnvio(modo, completa, estado.tabela, estado.abaArquivo, relatorio);
     estado.setEnviando(true);
     try {
-      const resposta = await enviarBruto(
-        `admin/cargas?${consulta}`,
-        entrada.csrf,
-        arquivo,
-        'application/octet-stream',
-        'Não foi possível processar o arquivo.',
-      );
-      const resultado = validar(respostaCargaSchema, await jsonDaResposta(resposta));
+      const resultado = await api.enviarCarga(entrada.csrf, consulta, arquivo);
       estado.setRelatorio(resultado);
       estado.setGravado(modo === 'gravar' && resultado.cargaId !== null);
       if (modo !== 'gravar') return;

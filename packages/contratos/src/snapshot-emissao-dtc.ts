@@ -1,10 +1,14 @@
 import { z } from 'zod';
 import { conteudoDtcSchema, tipoDtcSchema } from './dtc';
 import { fonteEmissaoDtcSchema, resultadoCalculoDtcSchema } from './documento-dtc';
-import { revisaoSchema } from './internos/campos-documento';
+import {
+  aprovacaoEmissaoSchema,
+  assinaturasEmissaoSchema,
+  regraEmissaoSchema,
+  revisaoSchema,
+  templateEmissaoSchema,
+} from './internos/campos-documento';
 import { numeroProcessoSchema } from './processo';
-
-const assinaturaSchema = z.strictObject({ id: z.uuid(), nome: z.string().min(1) });
 
 export const snapshotEmissaoDtcSchema = z
   .strictObject({
@@ -24,19 +28,10 @@ export const snapshotEmissaoDtcSchema = z
     conteudo: conteudoDtcSchema,
     resultado: resultadoCalculoDtcSchema,
     processo: numeroProcessoSchema,
-    regra: z.strictObject({ id: z.uuid(), codigo: z.string().min(1), versao: z.string().min(1) }),
-    template: z.strictObject({ id: z.uuid(), versao: z.string().min(1) }),
-    aprovacao: z.strictObject({
-      id: z.uuid(),
-      aprovadoPor: z.string().min(1),
-      referenciaDecisao: z.string().min(1),
-      aprovadoEm: z.iso.datetime(),
-    }),
-    assinaturas: z.strictObject({
-      autor: assinaturaSchema,
-      conferente: assinaturaSchema,
-      emitente: assinaturaSchema,
-    }),
+    regra: regraEmissaoSchema,
+    template: templateEmissaoSchema,
+    aprovacao: aprovacaoEmissaoSchema,
+    assinaturas: assinaturasEmissaoSchema,
   })
   .superRefine((dados, contexto) => {
     if (

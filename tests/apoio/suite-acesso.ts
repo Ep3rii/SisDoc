@@ -3,6 +3,7 @@
 // ciclo do serviço com o worker de PDF conduzido pelos testes.
 import { afterAll, beforeAll } from 'vitest';
 import { WorkerPdfEmissao } from '../../apps/api/dist/documentos/worker-pdf-emissao.js';
+import { anosDeclaradosEntre, type AnoDeclarado } from './periodos-sinteticos';
 import { fabricaRascunhosDof, type ContextoDescartavel } from './rascunho-dof-descartavel';
 import type { PedidoTeste, ServicoDescartavel } from './servico-descartavel';
 
@@ -32,19 +33,8 @@ export function acessoSuite(contexto: ContextoDescartavel, numeracao: { baseCpf:
 export type AcessoSuite = ReturnType<typeof acessoSuite>;
 
 /** Os 45 anos declarados de 1980 a 2024, com 2 faltas em 1983. */
-export function anosComFaltasEm1983() {
-  return Array.from({ length: 45 }, (_, indice) => ({
-    ano: 1980 + indice,
-    abrangencia: 'intervalo_declarado',
-    faltas: indice === 3 ? 2 : 0,
-    ts: 0,
-    pf: 0,
-    ip: 0,
-    outros: 0,
-    pb: 0,
-    pv: 0,
-    licencaPremio: 0,
-  }));
+export function anosComFaltasEm1983(): AnoDeclarado[] {
+  return anosDeclaradosEntre(1980, 45, { 3: 2 });
 }
 
 /**

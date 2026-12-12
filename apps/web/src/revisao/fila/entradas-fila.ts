@@ -5,7 +5,8 @@ import {
   SELOS_INELEGIBILIDADE,
 } from '../../compartilhado/glossario';
 import { api, ErroApi } from '../../infraestrutura/api';
-import { conflitoTransitorio, ehConflito, novaChave, type GrupoDocumento, type ItemDocumento } from '../comum';
+import type { GrupoDocumento, ItemDocumento } from '../../documentos/item-documento';
+import { conflitoTransitorio, ehConflito, novaChave } from '../gestos-revisao';
 import { previaDoItem, type PreviaRevisao } from '../previa-revisao';
 
 export type Resultado = 'pendente' | 'emitida' | 'pulada' | 'devolvida' | 'nao_emitida';

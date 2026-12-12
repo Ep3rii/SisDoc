@@ -1,6 +1,6 @@
 // Situação do pull para a tela e resumo sem dado pessoal para a tela e a auditoria.
 import type { ConfiguracaoSincronizacao, ModoPull, RelatorioCarga, SituacaoSincronizacao } from '@sisdoc/contratos';
-import { estaSuspenso, periodoMinutos } from './agenda-pull';
+import { estaSuspenso, pullAtrasado } from './agenda-pull';
 import type { LinhaEstado } from './estado-pull';
 
 export const MENSAGEM_NAO_CONFIGURADA =
@@ -30,9 +30,7 @@ export function montarSituacao(
     ultimaCargaId: estado?.ultima_carga_id ?? null,
     falhasConsecutivas: estado?.falhas_consecutivas ?? 0,
     suspensoAte: iso(suspenso),
-    avisoAtraso:
-      !!config &&
-      (!estado?.ultimo_sucesso_em || agora - estado.ultimo_sucesso_em.getTime() > 2 * periodoMinutos(config) * 60000),
+    avisoAtraso: !!config && pullAtrasado(config, estado?.ultimo_sucesso_em, agora),
   };
 }
 

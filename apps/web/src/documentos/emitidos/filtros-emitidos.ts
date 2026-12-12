@@ -1,7 +1,7 @@
 import { interpretarNumeroEmissao, type TipoDtc } from '@sisdoc/contratos';
 import type { FiltrosEmitidos } from '../../aplicacao/rotas';
 import type { FiltrosBuscaEmissoes } from '../../infraestrutura/documentos.api';
-import { memoriaFiltros, type MemoriaEmitidos } from '../memoria-filtros';
+import { memoriaFiltros, type MemoriaEmitidos } from '../../aplicacao/sessao/memoria-filtros';
 
 export type TipoFiltro = '' | 'DOF' | 'DTC' | TipoDtc;
 export type Formulario = {

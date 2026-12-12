@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { Suspense } from 'react';
 import { Login, TrocaSenha } from '../../autenticacao/acesso';
-import { AvisoSincronizacao } from '../../transferencia/sincronizacao';
+import { AvisoSincronizacao } from '../../transferencia/atualizacao/estado-sincronizacao';
 import { TelaDaRota } from '../telas/tela-da-rota';
 import type { Aplicacao } from '../tipos-aplicacao';
 import { ProtecaoTela } from './protecao-tela';

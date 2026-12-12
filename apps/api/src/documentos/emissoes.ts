@@ -2,6 +2,7 @@ import { BadRequestException, ForbiddenException, ServiceUnavailableException } 
 import {
   historicoEmissoesSchema,
   interpretarNumeroEmissao,
+  PREFIXO_EMISSAO_SEM_APROVACAO,
   type CancelarEmitido,
   type Configuracao,
   type ConsultaEmissoes,
@@ -270,5 +271,4 @@ export class EmissoesService {
 }
 
 /** Bloqueio comum DOF/DTC: aprovação formal de regra e modelo é obrigatória. */
-export const MENSAGEM_SEM_APROVACAO =
-  'Emissão operacional bloqueada: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.';
+export const MENSAGEM_SEM_APROVACAO = `${PREFIXO_EMISSAO_SEM_APROVACAO}: regra/template provisórios ainda não aprovados. Registre a aprovação com npm run aprovar-modelo.`;

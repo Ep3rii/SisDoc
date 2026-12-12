@@ -1,5 +1,6 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import type { EtapaDtc } from '../../aplicacao/rotas';
+import { focarAposTrocaDeEtapa } from '../../compartilhado/abas-etapas';
 import { useAlturaRodape } from '../../compartilhado/altura-rodape';
 import { useFocoAposRecarga } from '../../compartilhado/foco-apos-recarga';
 import type { PropsAssistenteDtc } from './tipos-assistente-dtc';
@@ -44,10 +45,7 @@ export function useFocoAssistenteDtc(estado: EstadoDtc & { props: PropsAssistent
   // Etapa trocada pelo operador: o foco vai ao título da etapa, ao campo de "Corrigir" ou, pelas setas, fica na aba.
   useEffect(() => {
     if (focoEtapa === 0) return;
-    const alvo = alvoFoco.current ? document.getElementById(alvoFoco.current) : null;
-    const focavel =
-      alvo && !alvo.matches(':disabled') && !alvo.closest('[hidden]') && alvo.getClientRects().length > 0 ? alvo : null;
-    (focavel ?? titulos[etapa].current)?.focus();
+    focarAposTrocaDeEtapa(alvoFoco.current, titulos[etapa].current);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- só a troca pedida pelo operador move o foco
   }, [focoEtapa]);
   const tituloEncaminhada = useRef<HTMLHeadingElement>(null);

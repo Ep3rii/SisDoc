@@ -28,3 +28,12 @@ export function periodoMinutos(config: ConfiguracaoSincronizacao): number {
 export function estaSuspenso(suspensoAte: Date | null | undefined, agoraMs: number): suspensoAte is Date {
   return !!suspensoAte && suspensoAte.getTime() > agoraMs;
 }
+
+/** Pull atrasado: nunca houve sucesso ou o último passou de dois períodos nominais. */
+export function pullAtrasado(
+  config: ConfiguracaoSincronizacao,
+  ultimoSucessoEm: Date | null | undefined,
+  agoraMs: number,
+): boolean {
+  return !ultimoSucessoEm || agoraMs - ultimoSucessoEm.getTime() > 2 * periodoMinutos(config) * 60000;
+}

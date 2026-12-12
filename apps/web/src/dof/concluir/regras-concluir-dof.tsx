@@ -2,6 +2,7 @@ import type { PreconferenciaDof, RascunhoDof } from '@sisdoc/contratos';
 import type { EtapaDof } from '../../aplicacao/rotas';
 import type { ItemResumo } from '../../compartilhado/dialogo-confirmacao';
 import { EMISSAO_INDISPONIVEL_MODELO, NOME_DOF } from '../../compartilhado/glossario';
+import { resumoEmitirAgora } from '../../compartilhado/resumo-emitir-agora';
 import type { BloqueioSalvar } from '../editor/tipos-editor-dof';
 import type { EditorDof, Gesto, Pendencia } from '../use-editor-dof';
 
@@ -135,22 +136,13 @@ export function resumoEmitirAgoraDof(
   salvarAntes: boolean,
   rascunho: RascunhoDof | null,
 ): ItemResumo[] {
-  return [
-    ['Documento', `DOF — ${NOME_DOF}`],
-    ['Servidor', e.fonteEdicao.nome],
-    [
-      'Matrícula e vínculo',
-      <>
-        <span className="nowrap">{e.fonteEdicao.matricula}</span>
-        {numeroVinculo !== null ? ` · vínculo ${numeroVinculo}` : ''}
-      </>,
-    ],
-    ['Conferência', 'Sem conferência anterior: a sua conferência fica registrada no mesmo ato da emissão.'],
-    [
-      'Rascunho',
-      salvarAntes
-        ? 'Com alterações não salvas: serão salvas antes de emitir.'
-        : `Revisão ${rascunho?.revisao ?? 1}, salva.`,
-    ],
-  ];
+  return resumoEmitirAgora({
+    documento: `DOF — ${NOME_DOF}`,
+    servidor: e.fonteEdicao.nome,
+    matricula: e.fonteEdicao.matricula,
+    numeroVinculo,
+    rascunho: salvarAntes
+      ? 'Com alterações não salvas: serão salvas antes de emitir.'
+      : `Revisão ${rascunho?.revisao ?? 1}, salva.`,
+  });
 }

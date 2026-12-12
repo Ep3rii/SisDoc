@@ -2,7 +2,6 @@ import { paginaRascunhosDofSchema, rascunhoDofSchema } from '@sisdoc/contratos';
 import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirPermissoesDoCalculo } from './calculo-permissoes';
@@ -53,7 +52,7 @@ async function conferirRecusasDaCriacao({
 }: CenarioCriacao) {
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/documentos',
         corpo: { calculo: entrada, motivo, admissaoEsperada },
@@ -63,7 +62,7 @@ async function conferirRecusasDaCriacao({
   ).toBe(403);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: '/api/v1/documentos',
         cookie: admin.cookie,
@@ -72,7 +71,7 @@ async function conferirRecusasDaCriacao({
   ).toBe(200);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/documentos',
         corpo: { calculo: entrada, admissaoEsperada, motivo: ' ' },
@@ -82,7 +81,7 @@ async function conferirRecusasDaCriacao({
   ).toBe(400);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/documentos',
         corpo: { calculo: entrada, motivo, admissaoEsperada: '1979-01-01' },
@@ -95,7 +94,7 @@ async function conferirRecusasDaCriacao({
 /** Cria o rascunho, que aparece na lista e abre com os 45 anos, sem CPF nem motivo na resposta. */
 async function criarEConferirRascunho({ cpf, pessoaId, vinculoId }: Contexto, cenario: CenarioCriacao) {
   const { portaHttps, analista, entrada, motivo, admissaoEsperada } = cenario;
-  const criacao = await requisitarApi(portaHttps, caPem, {
+  const criacao = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: { calculo: entrada, motivo, admissaoEsperada },
@@ -113,7 +112,7 @@ async function criarEConferirRascunho({ cpf, pessoaId, vinculoId }: Contexto, ce
   expect(rascunho.resultado.periodo.linhas).toHaveLength(45);
   expect(criacao.corpo).not.toContain(cpf);
   expect(criacao.corpo).not.toContain(motivo);
-  const listagem = await requisitarApi(portaHttps, caPem, {
+  const listagem = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: '/api/v1/documentos',
     cookie: analista.cookie,
@@ -121,7 +120,7 @@ async function criarEConferirRascunho({ cpf, pessoaId, vinculoId }: Contexto, ce
   expect(paginaRascunhosDofSchema.parse(JSON.parse(listagem.corpo)).itens.map((item) => item.id)).toContain(
     rascunho.id,
   );
-  const abertura = await requisitarApi(portaHttps, caPem, {
+  const abertura = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${rascunho.id}`,
     cookie: analista.cookie,
@@ -139,7 +138,7 @@ async function conferirAcessoAoRascunhoPorPerfil(
 ) {
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: `/api/v1/documentos/${rascunho.id}`,
         cookie: coordenador.cookie,
@@ -148,7 +147,7 @@ async function conferirAcessoAoRascunhoPorPerfil(
   ).toBe(200);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: `/api/v1/documentos/${rascunho.id}`,
         corpo: { calculo: entrada, motivo, admissaoEsperada, revisao: 999 },
@@ -158,7 +157,7 @@ async function conferirAcessoAoRascunhoPorPerfil(
   ).toBe(409);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: `/api/v1/documentos/${rascunho.id}`,
         cookie: admin.cookie,
@@ -167,7 +166,7 @@ async function conferirAcessoAoRascunhoPorPerfil(
   ).toBe(200);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: `/api/v1/documentos/${rascunho.id}`,
         corpo: { calculo: entrada, motivo, admissaoEsperada, revisao: 1 },
@@ -177,7 +176,7 @@ async function conferirAcessoAoRascunhoPorPerfil(
   ).toBe(403);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: `/api/v1/documentos/${rascunho.id}`,
         corpo: { calculo: entrada, motivo, admissaoEsperada, revisao: 1, status: 'emitido' },
@@ -199,7 +198,7 @@ async function conferirFonteOcupada(
     await fonteOcupada.query('BEGIN');
     await fonteOcupada.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
     const antes = await cliente.query<{ total: string }>('SELECT count(*) AS total FROM documentos.documento');
-    const criacaoOcupada = await requisitarApi(portaHttps, caPem, {
+    const criacaoOcupada = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: '/api/v1/documentos',
       corpo: { calculo: entrada, motivo, admissaoEsperada },
@@ -207,7 +206,7 @@ async function conferirFonteOcupada(
     });
     expect(criacaoOcupada.status, criacaoOcupada.corpo).toBe(409);
     expect(criacaoOcupada.corpo).toContain('fonte está sendo atualizada');
-    const edicaoOcupada = await requisitarApi(portaHttps, caPem, {
+    const edicaoOcupada = await requisitarApi(portaHttps, {
       metodo: 'PATCH',
       rota: `/api/v1/documentos/${rascunho.id}`,
       corpo: { calculo: alterada, admissaoEsperada, motivo: 'Correção sintética', revisao: 1 },
@@ -215,7 +214,7 @@ async function conferirFonteOcupada(
     });
     expect(edicaoOcupada.status, edicaoOcupada.corpo).toBe(409);
     expect(edicaoOcupada.corpo).toContain('fonte está sendo atualizada');
-    const pessoaInexistente = await requisitarApi(portaHttps, caPem, {
+    const pessoaInexistente = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: '/api/v1/documentos',
       corpo: {

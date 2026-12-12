@@ -1,11 +1,6 @@
-import {
-  fonteEmissaoDtcSchema,
-  referenciaServidorSchema,
-  type FonteEmissaoDtc,
-  type ReferenciaServidor,
-} from '@sisdoc/contratos';
+import { fonteEmissaoDtcSchema, type FonteEmissaoDtc, type ReferenciaServidor } from '@sisdoc/contratos';
 import { useEffect } from 'react';
-import { requisitar, validar } from '../../infraestrutura/api';
+import { api, validar } from '../../infraestrutura/api';
 import type { Servidor } from '../contexto';
 
 /** Cadastro de referência do vínculo (sem os ajustes desta declaração), para a etapa Dados e a prévia local. */
@@ -47,11 +42,14 @@ export function useFonteReferenciaDtc(
   useEffect(() => {
     if (!podeEditar) return undefined;
     let corrente = true;
-    requisitar(
-      `servidores/${servidor.pessoaId}/referencias?${new URLSearchParams({ vinculoId: servidor.vinculoId, tipo: 'historico_funcional', limite: '1' })}`,
-    )
+    api
+      .referenciasServidor(servidor.pessoaId, {
+        vinculoId: servidor.vinculoId,
+        tipo: 'historico_funcional',
+        limite: '1',
+      })
       .then((resultado) => {
-        if (corrente) setFonteOriginal(fonteDaReferencia(validar(referenciaServidorSchema, resultado)));
+        if (corrente) setFonteOriginal(fonteDaReferencia(resultado));
       })
       .catch((erro: unknown) => {
         if (corrente) onErro(erro);

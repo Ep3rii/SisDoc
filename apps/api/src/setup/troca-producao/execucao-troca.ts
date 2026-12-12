@@ -2,6 +2,7 @@ import { appendFile } from 'node:fs/promises';
 import path from 'node:path';
 import { Client } from 'pg';
 import { carimbo } from '../carimbo';
+import { opcoesConexaoProprietario } from '../provisionamento';
 import type { OpcoesRecriacao } from './contratos-troca';
 import { ErroRecriacao } from './erro-recriacao';
 import { FerramentasPg } from './ferramentas-pg';
@@ -48,14 +49,7 @@ export function criarExecucao(opcoes: OpcoesRecriacao): ExecucaoTroca {
       );
     },
     async conectar() {
-      const cliente = new Client({
-        host: provisionamento.host,
-        port: provisionamento.porta,
-        database: provisionamento.nome,
-        user: provisionamento.proprietario.usuario,
-        password: provisionamento.proprietario.senha,
-        connectionTimeoutMillis: 5000,
-      });
+      const cliente = new Client(opcoesConexaoProprietario(provisionamento));
       cliente.on('error', () => undefined);
       try {
         await cliente.connect();

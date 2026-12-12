@@ -1,7 +1,6 @@
 import { preconferenciaDofSchema, rascunhoDofSchema } from '@sisdoc/contratos';
 import { expect } from 'vitest';
 import { conectarBanco, inserirPessoaEVinculo } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirProvaDaFonte } from './prova-fonte';
@@ -75,7 +74,7 @@ async function conferirVinculoAlterado(contexto: Contexto, previaPessoaAtual: Pr
 async function salvarProcessoEConferirProva(contexto: Contexto, previaVinculoAtual: Previa) {
   const { abrir, autor, rascunho, rota, verificar } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const processo = await requisitarApi(portaHttps, caPem, {
+  const processo = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `${rota}/processo`,
     corpo: { revisao: rascunho.revisao, processo: '1122/3344', motivo: 'Processo fictício' },
@@ -117,7 +116,7 @@ async function conferirProvaComFonteOcupada(contexto: Contexto, previaAtual: Pre
 async function conferirProvaDeOutroDocumento(contexto: Contexto, depoisDaEscrita: Previa) {
   const { autor, calculo } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const segundoCriado = await requisitarApi(portaHttps, caPem, {
+  const segundoCriado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: { calculo, admissaoEsperada: '2020-01-01', motivo: 'Segundo documento fictício' },
@@ -127,7 +126,7 @@ async function conferirProvaDeOutroDocumento(contexto: Contexto, depoisDaEscrita
   const segundoDocumento = rascunhoDofSchema.parse(JSON.parse(segundoCriado.corpo));
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'GET',
         rota: `/api/v1/documentos/${segundoDocumento.id}/preconferencia`,
         cookie: autor.cookie,
@@ -141,7 +140,7 @@ async function conferirProvaDeOutroDocumento(contexto: Contexto, depoisDaEscrita
 async function encaminharEConferirProvaDoDestinatario(contexto: Contexto, revisao: number, depoisDaEscrita: Previa) {
   const { abrir, autor, destinatario, destinatarioId, rota, verificar } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const encaminhado = await requisitarApi(portaHttps, caPem, {
+  const encaminhado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `${rota}/encaminhar`,
     corpo: { revisao, destinatarioId },

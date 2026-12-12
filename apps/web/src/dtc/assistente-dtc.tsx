@@ -1,7 +1,7 @@
 import { useId, type JSX } from 'react';
+import { AbasEtapas } from '../compartilhado/abas-etapas';
 import { useConfirmacao } from '../compartilhado/dialogo-confirmacao';
 import { PainelPreviaAssistente } from '../compartilhado/previa-assistente';
-import { AbasEtapasDtc } from './assistente/abas-etapas-dtc';
 import { CabecalhoAssistenteDtc } from './assistente/cabecalho-assistente-dtc';
 import { DtcEmitida } from './assistente/dtc-emitida';
 import { PaineisEtapasDtc } from './assistente/paineis-etapas-dtc';
@@ -31,7 +31,13 @@ export function AssistenteDtc(props: PropsAssistenteDtc): JSX.Element {
       <div className="area-dof">
         <div className="editor-dof">
           <CabecalhoAssistenteDtc assistente={assistente} />
-          <AbasEtapasDtc assistente={assistente} />
+          <AbasEtapas
+            id={id}
+            etapas={assistente.etapas}
+            etapa={assistente.etapa}
+            irPara={assistente.irPara}
+            rotulo="Etapas da DTC"
+          />
           <PaineisEtapasDtc assistente={assistente} />
           {assistente.mensagem && (
             <p className="aviso sucesso" role="status">

@@ -1,5 +1,5 @@
 import type { EmitirDof, ResultadoCopiaEmitido, SituacaoEmissao } from '@sisdoc/contratos';
-import { DatabaseError, type Pool, type PoolClient } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 import { transacao } from '../banco';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { papeisPermitidos } from '../seguranca/permissoes';
@@ -17,12 +17,8 @@ import {
   validarPedidoEmissaoDof,
 } from './emissao-dof-direta';
 import { EscritaDof } from './escrita-dof';
+import { emitirComUmaRepeticao } from './repeticao-emissao';
 import { concluir, FalhaComDesfazimento, type Tentativa } from './resultado-transacao';
-
-/** Duas emissões concorrentes com a mesma chave: a perdedora relê a emissão já gravada. */
-function chaveDeEmissaoRepetida(erro: unknown): boolean {
-  return erro instanceof DatabaseError && erro.code === '23505' && erro.constraint === 'emissao_chave_idempotencia_key';
-}
 
 /** Emissão oficial e cópia DOF com conferência, aprovação e snapshot transacionais. */
 export class EmissaoDofService {
@@ -44,25 +40,12 @@ export class EmissaoDofService {
    * transação; os inserts não informam `conferido_em` nem `emitido_em` (padrões das colunas, regra do "mesmo ato").
    * A repetição é restrita ao conflito da chave idempotente, e uma só.
    */
-  async emitir(
-    sessao: SessaoAutenticada,
-    ip: string,
-    id: string,
-    chave: string,
-    dados: EmitirDof,
-  ): Promise<SituacaoEmissao> {
+  emitir(sessao: SessaoAutenticada, ip: string, id: string, chave: string, dados: EmitirDof): Promise<SituacaoEmissao> {
     const executar = (): Promise<Tentativa<SituacaoEmissao>> =>
       transacao<Tentativa<SituacaoEmissao>>(this.banco, (cliente) =>
         this.tentarEmitir({ cliente, sessao, ip }, id, chave, dados),
       );
-    try {
-      return concluir(await executar());
-    } catch (erro) {
-      // A transação já foi desfeita; a recusa chega ao operador com a mensagem dela (409), não como erro interno.
-      if (erro instanceof FalhaComDesfazimento) return concluir({ falha: erro.falha });
-      if (chaveDeEmissaoRepetida(erro)) return concluir(await executar());
-      throw erro;
-    }
+    return emitirComUmaRepeticao(async () => concluir(await executar()));
   }
 
   /** Uma tentativa completa de emissão, dentro da transação aberta por `emitir`. */

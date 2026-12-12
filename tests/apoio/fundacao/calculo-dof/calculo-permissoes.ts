@@ -6,9 +6,9 @@ import { ProtetorDados } from '../../../../apps/api/dist/seguranca/protecao-dado
 import { gerarHashSenha } from '../../../../apps/api/dist/seguranca/senhas.js';
 import { cpfSintetico } from '../../dados-sinteticos.js';
 import { inserirFonteSintetica } from '../../fonte-sintetica.js';
+import { anosDeclaradosEntre, type AnoDeclarado } from '../../periodos-sinteticos';
 import type { AmbienteFundacao } from '../ambiente';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { entrarPerfis, requisitarApi } from '../http';
 
@@ -69,7 +69,8 @@ export async function conferirPermissoesDoCalculo(contexto: SaidaDe<typeof inser
     senha,
     'Cookie de cálculo sintético ausente.',
   );
-  const anos = montarAnosDeclarados();
+  // Os 45 anos declarados de 1980 a 2024, com uma falta em 1981.
+  const anos = anosDeclaradosEntre(1980, 45, { 1: 1 });
   const entrada = { pessoaId, vinculoId, inicio: '1980-01-01', fim: '2024-12-31', anos, confirmacaoDados: true };
   const analista = sessoes.get('analista');
   const admin = sessoes.get('admin');
@@ -92,29 +93,12 @@ type EntradaCalculo = {
   anos: AnoDeclarado[];
   confirmacaoDados: boolean;
 };
-type AnoDeclarado = ReturnType<typeof montarAnosDeclarados>[number];
-
-/** Os 45 anos declarados de 1980 a 2024, com uma falta em 1981. */
-function montarAnosDeclarados() {
-  return Array.from({ length: 45 }, (_, indice) => ({
-    ano: 1980 + indice,
-    abrangencia: 'intervalo_declarado',
-    faltas: indice === 1 ? 1 : 0,
-    ts: 0,
-    pf: 0,
-    ip: 0,
-    outros: 0,
-    pb: 0,
-    pv: 0,
-    licencaPremio: 0,
-  }));
-}
 
 /** Sem sessão o cálculo é recusado; o analista sem CSRF é barrado; o admin calcula. */
 async function conferirAcessoAoCalculo(portaHttps: number, entrada: EntradaCalculo, analista: Sessao, admin: Sessao) {
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/calculos',
         corpo: entrada,
@@ -123,7 +107,7 @@ async function conferirAcessoAoCalculo(portaHttps: number, entrada: EntradaCalcu
   ).toBe(401);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/calculos',
         corpo: entrada,
@@ -133,7 +117,7 @@ async function conferirAcessoAoCalculo(portaHttps: number, entrada: EntradaCalcu
   ).toBe(403);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: '/api/v1/calculos',
         corpo: entrada,
@@ -153,7 +137,7 @@ async function conferirCalculoDosPerfis(
   for (const papel of ['analista', 'coordenador']) {
     const sessao = sessoes.get(papel);
     if (!sessao) throw new Error('Sessão funcional sintética ausente.');
-    const resposta = await requisitarApi(portaHttps, caPem, {
+    const resposta = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: '/api/v1/calculos',
       corpo: entrada,
@@ -190,7 +174,7 @@ async function conferirEntradasInvalidas(
     { ...entrada, anos: [{ ...anos[0], faltas: 999 }, ...anos.slice(1)] },
     { ...entrada, inicio: '2000-01-01', fim: '2000-12-31', anos: [anos[20]] },
   ]) {
-    const resposta = await requisitarApi(portaHttps, caPem, {
+    const resposta = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: '/api/v1/calculos',
       corpo: invalida,
@@ -207,14 +191,14 @@ async function conferirAvisosDoCalculo(
   anos: AnoDeclarado[],
   analista: Sessao,
 ) {
-  const naoRelacionado = await requisitarApi(portaHttps, caPem, {
+  const naoRelacionado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/calculos',
     corpo: { ...entrada, pessoaId: randomUUID() },
     ...analista,
   });
   expect(naoRelacionado.status).toBe(404);
-  const inicioAnterior = await requisitarApi(portaHttps, caPem, {
+  const inicioAnterior = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/calculos',
     corpo: { ...entrada, inicio: '1979-01-01' },
@@ -224,7 +208,7 @@ async function conferirAvisosDoCalculo(
   expect(
     resultadoCalculoDofSchema.parse(JSON.parse(inicioAnterior.corpo)).avisos.map((aviso) => aviso.codigo),
   ).toContain('inicio_ajustado_posse');
-  const comAcumulado = await requisitarApi(portaHttps, caPem, {
+  const comAcumulado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/calculos',
     corpo: {

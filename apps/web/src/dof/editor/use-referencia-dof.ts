@@ -1,6 +1,6 @@
-import { referenciaServidorSchema, type ReferenciaServidor } from '@sisdoc/contratos';
+import type { ReferenciaServidor } from '@sisdoc/contratos';
 import { useEffect, useState } from 'react';
-import { requisitar, validar } from '../../infraestrutura/api';
+import { api } from '../../infraestrutura/api';
 
 export type ReferenciaDof = {
   referencia: ReferenciaServidor | null;
@@ -14,12 +14,11 @@ export function useReferenciaDof(pessoaId: string, vinculoId: string, onErro: (e
   const [referenciaLidaEm, setReferenciaLidaEm] = useState<string | null>(null);
   useEffect(() => {
     let corrente = true;
-    requisitar(
-      `servidores/${pessoaId}/referencias?${new URLSearchParams({ vinculoId, tipo: 'historico_funcional', limite: '1' })}`,
-    )
+    api
+      .referenciasServidor(pessoaId, { vinculoId, tipo: 'historico_funcional', limite: '1' })
       .then((dados) => {
         if (!corrente) return;
-        setReferencia(validar(referenciaServidorSchema, dados));
+        setReferencia(dados);
         setReferenciaLidaEm(new Date().toISOString());
       })
       .catch((erro: unknown) => {

@@ -102,12 +102,13 @@ export function montarPedidoDof(entrada: EntradaPedidoDof): SolicitarCalculoDof 
   return validacao.success ? validacao.data : null;
 }
 
-/** Totais ao vivo no navegador, com o mesmo motor da API (@sisdoc/calculo): nada é gravado. */
+/** Totais ao vivo no navegador, com o mesmo motor da API (@sisdoc/calculo), na data civil `hoje`: nada é gravado. */
 export function previaLocalDof(
   admissaoAtual: string | null,
   periodoValido: boolean,
   quantidadeVazios: number,
   pedido: SolicitarCalculoDof | null,
+  hoje: string,
 ): PreviaLocal {
   if (!admissaoAtual) return { erro: 'Admissão não informada na fonte: corrija o cadastro para calcular.' };
   if (!periodoValido)
@@ -118,10 +119,6 @@ export function previaLocalDof(
     };
   }
   if (!pedido) return { erro: 'Confira os dias anuais e o acumulado anterior (T/S, P/F e a origem).' };
-  const calculado = calcularPreviaDof(
-    pedido,
-    admissaoAtual,
-    new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }),
-  );
+  const calculado = calcularPreviaDof(pedido, admissaoAtual, hoje);
   return calculado.resultado ? { resultado: calculado.resultado } : { erro: calculado.erro ?? 'Cálculo indisponível.' };
 }

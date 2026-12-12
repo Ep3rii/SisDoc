@@ -2,7 +2,7 @@ import type { SituacaoEmissao } from '@sisdoc/contratos';
 import { useEffect } from 'react';
 import { DOCUMENTO_NAO_ACHADO } from '../../compartilhado/glossario';
 import { api } from '../../infraestrutura/api';
-import { abreNaRevisao, primeiraPaginaDaAba, type ItemDocumento } from '../../revisao/comum';
+import { abreNaRevisao, primeiraPaginaDaAba, type ItemDocumento } from '../item-documento';
 import type { PropsListaDocumentos } from '../lista-documentos';
 import { abasDeProcura, rotaDaLista } from './abas-lista';
 import type { EstadoLista } from './use-estado-lista';

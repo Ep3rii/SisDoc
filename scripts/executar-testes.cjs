@@ -1,11 +1,8 @@
-const { execFileSync, spawnSync } = require('node:child_process');
+const { spawnSync } = require('node:child_process');
 const os = require('node:os');
 const path = require('node:path');
-const { ambientePowerShell } = require('./ambiente-powershell.cjs');
+const { ascii, caminhoCurtoWindows } = require('./caminho-ascii.cjs');
 const { validarDestinos } = require('./isolar-testes.cjs');
-
-// eslint-disable-next-line no-control-regex -- o PostgreSQL embutido exige caminho ASCII; a faixa \x00-\x7f é intencional
-const ascii = (caminho) => !/[^\x00-\x7f]/.test(caminho);
 
 /**
  * PostgreSQL temporário exige caminhos ASCII. No Windows, um caminho com Unicode é trocado pelo
@@ -15,20 +12,7 @@ function caminhoCompativel(diretorio) {
   const absoluto = path.resolve(diretorio);
   if (process.platform !== 'win32' || ascii(absoluto)) return absoluto;
   try {
-    return execFileSync(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:SISDOC_PASTA_CURTA).ShortPath',
-      ],
-      {
-        encoding: 'utf8',
-        windowsHide: true,
-        env: ambientePowerShell({ SISDOC_PASTA_CURTA: absoluto }),
-      },
-    ).trim();
+    return caminhoCurtoWindows(absoluto);
   } catch {
     throw new Error('Não foi possível obter o caminho curto Windows para os testes.');
   }

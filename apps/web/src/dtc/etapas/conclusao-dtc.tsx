@@ -3,7 +3,7 @@ import type { JSX } from 'react';
 import { AvisoModeloSemAprovacao } from '../../compartilhado/aviso-aprovacao-modelo';
 import { dataTabela } from '../../compartilhado/datas-tabela';
 import { MotivoBloqueio } from '../../compartilhado/motivo-bloqueio';
-import { EscolhaCoordenadorDof } from '../../dof/encaminhamento-dof';
+import { EscolhaCoordenador } from '../../compartilhado/escolha-coordenador';
 import type { PropsParteAssistenteDtc } from '../assistente/use-assistente-dtc';
 
 /** "Como concluir": a conferência da prévia e os gestos que a sessão pode fazer (encaminhar, conferir, emitir). */
@@ -30,7 +30,7 @@ export function ConclusaoDtc({ assistente }: PropsParteAssistenteDtc): JSX.Eleme
       </label>
       {assistente.podeEncaminhar && assistente.visitouRevisar && (
         <div className="gesto-dtc">
-          <EscolhaCoordenadorDof
+          <EscolhaCoordenador
             id={id}
             destinatario={assistente.destinatario}
             desabilitado={ocupado !== null}

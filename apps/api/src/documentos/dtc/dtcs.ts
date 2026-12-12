@@ -16,14 +16,15 @@ import type {
   SituacaoEmissao,
   UltimaDevolucaoDtc,
 } from '@sisdoc/contratos';
-import { DatabaseError, type Pool } from 'pg';
+import type { Pool } from 'pg';
 import { transacao } from '../../banco';
 import type { SessaoAutenticada } from '../../seguranca/autenticacao';
 import { papeisPermitidos, type Acao } from '../../seguranca/permissoes';
 import { ProtetorDados } from '../../seguranca/protecao-dados';
 import { confirmarSessao } from '../../seguranca/sessao-transacao';
 import { EscritaDof } from '../escrita-dof';
-import { concluir, FalhaComDesfazimento, type Tentativa } from '../resultado-transacao';
+import { emitirComUmaRepeticao } from '../repeticao-emissao';
+import { concluir, type Tentativa } from '../resultado-transacao';
 import { conferirDtc } from './conferencia-dtc';
 import { ConsultasDtc } from './consulta-dtc';
 import { copiarEmitidoDtc } from './copia-dtc';
@@ -36,11 +37,6 @@ import { abrirPreviaDtc, obterDtc } from './leitura-dtc';
 import { listarDtc } from './lista-dtc';
 import { consultarUltimaDevolucaoDtc } from './ultima-devolucao-dtc';
 
-/** Duas emissões concorrentes com a mesma chave: a perdedora relê a emissão já gravada. */
-function chaveDeEmissaoRepetida(erro: unknown): boolean {
-  return erro instanceof DatabaseError && erro.code === '23505' && erro.constraint === 'emissao_chave_idempotencia_key';
-}
-
 /**
  * Fachada da DTC: só ela abre transações. Cada método abre exatamente uma, confirma a sessão com o papel da ação
  * e delega à função da operação; falhas esperadas viram HTTP só depois do commit, para a auditoria da recusa ficar.
@@ -48,16 +44,21 @@ function chaveDeEmissaoRepetida(erro: unknown): boolean {
 export class DtcService {
   private readonly dependencias: DependenciasDtc;
 
-  /** Compõe consultas e escrita com o mesmo protetor; apenas este serviço abre transações e decide transições. */
+  /**
+   * Compõe consultas e escrita com o mesmo protetor; apenas este serviço abre transações e decide transições.
+   * O relógio é o do processo por padrão; os testes podem fixar a data de referência do cálculo.
+   */
   constructor(
     private readonly banco: Pool,
     configuracao: Configuracao,
+    relogio: () => Date = () => new Date(),
   ) {
     const protetor = new ProtetorDados(configuracao.chaves);
     this.dependencias = {
       protetor,
       consulta: new ConsultasDtc(protetor, configuracao.processos?.mascaras ?? []),
       escrita: new EscritaDof(protetor),
+      relogio,
     };
   }
 
@@ -124,26 +125,13 @@ export class DtcService {
   }
 
   /** Emite com aprovação formal, fonte conferida, número e snapshot atômicos; repetições não duplicam emissão. */
-  async emitir(
-    sessao: SessaoAutenticada,
-    ip: string,
-    id: string,
-    chave: string,
-    dados: EmitirDtc,
-  ): Promise<SituacaoEmissao> {
+  emitir(sessao: SessaoAutenticada, ip: string, id: string, chave: string, dados: EmitirDtc): Promise<SituacaoEmissao> {
     /** Executa tentativa completa; só conflito na chave única permite nova leitura idempotente. */
     const tentar = (): Promise<SituacaoEmissao> =>
       this.executar(sessao, ip, 'emitir', (contexto) =>
         executarEmissaoDtc(this.dependencias, contexto, id, chave, dados),
       );
-    try {
-      return await tentar();
-    } catch (erro) {
-      // A transação já foi desfeita; a recusa chega ao operador com a mensagem dela (409), não como erro interno.
-      if (erro instanceof FalhaComDesfazimento) return concluir({ falha: erro.falha });
-      if (chaveDeEmissaoRepetida(erro)) return tentar();
-      throw erro;
-    }
+    return emitirComUmaRepeticao(tentar);
   }
 
   /** Encaminha a DTC em rascunho do próprio autor a um coordenador ativo (fatia 3). */

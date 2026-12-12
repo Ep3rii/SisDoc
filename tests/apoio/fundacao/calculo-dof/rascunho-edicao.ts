@@ -1,6 +1,5 @@
 import { rascunhoDofSchema } from '@sisdoc/contratos';
 import { expect } from 'vitest';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { criarRascunhoEConferirFonteOcupada } from './rascunho-criacao-e-fonte-ocupada';
@@ -17,7 +16,7 @@ export async function conferirEdicaoDoRascunho(contexto: Contexto) {
   await conferirEdicoesSimultaneas(contexto);
   await conferirEdicaoCifradaSemEmissao(contexto);
 
-  const ultimo = await requisitarApi(portaHttps, caPem, {
+  const ultimo = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${rascunho.id}`,
     cookie: analista.cookie,
@@ -42,7 +41,7 @@ async function editarEConferirRevisao({
   ambiente,
 }: Contexto) {
   const { portaHttps } = ambiente;
-  const edicao = await requisitarApi(portaHttps, caPem, {
+  const edicao = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${rascunho.id}`,
     corpo: { calculo: alterada, admissaoEsperada, motivo: 'Correção sintética', revisao: 1 },
@@ -54,7 +53,7 @@ async function editarEConferirRevisao({
   expect(revisado.resultado.totais.contribuicaoMunicipio).toBe(16435);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: `/api/v1/documentos/${rascunho.id}`,
         corpo: { calculo: entrada, motivo, admissaoEsperada, revisao: 1 },
@@ -64,7 +63,7 @@ async function editarEConferirRevisao({
   ).toBe(409);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: `/api/v1/documentos/${rascunho.id}`,
         corpo: { calculo: entrada, motivo, admissaoEsperada: '1979-01-01', revisao: 2 },
@@ -80,7 +79,7 @@ async function conferirConflitoDeAdmissaoNaFonte(contexto: Contexto) {
   const { portaHttps } = contexto.ambiente;
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
   try {
-    const fonteAlterada = await requisitarApi(portaHttps, caPem, {
+    const fonteAlterada = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `/api/v1/documentos/${rascunho.id}`,
       cookie: analista.cookie,
@@ -88,7 +87,7 @@ async function conferirConflitoDeAdmissaoNaFonte(contexto: Contexto) {
     const abertoComFonteAlterada = rascunhoDofSchema.parse(JSON.parse(fonteAlterada.corpo));
     expect(abertoComFonteAlterada.admissao).toBe('1981-01-01');
     expect(abertoComFonteAlterada.resultado.admissaoConsiderada).toBe('1980-01-01');
-    const conflitoAdmissao = await requisitarApi(portaHttps, caPem, {
+    const conflitoAdmissao = await requisitarApi(portaHttps, {
       metodo: 'PATCH',
       rota: `/api/v1/documentos/${rascunho.id}`,
       corpo: { calculo: entrada, motivo, admissaoEsperada, revisao: 2 },
@@ -111,7 +110,7 @@ async function criarPosteriorEAtualizarAdmissao(contexto: Contexto) {
     anos: [anos[20]],
     acumuladoAnterior: { ts: 0, pf: 0, origem: 'Conferência sintética' },
   };
-  const criadoPosterior = await requisitarApi(portaHttps, caPem, {
+  const criadoPosterior = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: { calculo: entradaPosterior, motivo, admissaoEsperada },
@@ -132,7 +131,7 @@ async function atualizarAdmissaoDoPosterior(
   const { portaHttps } = ambiente;
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
   try {
-    const atualizacaoAdmissao = await requisitarApi(portaHttps, caPem, {
+    const atualizacaoAdmissao = await requisitarApi(portaHttps, {
       metodo: 'PATCH',
       rota: `/api/v1/documentos/${rascunhoPosterior.id}`,
       corpo: {
@@ -167,7 +166,7 @@ async function conferirEdicoesSimultaneas({ admissaoEsperada, analista, anos, en
   const { portaHttps } = ambiente;
   const simultaneas = await Promise.all(
     [3, 4].map((faltas) =>
-      requisitarApi(portaHttps, caPem, {
+      requisitarApi(portaHttps, {
         metodo: 'PATCH',
         rota: `/api/v1/documentos/${rascunho.id}`,
         corpo: {

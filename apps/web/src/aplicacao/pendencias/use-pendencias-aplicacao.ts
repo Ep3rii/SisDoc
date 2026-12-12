@@ -2,7 +2,8 @@ import type { RespostaSessao } from '@sisdoc/contratos';
 import { useEffect, useRef, useState } from 'react';
 import { detalheFalha } from '../../compartilhado/estado-conteudo';
 import { api, ErroApi } from '../../infraestrutura/api';
-import { temFilasDeDocumento, type EstadoPendencias } from '../../inicio/pendencias-inicio';
+import type { EstadoPendencias } from '../../inicio/pendencias-inicio';
+import { temFilasDeDocumento } from '../permissoes-rota';
 import type { Definir, PendenciasAplicacao, TratarErro } from '../tipos-aplicacao';
 
 /**

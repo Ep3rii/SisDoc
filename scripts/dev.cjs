@@ -14,7 +14,7 @@
 // Nunca use este script na Produção: os dados e credenciais aqui são de desenvolvimento.
 'use strict';
 
-const { execFileSync, spawn, spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
@@ -22,12 +22,10 @@ const https = require('node:https');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
-const { ambientePowerShell } = require('./ambiente-powershell.cjs');
+const { ascii, caminhoCurtoWindows } = require('./caminho-ascii.cjs');
 const { pathToFileURL } = require('node:url');
 
 const windows = process.platform === 'win32';
-// eslint-disable-next-line no-control-regex -- o PostgreSQL embutido exige caminho ASCII; a faixa \x00-\x7f é intencional
-const ascii = (valor) => !/[^\x00-\x7f]/.test(valor);
 const log = (mensagem) => process.stdout.write(`[dev] ${mensagem}\n`);
 
 function falhar(mensagem) {
@@ -35,25 +33,12 @@ function falhar(mensagem) {
   process.exit(1);
 }
 
-/** O PostgreSQL embutido exige caminhos ASCII; no Windows usa-se o nome curto 8.3 (como nos testes). */
-function caminhoCurto(diretorio) {
-  return execFileSync(
-    'powershell.exe',
-    [
-      '-NoProfile',
-      '-NonInteractive',
-      '-Command',
-      '(New-Object -ComObject Scripting.FileSystemObject).GetFolder($env:SISDOC_PASTA_CURTA).ShortPath',
-    ],
-    { encoding: 'utf8', windowsHide: true, env: ambientePowerShell({ SISDOC_PASTA_CURTA: diretorio }) },
-  ).trim();
-}
-
 function reexecutarSeNecessario() {
   const repositorio = path.resolve(__dirname, '..');
   if (ascii(repositorio) || process.env.SISDOC_DEV_REEXECUTADO) return;
   if (!windows) falhar('O checkout precisa estar num caminho ASCII (exigência do PostgreSQL embutido).');
-  const curto = caminhoCurto(repositorio);
+  // O PostgreSQL embutido exige caminhos ASCII; no Windows usa-se o nome curto 8.3 (como nos testes).
+  const curto = caminhoCurtoWindows(repositorio);
   if (!ascii(curto)) falhar('Não foi possível obter o caminho curto (8.3) do checkout; mova-o para um caminho ASCII.');
   const filho = spawnSync(
     process.execPath,

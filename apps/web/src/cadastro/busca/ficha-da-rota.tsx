@@ -1,5 +1,5 @@
 import type { JSX } from 'react';
-import { memoriaBusca } from '../contexto';
+import { memoriaBusca } from './memoria-busca';
 import { Detalhe } from '../detalhe';
 import type { PropsServidores, RotaFicha } from './tipos-busca';
 

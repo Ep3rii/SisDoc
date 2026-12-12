@@ -1,11 +1,5 @@
 // Busca do cadastro por nome, CPF (HMAC), matrícula ou matrícula 2.
-import {
-  cpfSchema,
-  mascararCpf,
-  normalizarNomeBusca,
-  type BuscarServidoresQuery,
-  type PaginaBuscaServidores,
-} from '@sisdoc/contratos';
+import { mascararCpf, type BuscarServidoresQuery, type PaginaBuscaServidores } from '@sisdoc/contratos';
 import { transacao } from '../banco';
 import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
@@ -13,6 +7,7 @@ import { papeisPermitidos } from '../seguranca/permissoes';
 import type { ProtetorDados } from '../seguranca/protecao-dados';
 import { confirmarSessao } from '../seguranca/sessao-transacao';
 import { cpfDecifrado, type DependenciasServidores } from './dependencias-servidores';
+import { interpretarTermoBuscaPessoa } from './termo-busca-pessoa';
 
 type LinhaBusca = {
   pessoa_id: string;
@@ -25,8 +20,6 @@ type LinhaBusca = {
   cargo_descricao: string;
   orgao: string | null;
 };
-
-type TermosDaBusca = { padraoNome: string | null; matricula: string | null; cpfHash: Buffer | null };
 
 const SQL_BUSCA_SERVIDORES = `
         SELECT p.id::text AS pessoa_id, v.id::text AS vinculo_id, p.nome, p.cpf_cifrado, v.matricula, v.numero_vinculo,
@@ -41,19 +34,6 @@ const SQL_BUSCA_SERVIDORES = `
             OR ($3::bytea IS NOT NULL AND p.cpf_hash = $3))
         ORDER BY v.matricula, v.numero_vinculo LIMIT $5
       `;
-
-/** Os três critérios da busca; cada um só vale quando o tipo pedido o admite (sem tipo, todos valem). */
-function termosDaBusca(consulta: BuscarServidoresQuery, protetor: ProtetorDados): TermosDaBusca {
-  const termo = consulta.q;
-  const nome = normalizarNomeBusca(termo);
-  const cpf = cpfSchema.safeParse(consulta.q);
-  const padraoNome =
-    (consulta.tipo === 'nome' || !consulta.tipo) && nome.length >= 3 ? `%${nome.replace(/[#%_]/g, '#$&')}%` : null;
-  const matricula =
-    (consulta.tipo === 'matricula' || !consulta.tipo) && termo.length > 0 && termo.length <= 15 ? termo.trim() : null;
-  const cpfHash = (consulta.tipo === 'cpf' || !consulta.tipo) && cpf.success ? protetor.hashCpf(cpf.data) : null;
-  return { padraoNome, matricula, cpfHash };
-}
 
 function itemDaBusca(linha: LinhaBusca, protetor: ProtetorDados): PaginaBuscaServidores['itens'][number] {
   return {
@@ -79,7 +59,7 @@ export async function buscarServidores(
   ip: string,
   consulta: BuscarServidoresQuery,
 ): Promise<PaginaBuscaServidores> {
-  const { padraoNome, matricula, cpfHash } = termosDaBusca(consulta, protetor);
+  const { padraoNome, matricula, cpfHash } = interpretarTermoBuscaPessoa(consulta.q, consulta.tipo, protetor);
   return transacao(banco, async (cliente) => {
     await confirmarSessao(cliente, sessao, papeisPermitidos('consultar_pessoa'));
     const resultado = await cliente.query<LinhaBusca>(SQL_BUSCA_SERVIDORES, [

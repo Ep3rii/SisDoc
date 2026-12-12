@@ -1,7 +1,6 @@
 import { preconferenciaDofSchema, rascunhoDofSchema } from '@sisdoc/contratos';
 import { randomBytes, randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirConfirmacaoDeInicio } from './confirmacao-inicio';
@@ -23,7 +22,7 @@ export async function conferirFonteDivergenteEProtegida(contexto: Contexto) {
 async function conferirInicioComFonteDivergente(contexto: Contexto) {
   const { autor, cliente, idAjustado, vinculoId } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const semBloqueioInicio = await requisitarApi(portaHttps, caPem, {
+  const semBloqueioInicio = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${idAjustado}/preconferencia`,
     cookie: autor.cookie,
@@ -33,14 +32,14 @@ async function conferirInicioComFonteDivergente(contexto: Contexto) {
     preconferenciaDofSchema.parse(JSON.parse(semBloqueioInicio.corpo)).bloqueios.map((item) => item.codigo),
   ).not.toContain('inicio_ajustado_sem_confirmacao');
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
-  const fonteDivergente = await requisitarApi(portaHttps, caPem, {
+  const fonteDivergente = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${idAjustado}`,
     cookie: autor.cookie,
   });
   expect(rascunhoDofSchema.parse(JSON.parse(fonteDivergente.corpo)).inicioAjustadoConfirmado).toBe(false);
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1980-01-01' WHERE id = $1", [vinculoId]);
-  const processoAjustado = await requisitarApi(portaHttps, caPem, {
+  const processoAjustado = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${idAjustado}/processo`,
     corpo: { revisao: 2, processo: '1234/5678', motivo: 'Processo fictício' },
@@ -54,7 +53,7 @@ async function conferirInicioComFonteDivergente(contexto: Contexto) {
 async function alterarAjustadoEReconfirmar(contexto: Contexto) {
   const { anos, autor, calculo, cliente, idAjustado, rotaConfirmarInicio } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const alterarAjustado = await requisitarApi(portaHttps, caPem, {
+  const alterarAjustado = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: `/api/v1/documentos/${idAjustado}`,
     corpo: {
@@ -78,7 +77,7 @@ async function alterarAjustadoEReconfirmar(contexto: Contexto) {
     (await cliente.query('SELECT confirmacao_inicio_cifrada FROM documentos.documento WHERE id = $1', [idAjustado]))
       .rows[0].confirmacao_inicio_cifrada,
   ).toBeNull();
-  const aposEdicao = await requisitarApi(portaHttps, caPem, {
+  const aposEdicao = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${idAjustado}/preconferencia`,
     cookie: autor.cookie,
@@ -86,7 +85,7 @@ async function alterarAjustadoEReconfirmar(contexto: Contexto) {
   expect(preconferenciaDofSchema.parse(JSON.parse(aposEdicao.corpo)).bloqueios.map((item) => item.codigo)).toContain(
     'inicio_ajustado_sem_confirmacao',
   );
-  const reconfirmacao = await requisitarApi(portaHttps, caPem, {
+  const reconfirmacao = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: rotaConfirmarInicio,
     corpo: { revisao: 4, confirmar: true },
@@ -99,7 +98,7 @@ async function alterarAjustadoEReconfirmar(contexto: Contexto) {
 async function encaminharAjustadoConfirmado(contexto: Contexto) {
   const { autor, destinatarioId, idAjustado, primeiro, rotaConfirmarInicio } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const ajustadoEncaminhado = await requisitarApi(portaHttps, caPem, {
+  const ajustadoEncaminhado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `/api/v1/documentos/${idAjustado}/encaminhar`,
     corpo: { revisao: 5, destinatarioId },
@@ -110,7 +109,7 @@ async function encaminharAjustadoConfirmado(contexto: Contexto) {
     revisao: 6,
     inicioAjustadoConfirmado: true,
   });
-  const recebidoAjustado = await requisitarApi(portaHttps, caPem, {
+  const recebidoAjustado = await requisitarApi(portaHttps, {
     metodo: 'GET',
     rota: `/api/v1/documentos/${idAjustado}`,
     cookie: primeiro.cookie,
@@ -118,7 +117,7 @@ async function encaminharAjustadoConfirmado(contexto: Contexto) {
   expect(rascunhoDofSchema.parse(JSON.parse(recebidoAjustado.corpo)).inicioAjustadoConfirmado).toBe(true);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: rotaConfirmarInicio,
         corpo: { revisao: 6, confirmar: true },
@@ -128,7 +127,7 @@ async function encaminharAjustadoConfirmado(contexto: Contexto) {
   ).toBe(409);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: rotaConfirmarInicio,
         corpo: { revisao: 6, confirmar: true },
@@ -142,7 +141,7 @@ async function encaminharAjustadoConfirmado(contexto: Contexto) {
 async function recolherAjustadoEConferirEventos(contexto: Contexto) {
   const { autor, cliente, idAjustado } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const ajustadoRecolhido = await requisitarApi(portaHttps, caPem, {
+  const ajustadoRecolhido = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `/api/v1/documentos/${idAjustado}/recolher`,
     corpo: { revisao: 6, motivo: 'Recolhimento fictício' },

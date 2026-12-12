@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { MotivoBloqueio } from '../../compartilhado/motivo-bloqueio';
-import type { ItemDocumento } from '../comum';
+import type { ItemDocumento } from '../../documentos/item-documento';
 import type { AcoesDecisao } from './use-acoes-decisao';
 
 type Props = {

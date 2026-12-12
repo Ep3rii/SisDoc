@@ -1,5 +1,6 @@
-// Massa fictícia comum aos testes de contagem de cliques (fluxos-cliques-*.test.ts): identificadores, a servidora
-// fictícia, 20 registros funcionais, 9 rubricas financeiras e 230 emissões antigas.
+// Massa fictícia comum aos testes de contagem de cliques (fluxos-cliques-*.test.ts): identificadores, o analista do
+// auth/me, a ficha e o cadastro da servidora fictícia, 20 registros funcionais, 9 rubricas financeiras e 230 emissões
+// antigas.
 import { cpfSintetico } from './dados-sinteticos.js';
 
 export const csrf = 'a'.repeat(43);
@@ -22,6 +23,72 @@ export const situacao = {
   falhasConsecutivas: 0,
   suspensoAte: null,
   avisoAtraso: false,
+};
+/** Usuário do auth/me nas duas APIs fictícias: o analista fictício que conduz os cliques. */
+export const usuarioAnalistaFicticio = {
+  id: '44444444-4444-4444-8444-444444444444',
+  matricula: 'ANALISTA-FICTICIO',
+  nome: 'Analista fictício',
+  papel: 'analista',
+  trocaSenhaObrigatoria: false,
+};
+
+/** Ficha da servidora fictícia 1, com um vínculo estatutário ativo; cada API informa o total do histórico. */
+export function fichaServidoraFicticia(totalHistoricoFuncional: number): unknown {
+  const vinculo = {
+    id: vinculos[0],
+    numeroVinculo: 1,
+    situacao: 'ATIVO',
+    categoria: null,
+    regimeJuridico: 'ESTATUTARIO',
+    tipoVinculo: null,
+    cargo: 'Cargo fictício',
+    classe: null,
+    nivel: null,
+    referencia: 'UNICA',
+    setor: 'Setor fictício',
+    orgao: 'Órgão fictício',
+    unidadeExercicio: null,
+    turno: null,
+    jornadaSemanal: 40,
+    admissao: '2005-03-01',
+    desligamento: null,
+  };
+  return {
+    pessoa: { id: pessoas[0], nome: 'Servidora fictícia 1', cpf },
+    matriculas: [{ matricula: '15-1', matricula2: null, vinculos: [vinculo] }],
+    dependentes: [],
+    totalVinculos: 1,
+    totalHistoricoFuncional,
+  };
+}
+
+/** Cadastro do vínculo da servidora fictícia 1 nas referências. */
+export const cadastroServidoraFicticia = {
+  nome: 'Servidora fictícia 1',
+  cpf,
+  nascimento: null,
+  nomeMae: null,
+  nomePai: null,
+  pisPasep: null,
+  rgNumero: null,
+  rgOrgao: null,
+  rgExpedicao: null,
+  tituloEleitor: null,
+  endereco: null,
+  matricula: '15-1',
+  numeroVinculo: 1,
+  situacao: 'ATIVO',
+  regimeJuridico: null,
+  cargo: null,
+  classe: null,
+  nivel: null,
+  referencia: null,
+  setor: null,
+  orgaoCodigo: null,
+  orgao: null,
+  admissao: '2005-03-01',
+  desligamento: null,
 };
 const TIPOS = ['FERIAS', 'FALTA', 'LICENCA_PREMIO', 'LICENCA_SAUDE', 'ABONO', 'PROGRESSAO', 'EVENTO'];
 

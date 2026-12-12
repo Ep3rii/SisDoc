@@ -1,8 +1,9 @@
 import { perfilPermiteAcao, type Papel, type RecenteArmazenado, type SituacaoRecente } from '@sisdoc/contratos';
 import type { JSX } from 'react';
+import { temFilasDeDocumento } from '../aplicacao/permissoes-rota';
 import type { Rota } from '../aplicacao/rotas';
 import { PainelAdmin } from './painel-admin';
-import { CartoesPendencias, temFilasDeDocumento, type AbrirContagem, type EstadoPendencias } from './pendencias-inicio';
+import { CartoesPendencias, type AbrirContagem, type EstadoPendencias } from './pendencias-inicio';
 import { ContinuarDeOndeParei } from './recentes-inicio';
 
 /**

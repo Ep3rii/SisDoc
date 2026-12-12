@@ -65,7 +65,7 @@ export async function criarDtc(
   if (!vinculo) return falhaDtc('nao_encontrado', 'Vínculo não encontrado para esta pessoa.');
   const admissao = conteudo.ajustesCadastro?.admissao ?? vinculo.admissao;
   if (!admissao) return falhaDtc('invalido', MENSAGEM_INFORME_ADMISSAO);
-  const calculo = calcularDtc(dados.tipo, conteudo, admissao, dataEmSaoPaulo(new Date()));
+  const calculo = calcularDtc(dados.tipo, conteudo, admissao, dataEmSaoPaulo(dependencias.relogio()));
   if ('erro' in calculo) return falhaDtc('invalido', calculo.erro);
   const id = await inserirRascunhoDtc(cliente, dependencias.escrita, sessao, {
     tipo: dados.tipo,
@@ -135,7 +135,7 @@ async function aplicarAtualizacaoDtc(
   const admissao = conteudo.ajustesCadastro?.admissao ?? atual.admissao;
   if (!admissao) return falhaDtc('invalido', MENSAGEM_INFORME_ADMISSAO);
   const anterior = dependencias.consulta.apresentar(atual);
-  const calculo = calcularDtc(atual.tipo, conteudo, admissao, dataEmSaoPaulo(new Date()));
+  const calculo = calcularDtc(atual.tipo, conteudo, admissao, dataEmSaoPaulo(dependencias.relogio()));
   if ('erro' in calculo) return falhaDtc('invalido', calculo.erro);
   await gravarAtualizacaoDtc(cliente, dependencias.escrita, {
     id,

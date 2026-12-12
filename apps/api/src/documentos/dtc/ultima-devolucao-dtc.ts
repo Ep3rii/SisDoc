@@ -1,8 +1,7 @@
 import { ultimaDevolucaoDtcSchema, type UltimaDevolucaoDtc } from '@sisdoc/contratos';
 import type { PoolClient } from 'pg';
 import { auditarConsultaFuncional } from '../../seguranca/auditoria-funcional';
-import type { ProtetorDados } from '../../seguranca/protecao-dados';
-import { dadoProtegidoInvalido } from '../dado-protegido';
+import { dadoProtegidoInvalido, type ProtetorDados } from '../../seguranca/protecao-dados';
 import { MENSAGEM_SO_PARTICIPANTES, participaDoDocumento } from '../participantes';
 import type { Tentativa } from '../resultado-transacao';
 import type { ContextoOperacaoDtc, DependenciasDtc } from './dependencias-dtc';

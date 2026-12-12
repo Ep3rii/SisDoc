@@ -2,14 +2,9 @@ import { useEffect, useRef, useState, type Dispatch, type RefObject, type SetSta
 import type { Confirmar } from '../../compartilhado/dialogo-confirmacao';
 import { falhaDaLista } from '../../compartilhado/estado-conteudo';
 import { useTelaAtiva } from '../../compartilhado/tela-ativa';
-import {
-  devolverDocumento,
-  emitirDocumento,
-  opcoesDevolucao,
-  rotuloTipo,
-  type GrupoDocumento,
-  type ItemDocumento,
-} from '../comum';
+import { rotuloTipo, type GrupoDocumento, type ItemDocumento } from '../../documentos/item-documento';
+import { opcoesDevolucao } from '../dialogo-devolucao';
+import { devolverDocumento, emitirDocumento } from '../gestos-revisao';
 import { carregarPrevia, previaDoItem, type PreviaRevisao } from '../previa-revisao';
 import {
   entradasDaFila,

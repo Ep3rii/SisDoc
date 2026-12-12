@@ -2,12 +2,12 @@
 // PostgreSQL, SisDoc instalado do zero, a aplicação em loopback e os usuários admin e analista. Tudo fictício.
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';
-import { relatorioCargaSchema, respostaSessaoSchema, type RelatorioCarga } from '@sisdoc/contratos';
+import { relatorioCargaSchema, type RelatorioCarga } from '@sisdoc/contratos';
 import { afterAll, beforeAll, expect } from 'vitest';
 import { z } from 'zod';
-import { gerarHashSenha } from '../../apps/api/dist/seguranca/senhas.js';
 import { origemTeste } from './ambiente-servico';
 import { requisitarHttp } from './http-teste';
+import { gravarUsuarioSintetico, sessaoDoLogin } from './instalacao-descartavel';
 import {
   encerrarAmbienteImportacao,
   novoEstadoImportacao,
@@ -81,23 +81,14 @@ async function requisitar(estado: EstadoImportacao, opcoes: PedidoImportacao): P
 async function criarUsuario(estado: EstadoImportacao, chave: string, papel: string): Promise<void> {
   const id = randomUUID();
   const matricula = `IMP-${chave.toUpperCase()}`;
-  await banco(estado).query(
-    `INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
-      VALUES ($1, $2, $3, $4, $5, false)`,
-    [id, matricula, `Operador sintético ${chave}`, await gerarHashSenha(senhaUsuarios), papel],
-  );
+  await gravarUsuarioSintetico(banco(estado), { id, matricula, chave, papel, senha: senhaUsuarios });
   const login = await requisitar(estado, {
     metodo: 'POST',
     rota: 'auth/login',
     tipoConteudo: 'application/json',
     corpo: Buffer.from(JSON.stringify({ matricula, senha: senhaUsuarios })),
   });
-  expect(login.status, login.corpo).toBe(200);
-  if (!login.cookie) throw new Error('Cookie sintético ausente.');
-  estado.usuarios.set(chave, {
-    id,
-    sessao: { cookie: login.cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf },
-  });
+  estado.usuarios.set(chave, { id, sessao: sessaoDoLogin(login.status, login.corpo, login.cookie) });
 }
 
 /** Resposta da carga com o relatório lido quando ela foi aceita. */

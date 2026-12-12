@@ -1,8 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import {
-  cpfSchema,
   type interpretarNumeroEmissao,
-  normalizarNomeBusca,
   paginaEmissoesSchema,
   type ConsultaEmissoes,
   type PaginaEmissoes,
@@ -12,6 +10,7 @@ import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
 import type { SessaoAutenticada } from '../seguranca/autenticacao';
 import { perfilPermiteAcao } from '../seguranca/permissoes';
 import type { ProtetorDados } from '../seguranca/protecao-dados';
+import { interpretarTermoBuscaPessoa } from '../servidores/termo-busca-pessoa';
 import type { Tentativa } from './resultado-transacao';
 import { consultaSituacao, itemEmissao, tiposPorGrupo, type LinhaSituacao } from './situacao-emissao';
 
@@ -81,17 +80,11 @@ async function pessoasDoTermo(
   protetor: ProtetorDados,
   consulta: ConsultaEmissoes,
 ): Promise<PessoasDoTermo> {
-  const termo = consulta.q ?? '';
-  const nome = normalizarNomeBusca(termo);
-  const cpf = cpfSchema.safeParse(termo);
-  const padraoNome =
-    (consulta.tipoBusca === 'nome' || !consulta.tipoBusca) && nome.length >= 3
-      ? `%${nome.replace(/[#%_]/g, '#$&')}%`
-      : null;
-  const cpfHash =
-    (consulta.tipoBusca === 'cpf' || !consulta.tipoBusca) && cpf.success ? protetor.hashCpf(cpf.data) : null;
-  const matricula =
-    (consulta.tipoBusca === 'matricula' || !consulta.tipoBusca) && termo.length <= 15 ? termo.trim() : null;
+  const { padraoNome, cpfHash, matricula } = interpretarTermoBuscaPessoa(
+    consulta.q ?? '',
+    consulta.tipoBusca,
+    protetor,
+  );
   const pessoas =
     padraoNome || cpfHash
       ? (await cliente.query<{ id: string }>(SQL_PESSOAS_DO_TERMO, [padraoNome, cpfHash])).rows.map((linha) => linha.id)

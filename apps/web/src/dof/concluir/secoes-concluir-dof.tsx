@@ -4,7 +4,7 @@ import { AvisoModeloSemAprovacao } from '../../compartilhado/aviso-aprovacao-mod
 import { dataTabela } from '../../compartilhado/datas-tabela';
 import { MotivoBloqueio } from '../../compartilhado/motivo-bloqueio';
 import { tituloEtapa } from '../contexto-editor-dof';
-import { EscolhaCoordenadorDof, type Coordenador } from '../encaminhamento-dof';
+import { EscolhaCoordenador, type Coordenador } from '../../compartilhado/escolha-coordenador';
 import type { EditorDof, Pendencia } from '../use-editor-dof';
 import type { EscolhaConclusao, OpcaoConclusao, SituacaoConcluirDof } from './regras-concluir-dof';
 
@@ -152,7 +152,7 @@ export function ComoConcluirDof(props: PropsComoConcluir): JSX.Element {
       />
       {props.visitada && (
         <div hidden={escolha !== 'enviar'}>
-          <EscolhaCoordenadorDof
+          <EscolhaCoordenador
             id={idBase}
             destinatario={props.destinatario}
             desabilitado={ocupado}

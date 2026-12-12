@@ -11,6 +11,7 @@ import { afterAll, beforeAll, expect } from 'vitest';
 import type { ProtetorDados } from '../../apps/api/dist/seguranca/protecao-dados.js';
 import { cpfSintetico } from './dados-sinteticos.js';
 import { inserirFonteSintetica } from './fonte-sintetica.js';
+import { anosDeclaradosEntre } from './periodos-sinteticos';
 import { iniciarServicoDescartavel, type ServicoDescartavel, type SessaoTeste } from './servico-descartavel';
 
 export type PapelSintetico = 'analista' | 'coordenador' | 'admin';
@@ -54,22 +55,6 @@ export function criarContextoDescartavel<Chave extends string = string>(): Conte
   };
 }
 
-/** Os 45 anos de 1980 a 2024 sem ocorrências. */
-export function anosSemOcorrencias(inicio = 1980, quantidade = 45) {
-  return Array.from({ length: quantidade }, (_, indice) => ({
-    ano: inicio + indice,
-    abrangencia: 'intervalo_declarado',
-    faltas: 0,
-    ts: 0,
-    pf: 0,
-    ip: 0,
-    outros: 0,
-    pb: 0,
-    pv: 0,
-    licencaPremio: 0,
-  }));
-}
-
 /**
  * Fábrica de rascunhos de DOF com fonte fictícia: o CPF e a matrícula partem da base de cada suíte e o contador
  * é o mesmo para todas as fontes que ela cria.
@@ -90,7 +75,14 @@ export function fabricaRascunhosDof<Chave extends string>(
   /** Cálculo de 45 anos, com o início antes da admissão quando pedido (início ajustado). */
   const calculo = async (nome: string, inicio = '1980-01-01') => {
     const { pessoaId, vinculoId } = await fonte(nome);
-    return { pessoaId, vinculoId, inicio, fim: '2024-12-31', confirmacaoDados: true, anos: anosSemOcorrencias() };
+    return {
+      pessoaId,
+      vinculoId,
+      inicio,
+      fim: '2024-12-31',
+      confirmacaoDados: true,
+      anos: anosDeclaradosEntre(1980, 45),
+    };
   };
   const criar = async (nome: string, autor: Chave, extras: Record<string, unknown> = {}, inicio?: string) => {
     const resposta = await contexto.api().requisitar({

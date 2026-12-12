@@ -3,10 +3,11 @@ import { REGRAS_PLANILHA } from '@sisdoc/calculo';
 import type { Client } from 'pg';
 import { z } from 'zod';
 import { TEMPLATES_OFICIAIS } from '@sisdoc/templates';
+import { tipoDocumentoSchema } from '@sisdoc/contratos';
 
 const textoAprovacaoSchema = z.string().trim().min(3).max(200);
 
-export const tipoAprovacaoSchema = z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']);
+export const tipoAprovacaoSchema = tipoDocumentoSchema;
 export type TipoAprovacao = z.infer<typeof tipoAprovacaoSchema>;
 
 export const TEMPLATES_EMISSAO: Readonly<Record<TipoAprovacao, string>> = Object.freeze({

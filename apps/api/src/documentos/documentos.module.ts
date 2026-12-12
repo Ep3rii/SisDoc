@@ -11,10 +11,12 @@ import { EmissoesService } from './emissoes';
 import { EmissoesController } from './emissoes.controller';
 import { RascunhosService } from './rascunhos/rascunhos';
 import { RascunhosController } from './rascunhos/rascunhos.controller';
+import { WorkerExclusaoDocumentos } from './worker-exclusao-documentos';
 import { WorkerPdfEmissao } from './worker-pdf-emissao';
 import { InteracoesService } from './interacoes';
 import { InteracoesController } from './interacoes.controller';
 import { ListaDocumentosService } from './lista-documentos';
+import { PainelAdminService } from './painel-admin';
 import { PendenciasService } from './pendencias';
 import { PendenciasController } from './pendencias.controller';
 
@@ -37,7 +39,12 @@ import { PendenciasController } from './pendencias.controller';
     { provide: InteracoesService, useFactory: (banco: Pool) => new InteracoesService(banco), inject: [BANCO] },
     {
       provide: PendenciasService,
-      useFactory: (banco: Pool, configuracao: Configuracao) => new PendenciasService(banco, configuracao),
+      useFactory: (banco: Pool) => new PendenciasService(banco),
+      inject: [BANCO],
+    },
+    {
+      provide: PainelAdminService,
+      useFactory: (banco: Pool, configuracao: Configuracao) => new PainelAdminService(banco, configuracao),
       inject: [BANCO, CONFIGURACAO],
     },
     {
@@ -54,6 +61,12 @@ import { PendenciasController } from './pendencias.controller';
       provide: AdminDocumentosService,
       useFactory: (banco: Pool, configuracao: Configuracao, registro: RegistroEventos) =>
         new AdminDocumentosService(banco, configuracao, registro),
+      inject: [BANCO, CONFIGURACAO, RegistroEventos],
+    },
+    {
+      provide: WorkerExclusaoDocumentos,
+      useFactory: (banco: Pool, configuracao: Configuracao, registro: RegistroEventos) =>
+        new WorkerExclusaoDocumentos(banco, configuracao, registro),
       inject: [BANCO, CONFIGURACAO, RegistroEventos],
     },
     {

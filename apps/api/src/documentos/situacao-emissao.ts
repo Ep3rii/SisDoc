@@ -1,5 +1,6 @@
 import {
   situacaoEmissaoSchema,
+  tipoDtcSchema,
   type ConferenciaEmissao,
   type ItemEmissao,
   type ItemHistorico,
@@ -38,7 +39,7 @@ export type LinhaSituacao = {
 };
 export const tiposPorGrupo = {
   DOF: ['DOF'],
-  DTC: ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'],
+  DTC: tipoDtcSchema.options,
 } as const;
 
 export const consultaSituacao = `
@@ -111,6 +112,18 @@ export function participaDaEmissao(
   linha: Pick<LinhaSituacao, 'criado_por' | 'emitido_por'>,
 ): boolean {
   return linha.criado_por === sessao.usuario.id || linha.emitido_por === sessao.usuario.id;
+}
+
+/** Autor, emitente ou perfil com histórico de terceiros que também cria rascunhos pode copiar a emissão. */
+export function podeCopiarEmissao(
+  sessao: SessaoAutenticada,
+  origem: Pick<LinhaSituacao, 'criado_por' | 'emitido_por'>,
+): boolean {
+  return (
+    participaDaEmissao(sessao, origem) ||
+    (perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros') &&
+      perfilPermiteAcao(sessao.usuario.papel, 'criar_rascunho'))
+  );
 }
 
 export function podeVerEmissao(sessao: SessaoAutenticada, linha: LinhaSituacao): boolean {

@@ -9,54 +9,13 @@ import {
   type DadosPdfProvisorioDof,
 } from '@sisdoc/contratos';
 import { renderizarPreviaDof } from '@sisdoc/templates';
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { chromium, type Browser } from 'playwright';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ArmazenamentoPdf } from '../apps/api/dist/documentos/armazenamento-pdf.js';
 import { renderizarPdfProvisorioDof } from '../apps/api/dist/documentos/pdf-provisorio-dof.js';
 import { previaDofSintetica as previaSintetica } from './apoio/dof-sintetica.js';
+import { lerPaginas, type PaginaPdf } from './apoio/leitura-pdf.js';
 import { limiteTempo } from './apoio/tempo.js';
-
-type ItemTexto = { texto: string; x: number; y: number; largura: number; altura: number };
-type PaginaPdf = { largura: number; altura: number; itens: ItemTexto[]; texto: string };
-
-async function lerPaginas(pdf: Buffer): Promise<PaginaPdf[]> {
-  const tarefa = getDocument({ data: new Uint8Array(pdf), useSystemFonts: true, verbosity: 0 });
-  try {
-    const documento = await tarefa.promise;
-    const paginas: PaginaPdf[] = [];
-    for (let numero = 1; numero <= documento.numPages; numero += 1) {
-      const pagina = await documento.getPage(numero);
-      const viewport = pagina.getViewport({ scale: 1 });
-      const conteudo = await pagina.getTextContent();
-      const itens = conteudo.items.flatMap((item) =>
-        'str' in item
-          ? [
-              {
-                texto: item.str,
-                x: item.transform[4],
-                y: item.transform[5],
-                largura: item.width,
-                altura: item.height,
-              },
-            ]
-          : [],
-      );
-      paginas.push({
-        largura: viewport.width,
-        altura: viewport.height,
-        itens,
-        texto: itens
-          .map((item) => item.texto)
-          .join(' ')
-          .replace(/\s+/g, ' '),
-      });
-    }
-    return paginas;
-  } finally {
-    await tarefa.destroy();
-  }
-}
 
 function conferirGeometria(paginas: PaginaPdf[]) {
   for (const [indice, pagina] of paginas.entries()) {

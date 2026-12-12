@@ -4,19 +4,16 @@ import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
 import http from 'node:http';
-import net from 'node:net';
-import os from 'node:os';
 import path from 'node:path';
-import { respostaSessaoSchema, type Configuracao } from '@sisdoc/contratos';
-import EmbeddedPostgres from 'embedded-postgres';
+import type { Configuracao } from '@sisdoc/contratos';
 import { Client, Pool } from 'pg';
 import { criarAplicacao } from '../../apps/api/dist/aplicacao.js';
 import { carregarConfiguracao } from '../../apps/api/dist/configuracao.js';
 import { ProtetorDados } from '../../apps/api/dist/seguranca/protecao-dados.js';
-import { gerarHashSenha } from '../../apps/api/dist/seguranca/senhas.js';
 import { instalar } from '../../apps/api/dist/setup/instalador.js';
-import { expect } from 'vitest';
-import { contaServicoTeste, iniciarPostgres, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
+import { contaServicoTeste, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
+import { criarClusterPostgres, criarPapeisEBanco, portaLivre } from './banco-descartavel';
+import { diretorioTemporarioAscii, gravarUsuarioSintetico, sessaoDoLogin } from './instalacao-descartavel';
 
 export type SessaoTeste = { cookie: string; csrf: string };
 export type RespostaTeste = { status: number | undefined; corpo: string; bruto: Buffer; headers: IncomingHttpHeaders };
@@ -32,15 +29,6 @@ export type PedidoTeste = {
   /** Rota da web (prefixo "/") em vez da API ("/api/v1/"). */
   web?: boolean;
 };
-
-async function portaLivre(): Promise<number> {
-  const servidor = net.createServer();
-  await new Promise<void>((resolve, reject) => servidor.once('error', reject).listen(0, '127.0.0.1', resolve));
-  const endereco = servidor.address();
-  if (!endereco || typeof endereco === 'string') throw new Error('Porta temporária indisponível.');
-  await new Promise<void>((resolve, reject) => servidor.close((erro) => (erro ? reject(erro) : resolve())));
-  return endereco.port;
-}
 
 export type ServicoDescartavel = {
   banco: Client;
@@ -80,13 +68,7 @@ type BaseDescartavel = {
 };
 
 async function prepararBase(prefixo: string): Promise<BaseDescartavel> {
-  const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
-  // eslint-disable-next-line no-control-regex -- o PostgreSQL embutido exige caminho ASCII; a faixa \x00-\x7f é intencional
-  if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
-    throw new Error(
-      'Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.',
-    );
-  }
+  const temporarios = diretorioTemporarioAscii();
   const temporario = await mkdtemp(path.join(temporarios, `sisdoc-${prefixo}-`));
   const raiz = path.join(await pastaInstalacaoTeste(temporario), `SisDocVerificacao-${randomUUID()}`);
   const portaBanco = await portaLivre();
@@ -101,25 +83,19 @@ async function prepararBase(prefixo: string): Promise<BaseDescartavel> {
 async function subirPostgres(
   base: BaseDescartavel,
 ): Promise<{ administradorBanco: Client; pararPostgres: () => Promise<void> }> {
-  const postgres = new EmbeddedPostgres({
-    databaseDir: path.join(base.temporario, 'postgres'),
-    user: 'postgres',
-    password: 'SuperusuarioDescartavelFicticio!12345',
-    port: base.portaBanco,
-    persistent: true,
-    authMethod: 'scram-sha-256',
-    initdbFlags: ['--encoding=UTF8'],
-    postgresFlags: ['-c', 'listen_addresses=127.0.0.1'],
-    onLog: () => {},
+  const cluster = await criarClusterPostgres({
+    diretorio: path.join(base.temporario, 'postgres'),
+    porta: base.portaBanco,
+    senhaSuperusuario: 'SuperusuarioDescartavelFicticio!12345',
   });
-  await postgres.initialise();
-  const pararPostgres = await iniciarPostgres(postgres, path.join(base.temporario, 'postgres'), base.portaBanco);
-  const administradorBanco = postgres.getPgClient();
-  await administradorBanco.connect();
-  await administradorBanco.query(`CREATE ROLE sisdoc_migrador LOGIN PASSWORD '${senhaMigrador}'`);
-  await administradorBanco.query(`CREATE ROLE sisdoc_aplicativo LOGIN PASSWORD '${senhaAplicativo}'`);
-  await administradorBanco.query(`CREATE DATABASE ${base.nomeBanco} OWNER sisdoc_migrador`);
-  return { administradorBanco, pararPostgres };
+  await criarPapeisEBanco(cluster.administrador, {
+    migrador: 'sisdoc_migrador',
+    aplicativo: 'sisdoc_aplicativo',
+    banco: base.nomeBanco,
+    senhaMigrador,
+    senhaAplicativo,
+  });
+  return { administradorBanco: cluster.administrador, pararPostgres: cluster.parar };
 }
 
 async function instalarSisdoc(base: BaseDescartavel): Promise<void> {
@@ -220,18 +196,9 @@ async function criarUsuarioSintetico(
 ): Promise<{ id: string; sessao: SessaoTeste }> {
   const id = randomUUID();
   const matricula = `${prefixo.toUpperCase()}-${chave.toUpperCase()}`;
-  await banco.query(
-    `
-      INSERT INTO seguranca.usuario (id, matricula, nome, senha_hash, papel, troca_senha_obrigatoria)
-      VALUES ($1, $2, $3, $4, $5, false)
-    `,
-    [id, matricula, `Operador sintético ${chave}`, await gerarHashSenha(senhaUsuarios), papel],
-  );
+  await gravarUsuarioSintetico(banco, { id, matricula, chave, papel, senha: senhaUsuarios });
   const login = await requisitar({ metodo: 'POST', rota: 'auth/login', corpo: { matricula, senha: senhaUsuarios } });
-  expect(login.status, login.corpo).toBe(200);
-  const cookie = login.headers['set-cookie']?.[0].split(';')[0];
-  if (!cookie) throw new Error('Cookie sintético ausente.');
-  return { id, sessao: { cookie, csrf: respostaSessaoSchema.parse(JSON.parse(login.corpo)).csrf } };
+  return { id, sessao: sessaoDoLogin(login.status, login.corpo, login.headers['set-cookie']?.[0].split(';')[0]) };
 }
 
 /** API, conexões, PostgreSQL e pastas que o encerramento desfaz, na ordem. */

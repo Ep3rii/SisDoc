@@ -6,7 +6,8 @@ import { ResultadosBusca } from './busca/resultados-busca';
 import type { PropsServidores } from './busca/tipos-busca';
 import { useBuscaServidores } from './busca/use-busca-servidores';
 import { useFocoRetornoResultados } from './busca/use-foco-retorno-resultados';
-import { memoriaBusca, trocaProtegida } from './contexto';
+import { memoriaBusca } from './busca/memoria-busca';
+import { trocaProtegida } from './contexto';
 
 export type { RotaCadastro } from './busca/tipos-busca';
 

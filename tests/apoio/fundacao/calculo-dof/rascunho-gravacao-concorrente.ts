@@ -3,7 +3,6 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { expect } from 'vitest';
 import { CHAVE_BLOQUEIO_FONTE_DOF } from '../../../../apps/api/dist/esquema/constantes.js';
 import { criarCliente } from '../banco';
-import { caPem } from '../constantes';
 import { requisitarApi } from '../http';
 import type { CenarioCriacao, Contexto } from './rascunho-criacao-e-fonte-ocupada';
 
@@ -15,7 +14,7 @@ export async function conferirGravacaoDuranteEscritaNaFonte(
 ) {
   const { cliente, pessoaId } = contexto;
   const criacaoConcorrente = await verificarEscritaDuranteGravacao(contexto, 'documentos.documento', () =>
-    requisitarApi(portaHttps, caPem, {
+    requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: '/api/v1/documentos',
       corpo: { calculo: entrada, motivo, admissaoEsperada },
@@ -26,7 +25,7 @@ export async function conferirGravacaoDuranteEscritaNaFonte(
   const extraConcorrente = rascunhoDofSchema.parse(JSON.parse(criacaoConcorrente.corpo));
   expect(extraConcorrente.resultado.admissaoConsiderada).toBe('1980-01-01');
   const edicaoConcorrente = await verificarEscritaDuranteGravacao(contexto, 'documentos.documento_periodo', () =>
-    requisitarApi(portaHttps, caPem, {
+    requisitarApi(portaHttps, {
       metodo: 'PATCH',
       rota: `/api/v1/documentos/${extraConcorrente.id}`,
       corpo: { calculo: alterada, admissaoEsperada, motivo: 'Correção sintética', revisao: 1 },

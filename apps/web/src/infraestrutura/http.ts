@@ -1,4 +1,5 @@
-const SEM_CONEXAO = 'Não foi possível conectar ao SisDoc. Verifique a conexão e tente novamente.';
+/** Falha de rede: a faixa global de sistema fora do ar reconhece a falta de conexão por este texto. */
+export const SEM_CONEXAO = 'Não foi possível conectar ao SisDoc. Verifique a conexão e tente novamente.';
 const RESPOSTA_INVALIDA = 'O servidor retornou uma resposta inválida. Contate o administrador.';
 
 export class ErroApi extends Error {

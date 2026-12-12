@@ -7,10 +7,11 @@ import {
   type TipoDtc,
 } from '@sisdoc/contratos';
 import type { JSX } from 'react';
+import type { CampoAnual } from '../../compartilhado/glossario';
 import { LegendaSiglas } from '../../compartilhado/legenda-siglas';
 import { anosDoPeriodo } from '../anos-dtc';
 import { periodoVazio } from '../contexto';
-import { limiteDoCampo, ordinal, type BaseEtapaDtc, type CampoAnual } from './base-etapa-dtc';
+import { limiteDoCampo, ordinal, type BaseEtapaDtc } from './base-etapa-dtc';
 import { GradePeriodo } from './grade-periodo-dtc';
 
 /** O período alterado, com os anos refeitos pelas datas (os dias dos anos mantidos ficam). */

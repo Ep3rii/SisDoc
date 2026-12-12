@@ -1,6 +1,6 @@
 import type { ReferenciaServidor } from '@sisdoc/contratos';
 import type { JSX } from 'react';
-import { colunasComValor, valorExibicao, type TabelaHistorico } from '../rotulos-historico';
+import { colunasComValor, valorExibicao, type TabelaHistorico } from './rotulos-historico';
 
 const CAMPOS_CURTOS = new Set([
   'data_inicio',

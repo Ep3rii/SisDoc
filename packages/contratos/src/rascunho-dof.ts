@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { resultadoCalculoDofSchema, solicitarCalculoDofSchema } from './calculo';
-import { dataFuncionalSchema } from './dominio';
+import { dataFuncionalSchema, tipoDocumentoSchema } from './dominio';
 import { mascaraProcessoSchema, numeroProcessoSchema } from './processo';
 import { encaminhamentoDocumentoSchema } from './encaminhamento-documento';
 import { motivoLancamentosDofSchema, revisaoSchema } from './internos/campos-documento';
@@ -133,7 +133,7 @@ export const paginaEncaminhamentosDofSchema = z.strictObject({
   itens: z.array(
     resumoRascunhoDofSchema.extend({
       /** Desde a fatia 3 a fila inclui DTCs encaminhadas; o tipo diz qual tela abre o documento. */
-      tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),
+      tipo: tipoDocumentoSchema,
       autorNome: z.string(),
       encaminhadoEm: z.iso.datetime(),
     }),

@@ -9,7 +9,7 @@ import { expect } from 'vitest';
 import { z } from 'zod';
 import type { AmbienteFundacao } from '../ambiente';
 import { conectarBanco } from '../banco';
-import { administradorTeste, caPem, senhaAdminNova, senhaComum } from '../constantes';
+import { administradorTeste, senhaAdminNova, senhaComum } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 
@@ -22,7 +22,7 @@ export async function prepararAdministracaoDeUsuarios(ambiente: AmbienteFundacao
   const senhaRedefinida = 'SenhaRedefinidaSintetica!12345';
   type SessaoTeste = { cookie: string; csrf: string; usuario: z.infer<typeof respostaSessaoSchema>['usuario'] };
   const entrar = async (matricula: string, senha: string): Promise<SessaoTeste> => {
-    const resposta = await requisitarApi(portaHttps, caPem, {
+    const resposta = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: '/api/v1/auth/login',
       corpo: { matricula, senha },
@@ -34,7 +34,7 @@ export async function prepararAdministracaoDeUsuarios(ambiente: AmbienteFundacao
     return { cookie, ...dados };
   };
   const chamada = (sessao: SessaoTeste, metodo: 'GET' | 'POST' | 'PATCH', rota: string, corpo?: unknown) =>
-    requisitarApi(portaHttps, caPem, { metodo, rota, corpo, cookie: sessao.cookie, csrf: sessao.csrf });
+    requisitarApi(portaHttps, { metodo, rota, corpo, cookie: sessao.cookie, csrf: sessao.csrf });
   const criar = async (sessao: SessaoTeste, matricula: string, papel: string) => {
     const resposta = await chamada(sessao, 'POST', '/api/v1/admin/usuarios', {
       matricula,

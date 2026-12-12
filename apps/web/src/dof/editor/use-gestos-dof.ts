@@ -1,6 +1,7 @@
 import type { RascunhoDof, SituacaoEmissao } from '@sisdoc/contratos';
 import { useRef } from 'react';
 import { useAtalhoSalvar } from '../../compartilhado/atalho-salvar';
+import type { ChaveEmissaoRevisao } from '../../compartilhado/chave-emissao';
 import { conferirDof, emitirDof, encaminharDof, recolherDof } from './conclusao-dof';
 import {
   criarAplicarSalvo,
@@ -33,7 +34,7 @@ export function useGestosDof(entrada: EntradaGestosDof): GestosDof {
   const processoNaTela = useRef({ processo: entrada.processo, removerProcesso: entrada.removerProcesso });
   processoNaTela.current = { processo: entrada.processo, removerProcesso: entrada.removerProcesso };
   const salvando = useRef(false);
-  const chaveEmissao = useRef<{ revisao: number; valor: string } | null>(null);
+  const chaveEmissao = useRef<ChaveEmissaoRevisao | null>(null);
   const contexto: ContextoGestosDof = { ...entrada, avisarSalvo, blocosNaTela, processoNaTela, salvando, chaveEmissao };
   const aplicarSalvo = criarAplicarSalvo(contexto);
   const passos: PassosGravacaoDof = {

@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, HttpCode, Param, Post, Req } from '@nestjs/common';
-import { z } from 'zod';
+import { identificadorUuid } from '../identificador-uuid';
 import { ExigirAcao, exigirSessao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { AdminDocumentosService, entradaExclusaoSchema, type ResultadoExclusaoDocumento } from './admin-documentos';
 
@@ -15,12 +15,11 @@ export class AdminDocumentosController {
     @Body() corpo: unknown,
     @Req() req: RequisicaoAutenticada,
   ): Promise<ResultadoExclusaoDocumento> {
-    const documentoId = z.uuid().safeParse(id);
-    if (!documentoId.success) throw new BadRequestException('Identificador de documento inválido.');
+    const documentoId = identificadorUuid(id, 'Identificador de documento inválido.');
     const dados = entradaExclusaoSchema.safeParse(corpo);
     if (!dados.success) {
       throw new BadRequestException('Informe a revisão, o motivo e a confirmação exata para excluir o documento.');
     }
-    return this.documentos.excluir(exigirSessao(req), documentoId.data, dados.data);
+    return this.documentos.excluir(exigirSessao(req), documentoId, dados.data);
   }
 }

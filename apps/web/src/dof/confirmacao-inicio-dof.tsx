@@ -1,6 +1,7 @@
 import type { RascunhoDof } from '@sisdoc/contratos';
 import { useEffect, useId, useState, type JSX } from 'react';
-import { api, ErroApi } from '../infraestrutura/api';
+import { api } from '../infraestrutura/api';
+import { erroSemResposta } from '../compartilhado/erro-gesto-composto';
 import { dataTabela } from '../compartilhado/datas-tabela';
 import { MotivoBloqueio } from '../compartilhado/motivo-bloqueio';
 import { useTelaAtiva } from '../compartilhado/tela-ativa';
@@ -22,9 +23,8 @@ type SituacaoConfirmacao = { ocupado: boolean; fonteAlterada: boolean; bloqueado
 
 /** Falha de rede na confirmação: a gravação pode ter ocorrido, então o operador confere antes de repetir. */
 function erroConfirmacaoInicio(erro: unknown): unknown {
-  if (!(erro instanceof ErroApi) || erro.status !== 0) return erro;
-  return new ErroApi(
-    0,
+  return erroSemResposta(
+    erro,
     'Não foi possível confirmar a gravação. Reabra o rascunho e confira antes de tentar novamente.',
   );
 }

@@ -2,7 +2,7 @@ import type { SituacaoEmissao } from '@sisdoc/contratos';
 import { useState, type JSX, type RefObject } from 'react';
 import { useAcompanhamentoPdf } from '../../documentos/acompanhamento-pdf';
 import { baixarPdfEmissao, rotuloPdf } from '../../documentos/emissao';
-import { rotuloTipo } from '../comum';
+import { rotuloTipo } from '../../documentos/item-documento';
 import { textoResultadoFila, type Entrada, type Resultado } from './entradas-fila';
 
 /** Situação do PDF de uma emissão no resumo, acompanhada até ficar disponível ou falhar de vez. */

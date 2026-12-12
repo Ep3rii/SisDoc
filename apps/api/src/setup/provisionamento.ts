@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { Client } from 'pg';
+import { Client, type ClientConfig } from 'pg';
 import { z } from 'zod';
 
 /** Local padrão do arquivo com as credenciais do banco, fora do repositório, por sistema operacional. */
@@ -71,16 +71,21 @@ export async function lerProvisionamento(arquivo: string): Promise<Provisionamen
   return resultado.data;
 }
 
-/** Abre conexão com o papel proprietário do banco; o chamador encerra o cliente. */
-export async function conectarProprietario(provisionamento: Provisionamento): Promise<Client> {
-  const cliente = new Client({
+/** Opções de conexão com o papel proprietário do banco, as mesmas para a aprovação de modelos e a troca do banco. */
+export function opcoesConexaoProprietario(provisionamento: Provisionamento): ClientConfig {
+  return {
     host: provisionamento.host,
     port: provisionamento.porta,
     database: provisionamento.nome,
     user: provisionamento.proprietario.usuario,
     password: provisionamento.proprietario.senha,
     connectionTimeoutMillis: 5000,
-  });
+  };
+}
+
+/** Abre conexão com o papel proprietário do banco; o chamador encerra o cliente. */
+export async function conectarProprietario(provisionamento: Provisionamento): Promise<Client> {
+  const cliente = new Client(opcoesConexaoProprietario(provisionamento));
   try {
     await cliente.connect();
   } catch {

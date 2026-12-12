@@ -5,7 +5,7 @@ import { falhaDaLista } from '../../compartilhado/estado-conteudo';
 import { usePaginacaoCursor } from '../../compartilhado/paginacao';
 import { api, ErroApi } from '../../infraestrutura/api';
 import type { FiltrosBuscaEmissoes } from '../../infraestrutura/documentos.api';
-import { memoriaFiltros } from '../memoria-filtros';
+import { memoriaFiltros } from '../../aplicacao/sessao/memoria-filtros';
 import {
   chaveFiltros,
   consultaDe,

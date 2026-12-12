@@ -1,6 +1,7 @@
 // Pull da API externa (spec 000-baseline, US6; contrato em specs/000-baseline/contracts/api-pull.md).
 // O pull entra na importação única: cada pull com mudanças vira uma carga `canal=api`.
 import { z } from 'zod';
+import { modoCargaSchema } from './carga';
 
 const horarioSchema = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Informe o horário no formato HH:MM.');
 
@@ -41,7 +42,7 @@ export const paginaApiPullSchema = z.object({
   cursor_final: cursorApiSchema,
 });
 
-export const modoPullSchema = z.enum(['incremental', 'completa']);
+export const modoPullSchema = modoCargaSchema;
 
 export const iniciarSincronizacaoSchema = z.strictObject({
   tipo: modoPullSchema,

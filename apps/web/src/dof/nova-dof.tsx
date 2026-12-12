@@ -1,6 +1,7 @@
 import { perfilPermiteAcao, type FichaServidor, type Papel, type RascunhoDof } from '@sisdoc/contratos';
 import { useEffect, useRef, useState, type JSX } from 'react';
 import type { EtapaDof, Rota } from '../aplicacao/rotas';
+import { vinculoDaFicha } from '../cadastro/ficha/vinculo-da-ficha';
 import { EstadoConteudo, falhaDaLista } from '../compartilhado/estado-conteudo';
 import { api } from '../infraestrutura/api';
 import { AssistenteDof } from './assistente-dof';
@@ -56,9 +57,9 @@ export function NovaDof({
       />
     );
   if (!ficha) return <EstadoConteudo tipo="carregando" texto="Carregando ficha..." />;
-  const matricula = ficha.matriculas.find((item) => item.vinculos.some((vinculo) => vinculo.id === vinculoId));
-  const vinculo = matricula?.vinculos.find((item) => item.id === vinculoId);
-  if (!matricula || !vinculo) return avisoReabrirFicha(onRota);
+  const doVinculo = vinculoDaFicha(ficha, vinculoId);
+  if (!doVinculo) return avisoReabrirFicha(onRota);
+  const { matricula, vinculo } = doVinculo;
   const podeSalvar = perfilPermiteAcao(papel, 'criar_rascunho');
   return (
     <AssistenteDof

@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import { BuscaGlobal } from '../../cadastro/busca-global';
-import { EstadoSincronizacao } from '../../transferencia/sincronizacao';
+import { EstadoSincronizacao } from '../../transferencia/atualizacao/estado-sincronizacao';
 import type { Aplicacao } from '../tipos-aplicacao';
 
 /** Busca global e estado da sincronização; sem sessão (ou na troca de senha), só o texto e o ponto de atenção. */

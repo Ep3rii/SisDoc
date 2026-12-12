@@ -1,9 +1,10 @@
 import type { ConteudoDtc, DocumentoDtc, TipoDtc } from '@sisdoc/contratos';
 import { useRef } from 'react';
 import { useAtalhoSalvar } from '../../compartilhado/atalho-salvar';
+import { erroSemResposta } from '../../compartilhado/erro-gesto-composto';
 import { api, ErroApi } from '../../infraestrutura/api';
 import type { Servidor } from '../contexto';
-import { conflitoDeRevisao, erroSemResposta, GRAVACAO_NAO_CONFIRMADA } from './erros-gravacao-dtc';
+import { conflitoDeRevisao, GRAVACAO_NAO_CONFIRMADA } from './erros-gravacao-dtc';
 import type { PermissoesDtc } from './permissoes-dtc';
 import type { AcaoDtc, PropsAssistenteDtc } from './tipos-assistente-dtc';
 import type { CalculoDtc } from './use-calculo-dtc';

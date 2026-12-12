@@ -24,16 +24,10 @@ import {
   type ResultadoCopiaEmitido,
   type SituacaoEmissao,
 } from '@sisdoc/contratos';
-import { z } from 'zod';
+import { identificadorUuid } from '../identificador-uuid';
 import { ExigirAcao, exigirSessao, ipRequisicao, type RequisicaoAutenticada } from '../seguranca/guarda';
 import { EmissoesService } from './emissoes';
 import { RascunhosService } from './rascunhos/rascunhos';
-
-function identificador(valor: string, mensagem: string): string {
-  const resultado = z.uuid().safeParse(valor);
-  if (!resultado.success) throw new BadRequestException(mensagem);
-  return resultado.data;
-}
 
 @Controller()
 export class EmissoesController {
@@ -51,7 +45,7 @@ export class EmissoesController {
     @Body() corpo: unknown,
     @Req() req: RequisicaoAutenticada,
   ): Promise<SituacaoEmissao> {
-    const documentoId = identificador(id, 'Identificador de documento inválido.');
+    const documentoId = identificadorUuid(id, 'Identificador de documento inválido.');
     const chaveValida = chaveIdempotenciaSchema.safeParse(chave);
     if (!chaveValida.success) {
       throw new BadRequestException('Informe o cabeçalho Idempotency-Key (16 a 200 caracteres) para emitir.');
@@ -68,7 +62,7 @@ export class EmissoesController {
     @Body() corpo: unknown,
     @Req() req: RequisicaoAutenticada,
   ): Promise<ResultadoCopiaEmitido> {
-    const documentoId = identificador(id, 'Identificador de documento inválido.');
+    const documentoId = identificadorUuid(id, 'Identificador de documento inválido.');
     if (!copiarEmitidoSchema.safeParse(corpo).success) {
       throw new BadRequestException('Confirme a criação do novo rascunho a partir da emissão.');
     }
@@ -83,7 +77,7 @@ export class EmissoesController {
     @Body() corpo: unknown,
     @Req() req: RequisicaoAutenticada,
   ): Promise<SituacaoEmissao> {
-    const documentoId = identificador(id, 'Identificador de documento inválido.');
+    const documentoId = identificadorUuid(id, 'Identificador de documento inválido.');
     const dados = cancelarEmitidoSchema.safeParse(corpo);
     if (!dados.success) throw new BadRequestException('Informe o motivo e confirme o cancelamento.');
     return this.emissoes.cancelar(exigirSessao(req), ipRequisicao(req), documentoId, dados.data);
@@ -112,7 +106,7 @@ export class EmissoesController {
     return this.emissoes.situacao(
       exigirSessao(req),
       ipRequisicao(req),
-      identificador(id, 'Identificador de emissão inválido.'),
+      identificadorUuid(id, 'Identificador de emissão inválido.'),
     );
   }
 
@@ -126,7 +120,7 @@ export class EmissoesController {
     const arquivo = await this.emissoes.pdf(
       exigirSessao(req),
       ipRequisicao(req),
-      identificador(id, 'Identificador de emissão inválido.'),
+      identificadorUuid(id, 'Identificador de emissão inválido.'),
     );
     resposta.setHeader('Content-Type', 'application/pdf');
     resposta.setHeader('Content-Disposition', `attachment; filename="${arquivo.nome}"`);

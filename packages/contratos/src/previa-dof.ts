@@ -2,10 +2,10 @@ import { z } from 'zod';
 import { resultadoCalculoDofSchema } from './calculo';
 import { cpfSchema, dataFuncionalSchema } from './dominio';
 import { numeroProcessoSchema } from './processo';
-import { revisaoSchema } from './internos/campos-documento';
+import { hashSha256HexSchema, revisaoSchema } from './internos/campos-documento';
 import { blocosDofSchema } from './internos/lista-blocos-dof';
 
-export const provaFonteDofSchema = z.string().regex(/^[0-9a-f]{64}$/);
+export const provaFonteDofSchema = hashSha256HexSchema;
 
 export const dadosFontePreviaDofSchema = z.strictObject({
   documentoId: z.uuid(),
@@ -81,15 +81,18 @@ export const dadosPdfProvisorioDofSchema = z
     }
   });
 
-type FonteSemProvaDof = Omit<DadosFontePreviaDof, 'documentoId' | 'revisao' | 'provaFonte'>;
+type CamposDeProva = 'documentoId' | 'revisao' | 'provaFonte';
 
-/** Retira a prova transacional (documentoId, revisao, provaFonte) da fonte já validada, sem revalidar o resto. */
-function removerProvaDaFonte(fonte: DadosFontePreviaDof): FonteSemProvaDof {
-  const copia: Partial<DadosFontePreviaDof> = { ...fonte };
+/**
+ * Retira a prova transacional (documentoId, revisao, provaFonte) da fonte já validada, sem revalidar o resto. Vale
+ * para a DOF e a DTC: a prova não aparece no corpo do documento. As demais chaves mantêm a ordem.
+ */
+export function semProvaDaFonte<T extends Record<CamposDeProva, unknown>>(fonte: T): Omit<T, CamposDeProva> {
+  const copia: Partial<T> = { ...fonte };
   delete copia.documentoId;
   delete copia.revisao;
   delete copia.provaFonte;
-  return copia as FonteSemProvaDof;
+  return copia as Omit<T, CamposDeProva>;
 }
 
 /** Captura prévia validada para PDF provisório, removendo a prova transacional e sem emitir documento oficial. */
@@ -104,7 +107,7 @@ export function capturarDadosPdfProvisorioDof(entrada: PreviaConferidaDof): Dado
     resultado: previa.resultado,
     blocos: previa.blocos,
     processo: previa.processo,
-    fonte: removerProvaDaFonte(previa.fonte),
+    fonte: semProvaDaFonte(previa.fonte),
     fonteSelecionadaAlterada: previa.fonteSelecionadaAlterada,
   });
 }

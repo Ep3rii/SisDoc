@@ -1,8 +1,8 @@
 import {
-  perfilPermiteAcao,
+  ROTULOS_DTC,
+  tipoDtcSchema,
   type AbaDocumentos,
   type ContagemPendencia,
-  type Papel,
   type Pendencias,
 } from '@sisdoc/contratos';
 import type { JSX } from 'react';
@@ -16,13 +16,6 @@ export type EstadoPendencias = { dados: Pendencias | null; falha: string | null 
 /** Abre o destino de uma contagem: o documento quando há um só, a lista do grupo, ou nada a fazer. */
 export type AbrirContagem = (aba: AbaDocumentos, contagem: ContagemPendencia, grupo?: Grupo) => void;
 
-/** O perfil tem filas de documento (prepara, recebe encaminhamentos ou emite); o admin não tem. */
-export function temFilasDeDocumento(papel: Papel): boolean {
-  return (['criar_rascunho', 'receber_encaminhamento', 'emitir'] as const).some((acao) =>
-    perfilPermiteAcao(papel, acao),
-  );
-}
-
 /** Cartões por perfil (FR-023; auditoria R2): título, aba da lista e se mostra o aviso do modelo (FR-018). */
 const CARTOES: Record<Cartao, { titulo: string; aba: AbaDocumentos; avisoModelo: boolean }> = {
   aguardandoMinhaConferencia: { titulo: 'Aguardando minha conferência', aba: 'encaminhadas', avisoModelo: true },
@@ -32,7 +25,6 @@ const CARTOES: Record<Cartao, { titulo: string; aba: AbaDocumentos; avisoModelo:
   encaminhadasPorMim: { titulo: 'Encaminhadas por mim', aba: 'encaminhadas', avisoModelo: false },
   prontasComDadosAlterados: { titulo: 'Conferidas com dados alterados', aba: 'conferidas', avisoModelo: false },
 };
-const NOMES_DTC = { DTC_IPAM: 'DTC IPAM', DTC_COMISSIONADO: 'DTC Comissionado', DTC_INSS: 'DTC INSS' } as const;
 
 /** Ordem dos cartões: quem recebe encaminhamentos começa pelo que aguarda a conferência dele (US5 cena 2). */
 function ordemDosCartoes(dados: Pendencias): Cartao[] {
@@ -52,8 +44,8 @@ function ordemDosCartoes(dados: Pendencias): Cartao[] {
 function modelosSemAprovacao(contagem: ContagemPendencia, modelos: Pendencias['modeloAprovado']): string[] {
   const tipos: string[] = [];
   if (contagem.DOF > 0 && !modelos.DOF) tipos.push('DOF');
-  for (const tipo of ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const) {
-    if (contagem.tiposDtc.includes(tipo) && !modelos[tipo]) tipos.push(NOMES_DTC[tipo]);
+  for (const tipo of tipoDtcSchema.options) {
+    if (contagem.tiposDtc.includes(tipo) && !modelos[tipo]) tipos.push(ROTULOS_DTC[tipo]);
   }
   return tipos;
 }

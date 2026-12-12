@@ -9,18 +9,24 @@ function dataValida(valor: string): boolean {
   return dia <= dias[mes - 1];
 }
 
-/** Verifica os dois dígitos do CPF normalizado e rejeita sequências repetidas. */
-function cpfValido(cpf: string): boolean {
-  if (/^(\d)\1{10}$/.test(cpf)) return false;
+/** Completa os nove primeiros dígitos do CPF com os dois verificadores (módulo 11; resto 10 vira 0). */
+export function completarDigitosCpf(noveDigitos: string): string {
+  let cpf = noveDigitos;
   for (let posicao = 9; posicao <= 10; posicao += 1) {
     let soma = 0;
     for (let indice = 0; indice < posicao; indice += 1) {
       soma += Number(cpf[indice]) * (posicao + 1 - indice);
     }
     const digito = (soma * 10) % 11;
-    if (Number(cpf[posicao]) !== (digito === 10 ? 0 : digito)) return false;
+    cpf += String(digito === 10 ? 0 : digito);
   }
-  return true;
+  return cpf;
+}
+
+/** Verifica os dois dígitos do CPF normalizado (11 dígitos, pela regex do schema) e rejeita sequências repetidas. */
+function cpfValido(cpf: string): boolean {
+  if (/^(\d)\1{10}$/.test(cpf)) return false;
+  return cpf === completarDigitosCpf(cpf.slice(0, 9));
 }
 
 export const dataFuncionalSchema = z

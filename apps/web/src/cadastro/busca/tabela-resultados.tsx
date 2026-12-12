@@ -1,6 +1,6 @@
 import type { JSX } from 'react';
 import type { Rota } from '../../aplicacao/rotas';
-import { memoriaBusca } from '../contexto';
+import { memoriaBusca } from './memoria-busca';
 import type { ItemBusca } from './leitura-busca';
 
 type GrupoPessoa = { pessoaId: string; nome: string; cpfMascarado: string; vinculos: ItemBusca[] };

@@ -1,4 +1,4 @@
-import type { FichaServidor, TipoDtc, VinculoServidor } from '@sisdoc/contratos';
+import { tipoDtcSchema, type FichaServidor, type TipoDtc, type VinculoServidor } from '@sisdoc/contratos';
 import type { AbaFicha } from '../../aplicacao/rotas';
 import type { Servidor } from '../../dtc/contexto';
 import type { Props, ProtecaoEdicao } from '../contexto';
@@ -40,7 +40,7 @@ export type PropsDetalhe = Props &
 export const SEM_VINCULO =
   'Este servidor não tem vínculo cadastrado; não é possível calcular DOF nem preparar DTC. Avise o responsável pela importação.';
 export const ESCOLHA_VINCULO = 'Escolha o vínculo.';
-export const TIPOS_DTC = ['DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS'] as const;
+export const TIPOS_DTC = tipoDtcSchema.options;
 /** Abas da ficha (FR-007), na ordem da spec; o id é o valor de `aba` no endereço (contracts/rotas-web.md §2). */
 export const ABAS: ReadonlyArray<readonly [AbaFicha, string]> = [
   ['resumo', 'Resumo'],

@@ -1,27 +1,27 @@
 import type { DocumentoDtc } from '@sisdoc/contratos';
 import { useRef } from 'react';
+import { chaveDaRevisao, type ChaveEmissaoRevisao } from '../../compartilhado/chave-emissao';
 import type { Confirmar } from '../../compartilhado/dialogo-confirmacao';
 import {
   comPrefixo,
+  CONFERENCIA_NAO_CONFIRMADA,
   EMISSAO_NAO_CONFIRMADA,
   EMISSAO_SEM_RESPOSTA,
+  erroSemResposta,
   PREFIXOS_RASCUNHO_SALVO,
 } from '../../compartilhado/erro-gesto-composto';
+import type { Coordenador } from '../../compartilhado/escolha-coordenador';
 import { DESCRICAO_EMITIR_AGORA, recusaPorModeloSemAprovacao } from '../../compartilhado/glossario';
-import { memoriaFiltros } from '../../documentos/memoria-filtros';
+import { resumoEmitirAgora } from '../../compartilhado/resumo-emitir-agora';
+import { memoriaFiltros } from '../../aplicacao/sessao/memoria-filtros';
 import { api, ErroApi } from '../../infraestrutura/api';
-import {
-  CONFERENCIA_NAO_CONFIRMADA,
-  conflitoDeRevisao,
-  ENCAMINHAMENTO_NAO_CONFIRMADO,
-  erroSemResposta,
-} from './erros-gravacao-dtc';
+import { conflitoDeRevisao, ENCAMINHAMENTO_NAO_CONFIRMADO } from './erros-gravacao-dtc';
 import { motivoDoGesto } from './pendencias-dtc';
 import type { PermissoesDtc } from './permissoes-dtc';
 import { retiradaDaDtc } from './retirada-dtc';
 import type { GestoDtc, PropsAssistenteDtc } from './tipos-assistente-dtc';
 import type { CalculoDtc } from './use-calculo-dtc';
-import type { Destinatario, EstadoDtc } from './use-estado-dtc';
+import type { EstadoDtc } from './use-estado-dtc';
 import type { FocoAssistenteDtc } from './use-foco-assistente-dtc';
 import type { GravacaoDtc } from './use-gravacao-dtc';
 
@@ -45,19 +45,13 @@ function confirmarEmissaoDtc(entrada: EntradaGestos, confirmar: Confirmar): Prom
     titulo: 'Emitir agora',
     rotuloAcao: 'Emitir agora',
     descricao: DESCRICAO_EMITIR_AGORA,
-    resumo: [
-      ['Documento', entrada.rotulo],
-      ['Servidor', documento?.nome ?? entrada.fonteEdicao?.nome ?? servidor.nome],
-      [
-        'Matrícula e vínculo',
-        <>
-          <span className="nowrap">{documento?.matricula ?? servidor.matricula}</span>
-          {entrada.numeroVinculo !== null ? ` · vínculo ${entrada.numeroVinculo}` : ''}
-        </>,
-      ],
-      ['Conferência', 'Sem conferência anterior: a sua conferência fica registrada no mesmo ato da emissão.'],
-      ['Rascunho', situacaoDoRascunhoNaEmissao(documento, entrada.alterado)],
-    ],
+    resumo: resumoEmitirAgora({
+      documento: entrada.rotulo,
+      servidor: documento?.nome ?? entrada.fonteEdicao?.nome ?? servidor.nome,
+      matricula: documento?.matricula ?? servidor.matricula,
+      numeroVinculo: entrada.numeroVinculo,
+      rascunho: situacaoDoRascunhoNaEmissao(documento, entrada.alterado),
+    }),
   });
 }
 
@@ -79,7 +73,7 @@ async function provaDaRevisao(entrada: EntradaGestos, salvo: DocumentoDtc): Prom
   return atual.fonte.provaFonte;
 }
 
-async function encaminharSalvo(entrada: EntradaGestos, salvo: DocumentoDtc, destinatario: Destinatario): Promise<void> {
+async function encaminharSalvo(entrada: EntradaGestos, salvo: DocumentoDtc, destinatario: Coordenador): Promise<void> {
   const atualizado = await api.encaminharDtc(entrada.props.csrf, salvo.id, {
     revisao: salvo.revisao,
     destinatarioId: destinatario.id,
@@ -110,17 +104,14 @@ async function conferirSalvo(entrada: EntradaGestos, salvo: DocumentoDtc, provaF
   entrada.props.onFechar(`${entrada.rotulo} conferida. Ela segue para emissão em Conferidas.`);
 }
 
-type ChaveEmissao = { revisao: number; valor: string };
-
-/** A chave de idempotência só muda com a revisão: repetir a emissão da mesma revisão não gera número duplicado. */
+/** Emissão direta da DTC já gravada, com a chave de idempotência da revisão. */
 async function emitirSalvo(
   entrada: EntradaGestos,
-  chave: { current: ChaveEmissao | null },
+  chave: { current: ChaveEmissaoRevisao | null },
   salvo: DocumentoDtc,
   provaFonte: string,
 ): Promise<void> {
-  if (chave.current?.revisao !== salvo.revisao) chave.current = { revisao: salvo.revisao, valor: crypto.randomUUID() };
-  const situacao = await api.emitirDtc(entrada.props.csrf, salvo.id, chave.current.valor, {
+  const situacao = await api.emitirDtc(entrada.props.csrf, salvo.id, chaveDaRevisao(chave, salvo.revisao), {
     revisao: salvo.revisao,
     provaFonte,
     revisaoConfirmada: true,
@@ -152,7 +143,7 @@ function tratarFalhaDoGesto(entrada: EntradaGestos, erro: unknown, acao: GestoDt
  * encaminhamento. A chave da emissão vive no assistente: reenviar a mesma revisão reaproveita a mesma chave.
  */
 export function useGestosDtc(entrada: EntradaGestos, confirmar: Confirmar): GestosDtc {
-  const chave = useRef<ChaveEmissao | null>(null);
+  const chave = useRef<ChaveEmissaoRevisao | null>(null);
   const retirar = retiradaDaDtc(entrada, confirmar);
 
   function motivoAcao(acao: GestoDtc): string | null {

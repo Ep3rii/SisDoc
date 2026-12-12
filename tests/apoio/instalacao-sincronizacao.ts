@@ -2,7 +2,6 @@
 // do zero, API externa simulada e as aplicações em loopback; o encerramento desfaz tudo e restaura o ambiente.
 import { randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import os from 'node:os';
 import path from 'node:path';
 import { configuracaoSincronizacaoSchema, type Configuracao, type ConfiguracaoSincronizacao } from '@sisdoc/contratos';
 import { Client, Pool } from 'pg';
@@ -14,6 +13,7 @@ import type { SincronizacaoService } from '../../apps/api/dist/sincronizacao/sin
 import { contaServicoTeste, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
 import { iniciarApiSimulada, pessoaFicticia, type ApiSimulada } from './api-simulada.js';
 import { criarClusterPostgres, criarPapeisEBanco, portaLivre } from './banco-descartavel';
+import { diretorioTemporarioAscii, restaurarVariavel } from './instalacao-descartavel';
 import { itemInvalido, servicoSincronizacao, tokenFicticio, type Aplicacao } from './sincronizacao-simulada';
 
 const senhaMigrador = 'MigracaoSincFicticia!12345';
@@ -98,13 +98,7 @@ export function configuracaoSinc(
 
 /** Pastas, portas, lista de senhas, token fictício e o cluster com os papéis e o banco; devolve a porta e a lista. */
 async function prepararCluster(estado: EstadoSincronizacao): Promise<{ portaBanco: number; listaSenhas: string }> {
-  const temporarios = process.env.SISDOC_TEST_TEMP ?? os.tmpdir();
-  // eslint-disable-next-line no-control-regex -- \x00-\x7f delimita a faixa ASCII; não procura caractere de controle
-  if (!path.isAbsolute(temporarios) || /[^\x00-\x7f]/.test(temporarios)) {
-    throw new Error(
-      'Defina SISDOC_TEST_TEMP com um diretório local absoluto ASCII ou com caminho curto 8.3 existente.',
-    );
-  }
+  const temporarios = diretorioTemporarioAscii();
   process.env.SISDOC_SINCRONIZACAO_AGENDADA = 'desligado';
   process.env.SISDOC_WORKER_PDF = 'desligado';
   estado.temporario = await mkdtemp(path.join(temporarios, 'sisdoc-sinc-'));
@@ -180,11 +174,6 @@ export async function subirAmbienteSincronizacao(estado: EstadoSincronizacao): P
   );
   estado.servico.opcoesCliente = { esperar: async () => undefined };
   await subirAplicacao(estado, estado.portaPadrao, undefined);
-}
-
-function restaurarVariavel(nome: string, anterior: string | undefined): void {
-  if (anterior === undefined) delete process.env[nome];
-  else process.env[nome] = anterior;
 }
 
 export async function encerrarAmbienteSincronizacao(estado: EstadoSincronizacao): Promise<void> {

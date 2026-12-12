@@ -20,6 +20,18 @@ type Alteracao = {
 
 type ContagemRollback = { removidos: number; restaurados: number };
 
+/**
+ * Alterações desta carga que uma carga posterior, ainda gravada, também alterou: enquanto houver
+ * alguma, a carga não pode ser desfeita. Compartilhada pela listagem (pode_desfazer) e pelo rollback;
+ * `carga` e `inicio` são expressões SQL (coluna correlacionada ou parâmetro).
+ */
+export function sqlAlteracoesSobrepostas(carga: string, inicio: string): string {
+  return `FROM importacao.carga_alteracao propria
+    JOIN importacao.carga_alteracao posterior ON posterior.tabela = propria.tabela AND posterior.chave = propria.chave
+    JOIN importacao.carga outra ON outra.id = posterior.carga_id
+    WHERE propria.carga_id = ${carga} AND outra.id <> ${carga} AND outra.situacao = 'gravada' AND outra.iniciada_em > ${inicio}`;
+}
+
 /** Desfaz a carga se nenhuma carga posterior, ainda gravada, alterou os mesmos registros. */
 export async function desfazerCarga(
   cliente: ClientBase,
@@ -52,14 +64,9 @@ async function conferirCargaDesfazivel(cliente: ClientBase, cargaId: string): Pr
   );
   if (!carga.rows[0]) throw new ErroImportacao('Carga não encontrada.');
   if (carga.rows[0].situacao !== 'gravada') throw new ErroImportacao('Só uma carga gravada pode ser desfeita.');
-  // Mesma regra do pode_desfazer da listagem (ImportacaoService.listar), escrita como contagem.
+  // A regra da sobreposição é a mesma do pode_desfazer da listagem (sqlAlteracoesSobrepostas).
   const conflitos = await cliente.query<{ total: number }>(
-    `
-    SELECT count(*)::int AS total
-    FROM importacao.carga_alteracao propria
-    JOIN importacao.carga_alteracao posterior ON posterior.tabela = propria.tabela AND posterior.chave = propria.chave
-    JOIN importacao.carga outra ON outra.id = posterior.carga_id
-    WHERE propria.carga_id = $1 AND outra.id <> $1 AND outra.situacao = 'gravada' AND outra.iniciada_em > $2`,
+    `SELECT count(*)::int AS total ${sqlAlteracoesSobrepostas('$1', '$2')}`,
     [cargaId, carga.rows[0].iniciada_em],
   );
   if (conflitos.rows[0].total > 0) {

@@ -2,7 +2,6 @@ import { rascunhoDofSchema, resultadoConferenciaDofSchema } from '@sisdoc/contra
 import { randomBytes } from 'node:crypto';
 import { expect } from 'vitest';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirBloqueiosDaConferencia } from './preparacao-e-bloqueios';
@@ -34,7 +33,7 @@ export async function conferirConferenciaConcorrente(contexto: Contexto) {
 async function encaminharAoDestinatario(contexto: Contexto): Promise<number> {
   const { autor, comProcesso, destinatarioId, rota } = contexto;
   const { portaHttps } = contexto.ambiente;
-  const encaminhado = await requisitarApi(portaHttps, caPem, {
+  const encaminhado = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: `${rota}/encaminhar`,
     corpo: { revisao: comProcesso.revisao, destinatarioId },
@@ -71,7 +70,7 @@ async function conferirProvasDoRelatorio(contexto: Contexto, revisao: number): P
   );
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/conferir`,
         corpo: {

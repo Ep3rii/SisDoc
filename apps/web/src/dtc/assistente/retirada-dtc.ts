@@ -1,6 +1,7 @@
 import type { Confirmar } from '../../compartilhado/dialogo-confirmacao';
 import { api } from '../../infraestrutura/api';
-import { erroSemResposta, OPERACAO_NAO_CONFIRMADA } from './erros-gravacao-dtc';
+import { erroSemResposta } from '../../compartilhado/erro-gesto-composto';
+import { OPERACAO_NAO_CONFIRMADA } from './erros-gravacao-dtc';
 import type { EntradaGestos } from './use-gestos-dtc';
 
 /** Retirada do encaminhamento pelo autor, com o motivo no diálogo único, enquanto o coordenador não agir. */

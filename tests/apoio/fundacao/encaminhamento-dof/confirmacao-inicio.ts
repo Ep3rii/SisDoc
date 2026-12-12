@@ -1,7 +1,6 @@
 import { rascunhoDofSchema } from '@sisdoc/contratos';
 import { expect } from 'vitest';
 import { conectarBanco } from '../banco';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirPendenciasDaPreconferencia } from './pendencias-preconferencia';
@@ -33,7 +32,7 @@ async function conferirQuemConfirmaOInicio(cenario: CenarioConfirmacao) {
   const { portaHttps } = cenario.ambiente;
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: rotaConfirmarInicio,
         corpo: confirmacaoInicial,
@@ -42,7 +41,7 @@ async function conferirQuemConfirmaOInicio(cenario: CenarioConfirmacao) {
   ).toBe(401);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: rotaConfirmarInicio,
         corpo: confirmacaoInicial,
@@ -54,7 +53,7 @@ async function conferirQuemConfirmaOInicio(cenario: CenarioConfirmacao) {
   for (const chave of ['outro-analista', 'primeiro-coordenador']) {
     expect(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'POST',
           rota: rotaConfirmarInicio,
           corpo: confirmacaoInicial,
@@ -65,7 +64,7 @@ async function conferirQuemConfirmaOInicio(cenario: CenarioConfirmacao) {
   }
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: rotaConfirmarInicio,
         corpo: { revisao: 1, confirmar: false },
@@ -75,7 +74,7 @@ async function conferirQuemConfirmaOInicio(cenario: CenarioConfirmacao) {
   ).toBe(400);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: `${rota}/confirmar-inicio`,
         corpo: { revisao: 3, confirmar: true },
@@ -92,7 +91,7 @@ async function conferirConfirmacaoComFonteAlterada(cenario: CenarioConfirmacao) 
   await cliente.query("UPDATE nucleo.vinculo SET data_admissao = '1981-01-01' WHERE id = $1", [vinculoId]);
   expect(
     (
-      await requisitarApi(portaHttps, caPem, {
+      await requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: rotaConfirmarInicio,
         corpo: confirmacaoInicial,
@@ -107,7 +106,7 @@ async function conferirConfirmacaoComFonteAlterada(cenario: CenarioConfirmacao) 
     await escritaDuranteConfirmacao.query('UPDATE nucleo.vinculo SET cargo_descricao = cargo_descricao WHERE id = $1', [
       vinculoId,
     ]);
-    const ocupada = await requisitarApi(portaHttps, caPem, {
+    const ocupada = await requisitarApi(portaHttps, {
       metodo: 'POST',
       rota: rotaConfirmarInicio,
       corpo: confirmacaoInicial,
@@ -126,7 +125,7 @@ async function confirmarConcorrentemente(cenario: CenarioConfirmacao) {
   const { portaHttps } = cenario.ambiente;
   const confirmacoes = await Promise.all(
     [1, 2].map(() =>
-      requisitarApi(portaHttps, caPem, {
+      requisitarApi(portaHttps, {
         metodo: 'POST',
         rota: rotaConfirmarInicio,
         corpo: confirmacaoInicial,
@@ -206,7 +205,7 @@ async function conferirConfirmanteInconsistente(
       autorIncorreto,
       idAjustado,
     ]);
-    const inconsistente = await requisitarApi(portaHttps, caPem, {
+    const inconsistente = await requisitarApi(portaHttps, {
       metodo: 'GET',
       rota: `/api/v1/documentos/${idAjustado}`,
       cookie: autor.cookie,

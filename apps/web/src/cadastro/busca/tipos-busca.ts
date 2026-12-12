@@ -2,7 +2,8 @@ import type { TipoDtc } from '@sisdoc/contratos';
 import type { ReactNode } from 'react';
 import type { Rota } from '../../aplicacao/rotas';
 import type { Servidor } from '../../dtc/contexto';
-import type { Consulta, Props, ProtecaoEdicao } from '../contexto';
+import type { Props, ProtecaoEdicao } from '../contexto';
+import type { Consulta } from './memoria-busca';
 import type { AbrirDocumentoServidor } from '../documentos-servidor';
 import type { AbrirCopia } from '../ficha/tipos-ficha';
 

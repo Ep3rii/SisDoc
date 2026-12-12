@@ -1,7 +1,6 @@
 import { rascunhoDofSchema } from '@sisdoc/contratos';
 import { randomUUID } from 'node:crypto';
 import { expect } from 'vitest';
-import { caPem } from '../constantes';
 import type { SaidaDe } from '../contexto';
 import { requisitarApi } from '../http';
 import type { conferirReducaoERegraDoRascunho } from './rascunho-reducao-e-regra';
@@ -19,7 +18,7 @@ export async function conferirBlocosDoRascunho(contexto: Contexto) {
   const { admissaoEsperada, analista, coordenador, entrada, motivo } = contexto;
   const { portaHttps } = contexto.ambiente;
 
-  const criacaoBlocos = await requisitarApi(portaHttps, caPem, {
+  const criacaoBlocos = await requisitarApi(portaHttps, {
     metodo: 'POST',
     rota: '/api/v1/documentos',
     corpo: { calculo: entrada, motivo, admissaoEsperada },
@@ -115,7 +114,7 @@ async function gravarEConferirBlocosCifrados(
   documentoId: string,
 ) {
   const { portaHttps, analista, rotaBlocos, proposta, primeiroBloco, segundoBloco } = cenario;
-  const blocosCriados = await requisitarApi(portaHttps, caPem, {
+  const blocosCriados = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: rotaBlocos,
     corpo: proposta,
@@ -197,7 +196,7 @@ async function reordenarEConferirBlocos({
   segundoBloco,
 }: CenarioBlocos): Promise<Bloco[]> {
   const reordenados = [segundoBloco, { ...primeiroBloco, ativo: false }];
-  const reordenacao = await requisitarApi(portaHttps, caPem, {
+  const reordenacao = await requisitarApi(portaHttps, {
     metodo: 'PATCH',
     rota: rotaBlocos,
     corpo: { revisao: 2, motivo: motivoBlocos, blocos: reordenados },
@@ -214,7 +213,7 @@ async function reordenarEConferirBlocos({
   ]) {
     expect(
       (
-        await requisitarApi(portaHttps, caPem, {
+        await requisitarApi(portaHttps, {
           metodo: 'PATCH',
           rota: rotaBlocos,
           corpo: invalido,

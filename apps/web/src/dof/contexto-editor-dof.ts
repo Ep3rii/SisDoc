@@ -1,5 +1,6 @@
 import type { RascunhoDof } from '@sisdoc/contratos';
 import type { EtapaDof } from '../aplicacao/rotas';
+import { DEDUCOES_ANUAIS, INCORPORACOES_ANUAIS } from '../compartilhado/glossario';
 
 export type Props = {
   pessoaId: string;
@@ -33,16 +34,7 @@ export type Props = {
   confirmarSaida: () => boolean;
 };
 
-export const campos = [
-  ['faltas', 'Faltas'],
-  ['ts', 'T/S'],
-  ['pf', 'P/F'],
-  ['ip', 'I/P'],
-  ['outros', 'Outros'],
-  ['pb', 'PB'],
-  ['pv', 'PV'],
-  ['licencaPremio', 'Licença-prêmio'],
-] as const;
+export const campos = [...DEDUCOES_ANUAIS, ...INCORPORACOES_ANUAIS] as const;
 export type Campo = (typeof campos)[number][0];
 export type ValoresAno = Partial<Record<Campo, string>>;
 

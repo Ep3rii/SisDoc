@@ -2,7 +2,7 @@
 // Só apresentação: o dado gravado não muda. O código gravado (ex.: FERIAS) continua indo à API no filtro, e um código
 // desconhecido aparece como veio, sem tradução inventada. Os códigos são os do banco (esquema.sql,
 // historico_funcional_tipo_check, historico_financeiro_tipo_check, situacao e terço das férias).
-import { dataTabela } from '../compartilhado/datas-tabela';
+import { dataTabela } from '../../compartilhado/datas-tabela';
 
 export type TabelaHistorico = 'historico_funcional' | 'historico_financeiro';
 

@@ -2,7 +2,7 @@ import type { SituacaoEmissao } from '@sisdoc/contratos';
 import type { JSX, RefObject } from 'react';
 import { EMISSAO_INDISPONIVEL_MODELO } from '../../compartilhado/glossario';
 import { PainelEmissao } from '../../documentos/emissao';
-import type { ItemDocumento } from '../comum';
+import type { ItemDocumento } from '../../documentos/item-documento';
 
 /** Antes da revisão (FR-018): o aviso do modelo vem antes da confirmação e dos botões; estático ao abrir. */
 export function AvisoModeloDecisao({ rotulo, recusado }: { rotulo: string; recusado: boolean }): JSX.Element {

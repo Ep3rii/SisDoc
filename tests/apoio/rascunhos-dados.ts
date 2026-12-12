@@ -10,6 +10,7 @@ import {
   type SolicitarCalculoDof,
 } from '@sisdoc/contratos';
 import { cpfSintetico } from './dados-sinteticos.js';
+import { anosDeclaradosEntre } from './periodos-sinteticos.js';
 
 export const pessoaId = '11111111-1111-4111-8111-111111111111';
 export const vinculoId = '22222222-2222-4222-8222-222222222222';
@@ -236,18 +237,7 @@ export function semearRascunho(estado: Simulacao, autorId: string, extras: Parti
     inicio: '1980-01-01',
     fim: '2024-12-31',
     confirmacaoDados: true,
-    anos: Array.from({ length: 45 }, (_, indice) => ({
-      ano: 1980 + indice,
-      abrangencia: 'intervalo_declarado',
-      faltas: 0,
-      ts: 0,
-      pf: 0,
-      ip: 0,
-      outros: 0,
-      pb: 0,
-      pv: 0,
-      licencaPremio: 0,
-    })),
+    anos: anosDeclaradosEntre(1980, 45),
   });
   const agora = new Date().toISOString();
   estado.rascunho = {

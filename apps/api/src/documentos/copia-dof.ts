@@ -13,12 +13,11 @@ import type { PoolClient } from 'pg';
 import { calcularDofNaTransacao } from '../calculos/calculos';
 import { TEMPLATE_DOF_PROVISORIO, VERSAO_BLOCO_VAZIO } from '../esquema/constantes';
 import { auditarConsultaFuncional } from '../seguranca/auditoria-funcional';
-import type { SessaoAutenticada } from '../seguranca/autenticacao';
-import { perfilPermiteAcao } from '../seguranca/permissoes';
 import { entradaOrdenada, mudancas, tentarBloqueioFonte } from './contexto-dof';
 import type { ContextoEmissaoDof, DependenciasEmissaoDof } from './dependencias-emissao-dof';
 import { alvoNoDocumento, recusarComAuditoria } from './recusa-auditada';
 import type { Falha, Tentativa } from './resultado-transacao';
+import { podeCopiarEmissao } from './situacao-emissao';
 import { decifrarSnapshotEmissao } from './snapshot-emissao';
 
 type OrigemCopiaDof = {
@@ -79,19 +78,6 @@ const SQL_GRAVAR_PROCESSO_COPIADO = `
         UPDATE documentos.documento SET processo_cifrado = $1, atualizado_por = $2, atualizado_em = now(),
           revisao = revisao + 1 WHERE id = $3
       `;
-
-/** Autor ou emitente; os demais só com histórico de terceiros e permissão de criar rascunho. */
-function podeCopiarEmissao(
-  sessao: SessaoAutenticada,
-  origem: Pick<OrigemCopiaDof, 'criado_por' | 'emitido_por'>,
-): boolean {
-  return (
-    origem.criado_por === sessao.usuario.id ||
-    origem.emitido_por === sessao.usuario.id ||
-    (perfilPermiteAcao(sessao.usuario.papel, 'historico_terceiros') &&
-      perfilPermiteAcao(sessao.usuario.papel, 'criar_rascunho'))
-  );
-}
 
 /** O snapshot tem de ser da emissão e do documento consultados; o contrário é inconsistência (erro interno). */
 function lerSnapshotDaOrigem(

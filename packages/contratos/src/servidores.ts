@@ -1,11 +1,11 @@
 // Consulta do cadastro no modelo de dados alvo (spec 000-baseline, US3):
 // pessoa (CPF) → matrícula → vínculo (matrícula + número) → dependentes e históricos.
 import { z } from 'zod';
-import { cpfSchema } from './dominio';
+import { cpfSchema, tipoDocumentoSchema } from './dominio';
 import { normalizarNomeBusca } from './identificadores';
+import { SEM_CONTROLE_ASCII } from './internos/texto-seguro';
+import { tipoBuscaSchema, validarTermoBusca } from './internos/termo-busca';
 import { limitePaginaSchema } from './paginacao';
-
-const tipoBuscaSchema = z.enum(['nome', 'cpf', 'matricula']);
 
 export const MENSAGEM_SEM_TERMO = 'Informe o termo de busca.';
 
@@ -15,32 +15,12 @@ export const MENSAGEM_SEM_TERMO = 'Informe o termo de busca.';
  */
 export const buscarServidoresQuerySchema = z
   .strictObject({
-    q: z
-      .string({ error: MENSAGEM_SEM_TERMO })
-      .trim()
-      .min(1, MENSAGEM_SEM_TERMO)
-      .max(200)
-      // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no termo de busca
-      .regex(/^[^\x00-\x1f\x7f]+$/),
+    q: z.string({ error: MENSAGEM_SEM_TERMO }).trim().min(1, MENSAGEM_SEM_TERMO).max(200).regex(SEM_CONTROLE_ASCII),
     tipo: tipoBuscaSchema.optional(),
     cursor: z.uuid().optional(),
     limite: limitePaginaSchema.prefault('50'),
   })
-  .superRefine((dados, contexto) => {
-    if (dados.tipo === 'nome' && normalizarNomeBusca(dados.q).length < 3) {
-      contexto.addIssue({
-        code: 'custom',
-        path: ['q'],
-        message: 'Informe ao menos três caracteres para buscar por nome.',
-      });
-    }
-    if (dados.tipo === 'cpf' && !cpfSchema.safeParse(dados.q).success) {
-      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Informe um CPF válido.' });
-    }
-    if (dados.tipo === 'matricula' && dados.q.length > 15) {
-      contexto.addIssue({ code: 'custom', path: ['q'], message: 'Matrícula excede o limite permitido.' });
-    }
-  });
+  .superRefine((dados, contexto) => validarTermoBusca(dados.tipo, dados.q, contexto));
 
 const dataOpcional = z.iso.date().nullable();
 const textoOpcional = z.string().nullable();
@@ -55,14 +35,7 @@ const textoOpcionalCadastro = (maximo = 200) =>
     .nullable()
     .transform((valor) => valor || null);
 /** Exige texto cadastral não vazio, dentro do limite e sem controles ASCII. */
-const textoCadastro = (maximo: number) =>
-  z
-    .string()
-    .trim()
-    .min(1)
-    .max(maximo)
-    // eslint-disable-next-line no-control-regex -- recusa caracteres de controle ASCII no texto de cadastro
-    .regex(/^[^\x00-\x1f\x7f]+$/);
+const textoCadastro = (maximo: number) => z.string().trim().min(1).max(maximo).regex(SEM_CONTROLE_ASCII);
 
 /** CPF mascarado da busca (D8): só os seis dígitos centrais, como `***.000.001-**`. */
 export const cpfMascaradoSchema = z.string().regex(/^\*\*\*\.\d{3}\.\d{3}-\*\*$/);
@@ -143,7 +116,7 @@ export const documentosServidorSchema = z.strictObject({
       vinculoId: z.uuid(),
       matricula: z.string(),
       numeroVinculo: z.number().int().min(1),
-      tipo: z.enum(['DOF', 'DTC_IPAM', 'DTC_COMISSIONADO', 'DTC_INSS']),
+      tipo: tipoDocumentoSchema,
       situacao: z.enum(['rascunho', 'encaminhado', 'conferido', 'emitido', 'cancelado']),
       atualizadoEm: z.iso.datetime(),
       numero: z.string().nullable(),

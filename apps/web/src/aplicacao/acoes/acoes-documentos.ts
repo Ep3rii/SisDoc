@@ -1,7 +1,7 @@
 import type { AbaDocumentos, TipoDtc } from '@sisdoc/contratos';
-import type { DicaDocumento } from '../../documentos/lista-documentos';
 import type { Servidor } from '../../dtc/contexto';
-import { grupoDoTipo, rotaDoDocumento, rotaDoDocumentoNaAba } from '../telas-rota';
+import { grupoDoTipo, rotaDoDocumento } from '../telas-rota';
+import { abrirDocumentoComDica } from './abrir-documento-com-dica';
 import type { AcoesDocumentos, ContextoAcoes, SituacaoNaFicha } from '../tipos-aplicacao';
 
 const ABA_DA_SITUACAO: Record<SituacaoNaFicha, AbaDocumentos> = {
@@ -39,11 +39,7 @@ export function criarAcoesDocumentos(contexto: ContextoAcoes, informar: (texto: 
     registrarPendencia(false);
     const aba = ABA_DA_SITUACAO[situacao];
     const grupo = grupoDoTipo(tipo);
-    const dica: DicaDocumento = { aba, ...(tipo !== 'DOF' ? { tipo } : {}) };
-    ultimaLista.current[grupo] = dica;
-    contexto.setDicaDocumento(dica);
-    contexto.setDocumentoInicial(undefined);
-    contexto.ir(rotaDoDocumentoNaAba(grupo, documentoId, aba));
+    abrirDocumentoComDica(contexto, grupo, documentoId, { aba, ...(tipo !== 'DOF' ? { tipo } : {}) });
   };
   const novaDtc = (tipo: TipoDtc, servidor: Servidor): void => {
     if (!contexto.podeSalvar || !confirmarSaida()) return;

@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type RefObject } from 'react';
 import type { Rota } from '../../aplicacao/rotas';
 import { falhaDaLista } from '../../compartilhado/estado-conteudo';
 import { usePaginacaoCursor } from '../../compartilhado/paginacao';
-import { gravarCursoresNoHistorico, memoriaBusca, type Consulta, type Props } from '../contexto';
+import type { Props } from '../contexto';
+import { gravarCursoresNoHistorico, memoriaBusca, type Consulta } from './memoria-busca';
 import { buscarPaginaDeServidores, type PaginaLida } from './leitura-busca';
 
 type EntradaBusca = {

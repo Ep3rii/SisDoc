@@ -3,6 +3,7 @@
 // Somente leitura no banco; o arquivo vai para a pasta backup da instalação.
 import path from 'node:path';
 import { Client } from 'pg';
+import { opcoesConexaoAplicativo } from '../banco';
 import { arquivoConfiguracao, carregarConfiguracao } from '../configuracao';
 import { lerUsuariosDoBanco, sha256 } from './arquivo-usuarios';
 import { carimbo } from './carimbo';
@@ -11,14 +12,7 @@ import { gravarExclusivo } from './gravacao-exclusiva';
 async function executar(): Promise<void> {
   const caminhoConfiguracao = arquivoConfiguracao();
   const configuracao = await carregarConfiguracao(caminhoConfiguracao);
-  const cliente = new Client({
-    host: configuracao.banco.host,
-    port: configuracao.banco.porta,
-    database: configuracao.banco.nome,
-    user: configuracao.banco.usuario,
-    password: configuracao.banco.senha,
-    connectionTimeoutMillis: 5000,
-  });
+  const cliente = new Client(opcoesConexaoAplicativo(configuracao));
   await cliente.connect();
   let conteudo: string;
   let total: number;

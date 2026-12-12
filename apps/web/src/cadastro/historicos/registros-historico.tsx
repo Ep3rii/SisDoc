@@ -1,7 +1,7 @@
 import type { JSX } from 'react';
 import { EstadoConteudo } from '../../compartilhado/estado-conteudo';
 import { Paginacao, type usePaginacaoCursor } from '../../compartilhado/paginacao';
-import type { TabelaHistorico } from '../rotulos-historico';
+import type { TabelaHistorico } from './rotulos-historico';
 import { TabelaDoHistorico } from './tabela-historico';
 import { TAMANHO, type LeituraReferencia } from './use-referencia';
 

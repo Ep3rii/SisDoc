@@ -1,23 +1,22 @@
 // Conversão das células lidas dos arquivos do pacote para os valores do layout de carga (datas e
 // horas do Excel, valores com 2 casas, inteiros). Nada além do formato é corrigido.
+import { COLUNAS_NUCLEO, type TipoFisico } from './tabelas-nucleo';
 
-const COLUNAS_DATA = new Set([
-  'data_nascimento',
-  'rg_data_expedicao',
-  'data_nomeacao',
-  'data_posse',
-  'data_exercicio',
-  'data_admissao',
-  'data_desligamento',
-  'data_inicio',
-  'data_fim',
-  'aquisitivo_inicio',
-  'aquisitivo_fim',
-  'vigencia_tabela',
-]);
-const COLUNAS_HORA = new Set(['horario_inicio', 'horario_fim']);
-const COLUNAS_INTEIRO = new Set(['numero_vinculo', 'jornada_semanal', 'seq', 'id', 'dias', 'evento_jornada_semanal']);
-const COLUNAS_VALOR = new Set(['valor']);
+/** Colunas lógicas de um tipo, tiradas do mapeamento do núcleo: uma coluna nova já entra na conversão. */
+function colunasDoTipo(tipo: TipoFisico): Set<string> {
+  return new Set(
+    Object.values(COLUNAS_NUCLEO)
+      .flat()
+      .filter((coluna) => coluna.tipo === tipo)
+      .map((coluna) => coluna.logica),
+  );
+}
+
+const COLUNAS_DATA = colunasDoTipo('data');
+const COLUNAS_HORA = colunasDoTipo('hora');
+// seq e id identificam a linha e ficam fora de COLUNAS_NUCLEO.
+const COLUNAS_INTEIRO = new Set([...colunasDoTipo('inteiro'), 'seq', 'id']);
+const COLUNAS_VALOR = colunasDoTipo('valor');
 
 /** Data do arquivo: AAAA-MM-DD, ou número de série do Excel (célula de data em XLSX). */
 function converterData(valor: string): string {

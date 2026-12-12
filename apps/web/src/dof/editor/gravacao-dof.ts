@@ -8,6 +8,8 @@ import {
   type SolicitarCalculoDof,
 } from '@sisdoc/contratos';
 import type { RefObject } from 'react';
+import type { ChaveEmissaoRevisao } from '../../compartilhado/chave-emissao';
+import { erroSemResposta } from '../../compartilhado/erro-gesto-composto';
 import { api, ErroApi } from '../../infraestrutura/api';
 import { retrato, type EstadoCalculoDof } from './comparacao-dof';
 import type { FontesPreviaDof } from './previa-editor-dof';
@@ -52,7 +54,7 @@ export type ContextoGestosDof = EntradaGestosDof & {
   blocosNaTela: RefObject<BlocoRascunhoDof[]>;
   processoNaTela: RefObject<{ processo: string; removerProcesso: boolean }>;
   salvando: RefObject<boolean>;
-  chaveEmissao: RefObject<{ revisao: number; valor: string } | null>;
+  chaveEmissao: RefObject<ChaveEmissaoRevisao | null>;
 };
 
 /** Os dois passos de que os gestos compostos dependem, ambos do mesmo render. */
@@ -165,8 +167,7 @@ export async function gravarRascunhoDof(
     contexto.setMensagem(mensagemSalvo(salvo));
     return salvo;
   } catch (erro) {
-    if (contexto.ativa.current)
-      contexto.onErro(erro instanceof ErroApi && erro.status === 0 ? new ErroApi(0, SEM_CONEXAO) : erro);
+    if (contexto.ativa.current) contexto.onErro(erroSemResposta(erro, SEM_CONEXAO));
     return null;
   } finally {
     contexto.salvando.current = false;
