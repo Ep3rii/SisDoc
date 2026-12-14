@@ -12,6 +12,7 @@ import {
   manifestoSintetico,
   pastaTemporariaZip,
   type ArquivoSintetico,
+  type OpcoesZipSintetico,
   type PastaTemporaria,
 } from './apoio/base18-sintetica';
 import { cpfSintetico } from './apoio/dados-sinteticos';
@@ -37,9 +38,9 @@ describe('Regras do pacote da base de 18 tabelas', () => {
     await pasta?.remover();
   });
 
-  async function zip(arquivos: readonly ArquivoSintetico[]): Promise<string> {
+  async function zip(arquivos: readonly ArquivoSintetico[], opcoes: OpcoesZipSintetico = {}): Promise<string> {
     contador += 1;
-    return escreverZipSintetico(pasta.caminho(`pacote-${contador}.zip`), arquivos, { metodo: 8 });
+    return escreverZipSintetico(pasta.caminho(`pacote-${contador}.zip`), arquivos, { metodo: 8, ...opcoes });
   }
 
   async function nadaGravado(): Promise<void> {
@@ -88,18 +89,21 @@ describe('Regras do pacote da base de 18 tabelas', () => {
     return amb.esperarSituacao(String(resposta.json?.id), ['conferida', 'recusada', 'descartada']);
   }
 
-  it('P1: recusa o nome fora da lista, com o nome na recusa; o pacote certo passa', async () => {
+  it('P1 dispara: recusa o nome fora da lista, com o nome na recusa', async () => {
     await recusaNoEnvio(comNomeForaDaLista(arquivosBase18(opcoesBase)), 'P1', 'planilha_extra.csv');
+  });
+
+  it('P1 não dispara: o pacote só com os nomes da lista passa', async () => {
     expect((await conferida(arquivosBase18(opcoesBase), DATA_CORTE)).situacao).toBe('conferida');
   });
 
-  it('P2: recusa planilha não financeira ausente e pacote sem nenhum ano do financeiro', async () => {
+  it('P2 dispara: recusa planilha não financeira ausente e pacote sem nenhum ano do financeiro', async () => {
     await recusaNoEnvio(semArquivo(arquivosBase18(opcoesBase), 'ferias.csv'), 'P2', 'ferias.csv');
     const semFinanceiro = arquivosBase18(opcoesBase).filter((item) => !item.nome.startsWith('lancamento_'));
     await recusaNoEnvio(semFinanceiro, 'P2', 'lancamento_financeiro_<aaaa>.csv');
   });
 
-  it('P2 (até a P16): falta de ano do financeiro que já existe no banco dispara; com o ano, não', async () => {
+  it('P2 não dispara com o ano do financeiro que já existe no banco; sem ele, dispara (até a P16)', async () => {
     const arquivos = [
       { caminho: 'x', nome: 'lancamento_financeiro_2024.csv', planilha: 'lancamento_financeiro', ano: 2024 },
     ];
@@ -108,7 +112,7 @@ describe('Regras do pacote da base de 18 tabelas', () => {
     await expect(regras.anosFinanceiroNoBanco(amb.servico().pool)).resolves.toEqual([]);
   });
 
-  it('P3: recusa a mesma planilha ou o mesmo ano em pastas diferentes', async () => {
+  it('P3 dispara: recusa a mesma planilha ou o mesmo ano em pastas diferentes', async () => {
     await recusaNoEnvio(comDuplicadaEmPasta(arquivosBase18(opcoesBase), 'pessoa.csv'), 'P3', 'pessoa.csv');
     await recusaNoEnvio(
       comDuplicadaEmPasta(arquivosBase18(opcoesBase), 'lancamento_financeiro_2024.csv', 'outra/'),
@@ -117,12 +121,24 @@ describe('Regras do pacote da base de 18 tabelas', () => {
     );
   });
 
-  it('P5: manifesto com linhas ou SHA-256 diferentes recusa na leitura; igual aceita e manda na data de corte', async () => {
+  it('P3 não dispara: todas as planilhas, uma vez cada, dentro da mesma pasta', async () => {
+    const resposta = await amb.enviarPacote(await zip(arquivosBase18(opcoesBase), { pasta: 'base/' }), {
+      dataCorte: DATA_CORTE,
+    });
+    expect(resposta.status, resposta.corpo).toBe(202);
+    const carga = await amb.esperarSituacao(String(resposta.json?.id), ['conferida', 'recusada', 'descartada']);
+    expect(carga.situacao, carga.motivoRecusa ?? '').toBe('conferida');
+  });
+
+  it('P5 não dispara: manifesto igual ao pacote aceita e manda na data de corte', async () => {
     const arquivos = arquivosBase18(opcoesBase);
     const manifesto = await manifestoSintetico(arquivos, '2025-06-30');
     const certo = await conferida([...arquivos, manifesto], DATA_CORTE);
     expect(certo).toMatchObject({ situacao: 'conferida', manifesto: true, dataCorte: '2025-06-30' });
+  });
 
+  it('P5 dispara: manifesto com linhas ou SHA-256 diferentes recusa na leitura', async () => {
+    const manifesto = await manifestoSintetico(arquivosBase18(opcoesBase), '2025-06-30');
     const outroSha = arquivosBase18({ ...opcoesBase, semente: 7 });
     const comShaErrado = await conferida([...outroSha, manifesto]);
     expect(comShaErrado.situacao).toBe('recusada');

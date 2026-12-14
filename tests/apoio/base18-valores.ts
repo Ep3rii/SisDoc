@@ -43,7 +43,7 @@ function textoSorteado(sorteio: Sorteio, campo: CampoPlanilha): string {
   if (tamanho === 2) return UFS[inteiroEntre(sorteio, 0, UFS.length - 1)];
   if (tamanho <= 5) return letras(sorteio, Math.min(tamanho, 2));
   const palavra = PALAVRAS[inteiroEntre(sorteio, 0, PALAVRAS.length - 1)];
-  return `${palavra} ${letras(sorteio, 3)}`.slice(0, tamanho);
+  return `${palavra} ${letras(sorteio, 3)}`.slice(0, tamanho).trimEnd();
 }
 
 /** Valor genérico pelo tipo do campo, para os campos que não são chave entre planilhas. */
@@ -75,21 +75,21 @@ export type ServidorSintetico = {
   idFuncionario: string;
 };
 
+/** A matrícula do SIARH tem 7 dígitos (K7); a matrícula NÚMERO-N do SisDoc é numfunc-numvinc. */
 export function servidorSintetico(indice: number): ServidorSintetico {
-  const numfunc = String(10000 + indice);
   return {
     indice,
     codPessoa: String(500000 + indice),
     cpf: cpfSintetico(indice),
-    numfunc,
+    numfunc: String(10000 + indice),
     numvinc: '1',
-    matricula: `${numfunc}-1`,
+    matricula: String(1000000 + indice),
     idFuncionario: String(900000 + indice),
   };
 }
 
 /** Catálogos compartilhados: eventos da folha e fatores da avaliação. */
-export const TOTAL_EVENTOS = 30;
+export const TOTAL_EVENTOS = 40;
 export const TOTAL_FATORES = 5;
 
 export const codigoEvento = (posicao: number): string => String(1000 + (posicao % TOTAL_EVENTOS));

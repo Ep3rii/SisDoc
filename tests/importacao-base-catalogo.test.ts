@@ -1,9 +1,39 @@
 // Spec 003, fatia 1 (T008, parte estrutural; FR-022 a FR-032; contracts/depara-e-catalogo.md, seções 1 e 3): o
-// catálogo versão 1 tem cada regra da fonte detalhada, com a etapa e o efeito dela. A cobertura "dispara / não
-// dispara" de cada regra entra nas fatias 3 e 4.
+// catálogo versão 1 tem cada regra da fonte detalhada, com a etapa e o efeito dela. Fatia 3 (T063): toda regra
+// ativa das etapas pacote, (a), (b), (c) e as X3 a X6 da (f) têm um caso "<código> dispara" e um "<código> não
+// dispara" nos tests/importacao-base-*.test.ts; as etapas (d), (e), X1, X2 e N37 entram nas fatias 4 e 8.
+// Só lê o catálogo e os arquivos de teste; sem banco.
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
 import { CATALOGO_REGRAS, ERROS_INJETADOS } from '@sisdoc/contratos';
 import { describe, expect, it } from 'vitest';
 import { errosInjetadosDaFonte, regrasDaFonte } from './apoio/fonte-regras';
+
+/** Regras cobertas até a fatia 3: as etapas inteiras e, da (f), só as da correspondência. */
+const ETAPAS_COBERTAS: ReadonlySet<string> = new Set(['pacote', 'a', 'b', 'c']);
+const REGRAS_F_COBERTAS: ReadonlySet<string> = new Set(['X3', 'X4', 'X5', 'X6']);
+const CASOS_EXIGIDOS = ['dispara', 'não dispara'] as const;
+
+/** Título literal de it/test (não conta it.skip nem it.todo); o título pode vir na linha seguinte. */
+const TITULO_DE_CASO = /\b(?:it|test)(?:\.concurrent)?\(\s*(['"`])((?:\\.|(?!\1)[^\\])*?)\1/g;
+const CODIGO_NO_TITULO = /(?<!\w)([A-Z]\d+[a-z]?) (não dispara|dispara)\b/g;
+
+function titulosDosTestes(): string[] {
+  const pasta = path.join(process.cwd(), 'tests');
+  const arquivos = readdirSync(pasta).filter((nome) => /^importacao-base-.+\.test\.ts$/.test(nome));
+  return arquivos.flatMap((nome) =>
+    [...readFileSync(path.join(pasta, nome), 'utf8').matchAll(TITULO_DE_CASO)].map((achado) => achado[2]),
+  );
+}
+
+/** Para cada código, os casos ("dispara", "não dispara") que aparecem nos títulos. */
+function casosPorCodigo(titulos: readonly string[]): Map<string, Set<string>> {
+  const casos = new Map<string, Set<string>>();
+  for (const titulo of titulos)
+    for (const [, codigo, caso] of titulo.matchAll(CODIGO_NO_TITULO))
+      casos.set(codigo, (casos.get(codigo) ?? new Set<string>()).add(caso));
+  return casos;
+}
 
 describe('catálogo de regras versão 1 (spec 003, fatia 1)', () => {
   it('tem exatamente as regras da fonte detalhada, com códigos únicos', () => {
@@ -55,5 +85,26 @@ describe('catálogo de regras versão 1 (spec 003, fatia 1)', () => {
     const esperado = new Map([...fonte].map(([tipo, regras]) => [tipo, regras.filter((regra) => codigos.has(regra))]));
     expect(doCatalogo).toEqual(esperado);
     expect(ERROS_INJETADOS.flatMap((erro) => erro.regras).filter((regra) => !codigos.has(regra))).toEqual([]);
+  });
+
+  it('cada tipo de erro injetado aponta ao menos uma regra ativa existente no catálogo', () => {
+    const ativas = new Set(CATALOGO_REGRAS.filter((regra) => regra.situacao === 'ativa').map((regra) => regra.codigo));
+    const semRegra = ERROS_INJETADOS.filter(
+      (erro) => erro.regras.length === 0 || erro.regras.some((regra) => !ativas.has(regra)),
+    ).map((erro) => `${erro.tipo}: ${erro.regras.join(', ')}`);
+    expect(semRegra).toEqual([]);
+  });
+
+  it('cobertura: cada regra ativa da fatia 3 tem um caso "dispara" e um "não dispara" nos testes da base', () => {
+    const casos = casosPorCodigo(titulosDosTestes());
+    const exigidas = CATALOGO_REGRAS.filter(
+      (regra) =>
+        regra.situacao === 'ativa' && (ETAPAS_COBERTAS.has(regra.etapa) || REGRAS_F_COBERTAS.has(regra.codigo)),
+    );
+    expect(exigidas.length).toBeGreaterThan(60);
+    const faltando = exigidas.flatMap((regra) =>
+      CASOS_EXIGIDOS.filter((caso) => !casos.get(regra.codigo)?.has(caso)).map((caso) => `${regra.codigo} ${caso}`),
+    );
+    expect(faltando).toEqual([]);
   });
 });

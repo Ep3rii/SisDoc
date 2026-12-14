@@ -30,7 +30,7 @@ const { ImportacoesService } = carregar(
 const DATA_CORTE = '2025-12-31';
 
 describe('Recebimento do pacote da base de 18 tabelas', () => {
-  const amb = prepararAmbienteImportacaoBase({ prefixo: 'imprec' });
+  const amb = prepararAmbienteImportacaoBase({ prefixo: 'imprec', correspondencias: false });
   let pasta: PastaTemporaria;
   let pacote = '';
 

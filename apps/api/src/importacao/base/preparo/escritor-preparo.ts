@@ -2,8 +2,10 @@
 // em `unnest`. Os campos cifrados entram já cifrados (contexto da carga) e o CPF também em HMAC.
 import { createHash } from 'node:crypto';
 import type { PlanilhaBase } from '@sisdoc/contratos';
-import type { ContextoCifra, ProtetorDados } from '../../../seguranca/protecao-dados';
-import { colunasPreparo, converterCanonico, type ColunaPreparo } from '../linha/tipos-campo';
+import type { ProtetorDados } from '../../../seguranca/protecao-dados';
+import { valorDaColuna, type ValorSql } from '../linha/cifragem-linha';
+import type { ValorCanonico } from '../linha/ocorrencia-linha';
+import { colunasPreparo, converterCanonico } from '../linha/tipos-campo';
 
 export const TAMANHO_LOTE_PREPARO = 5000;
 
@@ -19,7 +21,13 @@ export type RegistroPreparo = {
   valores: Readonly<Record<string, string>> | null;
 };
 
-type ValorSql = string | boolean | Buffer | null;
+/** Linha pronta para o preparo: o estado e os valores canônicos por campo (nulos quando a linha não tem valores). */
+export type LinhaPreparo = {
+  linha: number;
+  bruto: string;
+  estado: 'formato_ok' | 'rejeitada';
+  valores: Readonly<Record<string, ValorCanonico>> | null;
+};
 
 const comandos = new Map<string, string>();
 
@@ -36,66 +44,51 @@ function comandoInsercao(planilha: PlanilhaBase): string {
   return comando;
 }
 
-function contextoCifra(contexto: ContextoPreparo, planilha: PlanilhaBase, coluna: string): ContextoCifra {
-  return { schema: 'importacao', tabela: `preparo_${planilha.nome}`, registroId: contexto.cargaId, campo: coluna };
-}
-
-/** Valor da coluna, ou `undefined` quando o texto não está no formato canônico (a linha é rejeitada). */
-function valorDaColuna(
-  contexto: ContextoPreparo,
-  planilha: PlanilhaBase,
-  coluna: ColunaPreparo,
-  texto: string,
-): ValorSql | undefined {
-  const convertido = converterCanonico(coluna.campo, texto);
-  if (!convertido.valido) return undefined;
-  if (convertido.valor === null || coluna.origem === 'valor') return convertido.valor;
-  const valor = String(convertido.valor);
-  if (coluna.origem === 'cifra')
-    return contexto.protetor.cifrar(Buffer.from(valor, 'utf8'), contextoCifra(contexto, planilha, coluna.coluna));
-  try {
-    return contexto.protetor.hashCpf(valor);
-  } catch {
-    return undefined;
-  }
-}
-
-/** Valores tipados do registro; nulo quando a linha é rejeitada (G3 ou valor fora do formato canônico). */
-function valoresDoRegistro(
-  contexto: ContextoPreparo,
-  planilha: PlanilhaBase,
-  registro: RegistroPreparo,
-): ValorSql[] | null {
-  if (registro.valores === null) return null;
-  const valores: ValorSql[] = [];
+/** Converte no formato canônico (caminho da fatia 2, sem as regras da etapa a): fora do formato rejeita a linha. */
+function linhaCanonica(planilha: PlanilhaBase, registro: RegistroPreparo): LinhaPreparo {
+  if (registro.valores === null) return { ...registro, estado: 'rejeitada', valores: null };
+  const valores: Record<string, ValorCanonico> = {};
   for (const coluna of colunasPreparo(planilha)) {
-    const valor = valorDaColuna(contexto, planilha, coluna, registro.valores[coluna.campo.nome] ?? '');
-    if (valor === undefined) return null;
-    valores.push(valor);
+    const convertido = converterCanonico(coluna.campo, registro.valores[coluna.campo.nome] ?? '');
+    if (!convertido.valido) return { ...registro, estado: 'rejeitada', valores: null };
+    valores[coluna.campo.nome] = convertido.valor;
   }
-  return valores;
+  return { ...registro, estado: 'formato_ok', valores };
 }
 
-/** Grava um lote no preparo com um único INSERT ... SELECT FROM unnest(...). */
+/** Grava as linhas já avaliadas com um único INSERT ... SELECT FROM unnest(...). */
+export async function gravarLinhasPreparo(
+  contexto: ContextoPreparo,
+  planilha: PlanilhaBase,
+  ano: number | null,
+  linhas: readonly LinhaPreparo[],
+): Promise<void> {
+  if (linhas.length === 0) return;
+  const colunas = colunasPreparo(planilha);
+  const cifragem = { protetor: contexto.protetor, cargaId: contexto.cargaId, planilha };
+  const vetores: ValorSql[][] = Array.from({ length: 4 + colunas.length }, () => []);
+  for (const item of linhas) {
+    const valores = colunas.map((coluna) => valorDaColuna(cifragem, coluna, item.valores?.[coluna.campo.nome] ?? null));
+    const invalida = valores.includes(undefined);
+    const fixos = [
+      String(item.linha),
+      ano === null ? null : String(ano),
+      createHash('sha256').update(item.bruto, 'utf8').digest(),
+      invalida ? 'rejeitada' : item.estado,
+    ];
+    fixos.forEach((valor, indice) => vetores[indice].push(valor));
+    valores.forEach((valor, indice) => vetores[4 + indice].push(valor ?? null));
+  }
+  await contexto.cliente.query(comandoInsercao(planilha), vetores);
+}
+
+/** Grava um lote só com a conversão dos formatos canônicos (sem as regras da etapa a). */
 export async function gravarLotePreparo(
   contexto: ContextoPreparo,
   planilha: PlanilhaBase,
   ano: number | null,
   registros: readonly RegistroPreparo[],
 ): Promise<void> {
-  if (registros.length === 0) return;
-  const colunas = colunasPreparo(planilha);
-  const vetores: ValorSql[][] = Array.from({ length: 4 + colunas.length }, () => []);
-  for (const registro of registros) {
-    const valores = valoresDoRegistro(contexto, planilha, registro);
-    const fixos = [
-      String(registro.linha),
-      ano === null ? null : String(ano),
-      createHash('sha256').update(registro.bruto, 'utf8').digest(),
-      valores ? 'formato_ok' : 'rejeitada',
-    ];
-    fixos.forEach((valor, indice) => vetores[indice].push(valor));
-    colunas.forEach((_, indice) => vetores[4 + indice].push(valores ? valores[indice] : null));
-  }
-  await contexto.cliente.query(comandoInsercao(planilha), vetores);
+  const linhas = registros.map((registro) => linhaCanonica(planilha, registro));
+  await gravarLinhasPreparo(contexto, planilha, ano, linhas);
 }

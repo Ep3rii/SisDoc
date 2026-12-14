@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { PLANILHAS_BASE, type NomePlanilha, type PlanilhaBase } from '@sisdoc/contratos';
 import { chavesDaPlanilha, lancamentoDoIndice } from './base18-chaves';
+import { camposCoerentes } from './base18-coerentes';
 import { mulberry32, servidorSintetico, valorPorTipo, type Sorteio } from './base18-valores';
 
 export {
@@ -44,15 +45,20 @@ function sementeDaPlanilha(semente: number, arquivo: string): number {
   return createHash('sha256').update(`${semente}:${arquivo}`).digest().readUInt32LE(0);
 }
 
-function montarLinha(planilha: PlanilhaBase, chaves: Readonly<Record<string, string>>, sorteio: Sorteio): string[] {
-  return planilha.campos.map((campo) => chaves[campo.nome] ?? valorPorTipo(sorteio, campo));
+/** Chaves, depois os campos coerentes; o condicional sem valor coerente fica vazio, o resto é sorteado. */
+function montarLinha(planilha: PlanilhaBase, valores: Readonly<Record<string, string>>, sorteio: Sorteio): string[] {
+  return planilha.campos.map(
+    (campo) => valores[campo.nome] ?? (campo.obrigatorio === 'condicional' ? '' : valorPorTipo(sorteio, campo)),
+  );
 }
 
 function* linhasPorServidor(planilha: PlanilhaBase, servidores: number, sorteio: Sorteio): Generator<string[]> {
   for (let indice = 1; indice <= servidores; indice += 1) {
     const servidor = servidorSintetico(indice);
-    for (const chaves of chavesDaPlanilha(planilha.nome, servidor, servidores)) {
-      yield montarLinha(planilha, chaves, sorteio);
+    const lista = chavesDaPlanilha(planilha.nome, servidor, servidores);
+    for (const [posicao, chaves] of lista.entries()) {
+      const coerentes = camposCoerentes(planilha.nome, servidor, posicao + 1, sorteio);
+      yield montarLinha(planilha, { ...coerentes, ...chaves }, sorteio);
     }
   }
 }
@@ -60,7 +66,7 @@ function* linhasPorServidor(planilha: PlanilhaBase, servidores: number, sorteio:
 function* linhasLancamentos(planilha: PlanilhaBase, ano: number, opcoes: Required<OpcoesBase18>): Generator<string[]> {
   const sorteio = mulberry32(sementeDaPlanilha(opcoes.semente, `lancamento_financeiro_${ano}`));
   for (let indice = 0; indice < opcoes.lancamentosPorAno; indice += 1) {
-    yield montarLinha(planilha, lancamentoDoIndice(indice, ano, opcoes.servidores), sorteio);
+    yield montarLinha(planilha, { ...lancamentoDoIndice(indice, ano, opcoes.servidores) }, sorteio);
   }
 }
 

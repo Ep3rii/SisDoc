@@ -5,6 +5,25 @@ de São Luís), em ordem cronológica inversa. Decisões e justificativas ficam 
 [docs/decisoes](docs/decisoes/); o planejamento das próximas etapas, em
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## 14/12/2026 — spec 003, fatia 3: formato, chaves, integridade, cascata e correspondências (v0.17.0)
+
+Terceira fatia da [spec 003](specs/003-importacao-base-18/spec.md). **Sem mudança de esquema** e com a
+importação nova **desligada** (sem `importacao.base18Liberada`). A conferência passa a aplicar as regras do
+cruzamento interno; nada é gravado no núcleo.
+
+- **Etapa (a), linha a linha** — G2 a G13 e N1 a N38 (exceto N15, N20, N23 e N37), com as normalizações G6,
+  G8, G10, G11a, K1, K2 e K8a gravando o valor original e o normalizado; CPF com dígito inválido rejeita (K3).
+- **Etapas (b), (c) e (f), em SQL sobre o preparo** — chaves e duplicidade (G4, K4 a K7, K17, K19 a K21,
+  K24, K25), integridade entre tabelas (K8 a K18, K22, K23, N15) e correspondências da área (X3 a X6) pela
+  versão fixada na carga; sem versão registrada, toda linha do tipo é rejeitada (P5).
+- **Cascata por causa raiz** — a rejeição desce de pessoa a vínculo, filhas, notas e lançamentos; cada linha
+  aponta a causa raiz original, guardada de forma compacta por causa, planilha e arquivo.
+- **Ocorrências e contagens** — cada ocorrência traz planilha, arquivo, linha, regra, campo e efeito; valor
+  de campo sensível só cifrado. Contagens por planilha: lidas, normalizadas, rejeitadas diretas e em cascata
+  e com aviso.
+- **Listas fechadas do dicionário** — novas em `@sisdoc/contratos` (`dominios-fechados.ts`), fora do conteúdo
+  versionado do catálogo.
+
 ## 14/12/2026 — spec 003, fatia 2: recebimento, leitura em fluxo e processo da importação (v0.16.0)
 
 Segunda fatia da [spec 003](specs/003-importacao-base-18/spec.md). **Sem mudança de esquema** e com a

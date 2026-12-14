@@ -1,5 +1,6 @@
-// Conferência do pacote no processo da importação (spec 003, R1, R4 a R6; FR-022, FR-044, FR-067): lê cada
-// arquivo do ZIP em fluxo, na ordem de carga, grava no preparo em lotes e confere o manifesto. Recusa,
+// Conferência do pacote no processo da importação (spec 003, R1, R4 a R7; FR-022, FR-044, FR-067): lê cada
+// arquivo do ZIP em fluxo, na ordem de carga, aplica a etapa (a), grava no preparo em lotes e confere o
+// manifesto; depois cruza o preparo nas etapas (b), (c) e (f). Recusa,
 // cancelamento e falha esvaziam o preparo; o pacote é apagado em qualquer desfecho.
 import { PLANILHAS_BASE, type ConfiguracaoImportacao, type PlanilhaBase } from '@sisdoc/contratos';
 import type { Pool } from 'pg';
@@ -11,9 +12,12 @@ import type { ArquivoDoPacote } from '../leitura/regras-pacote';
 import { carregarArquivoNoPreparo } from '../preparo/carga-arquivo-preparo';
 import type { ClienteSql } from '../preparo/escritor-preparo';
 import { atualizarEstatisticasPreparo } from '../preparo/estatisticas-preparo';
+import { gravarOcorrencias } from '../regras/registro-ocorrencias';
+import { consultar } from '../regras/sql-preparo';
 import { esvaziarPreparo } from '../preparo/limpeza-preparo';
 import { apagarPacote, caminhoPacote } from '../recebimento/limpeza-pacotes';
 import { CancelamentoPedido, conferirCancelamento } from './cancelamento-carga';
+import { cruzarPreparo } from './etapas-conferencia';
 import { registrarArquivoLido, registrarLidas, registrarProgresso } from './progresso-carga';
 import { iniciarPulso } from './pulso-carga';
 import { concluirConferencia, descartarCarga, mudarFase, recusarCarga } from './transicoes-carga';
@@ -30,7 +34,13 @@ export type DependenciasTarefa = {
 
 export type DesfechoConferencia = 'conferida' | 'recusada' | 'descartada';
 
-type Execucao = { cliente: ClienteSql; deps: DependenciasTarefa; cargaId: string; manifesto: ManifestoLido | null };
+type Execucao = {
+  cliente: ClienteSql;
+  deps: DependenciasTarefa;
+  cargaId: string;
+  dataCorte: string;
+  manifesto: ManifestoLido | null;
+};
 
 const pausa = (ms: number) => new Promise((resolver) => setTimeout(resolver, ms));
 
@@ -65,6 +75,10 @@ async function lerArquivo(
       nome: arquivo.nome,
       fonte: fonte.abrir(arquivo),
       limiteLinhas: deps.limiteLinhas ?? LIMITE_LINHAS_ARQUIVO,
+      etapa: {
+        contexto: { dataCorte: execucao.dataCorte, ano: arquivo.ano },
+        registrar: (ocorrencias) => gravarOcorrencias(cliente, deps.protetor, cargaId, ocorrencias),
+      },
     },
     async (linhas, lotes) => {
       progresso.linhasFeitas = base.linhas + linhas;
@@ -78,13 +92,24 @@ async function lerArquivo(
   await registrarArquivoLido(cliente, cargaId, arquivo.nome, resumo);
 }
 
+async function dataCorteDaCarga(cliente: ClienteSql, cargaId: string): Promise<string> {
+  const linhas = await consultar<{ data_corte: string }>(
+    cliente,
+    'SELECT data_corte::text FROM importacao.carga WHERE id = $1',
+    [cargaId],
+  );
+  return linhas[0].data_corte;
+}
+
 async function lerPacote(cliente: ClienteSql, deps: DependenciasTarefa, cargaId: string): Promise<void> {
   const fonte = await abrirFonteZip(caminhoPacote(deps.importacao.diretorioPacotes, cargaId));
   try {
     const leitorManifesto = fonte.abrirManifesto();
     const manifesto = leitorManifesto ? await lerManifesto(leitorManifesto, fonte.arquivos) : null;
+    const dataCorte = await dataCorteDaCarga(cliente, cargaId);
     await mudarFase(cliente, cargaId, 'lendo');
-    for (const planilha of PLANILHAS_BASE) await lerPlanilha({ cliente, deps, cargaId, manifesto }, fonte, planilha);
+    for (const planilha of PLANILHAS_BASE)
+      await lerPlanilha({ cliente, deps, cargaId, dataCorte, manifesto }, fonte, planilha);
   } finally {
     await fonte.fechar();
   }
@@ -112,6 +137,7 @@ export async function conferirPacote(deps: DependenciasTarefa, cargaId: string):
     await esvaziarPreparo(cliente);
     await lerPacote(cliente, deps, cargaId);
     await apagar();
+    await cruzarPreparo(cliente, cargaId);
     await concluirConferencia(cliente, cargaId);
     return 'conferida';
   } catch (erro) {

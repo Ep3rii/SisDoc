@@ -8,12 +8,27 @@ import path from 'node:path';
 import { cargaBaseDetalheSchema, type CargaBaseDetalhe, type SituacaoCargaBase } from '@sisdoc/contratos';
 import { afterAll, beforeAll } from 'vitest';
 import { origemTeste } from './ambiente-servico';
+import { CODIGOS_VINCULO, STATUS_FERIAS, TIPOS_AFASTAMENTO, TIPOS_MUDANCA } from './base18-coerentes';
 import { iniciarServicoDescartavel, type ServicoDescartavel, type SessaoTeste } from './servico-descartavel';
 
 export type OpcoesAmbienteBase = {
   prefixo: string;
   /** Valores do bloco `importacao` além do diretório de pacotes (padrão: liberada e ambiente de teste). */
   importacao?: Record<string, unknown>;
+  /** Registra as correspondências X3 a X6 dos códigos da base sintética (padrão: sim). */
+  correspondencias?: boolean;
+};
+
+export type TipoCorrespondencia = 'afastamento' | 'ferias_status' | 'cod_vinculo' | 'tipo_mudanca';
+
+/** Itens aprovados (fictícios) que cobrem os códigos da base sintética limpa. */
+export const CORRESPONDENCIAS_SINTETICAS: Readonly<Record<TipoCorrespondencia, Record<string, unknown>>> = {
+  afastamento: Object.fromEntries(TIPOS_AFASTAMENTO.map((codigo) => [codigo, { tipo: 'afastamento' }])),
+  ferias_status: Object.fromEntries(STATUS_FERIAS.map((codigo) => [codigo, { situacao: 'GOZADAS' }])),
+  cod_vinculo: Object.fromEntries(
+    CODIGOS_VINCULO.map((codigo) => [codigo, { regime_juridico: 'estatutario', tipo_vinculo: 'efetivo' }]),
+  ),
+  tipo_mudanca: Object.fromEntries(TIPOS_MUDANCA.map((codigo) => [codigo, { tipo: 'movimentacao' }])),
 };
 
 export type RespostaEnvio = { status: number | undefined; corpo: string; json: Record<string, unknown> | null };
@@ -111,6 +126,29 @@ async function esperarSituacao(
   }
 }
 
+/** Grava uma versão nova da correspondência, direto no banco descartável (a tela entra na fatia 8). */
+async function registrarCorrespondencia(
+  estado: Estado,
+  tipo: TipoCorrespondencia,
+  itens: Readonly<Record<string, unknown>>,
+): Promise<{ id: string; versao: number }> {
+  const banco = servicoDe(estado).banco;
+  const versao = await banco.query(
+    `INSERT INTO importacao.correspondencia_versao (tipo, versao, referencia_aprovacao, registrada_por)
+     SELECT $1, coalesce(max(versao), 0) + 1, 'Aprovação fictícia de teste', $2
+       FROM importacao.correspondencia_versao WHERE tipo = $1
+     RETURNING id::text, versao`,
+    [tipo, estado.ids.get('admin')],
+  );
+  const { id } = versao.rows[0] as { id: string; versao: number };
+  for (const [codigo, valor] of Object.entries(itens))
+    await banco.query(
+      'INSERT INTO importacao.correspondencia_item (versao_id, codigo_origem, valor) VALUES ($1, $2, $3)',
+      [id, codigo, JSON.stringify(valor)],
+    );
+  return versao.rows[0] as { id: string; versao: number };
+}
+
 function blocoImportacao(opcoes: OpcoesAmbienteBase) {
   return (json: Record<string, unknown>, temporario: string) => {
     const diretorioPacotes = path.join(temporario, 'pacotes');
@@ -136,6 +174,9 @@ export function prepararAmbienteImportacaoBase(opcoes: OpcoesAmbienteBase) {
       estado.sessoes.set(papel, usuario.sessao);
       estado.ids.set(papel, usuario.id);
     }
+    if (opcoes.correspondencias !== false)
+      for (const [tipo, itens] of Object.entries(CORRESPONDENCIAS_SINTETICAS))
+        await registrarCorrespondencia(estado, tipo as TipoCorrespondencia, itens);
   }, 300_000);
 
   afterAll(async () => {
@@ -151,5 +192,7 @@ export function prepararAmbienteImportacaoBase(opcoes: OpcoesAmbienteBase) {
     esperarSituacao: (id: string, situacoes: readonly SituacaoCargaBase[], limiteMs?: number) =>
       esperarSituacao(estado, id, situacoes, limiteMs),
     diretorioPacotes: () => path.join(servicoDe(estado).temporario, 'pacotes'),
+    registrarCorrespondencia: (tipo: TipoCorrespondencia, itens: Readonly<Record<string, unknown>>) =>
+      registrarCorrespondencia(estado, tipo, itens),
   };
 }
