@@ -1,9 +1,8 @@
 // Instalação descartável do SisDoc (PostgreSQL temporário + API em loopback) para suítes de API pequenas.
 // Mesmo roteiro das suítes de emissão e de DTC (tests/apoio/suite-emissao.ts e suite-dtc.ts), reunido aqui.
 import { randomUUID } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import type { IncomingHttpHeaders } from 'node:http';
-import http from 'node:http';
 import path from 'node:path';
 import type { Configuracao } from '@sisdoc/contratos';
 import { Client, Pool } from 'pg';
@@ -14,6 +13,7 @@ import { instalar } from '../../apps/api/dist/setup/instalador.js';
 import { contaServicoTeste, origemTeste, pastaInstalacaoTeste } from './ambiente-servico';
 import { criarClusterPostgres, criarPapeisEBanco, portaLivre } from './banco-descartavel';
 import { diretorioTemporarioAscii, gravarUsuarioSintetico, sessaoDoLogin } from './instalacao-descartavel';
+import { requisitarServicoDescartavel } from './requisicao-descartavel';
 
 export type SessaoTeste = { cookie: string; csrf: string };
 export type RespostaTeste = { status: number | undefined; corpo: string; bruto: Buffer; headers: IncomingHttpHeaders };
@@ -44,12 +44,19 @@ export type ServicoDescartavel = {
     chave: string,
     papel: 'analista' | 'coordenador' | 'admin',
   ) => Promise<{ id: string; sessao: SessaoTeste }>;
+  /** Fecha a API (e o pool dela) e sobe outra, com pool novo, no mesmo banco e porta, como num reinício. */
+  reiniciar: () => Promise<void>;
+  aplicacao: () => Awaited<ReturnType<typeof criarAplicacao>>;
+  portaHttp: number;
+  temporario: string;
   encerrar: () => Promise<void>;
 };
 
 export type OpcoesServicoDescartavel = {
   /** Tempo-limite de cada requisição HTTP, em ms; os PDFs nos máximos pedem mais folga. */
   tempoLimite?: number;
+  /** Ajusta aplicacao.json antes de a API ler a configuração (ex.: o bloco `importacao`). */
+  ajustarConfiguracao?: (json: Record<string, unknown>, temporario: string) => Record<string, unknown>;
 };
 
 const senhaMigrador = 'MigradorDescartavelFicticio!12345';
@@ -139,53 +146,6 @@ async function conectarComo(
   return conexao;
 }
 
-function cabecalhosDoPedido(pedido: PedidoTeste, conteudo: string | undefined): Record<string, string> {
-  const cookie = pedido.sessao?.cookie ?? pedido.cookie;
-  return {
-    Origin: origemTeste,
-    ...(conteudo === undefined ? {} : { 'Content-Type': 'application/json' }),
-    ...(cookie ? { Cookie: cookie } : {}),
-    ...(pedido.sessao ? { 'X-CSRF-Token': pedido.sessao.csrf } : {}),
-    ...(pedido.provaFonte === undefined ? {} : { 'X-Sisdoc-Fonte-Dof': pedido.provaFonte }),
-    ...(pedido.chave === undefined ? {} : { 'Idempotency-Key': pedido.chave }),
-  };
-}
-
-function requisitarServicoDescartavel(
-  portaHttp: number,
-  tempoLimite: number,
-  pedido: PedidoTeste,
-): Promise<RespostaTeste> {
-  const conteudo = pedido.corpo === undefined ? undefined : JSON.stringify(pedido.corpo);
-  return new Promise((resolve, reject) => {
-    const requisicao = http.request(
-      {
-        host: '127.0.0.1',
-        port: portaHttp,
-        path: `${pedido.web ? '/' : '/api/v1/'}${pedido.rota}`,
-        method: pedido.metodo,
-        agent: false,
-        timeout: tempoLimite,
-        headers: cabecalhosDoPedido(pedido, conteudo),
-      },
-      (resposta) => {
-        const partes: Buffer[] = [];
-        resposta.on('data', (parte: Buffer) => partes.push(parte));
-        resposta.on('end', () => {
-          const bruto = Buffer.concat(partes);
-          resolve({ status: resposta.statusCode, corpo: bruto.toString('utf8'), bruto, headers: resposta.headers });
-        });
-        resposta.on('error', reject);
-      },
-    );
-    requisicao.once('timeout', () =>
-      requisicao.destroy(new Error(`Tempo esgotado em ${pedido.metodo} ${pedido.rota}.`)),
-    );
-    requisicao.once('error', reject);
-    requisicao.end(conteudo);
-  });
-}
-
 /** Grava o usuário sintético com a senha comum dos testes e entra com ele pela API. */
 async function criarUsuarioSintetico(
   banco: Client,
@@ -228,6 +188,15 @@ async function encerrarServico(recursos: RecursosDescartaveis): Promise<void> {
   }
 }
 
+/** Lê aplicacao.json da instalação, depois do ajuste pedido pela suíte (ex.: o bloco `importacao`). */
+async function configuracaoAjustada(base: BaseDescartavel, opcoes: OpcoesServicoDescartavel): Promise<Configuracao> {
+  const arquivo = path.join(base.raiz, 'config', 'aplicacao.json');
+  const ajustar = opcoes.ajustarConfiguracao;
+  if (ajustar)
+    await writeFile(arquivo, JSON.stringify(ajustar(JSON.parse(await readFile(arquivo, 'utf8')), base.temporario)));
+  return carregarConfiguracao(arquivo);
+}
+
 /** Instala o SisDoc em pasta e banco temporários; o worker de PDF fica desligado. */
 export async function iniciarServicoDescartavel(
   prefixo: string,
@@ -236,7 +205,7 @@ export async function iniciarServicoDescartavel(
   const base = await prepararBase(prefixo);
   const { administradorBanco, pararPostgres } = await subirPostgres(base);
   await instalarSisdoc(base);
-  const config: Configuracao = await carregarConfiguracao(path.join(base.raiz, 'config', 'aplicacao.json'));
+  const config = await configuracaoAjustada(base, opcoes);
   const protetor = new ProtetorDados(config.chaves);
   const banco = new Client({
     host: '127.0.0.1',
@@ -246,14 +215,16 @@ export async function iniciarServicoDescartavel(
     password: senhaMigrador,
   });
   await banco.connect();
-  const pool = new Pool({
-    host: config.banco.host,
-    port: config.banco.porta,
-    database: config.banco.nome,
-    user: config.banco.usuario,
-    password: config.banco.senha,
-    max: 10,
-  });
+  const novoPool = () =>
+    new Pool({
+      host: config.banco.host,
+      port: config.banco.porta,
+      database: config.banco.nome,
+      user: config.banco.usuario,
+      password: config.banco.senha,
+      max: 10,
+    });
+  const pool = novoPool();
   const workerAnterior = process.env.SISDOC_WORKER_PDF;
   process.env.SISDOC_WORKER_PDF = 'desligado';
   const app = await criarAplicacao(config, pool);
@@ -264,12 +235,23 @@ export async function iniciarServicoDescartavel(
   return {
     banco,
     protetor,
-    pool,
+    get pool() {
+      return recursos.pool;
+    },
     config,
     raiz: base.raiz,
     conectar: (conta) => conectarComo(base, config, conta),
     requisitar,
     criarUsuario: (chave, papel) => criarUsuarioSintetico(banco, requisitar, prefixo, chave, papel),
+    reiniciar: async () => {
+      await recursos.app.close();
+      recursos.pool = novoPool();
+      recursos.app = await criarAplicacao(config, recursos.pool);
+      await recursos.app.listen(base.portaHttp, '127.0.0.1');
+    },
+    aplicacao: () => recursos.app,
+    portaHttp: base.portaHttp,
+    temporario: base.temporario,
     encerrar: () => encerrarServico(recursos),
   };
 }
