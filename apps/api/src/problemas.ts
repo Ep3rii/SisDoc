@@ -1,6 +1,9 @@
 import type { ServerResponse } from 'node:http';
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException } from '@nestjs/common';
 import { RegistroEventos } from './infraestrutura/registro-eventos';
+import { ProblemaComDados } from './problema-com-dados';
+
+export { ProblemaComDados } from './problema-com-dados';
 
 const titulos: Record<number, string> = {
   400: 'Requisição inválida',
@@ -56,8 +59,15 @@ export class FiltroProblemas implements ExceptionFilter {
       erro instanceof HttpException ? erro.message : 'Não foi possível concluir a operação. Contate o administrador.';
     resposta.statusCode = status;
     resposta.setHeader('Content-Type', 'application/problem+json; charset=utf-8');
+    const extras = erro instanceof ProblemaComDados ? erro.dados : {};
     resposta.end(
-      JSON.stringify({ type: 'about:blank', title: titulos[status] ?? 'Falha na requisição', status, detail: detalhe }),
+      JSON.stringify({
+        ...extras,
+        type: 'about:blank',
+        title: titulos[status] ?? 'Falha na requisição',
+        status,
+        detail: detalhe,
+      }),
     );
   }
 }

@@ -4,7 +4,7 @@ import type { Permissoes } from './permissoes';
 import { permissoesPosix } from './permissoes-posix';
 import { permissoesWindows } from './permissoes-windows';
 
-const SUBDIRETORIOS = ['config', 'pdf', 'logs', 'backup', 'chromium'] as const;
+const SUBDIRETORIOS = ['config', 'pdf', 'logs', 'backup', 'chromium', 'pacotes'] as const;
 
 /** Tudo o que a instalação criou, na ordem de criação; a limpeza desfaz na ordem inversa. */
 export type Criado = { caminho: string; tipo: 'arquivo' | 'diretorio' };

@@ -102,6 +102,14 @@ function diretorioPdfValidado(pdf: string | undefined, arquivoReal: string, repo
   return path.resolve(diretorioPdf);
 }
 
+/** Diretório dos pacotes da importação da base: absoluto, fora do repositório e fora do diretório de PDF. */
+function exigirDiretorioPacotes(diretorio: string, repositorio: string, pdf: string): void {
+  const resolvido = path.resolve(diretorio);
+  if (!path.isAbsolute(diretorio) || estaDentro(resolvido, repositorio) || estaDentro(resolvido, pdf)) {
+    throw new Error('O diretório de pacotes deve usar caminho absoluto fora do repositório e do diretório de PDF.');
+  }
+}
+
 /** Valida configuração externa e destinos de arquivos sem registrar credenciais. */
 export async function carregarConfiguracao(arquivo: string = arquivoConfiguracao()): Promise<Configuracao> {
   if (!path.isAbsolute(arquivo)) {
@@ -129,5 +137,7 @@ export async function carregarConfiguracao(arquivo: string = arquivoConfiguracao
     });
   }
   const diretorio = diretorioPdfValidado(resultado.data.pdf?.diretorio, arquivoReal, repositorio);
+  if (resultado.data.importacao)
+    exigirDiretorioPacotes(resultado.data.importacao.diretorioPacotes, repositorio, diretorio);
   return { ...resultado.data, pdf: { diretorio } };
 }
