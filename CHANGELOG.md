@@ -5,6 +5,25 @@ de São Luís), em ordem cronológica inversa. Decisões e justificativas ficam 
 [docs/decisoes](docs/decisoes/); o planejamento das próximas etapas, em
 [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## 14/12/2026 — spec 003, fatia 2: recebimento, leitura em fluxo e processo da importação (v0.16.0)
+
+Segunda fatia da [spec 003](specs/003-importacao-base-18/spec.md). **Sem mudança de esquema** e com a
+importação nova **desligada**: sem `importacao.base18Liberada`, o envio responde 403 e nada roda.
+
+- **Recebimento** — `POST /api/v1/admin/importacoes` grava o ZIP em fluxo numa pasta configurada, com o
+  SHA-256 calculado no caminho, e responde 202; o pacote é apagado ao fim da leitura (FR-067).
+- **Leitores em fluxo, sem dependência nova** — ZIP por leitura posicional (ZIP64, senha, método, taxa,
+  bomba de compressão, CRC-32) e CSV incremental (UTF-8 partido, BOM, CRLF, aspas, G1 a G3, limite de linhas),
+  com contrapressão.
+- **Regras do pacote** — P1 a P5, data de corte (FR-005) e formato antigo (D11), com a regra e o arquivo na
+  recusa, sem dado pessoal.
+- **Preparo** — lotes de 5.000 linhas com `unnest`, campos sensíveis já cifrados e CPF também em HMAC.
+- **Processo da importação** — a conferência roda num processo filho com limite de memória e prioridade
+  baixa, com pulso, cancelamento seguro, uma carga por vez (409) e recuperação ao subir a API.
+- **Consultas** — `GET /admin/importacoes` e `GET /admin/importacoes/{id}`, `cancelar` e `descartar`.
+- **CLI** — `npm run importacao-base -- --conferir | --situacao | --cancelar | --ajuda`.
+- **Configuração** — bloco opcional `importacao` em `aplicacao.json`; o instalador cria a pasta `pacotes`.
+
 ## 12/12/2026 — spec 003, fatia 1: esquema fechado da importação da base de 18 tabelas (v0.15.0)
 
 Primeira fatia da [spec 003](specs/003-importacao-base-18/spec.md). **A troca do esquema na

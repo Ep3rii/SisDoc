@@ -354,6 +354,25 @@ próprio rascunho (DOF e DTC) e a emissão mostra "Emitida sem conferência" ou
 do coordenador), **Retirar encaminhamento** e a aba **Encaminhadas**; o
 coordenador destinatário confere, emite ou devolve ao autor a DTC encaminhada.
 
+### Importação da base de 18 tabelas (spec 003, a partir da fatia 2)
+
+O código da importação da base chega desligado. Sem o bloco `importacao` em
+`aplicacao.json`, a importação aparece como não configurada; com o bloco e
+`base18Liberada: false` (o padrão), o envio responde 403. **Na Produção, só o
+responsável liga a chave**, depois do aceite com a base fictícia e do teste
+das regras com a amostra real (SC-012). O bloco
+([contrato](../specs/003-importacao-base-18/contracts/configuracao.md)) tem
+`diretorioPacotes` (caminho absoluto fora do repositório e do diretório de
+PDF; a instalação nova cria `pacotes`), `ambiente`, `memoriaProcessoMb`,
+`pausaEntreLotesMs` e `retencaoDescartadasDias`.
+
+Na máquina de medição, com `importacao.ambiente = "teste"`, a CLI roda sem a
+liberação: `npm run importacao-base -- --conferir --pacote <zip fora do
+repositório> --usuario <matrícula admin> [--data-corte AAAA-MM-DD]`, e
+`--situacao <id>`, `--cancelar <id> --usuario <matrícula>` e `--ajuda`. A
+saída mostra só fase, progresso e contagens. Códigos de saída: 0 concluída,
+2 pacote recusado, 3 outra carga ativa, 4 interrompida ou descartada, 1 erro.
+
 ### Troca da fatia 1 da spec 003 (esquema da base de 18 tabelas)
 
 A fatia 1 da spec 003-importacao-base-18 fecha, de uma vez, todo o esquema da

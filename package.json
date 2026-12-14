@@ -1,7 +1,7 @@
 {
   "name": "sisdoc",
   "private": true,
-  "version": "0.15.0",
+  "version": "0.16.0",
   "engines": {
     "node": ">=24 <25"
   },
@@ -21,6 +21,7 @@
     "verificar-instalacao": "node scripts/verificar-instalacao.cjs",
     "aprovar-modelo": "node apps/api/dist/setup/aprovar-modelo.cli.js",
     "importacao": "node apps/api/dist/importacao/importacao.cli.js",
+    "importacao-base": "node apps/api/dist/importacao/base/importacao-base.cli.js",
     "test:visual": "npm run build && tsc -p tsconfig.tests.json --noEmit && node scripts/executar-testes.cjs tests/visual/auditoria.test.ts tests/modelos-oficiais.test.ts tests/nome-pdf.test.ts tests/interface-usuarios- tests/interface-rascunhos- tests/interface-dtc- tests/interface-ajustes-visuais-",
     "test": "npm run build && node scripts/executar-testes.cjs --exclude \"tests/visual/**\"",
     "lint": "eslint .",
