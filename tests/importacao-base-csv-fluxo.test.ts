@@ -111,7 +111,7 @@ describe('leitura certa', () => {
 });
 
 describe('P4: codificação e cabeçalho', () => {
-  it('dispara fora de UTF-8, inclusive com sequência incompleta no fim', async () => {
+  it('P4 dispara fora de UTF-8, inclusive com sequência incompleta no fim', async () => {
     for (const bytes of [
       Buffer.from([0x61, 0x3b, 0x62, 0x0a, 0x31, 0xff, 0x3b, 0x32]),
       Buffer.from([0x61, 0x3b, 0x62, 0xc3]),
@@ -122,13 +122,13 @@ describe('P4: codificação e cabeçalho', () => {
     }
   });
 
-  it('dispara com arquivo vazio, só com BOM ou sem cabeçalho', async () => {
+  it('P4 dispara com arquivo vazio, só com BOM ou sem cabeçalho', async () => {
     for (const texto of ['', '﻿', '\n1;2\n']) {
       expect(await recusaDe(lerTudo(texto))).toMatchObject({ regra: 'P4', arquivo: 'pessoa.csv' });
     }
   });
 
-  it('não dispara com cabeçalho e nenhuma linha de dados', async () => {
+  it('P4 não dispara com cabeçalho e nenhuma linha de dados', async () => {
     const { registros, resumo } = await lerTudo('a;b\n');
     expect(registros).toEqual([]);
     expect(resumo.linhas).toBe(0);
@@ -136,20 +136,28 @@ describe('P4: codificação e cabeçalho', () => {
 });
 
 describe('G1, G2 e G3', () => {
-  it('G1: dispara com a coluna do dicionário ausente, com o nome dela', async () => {
+  it('G1 dispara com a coluna do dicionário ausente, com o nome dela', async () => {
     const recusa = await recusaDe(lerTudo('a\n1\n'));
     expect(recusa).toMatchObject({ regra: 'G1', arquivo: 'pessoa.csv' });
     expect(recusa.message).toMatch(/\bb\b/);
   });
 
-  it('G2: avisa a coluna a mais e a ignora; sem coluna a mais não avisa', async () => {
+  it('G1 não dispara com todas as colunas do dicionário, mesmo em outra ordem', async () => {
+    const { registros } = await lerTudo('b;a\n2;1\n');
+    expect(valoresDe(registros)).toEqual([{ a: '1', b: '2' }]);
+  });
+
+  it('G2 dispara: avisa a coluna a mais e a ignora', async () => {
     const comExtra = await lerTudo('a;extra;b\n1;x;2\n');
     expect(valoresDe(comExtra.registros)).toEqual([{ a: '1', b: '2' }]);
     expect(comExtra.resumo.avisos).toEqual([{ regra: 'G2', coluna: 'extra' }]);
+  });
+
+  it('G2 não dispara sem coluna a mais', async () => {
     expect((await lerTudo('a;b\n1;2\n')).resumo.avisos).toEqual([]);
   });
 
-  it('G3: rejeita a linha com campos a mais ou a menos e continua na seguinte', async () => {
+  it('G3 dispara: rejeita a linha com campos a mais ou a menos e continua na seguinte', async () => {
     const { registros, resumo } = await lerTudo('a;b\n1;2;3\n4\n5;6\n');
     expect(registros.map((registro) => [registro.linha, registro.bruto, registro.valores])).toEqual([
       [2, '1;2;3', null],
@@ -157,6 +165,9 @@ describe('G1, G2 e G3', () => {
       [4, '5;6', { a: '5', b: '6' }],
     ]);
     expect(resumo).toMatchObject({ linhas: 3, rejeitadasG3: 2 });
+  });
+
+  it('G3 não dispara com o número de campos do cabeçalho', async () => {
     expect((await lerTudo('a;b\n5;6\n')).resumo.rejeitadasG3).toBe(0);
   });
 });

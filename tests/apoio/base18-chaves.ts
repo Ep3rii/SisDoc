@@ -1,7 +1,7 @@
 // Chaves da base de 18 tabelas fictícia (spec 003, T030): para cada servidor, as linhas de cada planilha
 // com os campos que ligam as planilhas (cod_pessoa, cpf, matricula, id_funcionario, cod_evento,
 // id_avaliacao, id_documento etc.). Os demais campos são sorteados pelo tipo em base18-sintetica.ts.
-import type { NomePlanilha } from '@sisdoc/contratos';
+import { DOMINIOS_FECHADOS, type NomePlanilha } from '@sisdoc/contratos';
 import {
   codigoEvento,
   codigoFator,
@@ -12,6 +12,9 @@ import {
 } from './base18-valores';
 
 type Chaves = Record<string, string>;
+
+/** Folhas do domínio fechado (N33); com 40 eventos, cabem 5 x 12 x 40 lançamentos por servidor e ano. */
+const TIPOS_FOLHA = DOMINIOS_FECHADOS.lancamento_financeiro?.tipo_folha ?? [];
 type GeradorChaves = (servidor: ServidorSintetico, total: number) => Chaves[];
 
 const idDocumento = (servidor: ServidorSintetico): string => String(700000 + servidor.indice);
@@ -94,7 +97,7 @@ export function lancamentoDoIndice(indice: number, ano: number, servidores: numb
     matricula: servidor.matricula,
     ano: String(ano),
     mes: String(mes),
-    tipo_folha: folha === 0 ? 'NORMAL' : `COMPLEMENTAR ${folha}`,
+    tipo_folha: TIPOS_FOLHA[folha],
     cod_evento: codigoEvento(evento),
   };
 }

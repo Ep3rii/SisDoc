@@ -36,3 +36,4 @@ export * from './importacao-base/artefato-versionado';
 export * from './importacao-base/configuracao-importacao';
 export * from './importacao-base/carga-base';
 export * from './importacao-base/manifesto';
+export * from './importacao-base/dominios-fechados';
