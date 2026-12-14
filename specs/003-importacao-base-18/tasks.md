@@ -189,7 +189,7 @@ description: 'Lista de tarefas da 003-importacao-base-18'
 - [ ] T075 [US2] Abrir o PR da fatia 3, com os testes escritos antes do código, a lista de regras cobertas (dispara / não dispara) e `CHANGELOG.md` atualizado; nenhum dado pessoal, segredo ou detalhe da Produção; CI verde em Linux e Windows
 - [ ] T076 [US2] **Pausa**: pedir e aguardar a confirmação explícita do responsável antes do merge. Só com ela: merge na `main`, atualização da Produção pelo procedimento normal (importação desligada) e tag e release com notas sem dado pessoal nem detalhe da Produção
 
-**Notas da implementação da fatia 3**: a K3 roda na etapa (a), junto com K1 e K2, porque o preparo guarda o CPF
+**Notas da implementação da fatia 3**: as regras da etapa (b) ficam em `apps/api/src/importacao/base/regras/duplicidade/`, não em `regras/chaves/`, porque o `.gitignore` exclui toda pasta `chaves/` (proteção das chaves de segurança). a K3 roda na etapa (a), junto com K1 e K2, porque o preparo guarda o CPF
 só cifrado e em HMAC e o dígito verificador não pode ser conferido em SQL; o código da ocorrência continua K3.
 As etapas (f) usam a versão de cada correspondência fixada na carga quando ela foi criada (o número da versão
 em `versoes_correspondencia`, como já gravava a fatia 2), e a versão nova vale para a carga seguinte. O

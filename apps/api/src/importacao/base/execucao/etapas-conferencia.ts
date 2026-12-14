@@ -6,7 +6,7 @@ import { registrarContagens } from '../comparacao/contagens';
 import { atualizarEstatisticasPreparo } from '../preparo/estatisticas-preparo';
 import { etapaArea } from '../regras/area/etapa-area';
 import { gravarCascata } from '../regras/cascata';
-import { etapaChaves } from '../regras/chaves/etapa-chaves';
+import { etapaChaves } from '../regras/duplicidade/etapa-chaves';
 import { etapaIntegridade } from '../regras/integridade/etapa-integridade';
 import { consultar, vincularCausasDiretas } from '../regras/sql-preparo';
 import { conferirCancelamento } from './cancelamento-carga';
