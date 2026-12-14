@@ -86,6 +86,7 @@ describe('Composição modular da API', () => {
         'EmissoesController',
         'HealthController',
         'ImportacaoController',
+        'ImportacoesController',
         'InteracoesController',
         'PendenciasController',
         'RascunhosController',

@@ -16,7 +16,12 @@ export type DetalhesAuditoria = Readonly<Record<string, string | number | boolea
 export async function auditarImportacao(
   cliente: ClienteSql,
   quem: { sessao: SessaoAutenticada; ip: string },
-  acao: (typeof acaoImportacao)[keyof typeof acaoImportacao],
+  acao:
+    | 'importacao_enviada'
+    | 'importacao_recusada'
+    | 'importacoes_consultadas'
+    | 'importacao_cancelada'
+    | 'importacao_descartada',
   cargaId: string | null,
   detalhes: DetalhesAuditoria,
 ): Promise<void> {
