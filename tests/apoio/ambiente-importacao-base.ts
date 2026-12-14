@@ -24,6 +24,12 @@ export type OpcoesEnvioPacote = {
   tipoConteudo?: string;
 };
 
+/**
+ * Intervalo entre as leituras da situação. Cada leitura abre uma conexão nova; com intervalo curto, as
+ * conferências longas deixam milhares de portas em TIME_WAIT e esgotam as do Windows (ERR_NO_BUFFER_SPACE).
+ */
+const INTERVALO_CONSULTA_MS = 1000;
+
 type Estado = { servico: ServicoDescartavel | null; sessoes: Map<string, SessaoTeste>; ids: Map<string, string> };
 
 function servicoDe(estado: Estado): ServicoDescartavel {
@@ -101,7 +107,7 @@ async function esperarSituacao(
     const atual = await detalhe(estado, id);
     if (situacoes.includes(atual.situacao)) return atual;
     if (Date.now() > fim) throw new Error(`A carga ficou em ${atual.situacao}, esperava ${situacoes.join(' ou ')}.`);
-    await new Promise((resolver) => setTimeout(resolver, 200));
+    await new Promise((resolver) => setTimeout(resolver, INTERVALO_CONSULTA_MS));
   }
 }
 
