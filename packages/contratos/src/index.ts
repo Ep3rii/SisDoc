@@ -33,3 +33,6 @@ export * from './importacao-base/planilhas';
 export * from './importacao-base/depara';
 export * from './importacao-base/catalogo-regras';
 export * from './importacao-base/artefato-versionado';
+export * from './importacao-base/configuracao-importacao';
+export * from './importacao-base/carga-base';
+export * from './importacao-base/manifesto';
