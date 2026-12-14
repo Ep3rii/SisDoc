@@ -77,10 +77,15 @@ export class OrquestradorImportacao implements OnModuleDestroy {
 
   /** Filho que saiu com a conferência em andamento: a carga é descartada como parada do serviço. */
   private async aoTerminar(cargaId: string, codigo: number | null): Promise<void> {
-    if (!(await descartarCarga(this.banco, cargaId, 'parada_do_servico'))) return;
-    await esvaziarPreparo(this.banco);
+    const atual = await this.banco.query<{ situacao: string }>('SELECT situacao FROM importacao.carga WHERE id = $1', [
+      cargaId,
+    ]);
+    if (atual.rows[0]?.situacao !== 'conferindo') return;
+    // Limpa antes de mudar a situação, como a tarefa: quem vê `descartada` já não acha pacote nem preparo.
     const diretorio = this.configuracao.importacao?.diretorioPacotes;
     if (diretorio) await apagarPacote(caminhoPacote(diretorio, cargaId));
+    await esvaziarPreparo(this.banco);
+    if (!(await descartarCarga(this.banco, cargaId, 'parada_do_servico'))) return;
     this.registro.aviso('importacao_processo_parou', { carga: cargaId, codigo: codigo ?? -1 });
   }
 }

@@ -106,16 +106,19 @@ async function encerrarSemConferir(cliente: ClienteSql, cargaId: string, erro: u
 export async function conferirPacote(deps: DependenciasTarefa, cargaId: string): Promise<DesfechoConferencia> {
   const cliente = await deps.pool.connect();
   const pulso = iniciarPulso(deps.pool, cargaId);
+  // O pacote sai antes da mudança de situação: quem vê a carga fora de `conferindo` já não o encontra (FR-067).
+  const apagar = () => apagarPacote(caminhoPacote(deps.importacao.diretorioPacotes, cargaId));
   try {
     await esvaziarPreparo(cliente);
     await lerPacote(cliente, deps, cargaId);
+    await apagar();
     await concluirConferencia(cliente, cargaId);
     return 'conferida';
   } catch (erro) {
+    await apagar();
     return await encerrarSemConferir(cliente, cargaId, erro);
   } finally {
     pulso.parar();
-    await apagarPacote(caminhoPacote(deps.importacao.diretorioPacotes, cargaId));
     cliente.release();
   }
 }
